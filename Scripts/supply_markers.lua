@@ -1,5 +1,6 @@
--- Compass: the two supply drops get pictures of what really fell, a bandit crate or a meteorite.
--- The game gives both one marker type (SupplyMarker, texture T_icon_compass_16, DT_LocationUIData).
+-- Compass and world map: the two supply drops get pictures of what really fell, a bandit crate or a meteorite.
+-- The game gives both one marker type (SupplyMarker, texture T_icon_compass_16, DT_LocationUIData), drawn by
+-- WBP_IngameCompass_Supply on the compass and WBP_Map_IconSupply on the world map.
 -- What lies at the marker tells them apart:
 --   crate: BP_MapObject_SupplyDrop, whose model (PalMapObjectSupplyStorageModel) carries the marker's
 --          LocationId; or BP_SupplyDropActor_Capsule still falling, aimed at the marker;
@@ -8,7 +9,10 @@
 -- Pictures: Icons/supply-crate.png and Icons/supply-meteorite.png, rendered from the game's own models
 -- (SM_supplyBox_A, SM_Meteor), loaded with the engine's ImportFileAsTexture2D. Without them the crate
 -- falls back to the game's box (T_icon_compass_02) and the meteorite keeps the game's meteor.
-local ICON = "/Game/Pal/Blueprint/UI/UserInterface/InGame/Compass/WBP_IngameCompass_Supply.WBP_IngameCompass_Supply_C"
+local MARKERS = { -- path, short class name for the load pass, where the marker is shown
+    {"/Game/Pal/Blueprint/UI/UserInterface/InGame/Compass/WBP_IngameCompass_Supply.WBP_IngameCompass_Supply_C", "WBP_IngameCompass_Supply_C", "compass"},
+    {"/Game/Pal/Blueprint/UI/UserInterface/Map/WBP_Map_IconSupply.WBP_Map_IconSupply_C", "WBP_Map_IconSupply_C", "map"},
+}
 local WATCH = { -- path, short class name for the load pass, kind, how to read its place
     {"/Game/Pal/Blueprint/MapObject/Supply/BP_MapObject_SupplyDrop.BP_MapObject_SupplyDrop_C", "BP_MapObject_SupplyDrop_C", "crate", "actor"},
     {"/Game/Pal/Blueprint/Supply/BP_SupplyDropActor_Capsule.BP_SupplyDropActor_Capsule_C", "BP_SupplyDropActor_Capsule_C", "crate", "target"},
@@ -24,6 +28,7 @@ local RADIUS = 1500 -- cm, flat distance from the marker to what fell there
 local icons, models, things = {}, {}, {} -- entries {o=object, key=its address when found[, kind, how]}
 local painted = {} -- marker address -> kind drawn
 local pictures = {} -- kind -> {tex=texture, file=path} or {file=false} once absent or refused
+local unreadable = false -- a map icon's place could not be read: said once
 local function valid(o) return o and o:IsValid() end
 local function live(o) return valid(o) and not o:HasAnyFlags(0x30) end -- not a class default or archetype
 local function log(s) print("[Palished] " .. tostring(s) .. "\n") end
@@ -50,15 +55,30 @@ local function near(a, b)
     return dx * dx + dy * dy <= RADIUS * RADIUS
 end
 
-local function kindOf(icon)
-    local id = icon.MyLocationID
-    if not blank(id) then
+-- The marker's location id and place. The compass copies the place into "Target Location" on its first
+-- tick; a map icon asks its location point (the map gives it the id and the point when it makes it).
+local function whereIs(entry)
+    local icon = entry.o
+    if entry.how == "compass" then return icon.MyLocationID, icon["Target Location"] end
+    local ok, at = pcall(function()
+        local point = icon:GetLocationPoint()
+        if not valid(point) then return nil end
+        return point:GetLocation()
+    end)
+    if not ok and not unreadable then
+        unreadable = true
+        log("Map: a supply icon's place could not be read (" .. tostring(at) .. "); its location id still counts")
+    end
+    return icon.LocationID, ok and at or nil
+end
+local function kindOf(entry)
+    local id, at = whereIs(entry)
+    if id and not blank(id) then
         for _, model in ipairs(models) do
             if same(model.o.LocationId, id) then return "crate" end
         end
     end
-    local at = icon["Target Location"] -- the compass copies the marker's place here on its first tick
-    if at.X == 0 and at.Y == 0 then return nil end
+    if not at or (at.X == 0 and at.Y == 0) then return nil end
     for _, t in ipairs(things) do
         local place = t.how == "actor" and t.o:K2_GetActorLocation() or t.o.TargetLocation
         if near(place, at) then return t.kind end
@@ -107,35 +127,40 @@ local function texture(kind, context)
     return box
 end
 
+local LINES = {
+    compass = {crate="Compass: supply crate marker drawn", meteor="Compass: meteorite marker drawn"},
+    map = {crate="Map: supply crate icon drawn", meteor="Map: meteorite icon drawn"},
+}
 local function paint(entry, kind)
     local icon, key = entry.o, entry.key
-    local image = icon.Image_Icon
+    local image = entry.how == "map" and icon.Icon or icon.Image_Icon
     if not valid(image) then return end
     local tex = texture(kind, icon)
     if not tex then return end
     local current = image.Brush.ResourceObject
     if painted[key] == kind and valid(current) and current:GetAddress() == tex:GetAddress() then return end
-    image:SetBrushFromTexture(tex, false) -- keep the native 48-unit icon size and tint
-    if painted[key] ~= kind then
-        log(kind == "crate" and "Compass: supply crate marker drawn" or "Compass: meteorite marker drawn")
-    end
+    image:SetBrushFromTexture(tex, false) -- keep the native icon size and tint
+    if painted[key] ~= kind then log(LINES[entry.how][kind]) end
     painted[key] = kind
 end
 
 local function refresh()
     prune(icons); prune(models); prune(things)
     for _, entry in ipairs(icons) do
-        local kind = kindOf(entry.o)
+        local kind = kindOf(entry)
         if kind then paint(entry, kind) end
     end
 end
 
 return function(later)
-    NotifyOnNewObject(ICON, function(icon)
-        -- The compass names the marker's place on its next tick; look then, and once more later.
-        later(200, function() remember(icons, icon); refresh() end)
-        later(1500, refresh)
-    end)
+    for _, m in ipairs(MARKERS) do
+        NotifyOnNewObject(m[1], function(icon)
+            -- The compass names the marker's place on its next tick, the map right after making its icon;
+            -- look then, and once more later.
+            later(200, function() remember(icons, icon, nil, m[3]); refresh() end)
+            later(1500, refresh)
+        end)
+    end
     NotifyOnNewObject(MODEL, function(o)
         -- A model's LocationId and an actor's place are set after construction.
         later(500, function() remember(models, o); refresh() end)
@@ -147,12 +172,14 @@ return function(later)
     end
     -- A mod loaded in the middle of a game finds what already exists (one second after load: see main.lua).
     later(1000, function()
-        for _, o in ipairs(FindAllOf("WBP_IngameCompass_Supply_C") or {}) do remember(icons, o) end
+        for _, m in ipairs(MARKERS) do
+            for _, o in ipairs(FindAllOf(m[2]) or {}) do remember(icons, o, nil, m[3]) end
+        end
         for _, o in ipairs(FindAllOf("PalMapObjectSupplyStorageModel") or {}) do remember(models, o) end
         for _, w in ipairs(WATCH) do
             for _, o in ipairs(FindAllOf(w[2]) or {}) do remember(things, o, w[3], w[4]) end
         end
         refresh()
     end)
-    log("Loaded: compass pictures for supply drops (bandit crate, meteorite)")
+    log("Loaded: supply drop pictures on the compass and the map (bandit crate, meteorite)")
 end
