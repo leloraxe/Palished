@@ -7,8 +7,10 @@
 -- distance (GetVisibleIcons, every second) and slides along the bar (Update Icon). The distance is the
 -- fast-travel statue's: DT_LocationUIData gives PointFastTravel a displayLength of 300 m.
 -- Holder: WBP_IngameCompass_BossTower (the compass arrow and the distance text; its tower picture is hidden).
--- Not handled: oil rigs (no boss picture on the map), and a randomizer world's substitutes (the map's
--- GetRandomSpawnerGroupInfo branch): such a world shows the table's boss.
+-- In a randomizer world the icon shows the boss the world really has: the map's own branch, PalRandomizerManager's
+-- GetRandomSpawnerGroupInfo, whose first group gives the Pal, its level and the spawner the defeat is kept under
+-- (a player's report on Nexus, 2026-11-30: the compass showed the usual Alpha in a random world).
+-- Not handled: oil rigs (no boss picture on the map).
 local LIST = "/Game/Pal/DataTable/UI/DT_BossSpawnerLoactionData.DT_BossSpawnerLoactionData"
 local COMPASS = "/Game/Pal/Blueprint/UI/UserInterface/InGame/Compass/WBP_Ingame_Compass.WBP_Ingame_Compass_C"
 local HOLDER = "/Game/Pal/Blueprint/UI/UserInterface/InGame/Compass/WBP_IngameCompass_BossTower.WBP_IngameCompass_BossTower_C"
@@ -25,6 +27,7 @@ local COLLAPSED, SEEN = 1, 3 -- ESlateVisibility: Collapsed, HitTestInvisible
 
 local bosses -- {name, character, level, at={X,Y,Z}, map, id} for each row, read once
 local compass, made, failure = nil, {}, nil -- made: boss index -> {holder, icon, badge, done, mark}
+local doubt -- the randomizer's last error, said once
 local utility, widgets, skull
 local function valid(o) return o and o:IsValid() end
 local function log(s) print("[Palished] " .. tostring(s) .. "\n") end
@@ -53,6 +56,26 @@ local function read(context)
     for i, b in ipairs(list) do b.id = {A=0x50616C69, B=0x73686564, C=0x426F7373, D=i} end -- "Palished Boss" + row
     log("Compass: " .. #list .. " bosses read from the map's list")
     return list
+end
+
+-- The boss a randomizer world puts at this spawner, as WBP_Map_Base "Add Boss Icon" reads it; nil in a usual world,
+-- or when the question cannot be asked (said once in the log; the table's boss is shown then).
+local function randomized(name)
+    local ok, answer = pcall(function()
+        local manager = utility:GetRandomizerManager(compass)
+        if not valid(manager) then return nil end
+        local groups = {}
+        if not manager:GetRandomSpawnerGroupInfo(FName(name), "", groups) then return nil end
+        local group = groups[1]
+        local pal = group and group.PalList[1]
+        if not pal then return nil end
+        return {character=text(pal.PalID.Key), level=pal.Level_Max, spawner=text(group.OriginalSpawnerName)}
+    end)
+    if ok then return answer end
+    if doubt ~= tostring(answer) then
+        doubt = tostring(answer)
+        log("Compass: randomizer not readable, the usual boss is shown (" .. doubt .. ")")
+    end
 end
 
 local function drop(i)
@@ -100,7 +123,9 @@ local function make(i)
     inner:SetPosition(box:GetPosition())
     inner:SetSize(box:GetSize())
     picture:SetVisibility(COLLAPSED)
-    icon:SetBoss(FName(b.character), b.level, FName(b.name), FName(b.character), FName(b.name), b.at, FName(b.map or "None"))
+    local random = randomized(b.name) or {}
+    icon:SetBoss(FName(random.character or b.character), random.level or b.level, FName(random.spawner or b.name),
+        FName(b.character), FName(b.name), b.at, FName(b.map or "None"))
     icon:SetRenderScale({X=SCALE, Y=SCALE})
     icon:SetVisibility(SEEN)
     -- the badge, at the place and size of the map icon's own check
@@ -119,7 +144,8 @@ local function make(i)
     corner:SetPosition(place:GetPosition())
     corner:SetSize(place:GetSize())
     refresh(m)
-    log("Compass: boss icon made for " .. b.name .. (m.done and " (defeated)" or m.mark and "" or " (hidden)"))
+    log("Compass: boss icon made for " .. b.name .. (random.character and " (randomizer: " .. random.character .. ")" or "")
+        .. (m.done and " (defeated)" or m.mark and "" or " (hidden)"))
 end
 
 local function tick()
