@@ -1,8 +1,9 @@
 -- Behavioral harness: the inventory's effigy and note count, driven through the real collection_count.lua on a fake
--- engine. When an inventory window is made, a grid of copies of its money row goes above the money: Lifmunk alone on
--- the whole top line, the eleven other kinds of effigy and the notes three to a line under it, each "picked/total"
--- with its picture where the coin is. The stats box moves up and shortens to make the room. The game's UpdateMoney
--- gives our boxes their count back and never touches the real money row. One grid per window.
+-- engine. When an inventory window is made, a grid of copies of its money row goes above the money: the notes and
+-- Lifmunk (two thirds) on the top line, Mimog and the eleven other kinds of effigy three to a line under it, each
+-- "picked/total" (Mimog: obtained, kept plus spent at the statue) with its picture where the coin is. The stats box
+-- moves up and shortens, its Confirm/Cancel panel moves up as much, the money is stretched to the grid's width. The
+-- game's UpdateMoney gives our boxes their count back and never touches the real money row. One grid per window.
 local root=arg[1] or './'
 local SRC=assert(io.open(root..'Scripts/collection_count.lua')):read('a')
 local INVENTORY='/Game/Pal/Blueprint/UI/UserInterface/MainMenu/InventoryEquipment/WBP_InventoryEquipment.WBP_InventoryEquipment_C'
@@ -11,6 +12,8 @@ local UPDATE=MONEY..':UpdateMoney'
 local UTILITY='/Script/Pal.Default__PalUtility'
 local WIDGETS='/Script/UMG.Default__WidgetBlueprintLibrary'
 local RENDERING='/Script/Engine.Default__KismetRenderingLibrary'
+local OPERATION='/Script/Pal.Default__PalCharacterStatusOperation'
+local RANKS='/Game/Pal/DataTable/Player/DT_PlayerStatusRankMasterDataTable.DT_PlayerStatusRankMasterDataTable'
 local function picture(n) local name=n==0 and 'T_itemicon_Relic' or ('T_itemicon_Relic_%02d'):format(n)
     return '/Game/Others/InventoryItemIcon/Texture/'..name..'.'..name end
 -- the kinds as the game's record names them, with the world's count of each (the census of 2026-12-01)
@@ -67,7 +70,15 @@ local function window(opts)
     -- the stats box, in its own canvas, where the game puts it
     local chara=canvas('CanvasPanelChara');w.Canvas_StatusPoint=obj({name='Canvas_StatusPoint'})
     chara:AddChildToCanvas(w.Canvas_StatusPoint)
-    local st=w.Canvas_StatusPoint.Slot;st.position={X=-20,Y=opts.statsTop or 288};st.size={X=307,Y=380}
+    local st=w.Canvas_StatusPoint.Slot;st.position={X=-20,Y=opts.statsTop or 288};st.size={X=307,Y=opts.statsHeight or 380}
+    -- the stats' list, its last child the hidden Confirm/Cancel panel, 40 under the last row
+    local list=obj({name='VerticalBox_StatusPointButton',children={}})
+    function list:GetChildrenCount() return #self.children end
+    function list:GetChildAt(i) return self.children[i+1] end
+    for i=1,6 do list.children[i]=obj({name='WBP_InventoryEquipment_StatusPointButton_'..i}) end
+    local panel=obj({name='CanvasPanel_62'});panel.Slot=obj({Padding={Left=0,Top=opts.panelTop or 40,Right=0,Bottom=0}})
+    function panel.Slot:SetPadding(p) self.Padding=p end
+    list.children[7]=panel;w.VerticalBox_StatusPointButton=list;w.panel=panel
     w.root=root
     return w
 end
@@ -80,6 +91,7 @@ local function record(effigies,notes)
     for _,k in ipairs(KINDS) do r['RelicObtainForInstanceFlag_'..k[1]]=flags(effigies[k[1]] or {}) end
     r.RelicObtainForInstanceFlag_MoveSpeed=flags(effigies.MoveSpeed or {})
     r.NoteObtainForInstanceFlag=flags(notes)
+    function r:GetRelicPossessNumByType(kind) if E.keptFail then error(E.keptFail) end return E.kept[kind] or 0 end
     return r
 end
 
@@ -87,7 +99,7 @@ end
 local function load(opts)
     opts=opts or {}
     nextAddress=0
-    E={jobs={},logs={},writes=0,record=nil,created={},moneyLoaded=true,textures={},loads=0,missing={},imports={}}
+    E={jobs={},logs={},writes=0,record=nil,created={},moneyLoaded=true,textures={},loads=0,missing={},imports={},kept={},ranks={},tableReads=0}
     E.moneyClass=obj({name='WBP_MainMenu_Money_C'})
     FName=function(s) return s end
     FText=function(s) return s end
@@ -102,17 +114,28 @@ local function load(opts)
     end
     local rendering=obj({})
     function rendering:ImportFileAsTexture2D(context,file) assert(context.alive);E.imports[#E.imports+1]=file;return obj({name='note'}) end
+    local operation=obj({})
+    function operation:GetCurrentStatusRankByRelicTypeForLocalPlayer(context,kind) assert(context.alive);return E.ranks[kind] or 0 end
+    -- the game's rank table (build 25246127): Lifmunk 1,2,3,4,5,6,7,9...; Mimog 1, then 3
+    local rows={}
+    for r,n in ipairs({1,2,3,4,5,6,7,9,9,9}) do rows[#rows+1]={RelicType=0,Rank=r,RequiredRelicNum=n} end
+    for r=1,92 do rows[#rows+1]={RelicType=12,Rank=r,RequiredRelicNum=r==1 and 1 or r<80 and 3 or 4} end
+    local ranks=obj({name='DT_PlayerStatusRankMasterDataTable'})
+    function ranks:ForEachRow(fn) E.tableReads=E.tableReads+1;for i,row in ipairs(rows) do fn('r'..i,row) end end
     E.pc=obj({})
     StaticFindObject=function(path)
         if path==UTILITY then return utility end
         if path==WIDGETS then return widgets end
         if path==RENDERING then return rendering end
+        if path==OPERATION then return operation end
+        if path==RANKS then return E.rankTable end
         if path==UPDATE then return E.moneyLoaded and obj({}) or nil end
         if path:find('/InventoryItemIcon/',1,true) then return E.textures[path] end
         error('unexpected find '..path)
     end
     LoadAsset=function(path)
-        assert(path:find('/Game/Others/InventoryItemIcon/Texture/T_itemicon_Relic',1,true),'only effigy pictures loaded')
+        if path==RANKS then E.rankTable=ranks;return ranks end
+        assert(path:find('/Game/Others/InventoryItemIcon/Texture/T_itemicon_Relic',1,true),'only effigy pictures and the rank table loaded')
         E.loads=E.loads+1
         if E.missing[path] then return nil end
         E.textures[path]=obj({name=path});return E.textures[path]
@@ -131,43 +154,53 @@ local function near(a,b) return math.abs(a-b)<1e-6 end
 -- a box's left, top, width and height, from its slot (alignment 1,1: the position is its bottom right corner)
 local function rect(b) local p,s=b.Slot.position,b.Slot.size return p.X-s.X,p.Y-s.Y,s.X,s.Y end
 
+-- the box of each world kind, in the game's order: the notes are box 1, Lifmunk 2, Mimog 3, then the others
+local function at(i) return i==1 and 2 or i+2 end
+
 -- 1. Load line; an inventory window gets its grid above the money, each kind counted alone, false flags left out
 do
-    load();assert(logged('[Palished] Loaded: effigies of each kind and notes picked up, out of the world\'s 407 and 64')==1,'load line')
+    load();assert(logged('[Palished] Loaded: effigies of each kind and notes picked up, out of the world\'s 407 and 64, and Mimog effigies obtained')==1,'load line')
     E.record=record({CapturePower={true,true,false,true},SwimSpeed={true},RainbowPassiveRate={true,true},MoveSpeed={true}},{true,false,true})
+    E.kept={[0]=1,[12]=2};E.ranks={[0]=8,[12]=3}
     local w=window();E.notify(w);run(100)
-    local b=boxes(w);assert(#b==13,'twelve kinds and the notes')
+    local b=boxes(w);assert(#b==14,'the notes, Mimog and the twelve world kinds')
     local shown={} for i,x in ipairs(b) do shown[i]=x.Text_Money.text end
-    assert(table.concat(shown,' ')=='3/155 0/30 1/30 0/30 0/30 0/30 0/30 0/30 0/30 0/4 0/4 2/4 2/64','counts in order, notes last')
-    -- Lifmunk on the whole top line; under it three to a line, 6 apart; the last line 6 above the money (top 383)
-    local x,y,wd,h=rect(b[1]);assert(near(x,490) and near(y,213) and near(wd,290) and near(h,28),'Lifmunk: whole width, top line')
+    assert(table.concat(shown,' ')=='2/64 3/155 9 0/30 1/30 0/30 0/30 0/30 0/30 0/30 0/30 0/4 0/4 2/4','counts in order')
+    -- top line (218): the notes in the first third, Lifmunk over the other two; lines 27 high, 6 apart; the last
+    -- line 6 above the money (top 383)
     local cell=(290-12)/3
-    for i=2,13 do
-        local n=i-2;local bx,by,bw,bh=rect(b[i])
-        assert(near(bx,490+(n%3)*(cell+6)) and near(by,213+(1+n//3)*34) and near(bw,cell) and near(bh,28),'box '..i..' in its place')
+    local x,y,wd,h=rect(b[1]);assert(near(x,490) and near(y,218) and near(wd,cell) and near(h,27),'notes: first third, top line')
+    x,y,wd,h=rect(b[2]);assert(near(x,490+cell+6) and near(y,218) and near(wd,2*cell+6) and near(x+wd,780),'Lifmunk: two thirds')
+    for i=3,14 do
+        local n=i-3;local bx,by,bw,bh=rect(b[i])
+        assert(near(bx,490+(n%3)*(cell+6)) and near(by,218+(1+n//3)*33) and near(bw,cell) and near(bh,27),'box '..i..' in its place')
     end
-    local _,lastTop,_,lastH=rect(b[13]);assert(near(lastTop+lastH,377),'the grid ends 6 above the money')
+    local _,lastTop,_,lastH=rect(b[14]);assert(near(lastTop+lastH,377),'the grid ends 6 above the money')
     for i,x in ipairs(b) do
         assert(x.Slot.alignment.X==1 and x.Slot.anchors.Minimum.X==0.5 and x.Slot.z==0,'anchored as the money')
-        assert(x.Text_Money.fontSize==14,'smaller count')
-        assert(x.coin.Slot.size.X==26 and x.coin.Slot.size.Y==26,'smaller picture')
-        if i<13 then
-            assert(x.coin.tex==E.textures[picture(i-1)],'the effigy\'s own item picture')
-            assert(x.coin.color.R==1 and x.coin.color.G==1 and x.coin.color.B==1,'in its own colours')
-        else
+        assert(x.Text_Money.fontSize==14,'count 2 smaller than the money\'s 16')
+        assert(x.coin.Slot.size.X==25 and x.coin.Slot.size.Y==25,'smaller picture')
+        if i==1 then
             assert(x.coin.tex and x.coin.tex.name=='note' and x.coin.color.G==0.58,'the notes: our picture, in the coin\'s blue')
             assert(#E.imports==1 and E.imports[1]:match('[/\\]Icons[/\\]collection%-note%.png$'),'imported from the Icons folder')
+        else
+            local kind=i==2 and 0 or i==3 and 12 or i-3
+            assert(x.coin.tex==E.textures[picture(kind)],'the effigy\'s own item picture, box '..i)
+            assert(x.coin.color.R==1 and x.coin.color.G==1 and x.coin.color.B==1,'in its own colours')
         end
     end
-    -- the stats box moved up 24 and shortened by 70; the real money row untouched
-    local st=w.Canvas_StatusPoint.Slot;assert(st.position.Y==264 and st.size.Y==310 and st.position.X==-20 and st.size.X==307,'stats moved')
-    assert(w.WBP_MainMenu_Money.Text_Money.text==nil and w.WBP_MainMenu_Money.coin.tex==nil,'the real money row untouched')
-    assert(logged('Collection: effigies 6/407, notes 2/64 (CapturePower 3/155, HungerReduction 0/30,')==1,'result line, Mimog left out')
+    -- the stats box moved up 40 and shortened by 40, its Confirm/Cancel panel up 40; the money as wide as the grid
+    local st=w.Canvas_StatusPoint.Slot;assert(st.position.Y==248 and st.size.Y==340 and st.position.X==-20 and st.size.X==307,'stats moved')
+    assert(w.panel.Slot.Padding.Top==0,'Confirm/Cancel moved up as much')
+    local ms=w.WBP_MainMenu_Money.Slot;assert(ms.size.X==290 and ms.size.Y==32 and ms.position.X==780 and ms.position.Y==415,'money stretched')
+    assert(w.WBP_MainMenu_Money.Text_Money.text==nil and w.WBP_MainMenu_Money.coin.tex==nil,'the money\'s content untouched')
+    assert(logged('Collection: effigies 6/407, notes 2/64, Mimog 9 (CapturePower 3/155, HungerReduction 0/30,')==1,'result line')
     assert(logged('RainbowPassiveRate 2/4)')==1,'every kind in the result line')
+    assert(logged('Collection: Mimog 2 kept + 7 spent (rank 3) = 9; Lifmunk the same way: 1 kept + 37 spent = 38, picked up 3')==1,'how Mimog was counted, with the Lifmunk check')
     -- the 600 ms pass leaves the same window alone
-    run(600);assert(#boxes(w)==13 and #E.created==13,'no second grid')
-    assert(st.position.Y==264 and st.size.Y==310,'stats moved once')
-    assert(logged('Collection:')==1,'one result line per window')
+    run(600);assert(#boxes(w)==14 and #E.created==14,'no second grid')
+    assert(st.position.Y==248 and st.size.Y==340 and w.panel.Slot.Padding.Top==0,'moved once')
+    assert(logged('Collection: effigies')==1,'one result line per window')
 end
 
 -- 2. UpdateMoney: our boxes get their count back; the real money row is never written
@@ -175,38 +208,43 @@ do
     load();E.record=record({CapturePower={true}},{})
     local w=window();E.notify(w);run(100)
     local b=boxes(w);assert(E.hook,'hook set once the money class is there')
-    b[1].Text_Money.text='123456';E.hook({get=function() return b[1] end})
-    assert(b[1].Text_Money.text=='1/155','Lifmunk count back after the game wrote money in it')
-    b[13].Text_Money.text='123456';E.hook({get=function() return b[13] end});assert(b[13].Text_Money.text=='0/64','notes back')
+    b[2].Text_Money.text='123456';E.hook({get=function() return b[2] end})
+    assert(b[2].Text_Money.text=='1/155','Lifmunk count back after the game wrote money in it')
+    b[1].Text_Money.text='123456';E.hook({get=function() return b[1] end});assert(b[1].Text_Money.text=='0/64','notes back')
+    b[3].Text_Money.text='123456';E.hook({get=function() return b[3] end});assert(b[3].Text_Money.text=='0','Mimog back')
     local before=E.writes;E.hook({get=function() return w.WBP_MainMenu_Money end})
     assert(E.writes==before,'real money row not written')
     -- an object at the address of one of our boxes, but named as the game's money row, is not ours
-    local impostor=moneyRow('WBP_MainMenu_Money');impostor.address=b[2].address
+    local impostor=moneyRow('WBP_MainMenu_Money');impostor.address=b[4].address
     before=E.writes;E.hook({get=function() return impostor end});assert(E.writes==before,'name check')
     -- a box given back by the game is not written
-    b[2].alive=false;before=E.writes;E.hook({get=function() return b[2] end});assert(E.writes==before,'dead box')
+    b[4].alive=false;before=E.writes;E.hook({get=function() return b[4] end});assert(E.writes==before,'dead box')
 end
 
 -- 3. Each new window gets its own grid and its pictures found again; a window whose record is not there yet waits
 do
     load();E.record=record({},{true})
-    local a=window();E.notify(a);run(100);run(600);assert(#boxes(a)==13 and E.loads==12,'first window, pictures loaded')
-    local b=window();E.notify(b);run(100);run(600);assert(#boxes(b)==13 and #E.created==26,'second window, its own grid')
-    assert(E.loads==12 and #E.imports==2,'loaded pictures found again; the notes\' imported again')
-    assert(boxes(b)[13].Text_Money.text=='1/64' and boxes(b)[1].Text_Money.text=='0/155','counts')
+    local a=window();E.notify(a);run(100);run(600);assert(#boxes(a)==14 and E.loads==13,'first window, pictures loaded')
+    local b=window();E.notify(b);run(100);run(600);assert(#boxes(b)==14 and #E.created==28,'second window, its own grid')
+    assert(E.loads==13 and #E.imports==2,'loaded pictures found again; the notes\' imported again')
+    assert(E.tableReads==1,'the rank table read once')
+    assert(boxes(b)[1].Text_Money.text=='1/64' and boxes(b)[2].Text_Money.text=='0/155' and boxes(b)[3].Text_Money.text=='0','counts')
     -- a picture collected since: loaded again
     E.textures[picture(3)].alive=false
-    local c=window();E.notify(c);run(100);assert(E.loads==13 and boxes(c)[4].coin.tex==E.textures[picture(3)] and boxes(c)[4].coin.tex.alive,'loaded again')
+    local c=window();E.notify(c);run(100)
+    local tex=boxes(c)[at(4)].coin.tex;assert(E.loads==14 and tex==E.textures[picture(3)] and tex.alive,'loaded again')
     E.record=nil
     local d=window();E.notify(d);run(100);assert(#boxes(d)==0 and d.Canvas_StatusPoint.Slot.position.Y==288,'no record: nothing yet, stats in place')
-    E.record=record({},{});run(600);assert(#boxes(d)==13,'made on the 600 ms pass')
+    assert(d.WBP_MainMenu_Money.Slot.size.X==240,'money as it is')
+    E.record=record({},{});run(600);assert(#boxes(d)==14,'made on the 600 ms pass')
 end
 
 -- 4. A class default is left alone; a window without its money row is left alone
 do
     load();E.record=record({},{})
     local d=window({flags=0x10});E.notify(d);run(100);run(600);assert(#boxes(d)==0 and d.Canvas_StatusPoint.Slot.position.Y==288,'class default')
-    local w=window();w.WBP_MainMenu_Money.alive=false;E.notify(w);run(100);assert(#E.created==0,'no money row')
+    local w=window();w.WBP_MainMenu_Money.alive=false;E.notify(w);run(100)
+    assert(#E.created==0 and w.Canvas_StatusPoint.Slot.position.Y==288,'no money row')
 end
 
 -- 5. An error is logged once and turns the count off until the game restarts
@@ -221,20 +259,23 @@ end
 -- 6. The money class not loaded yet: boxes still made, hook set at the next window that has it
 do
     load();E.record=record({},{});E.moneyLoaded=false
-    local w=window();E.notify(w);run(100);assert(#boxes(w)==13 and not E.hook,'boxes without the hook')
+    local w=window();E.notify(w);run(100);assert(#boxes(w)==14 and not E.hook,'boxes without the hook')
     E.moneyLoaded=true;local v=window();E.notify(v);run(100);assert(E.hook,'hook at the next window')
 end
 
--- 7. The stats box somewhere else (a game update): nothing moved, nothing shown, said once
+-- 7. The stats box or its Confirm/Cancel panel somewhere else (a game update): nothing moved, nothing shown, said once
 do
     load();E.record=record({},{})
     local w=window({statsTop=300});E.notify(w);run(100);run(600)
     assert(#boxes(w)==0 and #E.created==0 and w.Canvas_StatusPoint.Slot.position.Y==300,'left alone')
-    local v=window({statsTop=300});E.notify(v);run(100)
+    assert(w.panel.Slot.Padding.Top==40 and w.WBP_MainMenu_Money.Slot.size.X==240,'panel and money left alone')
+    local v=window({panelTop=24});E.notify(v);run(100)
+    assert(#boxes(v)==0 and v.Canvas_StatusPoint.Slot.position.Y==288 and v.panel.Slot.Padding.Top==24,'panel elsewhere: left alone')
     assert(logged('Collection: the stats box is not where this build of the game puts it')==1,'said once')
     -- already moved (by an earlier pass on the same window): taken as it is
-    local m=window({statsTop=264});m.Canvas_StatusPoint.Slot.size.Y=310;E.notify(m);run(100)
-    assert(#boxes(m)==13 and m.Canvas_StatusPoint.Slot.position.Y==264 and m.Canvas_StatusPoint.Slot.size.Y==310,'not moved twice')
+    local m=window({statsTop=248,statsHeight=340,panelTop=0});E.notify(m);run(100)
+    local st=m.Canvas_StatusPoint.Slot
+    assert(#boxes(m)==14 and st.position.Y==248 and st.size.Y==340 and m.panel.Slot.Padding.Top==0,'not moved twice')
 end
 
 -- 8. A picture missing: its box shows the count alone, said once
@@ -242,12 +283,27 @@ do
     load({path='/nowhere/Palished/Scripts/collection_count.lua'});E.record=record({},{})
     E.missing[picture(5)]=true
     local w=window();E.notify(w);run(100)
-    local b=boxes(w);assert(#b==13,'every box made')
-    assert(b[6].coin.visibility==1 and b[6].coin.tex==nil and b[6].Text_Money.text=='0/30','effigy without picture: count alone')
-    assert(b[13].coin.visibility==1 and b[13].coin.tex==nil and #E.imports==0,'notes without their file: count alone')
-    assert(b[5].coin.visibility==nil and b[5].coin.tex,'the others keep theirs')
+    local b=boxes(w);assert(#b==14,'every box made')
+    local glider=b[at(6)]
+    assert(glider.coin.visibility==1 and glider.coin.tex==nil and glider.Text_Money.text=='0/30','effigy without picture: count alone')
+    assert(b[1].coin.visibility==1 and b[1].coin.tex==nil and #E.imports==0,'notes without their file: count alone')
+    assert(b[at(5)].coin.visibility==nil and b[at(5)].coin.tex,'the others keep theirs')
     local v=window();E.notify(v);run(100)
     assert(logged('Collection: picture not found')==1 and logged('collection-note.png not found')==1,'each said once')
+end
+
+-- 9. Mimog's count unavailable: its box shows ?, said once; the rest as usual
+do
+    load();E.record=record({CapturePower={true}},{});E.keptFail='no such function'
+    local w=window();E.notify(w);run(100)
+    local b=boxes(w);assert(#b==14 and b[3].Text_Money.text=='?' and b[2].Text_Money.text=='1/155','Mimog ?, others counted')
+    local v=window();E.notify(v);run(100)
+    assert(logged('Collection: Mimog count unavailable, its box shows ?: ')==1 and logged('no such function')==1,'said once')
+    assert(logged('kept +')==0,'no count line without the count')
+    -- a rank the table does not know: the same
+    load();E.record=record({},{});E.ranks={[12]=93}
+    local x=window();E.notify(x);run(100);assert(boxes(x)[3].Text_Money.text=='?','unknown rank')
+    assert(logged('No cost for rank 93 of effigy kind 12')==1,'said')
 end
 
 realprint=nil

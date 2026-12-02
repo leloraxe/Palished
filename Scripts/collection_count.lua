@@ -3,22 +3,27 @@
 -- It keeps one flag per effigy picked up, in one list per kind of effigy (RelicObtainForInstanceFlag_<kind>), and one
 -- per note (NoteObtainForInstanceFlag). Spending effigies at the statue does not take a flag away.
 -- Totals: the effigies and notes placed on the world map, counted in the game's files (see EFFIGIES and NOTES below).
+-- Mimog effigies are not picked up in the world but given for the Pals caught, so they have no flag and no total:
+-- their box shows how many were obtained, the ones kept plus the ones spent at the statue (see obtained below).
 -- A grid of boxes above the money, made from the game's own money row (WBP_MainMenu_Money) so they look the same:
--- the effigy's own item picture where the coin is, "picked/total" where the money is. Lifmunk's "155/155" needs the
--- whole width; the eleven other kinds and the notes go three to a row under it. The notes have no picture in the game
--- (they are terminals): theirs is Icons/collection-note.png, in the coin's blue.
--- To make room, the stats box moves up into the space under the gauge and loses the empty bottom under its last row.
--- Writes its boxes and the stats box's place; the game's money row is left as it is.
+-- the effigy's own item picture where the coin is, "picked/total" where the money is. Top line: the notes, then
+-- Lifmunk over two thirds (its "155/155" needs them); under it Mimog and the eleven other kinds, three to a line.
+-- The notes have no picture in the game (they are terminals): theirs is Icons/collection-note.png, in the coin's blue.
+-- To make room, the stats box moves up into the space under the gauge and loses the empty bottom under its last row;
+-- the stats' Confirm and Cancel buttons (shown while spending points) move up with it. The money is stretched to the
+-- grid's width. Writes its boxes, those places and the money's width; the money's own content is left as it is.
 local INVENTORY = "/Game/Pal/Blueprint/UI/UserInterface/MainMenu/InventoryEquipment/WBP_InventoryEquipment.WBP_InventoryEquipment_C"
 local MONEY = "/Game/Pal/Blueprint/UI/UserInterface/MainMenu/WBP_MainMenu_Money.WBP_MainMenu_Money_C"
 local UPDATE = MONEY .. ":UpdateMoney"
 local UTILITY = "/Script/Pal.Default__PalUtility"
 local WIDGETS = "/Script/UMG.Default__WidgetBlueprintLibrary"
 local RENDERING = "/Script/Engine.Default__KismetRenderingLibrary"
+local OPERATION = "/Script/Pal.Default__PalCharacterStatusOperation"
+local RANKS = "/Game/Pal/DataTable/Player/DT_PlayerStatusRankMasterDataTable.DT_PlayerStatusRankMasterDataTable"
 local PICTURES = "/Game/Others/InventoryItemIcon/Texture/"
--- EPalRelicType, its item's picture (the item list's rows Relic, Relic_01 ... follow the kinds' order), and how many
--- the world holds: every effigy actor of the world map's cells and of every other map (build 25246127,
--- Pal-Windows.pak of 2026-09-16). MoveSpeed (Mimog, Relic_12) is left out: none is placed in the world.
+-- EPalRelicType (its value is the place in this list, from 0), its item's picture (the item list's rows Relic,
+-- Relic_01 ... follow the kinds' order), and how many the world holds: every effigy actor of the world map's cells
+-- and of every other map (build 25246127, Pal-Windows.pak of 2026-09-16).
 local EFFIGIES = {
     {"CapturePower", "T_itemicon_Relic", 155}, -- Lifmunk
     {"HungerReduction", "T_itemicon_Relic_01", 30},
@@ -33,25 +38,38 @@ local EFFIGIES = {
     {"ExpBonus", "T_itemicon_Relic_10", 4},
     {"RainbowPassiveRate", "T_itemicon_Relic_11", 4},
 }
+local MIMOG = {"MoveSpeed", "T_itemicon_Relic_12", nil, kind = 12} -- none in the world
 local NOTES = 64 -- one for each row of the game's note list (DT_NoteMasterDataTable), all placed in the world
 -- A game update that places more leaves these numbers behind.
 
--- In the inventory's units. The grid runs from the stats rows' left edge to the money's right edge (490 to 780).
+-- In the inventory's units. The grid and the money run from the stats rows' left edge to the money's right edge
+-- (490 to 780).
 local WIDTH, COLUMNS, LINES = 290, 3, 5
-local ROW, GAP = 28, 6 -- as tall as a stats row; GAP between boxes and between the grid and the money
+local ROW, GAP = 27, 6 -- GAP between boxes and between the grid and the money
 local CELL = (WIDTH - (COLUMNS - 1) * GAP) / COLUMNS
-local ICON, FONT = 26, 14 -- the money's are 30 and 16: "30/30" then fits beside its picture in a third
+local ICON, FONT = 25, 14 -- the money's are 30 and 16: "30/30" then fits beside its picture in a third
 -- The stats box (Canvas_StatusPoint) as the game places it, and how far it moves up and shrinks. Its last row ends
--- 294 down; the Enhance Stats button hangs under its bottom edge.
-local STATS_TOP, STATS_HEIGHT, RAISE, SHRINK = 288, 380, 24, 70
+-- about 296 down; the Enhance Stats button hangs under its bottom edge, its "Use points" hint up to 32 above it. Up 40,
+-- the box's edge is 4 above the bottom of the buff timers under the gauge (36 above its place in the game), and its
+-- title, which starts 8 down, stays clear of them.
+local STATS_TOP, STATS_HEIGHT, RAISE, SHRINK = 288, 380, 40, 40
+-- The Confirm and Cancel buttons sit under the last stat row, PANEL below it (CanvasPanel_62 in the stats' list):
+-- moved up as much as the box shrinks, Cancel keeps the place of Enhance Stats, as in the game.
+local PANEL = 40
 local COLLAPSED = 1 -- ESlateVisibility
 
 local current = {} -- the inventory window that has our boxes: its address, and each box with the count it shows
 local hooked, utility, widgets, failure = false, nil, nil, nil
+local costs -- kind -> rank -> effigies that rank asks at the statue, read once from the game's rank table
 local said = {} -- log lines already written once
 local function valid(o) return o and o:IsValid() end
 local function log(s) print("[Palished] " .. tostring(s) .. "\n") end
 local function once(s) if not said[s] then said[s] = true; log(s) end end
+local function asset(path)
+    local o = StaticFindObject(path)
+    if not valid(o) then o = LoadAsset(path) end
+    if valid(o) then return o end
+end
 
 local function picked(flags)
     local n = 0
@@ -61,14 +79,52 @@ local function picked(flags)
     return n
 end
 
--- Each kind's effigies (in EFFIGIES' order) and the notes; nil while the record has not reached this client.
--- A note's flag is named after its row of the note list (the player's save, 2026-12-01), so a note counts once.
+-- Effigies of one kind obtained, as the game's own stats menu reads them (WBP_Buildup_Player_StatusContent): the
+-- ones kept (PalPlayerRecordData:GetRelicPossessNumByType) plus the ones spent at the statue, which are what the
+-- kind's current rank cost (PalCharacterStatusOperation:GetCurrentStatusRankByRelicTypeForLocalPlayer, and each
+-- rank's RequiredRelicNum in DT_PlayerStatusRankMasterDataTable). Also the parts, for the log.
+local function obtained(context, record, kind)
+    if not costs then
+        local ranks = asset(RANKS)
+        assert(ranks, "Unavailable: " .. RANKS)
+        local read = {}
+        ranks:ForEachRow(function(_, row)
+            local k = row.RelicType
+            read[k] = read[k] or {}
+            read[k][row.Rank] = row.RequiredRelicNum
+        end)
+        costs = read
+    end
+    local kept = record:GetRelicPossessNumByType(kind)
+    local rank = StaticFindObject(OPERATION):GetCurrentStatusRankByRelicTypeForLocalPlayer(context, kind)
+    local spent = 0
+    for r = 1, rank do
+        local cost = costs[kind] and costs[kind][r]
+        assert(cost, "No cost for rank " .. r .. " of effigy kind " .. kind)
+        spent = spent + cost
+    end
+    return kept + spent, kept, spent, rank
+end
+
+-- Each world kind's effigies picked up (in EFFIGIES' order), the notes, and Mimog's count (nil when the game would
+-- not give it, with a line for the log); nil while the record has not reached this client. A note's flag is named
+-- after its row of the note list (the player's save, 2026-12-01), so a note counts once.
 local function counts(context)
     local record = utility:GetLocalRecordData(context)
     if not valid(record) then return end
     local effigies = {}
     for i, e in ipairs(EFFIGIES) do effigies[i] = picked(record["RelicObtainForInstanceFlag_" .. e[1]]) end
-    return effigies, picked(record.NoteObtainForInstanceFlag)
+    local mimog, detail
+    local ok, err = pcall(function()
+        local n, kept, spent, rank = obtained(context, record, MIMOG.kind)
+        local all, lkept, lspent = obtained(context, record, 0)
+        mimog = n
+        detail = "Mimog " .. kept .. " kept + " .. spent .. " spent (rank " .. rank .. ") = " .. n
+            .. "; Lifmunk the same way: " .. lkept .. " kept + " .. lspent .. " spent = " .. all
+            .. ", picked up " .. effigies[1]
+    end)
+    if not ok then once("Collection: Mimog count unavailable, its box shows ?: " .. tostring(err)) end
+    return effigies, picked(record.NoteObtainForInstanceFlag), mimog, detail
 end
 
 -- One of our boxes, never the game's own money row: same address as one we made, and not the window's own name.
@@ -96,9 +152,8 @@ end
 -- been collected (the compass skull crashes of 2026-11-28, JEU.md). The box's image holds it while it is shown.
 local function effigyPicture(name)
     local path = PICTURES .. name .. "." .. name
-    local tex = StaticFindObject(path)
-    if not valid(tex) then tex = LoadAsset(path) end
-    if valid(tex) then return tex end
+    local tex = asset(path)
+    if tex then return tex end
     once("Collection: picture not found, its box shows the count alone: " .. path)
 end
 
@@ -120,10 +175,10 @@ local function notePicture(context)
     once("Collection: the engine refused " .. file)
 end
 
--- The coin is not a variable of the money row (only Text_Money is): it is found by name beside the count.
-local function child(canvas, name)
-    for i = 0, canvas:GetChildrenCount() - 1 do
-        local c = canvas:GetChildAt(i)
+-- A child of a panel, by name (the coin and the Confirm/Cancel panel are not variables of their widget).
+local function child(panel, name)
+    for i = 0, panel:GetChildrenCount() - 1 do
+        local c = panel:GetChildAt(i)
         if valid(c) and c:GetFName():ToString() == name then return c end
     end
 end
@@ -161,16 +216,26 @@ local function box(window, money, column, line, span, tex, white, shown)
     if white then coin:SetColorAndOpacity({R=1, G=1, B=1, A=1}) end
 end
 
--- Moves the stats box up and shortens it, once per window. False when it is not where this build of the game puts it.
-local function room(window)
+-- Makes the room, once per window: the stats box up and shorter, its Confirm/Cancel panel up as much, the money as
+-- wide as the grid. False, touching nothing, when the stats are not where this build of the game puts them.
+local function room(window, money)
     local stats = window.Canvas_StatusPoint
     local slot = valid(stats) and stats.Slot
-    if not valid(slot) then return false end
-    local at, size = slot:GetPosition(), slot:GetSize()
-    if at.Y == STATS_TOP - RAISE and size.Y == STATS_HEIGHT - SHRINK then return true end
-    if at.Y ~= STATS_TOP or size.Y ~= STATS_HEIGHT then return false end
-    slot:SetPosition({X=at.X, Y=at.Y - RAISE})
-    slot:SetSize({X=size.X, Y=size.Y - SHRINK})
+    local list = window.VerticalBox_StatusPointButton
+    local panel = valid(list) and child(list, "CanvasPanel_62")
+    local pad = panel and panel.Slot
+    if not valid(slot) or not valid(pad) then return false end
+    local at, size, gap = slot:GetPosition(), slot:GetSize(), pad.Padding.Top
+    local moved = at.Y == STATS_TOP - RAISE and size.Y == STATS_HEIGHT - SHRINK and gap == PANEL - SHRINK
+    if not moved and (at.Y ~= STATS_TOP or size.Y ~= STATS_HEIGHT or gap ~= PANEL) then return false end
+    if not moved then
+        slot:SetPosition({X=at.X, Y=at.Y - RAISE})
+        slot:SetSize({X=size.X, Y=size.Y - SHRINK})
+        local p = pad.Padding
+        pad:SetPadding({Left=p.Left, Top=PANEL - SHRINK, Right=p.Right, Bottom=p.Bottom})
+    end
+    local wide = money.Slot:GetSize()
+    if wide.X ~= WIDTH then money.Slot:SetSize({X=WIDTH, Y=wide.Y}) end
     return true
 end
 
@@ -184,9 +249,9 @@ local function show(window)
     local canvas = money:GetParent()
     if current.window == window:GetAddress() and valid(current[1] and current[1].widget)
         and current[1].widget:GetParent():GetAddress() == canvas:GetAddress() then return end
-    local effigies, notes = counts(window)
+    local effigies, notes, mimog, detail = counts(window)
     if not effigies then return end
-    if not room(window) then
+    if not room(window, money) then
         once("Collection: the stats box is not where this build of the game puts it; no room, nothing shown")
         return
     end
@@ -197,17 +262,22 @@ local function show(window)
     current = {window=window:GetAddress()}
     local sum, world, kinds = 0, 0, {}
     for i, e in ipairs(EFFIGIES) do
-        local shown = effigies[i] .. "/" .. e[3]
-        local n = i - 2 -- Lifmunk alone on the top line, the others three to a line under it
-        if i == 1 then box(window, money, 0, 0, COLUMNS, effigyPicture(e[2]), true, shown)
-        else box(window, money, n % COLUMNS, 1 + n // COLUMNS, 1, effigyPicture(e[2]), true, shown) end
         sum, world = sum + effigies[i], world + e[3]
-        kinds[#kinds + 1] = e[1] .. " " .. shown
+        kinds[#kinds + 1] = e[1] .. " " .. effigies[i] .. "/" .. e[3]
     end
-    local n = #EFFIGIES - 1 -- the notes, in the last place
-    box(window, money, n % COLUMNS, 1 + n // COLUMNS, 1, notePicture(window), false, notes .. "/" .. NOTES)
-    log("Collection: effigies " .. sum .. "/" .. world .. ", notes " .. notes .. "/" .. NOTES .. " ("
-        .. table.concat(kinds, ", ") .. ")")
+    -- top line: the notes, then Lifmunk over the two other thirds
+    box(window, money, 0, 0, 1, notePicture(window), false, notes .. "/" .. NOTES)
+    box(window, money, 1, 0, COLUMNS - 1, effigyPicture(EFFIGIES[1][2]), true, effigies[1] .. "/" .. EFFIGIES[1][3])
+    -- under it, three to a line: Mimog, then the other kinds in the game's order
+    box(window, money, 0, 1, 1, effigyPicture(MIMOG[2]), true, mimog and tostring(mimog) or "?")
+    for i = 2, #EFFIGIES do
+        local n = i - 1 -- Mimog is place 0
+        box(window, money, n % COLUMNS, 1 + n // COLUMNS, 1, effigyPicture(EFFIGIES[i][2]), true,
+            effigies[i] .. "/" .. EFFIGIES[i][3])
+    end
+    log("Collection: effigies " .. sum .. "/" .. world .. ", notes " .. notes .. "/" .. NOTES .. ", Mimog "
+        .. (mimog or "?") .. " (" .. table.concat(kinds, ", ") .. ")")
+    if detail then log("Collection: " .. detail) end
 end
 
 return function(later)
@@ -226,5 +296,5 @@ return function(later)
     local world = 0
     for _, e in ipairs(EFFIGIES) do world = world + e[3] end
     log("Loaded: effigies of each kind and notes picked up, out of the world's " .. world .. " and " .. NOTES
-        .. ", above the money in the inventory")
+        .. ", and Mimog effigies obtained, above the money in the inventory")
 end
