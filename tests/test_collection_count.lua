@@ -124,7 +124,7 @@ do
         assert(x.IconMoney.visibility==1,'coin hidden')
     end
     assert(w.WBP_MainMenu_Money.Text_Money.text==nil and w.WBP_MainMenu_Money.IconMoney.visibility==nil,'the real money row untouched')
-    assert(logged('Collection: effigies 4 / '..TE..', notes 2 / '..TN)==1,'result line')
+    assert(logged('Collection: effigies 4 / '..TE..', notes 2 / '..TN..' (effigies by kind: CapturePower 3, SwimSpeed 1)')==1,'result line')
     -- the 600 ms pass leaves the same window alone
     run(600);assert(#rows(w)==2 and #E.created==2,'no second pair')
     assert(logged('Collection:')==1,'one result line per window')

@@ -36,13 +36,18 @@ local function picked(flags)
     return n
 end
 
--- Effigies of every kind, then notes; nil while the record has not reached this client.
+-- Effigies of every kind, notes, and the effigies by kind for the log; nil while the record has not reached this
+-- client. A note's flag is named after its row of the note list (the player's save, 2026-12-01), so a note counts once.
 local function counts(context)
     local record = utility:GetLocalRecordData(context)
     if not valid(record) then return end
-    local effigies = 0
-    for _, kind in ipairs(KINDS) do effigies = effigies + picked(record["RelicObtainForInstanceFlag_" .. kind]) end
-    return effigies, picked(record.NoteObtainForInstanceFlag)
+    local effigies, kinds = 0, {}
+    for _, kind in ipairs(KINDS) do
+        local n = picked(record["RelicObtainForInstanceFlag_" .. kind])
+        effigies = effigies + n
+        if n > 0 then kinds[#kinds + 1] = kind .. " " .. n end
+    end
+    return effigies, picked(record.NoteObtainForInstanceFlag), table.concat(kinds, ", ")
 end
 
 -- One of our rows, never the game's own money row: same address as one we made, and not the window's own name.
@@ -104,7 +109,7 @@ local function show(window)
     local canvas = money:GetParent()
     if current.window == window:GetAddress() and valid(current[1] and current[1].widget)
         and current[1].widget:GetParent():GetAddress() == canvas:GetAddress() then return end
-    local effigies, notes = counts(window)
+    local effigies, notes, kinds = counts(window)
     if not effigies then return end
     if not hooked and valid(StaticFindObject(UPDATE)) then
         RegisterHook(UPDATE, after)
@@ -113,7 +118,8 @@ local function show(window)
     current = {window=window:GetAddress()}
     row(window, money, 2, "Effigies", effigies .. " / " .. TOTAL.effigies)
     row(window, money, 1, "Notes", notes .. " / " .. TOTAL.notes)
-    log("Collection: effigies " .. effigies .. " / " .. TOTAL.effigies .. ", notes " .. notes .. " / " .. TOTAL.notes)
+    log("Collection: effigies " .. effigies .. " / " .. TOTAL.effigies .. ", notes " .. notes .. " / " .. TOTAL.notes
+        .. " (effigies by kind: " .. (kinds == "" and "none" or kinds) .. ")")
 end
 
 return function(later)
