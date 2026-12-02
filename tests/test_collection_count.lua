@@ -33,6 +33,8 @@ local function slot(t) local s=obj(t)
     return s end
 local function canvas(name) local c=obj({name=name,children={}})
     function c:AddChildToCanvas(w) E.writes=E.writes+1;self.children[#self.children+1]=w;w.parent=self;w.Slot=slot({});return w.Slot end
+    function c:GetChildrenCount() return #self.children end
+    function c:GetChildAt(i) return self.children[i+1] end
     return c end
 local function text(name) local t=obj({name=name,Font={size=16}})
     function t:SetText(v) E.writes=E.writes+1;self.text=v end
@@ -41,8 +43,8 @@ local function text(name) local t=obj({name=name,Font={size=16}})
 -- a money row as the game makes it: coin and count in one canvas
 local function moneyRow(name)
     local m=obj({name=name});local inner=canvas('CanvasPanel_12')
-    m.IconMoney=obj({name='IconMoney'});m.Text_Money=text('Text_Money')
-    inner:AddChildToCanvas(m.IconMoney);inner:AddChildToCanvas(m.Text_Money)
+    local coin=obj({name='IconMoney'});m.Text_Money=text('Text_Money');m.coin=coin
+    inner:AddChildToCanvas(coin);inner:AddChildToCanvas(m.Text_Money) -- the coin is no variable of the row (as in the game)
     m.WidgetTree=obj({name='WidgetTree'})
     function m:GetClass() return E.moneyClass end
     return m
@@ -104,7 +106,7 @@ local function run(ms) local keep={} for _,j in ipairs(E.jobs) do if j.ms==ms th
     for _,j in ipairs(E.jobs) do if j.ms~=ms then end end E.jobs=keep end
 local function logged(t) local n=0 for _,l in ipairs(E.logs) do if l:find(t,1,true) then n=n+1 end end return n end
 local function rows(w) local r={} for _,c in ipairs(w.root.children) do if c~=w.WBP_MainMenu_Money then r[#r+1]=c end end return r end
-local function title(row) for _,c in ipairs(row.IconMoney.parent.children) do if c.name=='PalishedCollectionTitle' then return c.text end end end
+local function title(row) for _,c in ipairs(row.Text_Money.parent.children) do if c.name=='PalishedCollectionTitle' then return c.text end end end
 
 -- 1. Load line; an inventory window gets two rows above its money, every kind of effigy added up, false flags left out
 do
@@ -121,9 +123,9 @@ do
     assert(effigies.Slot.position.Y==415-80,'effigies above the notes')
     for _,x in ipairs(r) do
         assert(x.Slot.size.X==240 and x.Slot.size.Y==32 and x.Slot.alignment.X==1 and x.Slot.anchors.Minimum.X==0.5,'same box as the money')
-        assert(x.IconMoney.visibility==1,'coin hidden')
+        assert(x.coin.visibility==1,'coin hidden')
     end
-    assert(w.WBP_MainMenu_Money.Text_Money.text==nil and w.WBP_MainMenu_Money.IconMoney.visibility==nil,'the real money row untouched')
+    assert(w.WBP_MainMenu_Money.Text_Money.text==nil and w.WBP_MainMenu_Money.coin.visibility==nil,'the real money row untouched')
     assert(logged('Collection: effigies 4 / '..TE..', notes 2 / '..TN..' (effigies by kind: CapturePower 3, SwimSpeed 1)')==1,'result line')
     -- the 600 ms pass leaves the same window alone
     run(600);assert(#rows(w)==2 and #E.created==2,'no second pair')

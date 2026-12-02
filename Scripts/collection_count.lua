@@ -71,9 +71,20 @@ local function after(context)
     end
 end
 
+-- The coin is not a variable of the money row (only Text_Money is): it is found by name beside the count.
+local function child(canvas, name)
+    for i = 0, canvas:GetChildrenCount() - 1 do
+        local c = canvas:GetChildAt(i)
+        if valid(c) and c:GetFName():ToString() == name then return c end
+    end
+end
+
 local function row(window, money, above, title, shown)
     local copy = widgets:Create(window, money:GetClass(), utility:GetLocalPlayerController(window))
-    assert(valid(copy) and valid(copy.Text_Money) and valid(copy.IconMoney), "Could not create a collection row")
+    assert(valid(copy) and valid(copy.Text_Money), "Could not create a collection row")
+    local inner = copy.Text_Money:GetParent()
+    local coin = valid(inner) and child(inner, "IconMoney")
+    assert(coin, "No coin in the money row")
     local r = {widget=copy, shown=shown}
     current[#current + 1] = r
     local place, slot = money.Slot, money:GetParent():AddChildToCanvas(copy)
@@ -85,11 +96,10 @@ local function row(window, money, above, title, shown)
     slot:SetZOrder(place:GetZOrder())
     copy:SetVisibility(SEEN)
     -- the title, in the money's own font, where the coin is
-    local coin = copy.IconMoney
     coin:SetVisibility(COLLAPSED)
     local label = StaticConstructObject(StaticFindObject(TEXTBLOCK), copy.WidgetTree, FName("PalishedCollectionTitle"))
     assert(valid(label), "Could not create a collection title")
-    local corner = coin:GetParent():AddChildToCanvas(label)
+    local corner = inner:AddChildToCanvas(label)
     corner:SetAnchors({Minimum={X=0, Y=0.5}, Maximum={X=0, Y=0.5}})
     corner:SetAlignment({X=0, Y=0.5})
     corner:SetPosition({X=10, Y=0})
