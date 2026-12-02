@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-9 -9 82 82" width="64" height="64">
+  <!-- Note: a sheet with a folded corner and three lines. White; the game tints it like its money icon. -->
+  <g fill="#fff">
+    <path fill-rule="evenodd" d="M14 6 H37 V21 H50 V58 H14 Z
+      M20.5 28 H43.5 V31.5 H20.5 Z M20.5 37 H43.5 V40.5 H20.5 Z M20.5 46 H36 V49.5 H20.5 Z"/>
+    <path d="M40.5 6 L50 15.5 V17.5 H40.5 Z"/>
+  </g>
+</svg>
