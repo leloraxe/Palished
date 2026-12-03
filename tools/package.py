@@ -3,7 +3,7 @@ import hashlib
 import zipfile
 root=Path(__file__).resolve().parents[1]
 files=['config.lua','Scripts/main.lua','Scripts/settings.lua','Scripts/durability.lua','Scripts/equipment_layout.lua','Scripts/unarmed.lua','Scripts/craft_ring.lua','Scripts/craft_time.lua',
-       'Scripts/supply_markers.lua','Scripts/boss_markers.lua','Scripts/bed_count.lua','Scripts/collection_count.lua','Scripts/config_file.lua','Scripts/settings_tab.lua','Icons/supply-crate.png','Icons/supply-meteorite.png','Icons/collection-note.png','Pictures/settings-hud.png','Pictures/settings-compass.png','Pictures/settings-beds.png','Pictures/settings-effigies-all.png','Pictures/settings-effigies-off.png','enabled.txt','INSTALL.txt','LICENSE.txt']
+       'Scripts/supply_markers.lua','Scripts/boss_markers.lua','Scripts/bed_count.lua','Scripts/collection_count.lua','Scripts/config_file.lua','Scripts/settings_tab.lua','Icons/supply-crate.png','Icons/supply-meteorite.png','Icons/collection-note.png','Pictures/settings-hud.png','Pictures/settings-compass.png','Pictures/settings-effigies-all.png','Pictures/settings-effigies-off.png','enabled.txt','INSTALL.txt','LICENSE.txt']
 out=root/'build/Palished-1.3.1-beta.zip'
 out.parent.mkdir(exist_ok=True)
 with zipfile.ZipFile(out,'w',zipfile.ZIP_DEFLATED) as z:

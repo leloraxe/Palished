@@ -47,7 +47,7 @@ local SECTIONS = {
     {"Workbenches", {"craftRing", "craftTime"}},
     {"Inventory", {"equipmentLayout", "collectionCount"}, picture = "effigies"},
     {"Compass and map", {"compassSupplyDrops", "compassBosses"}, picture = "settings-compass"},
-    {"Base", {"bedCount"}, picture = "settings-beds"},
+    {"Base", {"bedCount"}}, -- no picture: the label says enough (PK)
 }
 local RENDERING = "/Script/Engine.Default__KismetRenderingLibrary"
 local CENTER = 2 -- EHorizontalAlignment

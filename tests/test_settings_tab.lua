@@ -21,7 +21,7 @@ local function put(text) local f=assert(io.open(dir..'/config.lua','w'));f:write
 local function get() local f=io.open(dir..'/config.lua');local t=f:read('a');f:close();return t end
 local SHIPPED=assert(io.open(root..'config.lua')):read('a')
 assert(os.execute('mkdir -p "'..dir..'/Pictures"'))
-for _,name in ipairs({'settings-hud','settings-compass','settings-beds','settings-effigies-all','settings-effigies-compact','settings-effigies-off'}) do
+for _,name in ipairs({'settings-hud','settings-compass','settings-effigies-all','settings-effigies-compact','settings-effigies-off'}) do
     local f=assert(io.open(dir..'/Pictures/'..name..'.png','w'));f:write('png');f:close()
 end
 
@@ -215,8 +215,8 @@ do
     assert(titles(box)=='Repair bench,HUD,Workbenches,Inventory,Compass and map,Base','sections in order')
     local hud=named(box,'PalishedSection2');assert(hud.font==18 and hud.Slot.Padding.Top==6,'titles in the Common titles\' style')
     local pic=named(box,'PalishedPicture2');assert(pic.texture.name=='settings-hud' and pic.Slot.HorizontalAlignment==2,'HUD picture, centred')
-    assert(named(box,'PalishedPicture5').texture.name=='settings-compass' and named(box,'PalishedPicture6').texture.name=='settings-beds','compass and beds pictures')
-    assert(not named(box,'PalishedPicture1') and not named(box,'PalishedPicture3'),'no picture where the words are enough')
+    assert(named(box,'PalishedPicture5').texture.name=='settings-compass','compass picture')
+    assert(not named(box,'PalishedPicture1') and not named(box,'PalishedPicture3') and not named(box,'PalishedPicture6'),'no picture where the words are enough')
     local rows=rowsOf(box);assert(#rows==10,'ten rows')
     for i,r in ipairs(rows) do assert(r.interactable and r.Slot.Padding.Bottom==4 and r.BP_PalTextBlock_Name.text~=nil,'row '..i..' like the game\'s') end
     assert(rows[1].BP_PalTextBlock_Name.text:find('Repair keys',1,true),'repair keys first')
@@ -338,9 +338,9 @@ do
     assert(ours(page).children[1].children[2].font==16,'already larger: kept')
     load();window,tab,page=settings({noTips=true});E.notify(page);run(100)
     assert(named(ours(page),'PalishedNote').text:find('next time',1,true),'plain note')
-    os.remove(dir..'/Pictures/settings-beds.png')
+    os.remove(dir..'/Pictures/settings-compass.png')
     load();window,tab,page=settings();E.notify(page);run(100)
-    assert(named(ours(page),'PalishedPicture6').visibility==1 and logged('Palished tab: picture not found')==1,'missing picture collapsed, said')
+    assert(named(ours(page),'PalishedPicture5').visibility==1 and logged('Palished tab: picture not found')==1,'missing picture collapsed, said')
 end
 
 os.execute('rm -rf "'..dir..'"')
