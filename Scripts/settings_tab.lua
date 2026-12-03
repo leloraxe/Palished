@@ -1,5 +1,8 @@
--- A "Palished" tab in the game's Settings, Game Settings, after Common, Keyboard and Controller Pad: one row of the
--- game's own kind (WBP_OptionSettings_ListContent) per feature, ON/OFF, and the effigy display (All, Compact, Off).
+-- A "Palished" tab in the game's Settings, Game Settings, after Common, Keyboard and Controller Pad, laid out as the
+-- Common tab: the note in the game's yellow tips box, then a section per part of the game, each with the game's title,
+-- a picture where the words are not enough (as the game's Aim section), and one row of the game's own kind
+-- (WBP_OptionSettings_ListContent) per feature, ON/OFF, or All/Compact/Off for the effigy display, whose picture
+-- follows the choice. Pictures: Pictures/settings-*.png beside the scripts, PK's in-game captures.
 -- How the game does it (WBP_OptionSettings, WBP_OptionSettings_Tab, WBP_Control_Settings, read in the game's files on
 -- 2026-12-03): the Game Settings page (WBP_Control_Settings) keeps its panels in VerticalBoxs and the row that takes the
 -- focus in FirstRows, and SwitchPanel(i) shows VerticalBoxs[i]; the tab bar (WBP_OptionSettings_Tab) keeps its buttons in
@@ -21,21 +24,33 @@ local CHANGES = {ROOT .. "WBP_OptionSettings_ListContentSwitch.WBP_OptionSetting
     ROOT .. "WBP_OptionSettings_ListContentLR.WBP_OptionSettings_ListContentLR_C:ExecuteUbergraph_WBP_OptionSettings_ListContentLR"}
 local WIDGETS = "/Script/UMG.Default__WidgetBlueprintLibrary"
 local UTILITY = "/Script/Pal.Default__PalUtility"
-local VERTICAL = "/Script/UMG.VerticalBox"
 local NAME = "Palished"
-local NOTE = "Changes apply the next time Palworld starts; the effigy display changes at once."
-local ROWS = {
-    {"repairKeys", "Repair keys: R and Ctrl+R at the repair bench"},
-    {"durabilityBar", "Durability bar in the weapon tile"},
-    {"unarmedTile", "Fist icon when you choose bare hands"},
-    {"equipmentLayout", "Aligned equipment columns"},
-    {"craftRing", "Smooth craft ring over workbenches"},
-    {"craftTime", "Time left at workbenches"},
-    {"compassSupplyDrops", "Supply drop pictures on the compass and the map"},
-    {"compassBosses", "Nearby bosses on the compass"},
-    {"bedCount", "Bed count leaves out Pals that never sleep"},
-    {"collectionCount", "Effigies and notes above the money", choices = {"All", "Compact", "Off"}},
+local VERTICAL, IMAGE, OVERLAY = "/Script/UMG.VerticalBox", "/Script/UMG.Image", "/Script/UMG.Overlay"
+local NOTE = "Palished: changes apply the next time Palworld starts; the effigy display changes at once."
+local LABELS = {
+    repairKeys = "Repair keys: R and Ctrl+R at the repair bench",
+    durabilityBar = "Durability bar in the weapon tile",
+    unarmedTile = "Fist icon when you choose bare hands",
+    equipmentLayout = "Aligned equipment columns",
+    craftRing = "Smooth craft ring over workbenches",
+    craftTime = "Time left at workbenches",
+    compassSupplyDrops = "Supply drop pictures on the compass and the map",
+    compassBosses = "Nearby bosses on the compass",
+    bedCount = "Bed count leaves out Pals that never sleep",
+    collectionCount = "Effigies and notes above the money",
 }
+local CHOICES = {collectionCount = {"All", "Compact", "Off"}}
+-- picture: a file of Pictures/, or "effigies" for the one that follows the effigy display
+local SECTIONS = {
+    {"Repair bench", {"repairKeys"}},
+    {"HUD", {"durabilityBar", "unarmedTile"}, picture = "settings-hud"},
+    {"Workbenches", {"craftRing", "craftTime"}},
+    {"Inventory", {"equipmentLayout", "collectionCount"}, picture = "effigies"},
+    {"Compass and map", {"compassSupplyDrops", "compassBosses"}, picture = "settings-compass"},
+    {"Base", {"bedCount"}, picture = "settings-beds"},
+}
+local RENDERING = "/Script/Engine.Default__KismetRenderingLibrary"
+local CENTER = 2 -- EHorizontalAlignment
 local COLLAPSED, SELF = 1, 4 -- ESlateVisibility
 
 local pages = {} -- page address -> {page, box, rows = {name -> row}, index}
@@ -73,6 +88,40 @@ local function append(array, value)
         "could not add to the game's list")
     return n -- the 0-based index the game uses
 end
+-- The game's minimum font size (Settings, Common, "Minimum font size": 0, 12, 16 or 18); 0 when it cannot be read.
+local function minimum(context)
+    local ok, size = pcall(function()
+        return StaticFindObject(UTILITY):GetOptionSubsystem(context):GetUISettings().MinFontSize
+    end)
+    return ok and type(size) == "number" and size or 0
+end
+
+-- A picture of Pictures/, imported for this page; nil (said once) when absent or refused.
+local function import(context, name)
+    local source = debug.getinfo(1, "S").source:gsub("^@", "")
+    local root, sep = source:match("^(.*)([/\\])[Ss]cripts[/\\][^/\\]+$")
+    local file = root and root .. sep .. "Pictures" .. sep .. name .. ".png"
+    local f = file and io.open(file, "rb")
+    if not f then once("Palished tab: picture not found: " .. tostring(file)); return end
+    f:close()
+    local lib = StaticFindObject(RENDERING)
+    local tex = valid(lib) and lib:ImportFileAsTexture2D(context, file)
+    if valid(tex) then return tex end
+    once("Palished tab: the engine refused " .. file)
+end
+
+-- The effigy picture for the display chosen in its row; imported again if the engine let the texture go (JEU.md).
+local function effigies(p)
+    local e = p.effigies
+    if not e or not valid(e.image) then return end
+    local word = Config.DISPLAYS[p.byKey.collectionCount.row.WBP_OptionSettings_ListContentLR.Current + 1] or "all"
+    if not valid(e.textures[word]) then e.textures[word] = import(p.page, "settings-effigies-" .. word) end
+    local tex = e.textures[word]
+    if not tex then e.image:SetVisibility(COLLAPSED); return end
+    e.image:SetBrushFromTexture(tex, true)
+    e.image:SetVisibility(SELF)
+end
+
 local function choice(row, values)
     local key, r = row.key, row.row
     if row.choices then
@@ -95,18 +144,21 @@ local function fill(p, values)
         end
     end
     p.filling = false
+    effigies(p)
 end
 
--- Our panel on a Game Settings page: a box like the Common one, with a title, the note and our rows.
+-- Our panel on a Game Settings page: a box like the Common one; the note in the Common panel's tips box; then each
+-- section: its title in the Common titles' style, its picture, its rows.
 local function build(page)
     if pages[page:GetAddress()] then return true end
     local common = page.VerticalBox_Common
     assert(valid(common), "No Common panel on the Game Settings page")
     if #page.VerticalBoxs < 2 or #page.FirstRows ~= #page.VerticalBoxs then return false end -- its Construct has not run yet
     local root = common:GetParent()
+    local tree = page.WidgetTree
     local widgets = StaticFindObject(WIDGETS)
     local pc = StaticFindObject(UTILITY):GetLocalPlayerController(page)
-    local box = StaticConstructObject(StaticFindObject(VERTICAL), page.WidgetTree, FName("VerticalBox_Palished"))
+    local box = StaticConstructObject(StaticFindObject(VERTICAL), tree, FName("VerticalBox_Palished"))
     assert(valid(box), "Could not make the Palished panel")
     local slot, place = root:AddChildToCanvas(box), common.Slot
     slot:SetAnchors(place:GetAnchors())
@@ -115,34 +167,78 @@ local function build(page)
     slot:SetAutoSize(place:GetAutoSize())
     slot:SetZOrder(place:GetZOrder())
     box:SetVisibility(COLLAPSED)
-    -- the title and the note, in the style of the Common panel's own title
+    local least = minimum(page)
     local header = child(common, "BP_PalTextBlock_C_1")
     local textClass = valid(header) and header:GetClass() or LoadAsset(TEXT)
-    local function line(name, s, size)
-        local t = StaticConstructObject(textClass, page.WidgetTree, FName(name))
+    local function line(name, s)
+        local t = StaticConstructObject(textClass, tree, FName(name))
         assert(valid(t), "Could not make a Palished title")
         local s2 = box:AddChildToVerticalBox(t)
         if valid(header) then
             t:SetFont(header.Font)
-            if size then t.Font.Size = size; t:SetFont(t.Font) end
             t:SetColorAndOpacity(header.ColorAndOpacity)
             s2:SetPadding(header.Slot.Padding)
         end
         t:SetText(FText(s))
+        return t
     end
-    line("PalishedTitle", NAME)
-    line("PalishedNote", NOTE, 14)
-    local p = {page = page, box = box, rows = {}}
+    -- the note, in a copy of the Common panel's yellow tips box (its background, icon and text); else a plain line
+    local tips = child(common, "Overlay_Language_Tips")
+    local made = valid(tips) and pcall(function()
+        local overlay = StaticConstructObject(StaticFindObject(OVERLAY), tree, FName("PalishedTips"))
+        local s4 = box:AddChildToVerticalBox(overlay)
+        s4:SetPadding(tips.Slot.Padding)
+        for i = 0, tips:GetChildrenCount() - 1 do
+            local c = tips:GetChildAt(i)
+            local copy
+            if c:IsA(IMAGE) then
+                copy = StaticConstructObject(StaticFindObject(IMAGE), tree, FName("PalishedTipsImage" .. i))
+                copy:SetBrush(c.Brush)
+                copy:SetColorAndOpacity(c.ColorAndOpacity)
+            else
+                copy = StaticConstructObject(c:GetClass(), tree, FName("PalishedTipsText"))
+                copy:SetFont(c.Font)
+                if copy.Font.Size < least then copy.Font.Size = least; copy:SetFont(copy.Font) end
+                copy:SetColorAndOpacity(c.ColorAndOpacity)
+                copy:SetText(FText(NOTE))
+            end
+            local s5 = overlay:AddChildToOverlay(copy)
+            s5:SetPadding(c.Slot.Padding)
+            s5:SetHorizontalAlignment(c.Slot.HorizontalAlignment)
+            s5:SetVerticalAlignment(c.Slot.VerticalAlignment)
+            copy:SetVisibility(c:GetVisibility())
+        end
+    end)
+    if not made then line("PalishedNote", NOTE) end
+    local p = {page = page, box = box, rows = {}, byKey = {}}
     local sample = child(common, "WBP_OptionSettings_Common_HideCraftExpLog")
     local rowClass = LoadAsset(ROW)
-    for _, def in ipairs(ROWS) do
-        local row = widgets:Create(page, rowClass, pc)
-        assert(valid(row), "Could not make a Palished row")
-        local s3 = box:AddChildToVerticalBox(row)
-        if valid(sample) then s3:SetPadding(sample.Slot.Padding) end
-        row:SetInteractable(true)
-        row.BP_PalTextBlock_Name:SetText(FText(def[2]))
-        p.rows[#p.rows + 1] = {key = def[1], row = row, choices = def.choices}
+    for si, section in ipairs(SECTIONS) do
+        line("PalishedSection" .. si, section[1])
+        if section.picture then
+            local image = StaticConstructObject(StaticFindObject(IMAGE), tree, FName("PalishedPicture" .. si))
+            assert(valid(image), "Could not make a Palished picture")
+            local s6 = box:AddChildToVerticalBox(image)
+            s6:SetHorizontalAlignment(CENTER)
+            s6:SetPadding({Left = 0, Top = 2, Right = 0, Bottom = 8})
+            if section.picture == "effigies" then
+                p.effigies = {image = image, textures = {}}
+            else
+                local tex = import(page, section.picture)
+                if tex then image:SetBrushFromTexture(tex, true) else image:SetVisibility(COLLAPSED) end
+            end
+        end
+        for _, key in ipairs(section[2]) do
+            local row = widgets:Create(page, rowClass, pc)
+            assert(valid(row), "Could not make a Palished row")
+            local s3 = box:AddChildToVerticalBox(row)
+            if valid(sample) then s3:SetPadding(sample.Slot.Padding) end
+            row:SetInteractable(true)
+            row.BP_PalTextBlock_Name:SetText(FText(LABELS[key]))
+            local r = {key = key, row = row, choices = CHOICES[key]}
+            p.rows[#p.rows + 1] = r
+            p.byKey[key] = r
+        end
     end
     fill(p, Config.read())
     -- at the end of the page's panels and first rows: the index our tab button will carry
@@ -239,7 +335,11 @@ local function changed(context)
             if not p.filling and valid(p.page) then
                 for _, row in ipairs(p.rows) do
                     local c = valid(row.row) and (row.choices and row.row.WBP_OptionSettings_ListContentLR or row.row.WBP_OptionSettings_ListContentSwitch)
-                    if valid(c) and c:GetAddress() == address then p.page.SomethingChanged = true; return end
+                    if valid(c) and c:GetAddress() == address then
+                        p.page.SomethingChanged = true
+                        if row.choices then effigies(p) end
+                        return
+                    end
                 end
             end
         end

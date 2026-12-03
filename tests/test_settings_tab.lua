@@ -20,6 +20,10 @@ local dir=os.tmpname();os.remove(dir);assert(os.execute('mkdir -p "'..dir..'/Scr
 local function put(text) local f=assert(io.open(dir..'/config.lua','w'));f:write(text);f:close() end
 local function get() local f=io.open(dir..'/config.lua');local t=f:read('a');f:close();return t end
 local SHIPPED=assert(io.open(root..'config.lua')):read('a')
+assert(os.execute('mkdir -p "'..dir..'/Pictures"'))
+for _,name in ipairs({'settings-hud','settings-compass','settings-beds','settings-effigies-all','settings-effigies-compact','settings-effigies-off'}) do
+    local f=assert(io.open(dir..'/Pictures/'..name..'.png','w'));f:write('png');f:close()
+end
 
 local E,n
 local function obj(t) t=t or {};n=n+1;t.address=t.address or n;t.alive=true
@@ -33,6 +37,7 @@ local function obj(t) t=t or {};n=n+1;t.address=t.address or n;t.alive=true
     function t:GetParent() return self.parent end
     function t:GetOuter() return self.outer end
     function t:GetClass() return self.class end
+    function t:IsA(c) return self.kind==c end
     return t end
 -- a game array as UE4SS shows it: 1-based, # is its length, one more at the end grows it (E.fixed: it refuses)
 local function array(items)
@@ -55,14 +60,20 @@ local function panel(name) local p=obj({name=name,children={}})
     function p:AddChildToCanvas(w) return add(w,'canvas') end
     function p:AddChildToVerticalBox(w) return add(w,'vertical') end
     function p:AddChildToHorizontalBox(w) return add(w,'horizontal') end
+    function p:AddChildToOverlay(w) return add(w,'overlay') end
     function p:GetChildrenCount() return #self.children end
     function p:GetChildAt(i) return self.children[i+1] end
     function p:RemoveChildAt(i) local w=table.remove(self.children,i+1);if w then w.parent=nil end return w~=nil end
     return p end
 local function text(name) local t=obj({name=name,Font={Size=18},ColorAndOpacity={R=1}})
-    function t:SetText(v) self.text=v end;function t:SetFont(f) self.font=f.Size end
+    function t:SetText(v) self.text=v end;function t:SetFont(f) self.font=f.Size;self.Font={Size=f.Size} end
     function t:SetColorAndOpacity(c) self.color=c end
     return t end
+local function image(name) local i=obj({name=name,kind='/Script/UMG.Image',Brush={id=name},ColorAndOpacity={R=1,G=0.8}})
+    function i:SetBrush(b) self.brush=b end
+    function i:SetBrushFromTexture(t,match) assert(match==true,'pictures at their own size');assert(t.alive,'a live texture');self.texture=t end
+    function i:SetColorAndOpacity(c) self.color=c end
+    return i end
 local function row(name)
     local r=obj({name=name});r.BP_PalTextBlock_Name=text('BP_PalTextBlock_Name');r.Button=obj({name='Button'})
     r.WBP_OptionSettings_ListContentSwitch=obj({name='Switch'});r.WBP_OptionSettings_ListContentLR=obj({name='LR',Current=0})
@@ -106,6 +117,13 @@ local function settings(opts)
     if not opts.noHeader then
         local h=text('BP_PalTextBlock_C_1');h.class=E.textClass;common:AddChildToVerticalBox(h);h.Slot.Padding={Left=0,Top=6,Right=0,Bottom=6};page.header=h
     end
+    if not opts.noTips then -- the yellow tips box: background, text, icon
+        local tips=panel('Overlay_Language_Tips');common:AddChildToVerticalBox(tips);tips.Slot.Padding={Left=30,Top=4,Right=30,Bottom=12}
+        local bg,tx,ic=image('Image_52'),text('Text_Language_tips'),image('Image_105')
+        tx.class=E.textClass;tx.Font={Size=E.tipsSize or 14};tx.ColorAndOpacity={yellow=true}
+        for _,w in ipairs({bg,tx,ic}) do tips:AddChildToOverlay(w) end
+        tx.Slot.Padding={Left=40,Top=0,Right=12,Bottom=0};ic.Slot.Padding={Left=6,Top=0,Right=0,Bottom=0};ic.Slot.HorizontalAlignment=1
+    end
     local sample=row('WBP_OptionSettings_Common_HideCraftExpLog');common:AddChildToVerticalBox(sample);sample.Slot.Padding={Left=0,Top=0,Right=0,Bottom=4}
     local boxes=opts.xbox and {common,gp} or {common,km,gp}
     page.VerticalBoxs=array(opts.notReady and {} or boxes)
@@ -125,12 +143,15 @@ end
 
 local function load(opts)
     opts=opts or {};n=0
-    E={jobs={},logs={},hooks={},created=0}
-    E.buttonClass=obj({name='WBP_OptionSettings_TabButton_C'});E.textClass=obj({name='BP_PalTextBlock_C'});E.rowClass=obj({name='ListContent_C'});E.vertical=obj({name='VerticalBox'})
+    E={jobs={},logs={},hooks={},created=0,imports={},minFont=opts.minFont,tipsSize=opts.tipsSize}
+    E.buttonClass=obj({name='WBP_OptionSettings_TabButton_C'});E.textClass=obj({name='BP_PalTextBlock_C'});E.rowClass=obj({name='ListContent_C'});E.vertical=obj({name='VerticalBox'});E.imageClass=obj({name='Image'});E.overlayClass=obj({name='Overlay'})
     FName=function(s) return s end;FText=function(s) return s end
     print=function(s) E.logs[#E.logs+1]=tostring(s):gsub('\n$','') end
     local widgets,utility=obj({}),obj({})
     function utility:GetLocalPlayerController(c) assert(c.alive);return E.pc end
+    function utility:GetOptionSubsystem(c) assert(c.alive);return {GetUISettings=function() return {MinFontSize=E.minFont or 0} end} end
+    local rendering=obj({})
+    function rendering:ImportFileAsTexture2D(c,file) assert(c.alive);E.imports[#E.imports+1]=file;return obj({name=file:match('([%w%-]+)%.png$')}) end
     function widgets:Create(owner,class,pc)
         assert(owner.alive and pc==E.pc,'made for the local player')
         E.created=E.created+1
@@ -142,6 +163,9 @@ local function load(opts)
         if p=='/Script/UMG.Default__WidgetBlueprintLibrary' then return widgets end
         if p=='/Script/Pal.Default__PalUtility' then return utility end
         if p=='/Script/UMG.VerticalBox' then return E.vertical end
+        if p=='/Script/UMG.Image' then return E.imageClass end
+        if p=='/Script/UMG.Overlay' then return E.overlayClass end
+        if p=='/Script/Engine.Default__KismetRenderingLibrary' then return rendering end
         if p==SETUP or p==CLICK or p==APPLY or p==DEFAULT or p==SWITCH or p==LR then return obj({}) end
         error('unexpected find '..p)
     end
@@ -152,7 +176,8 @@ local function load(opts)
     end
     StaticConstructObject=function(class,outer,name)
         assert(outer.alive)
-        if class==E.vertical then return panel(name) end
+        if class==E.vertical or class==E.overlayClass then return panel(name) end
+        if class==E.imageClass then return image(name) end
         assert(class==E.textClass,'a text of the game\'s own class');return text(name)
     end
     RegisterHook=function(p,fn) assert(not E.hooks[p],'one hook each: '..p);E.hooks[p]=fn end
@@ -169,6 +194,9 @@ local function run(ms) local jobs=E.jobs;E.jobs={} for _,j in ipairs(jobs) do if
 local function logged(t) local c=0 for _,l in ipairs(E.logs) do if l:find(t,1,true) then c=c+1 end end return c end
 local function ours(page) for _,c in ipairs(page.base.children) do if c.name=='VerticalBox_Palished' then return c end end end
 local function rowsOf(box) local r={} for _,c in ipairs(box.children) do if c.name=='row' then r[#r+1]=c end end return r end
+local function byLabel(box,start) for _,r in ipairs(rowsOf(box)) do if r.BP_PalTextBlock_Name.text:sub(1,#start)==start then return r end end end
+local function named(box,name) for _,c in ipairs(box.children) do if c.name==name then return c end end end
+local function titles(box) local t={} for _,c in ipairs(box.children) do if c.name and c.name:find('^PalishedSection') then t[#t+1]=c.text end end return table.concat(t,',') end
 local function names(bar) local t={} for _,c in ipairs(bar.children) do t[#t+1]=c.name end return table.concat(t,',') end
 local KEYS={'repairKeys','durabilityBar','unarmedTile','equipmentLayout','craftRing','craftTime','compassSupplyDrops','compassBosses','bedCount','collectionCount'}
 
@@ -180,17 +208,26 @@ do
     local window,tab,page=settings();E.notify(page);run(100)
     local box=ours(page);assert(box and box.visibility==1,'our panel, collapsed')
     assert(box.Slot.anchors.Maximum.X==1 and box.Slot.offsets.Right==0 and box.Slot.auto==false,'placed like the Common panel')
-    assert(box.children[1].text=='Palished' and box.children[1].font==18 and box.children[1].Slot.Padding.Top==6,'title in the Common title\'s style')
-    assert(box.children[2].text:find('next time Palworld starts',1,true) and box.children[2].font==14,'the note')
+    -- the note in a copy of the yellow tips box: background, text, icon, with their slots
+    local tips=box.children[1];assert(tips.name=='PalishedTips' and tips.Slot.Padding.Left==30 and #tips.children==3,'the tips box')
+    assert(tips.children[1].brush.id=='Image_52' and tips.children[3].brush.id=='Image_105' and tips.children[3].Slot.HorizontalAlignment==1,'its background and icon')
+    local note=tips.children[2];assert(note.text:find('next time Palworld starts',1,true) and note.font==14 and note.color.yellow and note.Slot.Padding.Left==40,'its text')
+    assert(titles(box)=='Repair bench,HUD,Workbenches,Inventory,Compass and map,Base','sections in order')
+    local hud=named(box,'PalishedSection2');assert(hud.font==18 and hud.Slot.Padding.Top==6,'titles in the Common titles\' style')
+    local pic=named(box,'PalishedPicture2');assert(pic.texture.name=='settings-hud' and pic.Slot.HorizontalAlignment==2,'HUD picture, centred')
+    assert(named(box,'PalishedPicture5').texture.name=='settings-compass' and named(box,'PalishedPicture6').texture.name=='settings-beds','compass and beds pictures')
+    assert(not named(box,'PalishedPicture1') and not named(box,'PalishedPicture3'),'no picture where the words are enough')
     local rows=rowsOf(box);assert(#rows==10,'ten rows')
     for i,r in ipairs(rows) do assert(r.interactable and r.Slot.Padding.Bottom==4 and r.BP_PalTextBlock_Name.text~=nil,'row '..i..' like the game\'s') end
-    assert(rows[1].BP_PalTextBlock_Name.text:find('Repair keys',1,true),'labels in order')
-    assert(rows[5].WBP_OptionSettings_ListContentSwitch.CurrentIsOn==false and rows[6].WBP_OptionSettings_ListContentSwitch.CurrentIsOn==true,'switches from config.lua')
-    assert(rows[10].selections[2]=='Compact' and rows[10].WBP_OptionSettings_ListContentLR.Current==1,'the effigy display: Compact')
+    assert(rows[1].BP_PalTextBlock_Name.text:find('Repair keys',1,true),'repair keys first')
+    local ring,time,eff=byLabel(box,'Smooth craft ring'),byLabel(box,'Time left'),byLabel(box,'Effigies')
+    assert(ring.WBP_OptionSettings_ListContentSwitch.CurrentIsOn==false and time.WBP_OptionSettings_ListContentSwitch.CurrentIsOn==true,'switches from config.lua')
+    assert(eff.selections[2]=='Compact' and eff.WBP_OptionSettings_ListContentLR.Current==1,'the effigy display: Compact')
+    local ep=named(box,'PalishedPicture4');assert(ep.texture.name=='settings-effigies-compact' and ep.visibility==4,'its picture: Compact')
     assert(#page.VerticalBoxs==4 and page.VerticalBoxs[4]==box,'our panel last in the page\'s panels')
     assert(#page.FirstRows==4 and page.FirstRows[4]==rows[1].Button,'our first row last in the first rows')
     -- 300 ms later the values again, unless something changed
-    rows[5]:SetSwitcher(true);run(300);assert(rows[5].WBP_OptionSettings_ListContentSwitch.CurrentIsOn==false,'settled from config.lua')
+    ring:SetSwitcher(true);run(300);assert(ring.WBP_OptionSettings_ListContentSwitch.CurrentIsOn==false,'settled from config.lua')
     E.window,E.tab,E.page,E.rows,E.box=window,tab,page,rows,box
 end
 
@@ -225,15 +262,17 @@ end
 -- 4. A change on one of our rows marks the page changed; Restore to Default on our panel: on and All; Apply writes
 do
     local window,tab,page,rows,box=E.window,E.tab,E.page,E.rows,E.box
-    rows[2]:SetSwitcher(false);E.hooks[SWITCH]({get=function() return rows[2].WBP_OptionSettings_ListContentSwitch end})
+    local dur,time,eff,rep=byLabel(box,'Durability'),byLabel(box,'Time left'),byLabel(box,'Effigies'),byLabel(box,'Repair keys')
+    dur:SetSwitcher(false);E.hooks[SWITCH]({get=function() return dur.WBP_OptionSettings_ListContentSwitch end})
     assert(page.SomethingChanged==true,'changed')
     page.SomethingChanged=false;E.hooks[SWITCH]({get=function() return obj({}) end});assert(page.SomethingChanged==false,'a game row is the game\'s')
     -- Restore to Default while our panel shows
     E.hooks[DEFAULT]({get=function() return page end})
-    for i=1,9 do assert(rows[i].WBP_OptionSettings_ListContentSwitch.CurrentIsOn==true,'default on '..i) end
-    assert(rows[10].WBP_OptionSettings_ListContentLR.Current==0,'default All')
-    -- the player's choices, then the game applies
-    rows[6]:SetSwitcher(false);rows[10]:SetSelecter_String(rows[10].selections,2)
+    for _,r in ipairs(rows) do if r~=eff then assert(r.WBP_OptionSettings_ListContentSwitch.CurrentIsOn==true,'default on') end end
+    assert(eff.WBP_OptionSettings_ListContentLR.Current==0 and named(box,'PalishedPicture4').texture.name=='settings-effigies-all','default All, its picture')
+    -- the player's choices, then the game applies; the effigy picture follows its row
+    time:SetSwitcher(false);eff:SetSelecter_String(eff.selections,2)
+    E.hooks[LR]({get=function() return eff.WBP_OptionSettings_ListContentLR end});assert(named(box,'PalishedPicture4').texture.name=='settings-effigies-off','picture: Off')
     E.hooks[APPLY]({get=function() return page end})
     local t=get();assert(t:find('    craftTime = false,',1,true) and t:find('    craftRing = true,',1,true) and t:find('collectionCount = "off",',1,true),'written')
     assert(t:find('settingsTab = true,',1,true) and t:find('-- the Palished tab',1,true),'other lines kept')
@@ -242,8 +281,12 @@ do
     -- applying again without a change writes nothing
     put(t..'-- marker\n');E.hooks[APPLY]({get=function() return page end});assert(get():find('-- marker',1,true) and logged('config.lua saved')==1,'no change: no write')
     -- Restore to Default on a game panel leaves ours alone
-    window:key(false);rows[1]:SetSwitcher(false);E.hooks[DEFAULT]({get=function() return page end})
-    assert(rows[1].WBP_OptionSettings_ListContentSwitch.CurrentIsOn==false,'not our panel: untouched')
+    window:key(false);rep:SetSwitcher(false);E.hooks[DEFAULT]({get=function() return page end})
+    assert(rep.WBP_OptionSettings_ListContentSwitch.CurrentIsOn==false,'not our panel: untouched')
+    -- the engine let the effigy textures go: the next choice imports its picture again
+    local imported=#E.imports;local ep=named(box,'PalishedPicture4');ep.texture.alive=false
+    eff:SetSelecter_String(eff.selections,0);E.hooks[LR]({get=function() return eff.WBP_OptionSettings_ListContentLR end})
+    assert(ep.texture.name=='settings-effigies-all' and ep.texture.alive and #E.imports>=imported,'live texture')
 end
 
 -- 5. Another console's page (two panels, two tabs): our tab is the third, at the same index
@@ -285,6 +328,19 @@ do
     E.mapHook();page.alive=false
     local w2,t2,p2=settings();E.notify(p2);run(100);w2:openGame()
     assert(ours(p2) and t2.bar.children[5].name=='ours' and #t2.ActiveTabs==4,'the new world\'s tab')
+end
+
+-- 9. The game's minimum font size raises our note; no tips box: a plain note; a missing picture: collapsed, said once
+do
+    put(SHIPPED);load({minFont=18});local window,tab,page=settings();E.notify(page);run(100)
+    assert(ours(page).children[1].children[2].font==18,'note raised to the minimum')
+    load({minFont=12,tipsSize=16});window,tab,page=settings();E.notify(page);run(100)
+    assert(ours(page).children[1].children[2].font==16,'already larger: kept')
+    load();window,tab,page=settings({noTips=true});E.notify(page);run(100)
+    assert(named(ours(page),'PalishedNote').text:find('next time',1,true),'plain note')
+    os.remove(dir..'/Pictures/settings-beds.png')
+    load();window,tab,page=settings();E.notify(page);run(100)
+    assert(named(ours(page),'PalishedPicture6').visibility==1 and logged('Palished tab: picture not found')==1,'missing picture collapsed, said')
 end
 
 os.execute('rm -rf "'..dir..'"')
