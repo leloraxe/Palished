@@ -75,6 +75,8 @@ local SHOWN, COLLAPSED, SELF = 0, 1, 4 -- ESlateVisibility: Visible, Collapsed, 
 local WHITE = {R=1, G=1, B=1, A=1}
 -- The compact box: each kind HOLD seconds, then FADE out and FADE in; the mouse and the fade are looked at every TICK.
 local HOLD, FADE, TICK, AWAY = 3.0, 0.25, 50, 500
+local CLICK = "/Script/UMG.UserWidget:OnMouseButtonDown"
+local clicking = false -- the click hook, set once
 local turn = 1 -- the kind the compact box shows, kept from one opening to the next
 local later -- the game-thread timer of main.lua
 local font = FONT -- the counts' size for the window being made
@@ -275,16 +277,24 @@ local function box(window, money, lines, column, line, span, tex, white, shown)
 end
 
 -- The compact box: shows items[turn] (picture name and count), cross-fades to the next one every HOLD seconds, and
--- goes to the next one at once when the left mouse button goes down over it. Stops with its window, or when another
--- window has the boxes; while it is not on screen (inventory closed, Easy Bulk Storage open) it only looks every
--- AWAY ms whether it is back.
+-- goes to the next one at once when it is clicked. Stops with its window, or when another window has the boxes; while
+-- it is not on screen (inventory closed, Easy Bulk Storage open) it only looks every AWAY ms whether it is back.
+-- The click: in a menu the mouse belongs to the interface, so the player controller never sees the button go down
+-- (PK's test of 2026-12-03); the box is told by the game's own UserWidget:OnMouseButtonDown, which Slate calls on the
+-- widget under the pointer (the money row is a plain UserWidget and does not take it over).
 local function cycle(window, r, coin, items)
     local token = {}
     current.cycle = token
     r.clickable = true
     if r.widget:GetVisibility() == SELF then r.widget:SetVisibility(SHOWN) end -- hit-testable, for the click
-    local pc = utility:GetLocalPlayerController(window)
-    local button = {KeyName = FName("LeftMouseButton")}
+    if not clicking and valid(StaticFindObject(CLICK)) then
+        RegisterHook(CLICK, function(context) guard(function()
+            local w = context:get()
+            local on = current.onClick
+            if on and valid(w) and w:GetAddress() == on.address then on.fn() end
+        end) end)
+        clicking = true
+    end
     local text = r.widget.Text_Money
     local function paint(alpha) coin:SetRenderOpacity(alpha); text:SetRenderOpacity(alpha) end
     local function put()
@@ -298,20 +308,19 @@ local function cycle(window, r, coin, items)
         coin:SetVisibility(SELF)
     end
     local function step() turn = turn % #items + 1; put() end
-    local since, swapped, down = clock(), false, false
+    local since, swapped = clock(), false
+    current.onClick = {address = r.widget:GetAddress(), fn = function()
+        if current.cycle ~= token or not valid(r.widget) or not valid(coin) then return end
+        step(); paint(1); since, swapped = clock(), false
+    end}
     local function tick()
         if current.cycle ~= token or not valid(window) or not valid(r.widget) or not valid(coin) then return end
         if not r.widget:IsVisible() then
-            down, since, swapped = false, clock(), false
+            since, swapped = clock(), false
             paint(1)
             later(AWAY, function() guard(tick) end)
             return
         end
-        local pressed = valid(pc) and pc:IsInputKeyDown(button) or false
-        if pressed and not down and r.widget:IsHovered() then
-            step(); paint(1); since, swapped = clock(), false
-        end
-        down = pressed
         local t = clock() - since
         if t >= HOLD + 2 * FADE then
             paint(1); since, swapped = clock(), false

@@ -11,6 +11,7 @@ local MONEY='/Game/Pal/Blueprint/UI/UserInterface/MainMenu/WBP_MainMenu_Money.WB
 local UPDATE=MONEY..':UpdateMoney'
 local AUTO=MONEY..':WBP_MainMenu_Money_AutoGenFunc'
 local TOGGLE=INVENTORY..':ToggleQuickStackPanel'
+local CLICK='/Script/UMG.UserWidget:OnMouseButtonDown'
 local UTILITY='/Script/Pal.Default__PalUtility'
 local WIDGETS='/Script/UMG.Default__WidgetBlueprintLibrary'
 local RENDERING='/Script/Engine.Default__KismetRenderingLibrary'
@@ -140,7 +141,7 @@ local function load(opts)
         if path==OPERATION then return operation end
         if path==RANKS then return E.rankTable end
         if path==UPDATE or path==AUTO then return E.moneyLoaded and obj({}) or nil end
-        if path==TOGGLE then return obj({}) end
+        if path==TOGGLE or path==CLICK then return obj({}) end
         if path:find('/InventoryItemIcon/',1,true) then E.finds=E.finds+1;return E.textures[path] end
         error('unexpected find '..path)
     end
@@ -154,7 +155,7 @@ local function load(opts)
     end
     NotifyOnNewObject=function(path,fn) assert(path==INVENTORY);E.notify=fn end
     RegisterLoadMapPreHook=function(fn) assert(not E.mapHook,'one map hook');E.mapHook=fn end
-    RegisterHook=function(path,fn) assert((path==UPDATE or path==AUTO or path==TOGGLE) and not E.hooks[path],'one hook each');E.hooks[path]=fn end
+    RegisterHook=function(path,fn) assert((path==UPDATE or path==AUTO or path==TOGGLE or path==CLICK) and not E.hooks[path],'one hook each');E.hooks[path]=fn end
     local later=function(ms,fn) E.jobs[#E.jobs+1]={ms=ms,fn=fn} end
     assert(_G.load(SRC,'@'..(opts.path or root..'Scripts/collection_count.lua')))()(later,opts.settings)
     return E
@@ -378,13 +379,13 @@ do
     E.t=3.6;run(50);assert(c.coin.opacity==1 and c.Text_Money.text=='2/30','shown')
     -- the game writes the money in it: its current count comes back
     c.Text_Money.text='67118';E.hooks[AUTO]({get=function() return c end});assert(c.Text_Money.text=='2/30','current count back')
-    -- a click over it: the next one at once; held, nothing more; a second click, one more
-    c.hovered=true;E.down=true;E.t=4.0;run(50);assert(c.Text_Money.text=='0/30' and c.coin.opacity==1,'next at once')
-    E.t=4.1;run(50);assert(c.Text_Money.text=='0/30','held: no more')
-    E.down=false;run(50);E.down=true;run(50);assert(c.Text_Money.text=='0/30' and c.coin.tex==E.textures[picture(3)],'second click')
-    c.hovered=false;E.down=false;run(50)
-    -- a press elsewhere does nothing
-    E.down=true;run(50);E.down=false;run(50);assert(c.Text_Money.text=='0/30','press elsewhere: nothing')
+    -- a click on it (the game's OnMouseButtonDown on the widget under the pointer): the next one at once
+    local function click(w) E.hooks[CLICK]({get=function() return w end}) end
+    E.t=4.0;click(c);assert(c.Text_Money.text=='0/30' and c.coin.opacity==1,'next at once')
+    E.t=4.1;run(50);assert(c.Text_Money.text=='0/30','then held again')
+    click(c);assert(c.Text_Money.text=='0/30' and c.coin.tex==E.textures[picture(3)],'second click')
+    -- a click on another widget does nothing
+    click(b[1]);click(w.WBP_MainMenu_Money);run(50);assert(c.coin.tex==E.textures[picture(3)],'click elsewhere: nothing')
     assert(waiting(50)==1,'one timer')
     -- Easy Bulk Storage hides it with the money and gives it back hit-testable
     w.WBP_MainMenu_Money.visibility=1;E.hooks[TOGGLE]({get=function() return w end});assert(c.visibility==1,'hidden')
@@ -395,6 +396,8 @@ do
     -- the next window starts where this one was; the old box's timer stops
     local v=window();E.notify(v);run(100);run(50)
     local d=boxes(v)[3];assert(d.Text_Money.text=='0/30','the same kind in the next window')
+    click(c);assert(c.Text_Money.text=='0/30' and d.Text_Money.text=='0/30','the old box no longer answers')
+    click(d);assert(d.coin.tex==E.textures[picture(4)],'the new one does')
     assert(waiting(50)==1,'the old timer stopped')
     -- the window let go: its timer stops
     v.alive=false;run(50);assert(waiting(50)==0,'stops with its window')
