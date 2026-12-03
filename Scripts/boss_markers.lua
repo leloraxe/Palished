@@ -28,12 +28,26 @@ local COLLAPSED, SEEN = 1, 3 -- ESlateVisibility: Collapsed, HitTestInvisible
 local bosses -- {name, character, level, at={X,Y,Z}, map, id} for each row, read once
 local compass, made, failure = nil, {}, nil -- made: boss index -> {holder, icon, badge, done, mark}
 local doubt -- the randomizer's last error, said once
-local utility, widgets, skull
+local utility, widgets, image
+-- Game assets (/Game/...) by path, kept: finding one by its path with StaticFindObject costs 17 to 27 ms in this game,
+-- and each boss icon took 16 to 51 ms with its two class lookups (PK's logs, 2026-11-28 to 12-02; JEU.md). LoadAsset
+-- gives the one in memory in about 0.2 ms, or reads it again once the engine let it go. Forgotten when a map loads:
+-- a handle from another world can pass IsValid (JEU.md).
+local kept = {}
+local clock = os.clock -- wall time in seconds in the game's runtime, for the "made" line
 local function valid(o) return o and o:IsValid() end
 local function log(s) print("[Palished] " .. tostring(s) .. "\n") end
 local function text(v) if type(v) == "string" then return v end return v:ToString() end
 local function vector(v) return {X=v.X, Y=v.Y, Z=v.Z} end
-local function asset(path)
+local function game(path)
+    local o = kept[path]
+    if valid(o) then return o end
+    o = LoadAsset(path)
+    assert(valid(o), "Unavailable: " .. path)
+    kept[path] = o
+    return o
+end
+local function asset(path) -- /Script objects: found by path without that cost
     local o = StaticFindObject(path)
     if not valid(o) then o = LoadAsset(path) end
     assert(valid(o), "Unavailable: " .. path)
@@ -45,7 +59,7 @@ local function read(context)
     local list, data = {}, nil
     local ok = pcall(function() data = utility:GetLocalWorldMapData(context) end)
     if not ok or not valid(data) then data = nil end
-    asset(LIST):ForEachRow(function(_, row)
+    game(LIST):ForEachRow(function(_, row)
         local name = text(row.SpawnerID)
         if not name:lower():find("oilrig", 1, true) then
             local at = vector(row.Location)
@@ -100,10 +114,11 @@ local function refresh(m)
 end
 
 local function make(i)
+    local started = clock()
     local b = bosses[i]
     local pc = utility:GetLocalPlayerController(compass)
-    local holder = widgets:Create(compass, asset(HOLDER), pc)
-    local icon = widgets:Create(compass, asset(ICON), pc)
+    local holder = widgets:Create(compass, game(HOLDER), pc)
+    local icon = widgets:Create(compass, game(ICON), pc)
     assert(valid(holder) and valid(icon), "Could not create the boss icon")
     local m = {holder=holder, icon=icon}
     made[i] = m
@@ -130,13 +145,13 @@ local function make(i)
     icon:SetVisibility(SEEN)
     -- the badge, at the place and size of the map icon's own check
     local check = icon.Image_ClearMark
-    local badge = StaticConstructObject(StaticFindObject(IMAGE), icon.WidgetTree, FName("PalishedBossBadge"))
+    image = valid(image) and image or StaticFindObject(IMAGE)
+    local badge = StaticConstructObject(image, icon.WidgetTree, FName("PalishedBossBadge"))
     assert(valid(badge), "Could not create the boss badge")
     m.badge = badge
     -- The texture is held only by our badges: the game collects it at the title screen and once every badge is given
     -- back. A dead handle here would write into freed memory (client crashes of 2026-11-28), so it is taken again.
-    if not valid(skull) then skull = asset(SKULL) end
-    badge:SetBrushFromTexture(skull, false)
+    badge:SetBrushFromTexture(game(SKULL), false)
     badge:SetVisibility(COLLAPSED)
     local corner, place = check:GetParent():AddChildToCanvas(badge), check.Slot
     corner:SetAnchors(place:GetAnchors())
@@ -145,7 +160,8 @@ local function make(i)
     corner:SetSize(place:GetSize())
     refresh(m)
     log("Compass: boss icon made for " .. b.name .. (random.character and " (randomizer: " .. random.character .. ")" or "")
-        .. (m.done and " (defeated)" or m.mark and "" or " (hidden)"))
+        .. (m.done and " (defeated)" or m.mark and "" or " (hidden)") .. " in "
+        .. math.floor((clock() - started) * 1000 + 0.5) .. " ms")
 end
 
 local function tick()
@@ -191,12 +207,15 @@ local function adopt(o)
     compass, made, failure = o, {}, nil
     utility = utility or asset(UTILITY)
     widgets = widgets or asset(WIDGETS)
-    if not valid(skull) then skull = asset(SKULL) end
+    game(SKULL)
     bosses = bosses or read(o)
     guarded()
 end
 
 return function(later)
+    RegisterLoadMapPreHook(function()
+        kept, image = {}, nil -- handles of the world being left (JEU.md)
+    end)
     NotifyOnNewObject(COMPASS, function(o)
         later(1000, function() adopt(o) end) -- after its Construct has bound its own markers
     end)

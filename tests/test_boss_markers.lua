@@ -145,14 +145,17 @@ local function load(opts)
     end
     E.pc=obj({});E.holderClass=obj({});E.iconClass=obj({});E.skull=obj({});E.imageClass=obj({})
     local found={[LIST]=list,[HOLDER]=E.holderClass,[ICON]=E.iconClass,[SKULL]=E.skull,[WIDGETS]=widgets,[UTILITY]=utility,[IMAGE]=E.imageClass}
-    StaticFindObject=function(path) -- an asset not loaded comes back as an invalid object, as in UE4SS
-        if path==SKULL and not found[path] then return {IsValid=function() return false end} end
-        assert(found[path],'unexpected find '..path);return found[path] end
+    StaticFindObject=function(path) -- /Script objects only: a /Game path costs 17 to 27 ms in the game
+        assert(not path:find('^/Game/'),'looked up by its /Game path: '..path)
+        assert(found[path],'unexpected find '..path);E.finds=(E.finds or 0)+1;return found[path] end
     E.found=found
-    LoadAsset=function(path) -- the skull can be loaded again once collected (E.reload: the new texture)
+    LoadAsset=function(path) -- the one in memory; the skull can be loaded again once collected (E.reload: the new texture)
+        E.gets=(E.gets or 0)+1
         if path==SKULL and E.reload then local t=E.reload;E.reload=nil;E.skull=t;found[SKULL]=t;E.loads=(E.loads or 0)+1;return t end
-        error('nothing to load: '..path)
+        assert(path:find('^/Game/'),'LoadAsset for game assets only: '..path)
+        return found[path] or {IsValid=function() return false end}
     end
+    RegisterLoadMapPreHook=function(fn) assert(not E.mapHook,'one map hook');E.mapHook=fn end
     StaticConstructObject=function(class,outer,fname)
         assert(class==E.imageClass and outer.alive and fname:ToString()=='PalishedBossBadge')
         local b=widget({kind='badge',visibility=4})
@@ -236,6 +239,16 @@ do
     walk(-340);advance(1000)
     assert(count(c.CustomMarkerMap.entries)==1 and bounty.removed,'the bounty given back at 720 m, the boss kept at 440 m')
     walk(-360);advance(1000);assert(count(c.CustomMarkerMap.entries)==0,'the boss given back at 460 m')
+    -- the list, both classes and the skull taken once each; the image class found once
+    assert(E.gets==4 and E.finds==3,'kept, not looked up again ('..tostring(E.gets)..' gets, '..tostring(E.finds)..' finds)')
+    assert(logged(' ms')==2 and logged('Compass: boss icon made for field_A_BOSS in ')==1,'each icon\'s time in its line')
+end
+
+-- 4b. a map loads: the kept handles of the world left are forgotten and taken again
+do
+    load();walk(0);local c=compass();E.notify[COMPASS](c);advance(1500);local gets=E.gets
+    E.mapHook();c.alive=false;local d=compass();E.notify[COMPASS](d);advance(1500)
+    assert(#holders(d)==1 and E.gets==gets+3,'both classes and the skull taken again ('..tostring(E.gets-gets)..')')
 end
 
 -- 5. a new compass (new HUD): the old icons go, the new compass gets its own; a dead holder is remade
