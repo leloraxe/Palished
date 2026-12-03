@@ -66,6 +66,11 @@ local COLLAPSED = 1 -- ESlateVisibility
 local current = {} -- the inventory window that has our boxes: its address, and each box with the count it shows
 local hooked, toggled, utility, widgets, failure = false, false, nil, nil, nil
 local costs -- kind -> rank -> effigies that rank asks at the statue, read once from the game's rank table
+-- Effigy pictures by path, kept between windows: finding one by its path (StaticFindObject) took about 27 ms in the
+-- game, 350 ms for the thirteen at each opening (measured 2026-12-02). Forgotten when a map loads, since a handle from
+-- another world can pass IsValid (JEU.md).
+local pictures = {}
+local operation
 local said = {} -- log lines already written once
 local loads = 0 -- effigy pictures the engine had let go and that were loaded again, for the timing line
 local clock = os.clock -- wall time in seconds in the game's runtime, for the timing line
@@ -104,7 +109,8 @@ local function obtained(context, record, kind)
         costs = read
     end
     local kept = record:GetRelicPossessNumByType(kind)
-    local rank = StaticFindObject(OPERATION):GetCurrentStatusRankByRelicTypeForLocalPlayer(context, kind)
+    operation = valid(operation) and operation or StaticFindObject(OPERATION)
+    local rank = operation:GetCurrentStatusRankByRelicTypeForLocalPlayer(context, kind)
     local spent = 0
     for r = 1, rank do
         local cost = costs[kind] and costs[kind][r]
@@ -174,14 +180,16 @@ local function follow(context)
     end)
 end
 
--- An effigy's item picture, found or loaded again for each window: a texture kept from an earlier window could have
--- been collected (the compass skull crashes of 2026-11-28, JEU.md). The box's image holds it while it is shown.
+-- An effigy's item picture: the one kept while it is still there, else loaded (LoadAsset gives the one in memory, or
+-- reads it again once the engine let it go: the compass skull crashes of 2026-11-28 came from using it then, JEU.md).
+-- The box's image holds it while it is shown.
 local function effigyPicture(name)
     local path = PICTURES .. name .. "." .. name
-    local tex = StaticFindObject(path)
+    local tex = pictures[path]
     if valid(tex) then return tex end
     loads = loads + 1
     tex = LoadAsset(path)
+    pictures[path] = valid(tex) and tex or nil
     if valid(tex) then return tex end
     once("Collection: picture not found, its box shows the count alone: " .. path)
 end
@@ -334,6 +342,9 @@ return function(later)
             log("ERROR collection count, off until the game restarts: " .. failure)
         end
     end
+    RegisterLoadMapPreHook(function()
+        pictures, current, operation = {}, {}, nil -- handles of the world being left (JEU.md)
+    end)
     NotifyOnNewObject(INVENTORY, function(window)
         -- The notice can come before the widget tree is built (see equipment_layout.lua).
         local since = clock()

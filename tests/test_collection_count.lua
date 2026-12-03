@@ -102,7 +102,7 @@ end
 local function load(opts)
     opts=opts or {}
     nextAddress=0
-    E={jobs={},logs={},writes=0,record=nil,created={},moneyLoaded=true,textures={},loads=0,missing={},imports={},kept={},ranks={},tableReads=0,hooks={}}
+    E={jobs={},logs={},writes=0,record=nil,created={},moneyLoaded=true,textures={},loads=0,missing={},imports={},kept={},ranks={},tableReads=0,hooks={},finds=0}
     E.moneyClass=obj({name='WBP_MainMenu_Money_C'})
     FName=function(s) return s end
     FText=function(s) return s end
@@ -134,7 +134,7 @@ local function load(opts)
         if path==RANKS then return E.rankTable end
         if path==UPDATE or path==AUTO then return E.moneyLoaded and obj({}) or nil end
         if path==TOGGLE then return obj({}) end
-        if path:find('/InventoryItemIcon/',1,true) then return E.textures[path] end
+        if path:find('/InventoryItemIcon/',1,true) then E.finds=E.finds+1;return E.textures[path] end
         error('unexpected find '..path)
     end
     LoadAsset=function(path)
@@ -142,9 +142,11 @@ local function load(opts)
         assert(path:find('/Game/Others/InventoryItemIcon/Texture/T_itemicon_Relic',1,true),'only effigy pictures and the rank table loaded')
         E.loads=E.loads+1
         if E.missing[path] then return nil end
+        if E.textures[path] and E.textures[path].alive then return E.textures[path] end -- the one in memory
         E.textures[path]=obj({name=path});return E.textures[path]
     end
     NotifyOnNewObject=function(path,fn) assert(path==INVENTORY);E.notify=fn end
+    RegisterLoadMapPreHook=function(fn) assert(not E.mapHook,'one map hook');E.mapHook=fn end
     RegisterHook=function(path,fn) assert((path==UPDATE or path==AUTO or path==TOGGLE) and not E.hooks[path],'one hook each');E.hooks[path]=fn end
     local later=function(ms,fn) E.jobs[#E.jobs+1]={ms=ms,fn=fn} end
     assert(_G.load(SRC,'@'..(opts.path or root..'Scripts/collection_count.lua')))()(later)
@@ -230,7 +232,8 @@ do
     load();E.record=record({},{true})
     local a=window();E.notify(a);run(100);run(600);assert(#boxes(a)==14 and E.loads==13,'first window, pictures loaded')
     local b=window();E.notify(b);run(100);run(600);assert(#boxes(b)==14 and #E.created==28,'second window, its own grid')
-    assert(E.loads==13 and #E.imports==2,'loaded pictures found again; the notes\' imported again')
+    assert(E.loads==13 and #E.imports==2,'pictures kept; the notes\' imported again')
+    assert(E.finds==0,'pictures never looked up by path (27 ms each in the game)')
     assert(E.tableReads==1,'the rank table read once')
     assert(logged('Collection: built in')==2 and logged('with 13 loaded again, boxes')==1 and logged('with 0 loaded again, boxes')==1,'timing line, pictures loaded again counted')
     assert(boxes(b)[1].Text_Money.text=='1/64' and boxes(b)[2].Text_Money.text=='0/155' and boxes(b)[3].Text_Money.text=='0','counts')
@@ -329,6 +332,18 @@ do
     -- another window's panel: ours left as they are
     local other=window();other.WBP_MainMenu_Money.visibility=1;E.hooks[TOGGLE]({get=function() return other end})
     for _,x in ipairs(b) do assert(x.visibility==4,'not our window') end
+end
+
+-- 11. A map loads: the pictures and boxes of the world left are forgotten
+do
+    load();E.record=record({},{})
+    local w=window();E.notify(w);run(100);assert(E.loads==13,'pictures loaded')
+    local old=boxes(w)
+    E.mapHook()
+    -- the old window's toggle no longer reaches its boxes
+    w.WBP_MainMenu_Money.visibility=1;E.hooks[TOGGLE]({get=function() return w end})
+    for _,x in ipairs(old) do assert(x.visibility==4,'old boxes forgotten') end
+    local v=window();E.notify(v);run(100);assert(#boxes(v)==14 and E.loads==26,'pictures taken again in the new world')
 end
 
 realprint=nil
