@@ -144,7 +144,7 @@ end
 local function load(opts)
     opts=opts or {};n=0
     E={jobs={},logs={},hooks={},created=0,imports={},minFont=opts.minFont,tipsSize=opts.tipsSize}
-    E.buttonClass=obj({name='WBP_OptionSettings_TabButton_C'});E.textClass=obj({name='BP_PalTextBlock_C'});E.rowClass=obj({name='ListContent_C'});E.vertical=obj({name='VerticalBox'});E.imageClass=obj({name='Image'});E.overlayClass=obj({name='Overlay'})
+    E.buttonClass=obj({name='WBP_OptionSettings_TabButton_C'});E.textClass=obj({name='BP_PalTextBlock_C'});E.rowClass=obj({name='ListContent_C'});E.vertical=obj({name='VerticalBox'});E.imageClass=obj({name='Image'});E.overlayClass=obj({name='Overlay'});E.horizontalClass=obj({name='HorizontalBox'})
     FName=function(s) return s end;FText=function(s) return s end
     print=function(s) E.logs[#E.logs+1]=tostring(s):gsub('\n$','') end
     local widgets,utility=obj({}),obj({})
@@ -165,6 +165,7 @@ local function load(opts)
         if p=='/Script/UMG.VerticalBox' then return E.vertical end
         if p=='/Script/UMG.Image' then return E.imageClass end
         if p=='/Script/UMG.Overlay' then return E.overlayClass end
+        if p=='/Script/UMG.HorizontalBox' then return E.horizontalClass end
         if p=='/Script/Engine.Default__KismetRenderingLibrary' then return rendering end
         if p==SETUP or p==CLICK or p==APPLY or p==DEFAULT or p==SWITCH or p==LR then return obj({}) end
         error('unexpected find '..p)
@@ -176,7 +177,7 @@ local function load(opts)
     end
     StaticConstructObject=function(class,outer,name)
         assert(outer.alive)
-        if class==E.vertical or class==E.overlayClass then return panel(name) end
+        if class==E.vertical or class==E.overlayClass or class==E.horizontalClass then return panel(name) end
         if class==E.imageClass then return image(name) end
         assert(class==E.textClass,'a text of the game\'s own class');return text(name)
     end
@@ -193,9 +194,10 @@ end
 local function run(ms) local jobs=E.jobs;E.jobs={} for _,j in ipairs(jobs) do if j.ms==ms then j.fn() else E.jobs[#E.jobs+1]=j end end end
 local function logged(t) local c=0 for _,l in ipairs(E.logs) do if l:find(t,1,true) then c=c+1 end end return c end
 local function ours(page) for _,c in ipairs(page.base.children) do if c.name=='VerticalBox_Palished' then return c end end end
-local function rowsOf(box) local r={} for _,c in ipairs(box.children) do if c.name=='row' then r[#r+1]=c end end return r end
+local function walk(box,fn) for _,c in ipairs(box.children or {}) do fn(c);if c.children then walk(c,fn) end end end
+local function rowsOf(box) local r={};walk(box,function(c) if c.name=='row' then r[#r+1]=c end end);return r end
 local function byLabel(box,start) for _,r in ipairs(rowsOf(box)) do if r.BP_PalTextBlock_Name.text:sub(1,#start)==start then return r end end end
-local function named(box,name) for _,c in ipairs(box.children) do if c.name==name then return c end end end
+local function named(box,name) local f;walk(box,function(c) if c.name==name and not f then f=c end end);return f end
 local function titles(box) local t={} for _,c in ipairs(box.children) do if c.name and c.name:find('^PalishedSection') then t[#t+1]=c.text end end return table.concat(t,',') end
 local function names(bar) local t={} for _,c in ipairs(bar.children) do t[#t+1]=c.name end return table.concat(t,',') end
 local KEYS={'repairKeys','durabilityBar','unarmedTile','equipmentLayout','craftRing','craftTime','compassSupplyDrops','compassBosses','bedCount','collectionCount'}
@@ -214,7 +216,12 @@ do
     local note=tips.children[2];assert(note.text:find('next time Palworld starts',1,true) and note.font==14 and note.color.yellow and note.Slot.Padding.Left==40,'its text')
     assert(titles(box)=='Repair bench,HUD,Workbenches,Inventory,Compass and map,Base','sections in order')
     local hud=named(box,'PalishedSection2');assert(hud.font==18 and hud.Slot.Padding.Top==6,'titles in the Common titles\' style')
-    local pic=named(box,'PalishedPicture2');assert(pic.texture.name=='settings-hud' and pic.Slot.HorizontalAlignment==2,'HUD picture, centred')
+    local pic=named(box,'PalishedPicture2');assert(pic.texture.name=='settings-hud','HUD picture')
+    local side=named(box,'PalishedSide2');assert(pic.parent==side and side.children[1].name=='PalishedRows2' and side.children[2]==pic,'HUD: rows on the left, picture on the right')
+    assert(side.children[1].Slot.Size.SizeRule==1 and pic.Slot.VerticalAlignment==1 and pic.Slot.Padding.Left==16,'rows fill, picture at the top')
+    assert(byLabel(box,'Durability').parent==side.children[1] and byLabel(box,'Fist').parent==side.children[1],'HUD rows beside the picture')
+    assert(named(box,'PalishedPicture4').parent==named(box,'PalishedSide4') and byLabel(box,'Effigies').parent.name=='PalishedRows4','Inventory: picture on the right')
+    assert(named(box,'PalishedPicture5').parent==box and named(box,'PalishedPicture5').Slot.HorizontalAlignment==2,'compass: above its rows, centred')
     assert(named(box,'PalishedPicture5').texture.name=='settings-compass','compass picture')
     assert(not named(box,'PalishedPicture1') and not named(box,'PalishedPicture3') and not named(box,'PalishedPicture6'),'no picture where the words are enough')
     local rows=rowsOf(box);assert(#rows==10,'ten rows')

@@ -26,6 +26,8 @@ local WIDGETS = "/Script/UMG.Default__WidgetBlueprintLibrary"
 local UTILITY = "/Script/Pal.Default__PalUtility"
 local NAME = "Palished"
 local VERTICAL, IMAGE, OVERLAY = "/Script/UMG.VerticalBox", "/Script/UMG.Image", "/Script/UMG.Overlay"
+local HORIZONTAL = "/Script/UMG.HorizontalBox"
+local FILL, TOP = 1, 1 -- ESlateSizeRule Fill, EVerticalAlignment Top
 local NOTE = "Palished: changes apply the next time Palworld starts; the effigy display changes at once."
 local LABELS = {
     repairKeys = "Repair keys: R and Ctrl+R at the repair bench",
@@ -40,12 +42,13 @@ local LABELS = {
     collectionCount = "Effigies and notes above the money",
 }
 local CHOICES = {collectionCount = {"All", "Compact", "Off"}}
--- picture: a file of Pictures/, or "effigies" for the one that follows the effigy display
+-- picture: a file of Pictures/, or "effigies" for the one that follows the effigy display; beside: the picture on the
+-- right of the rows (PK: the small ones), else above them, centred (the wide compass)
 local SECTIONS = {
     {"Repair bench", {"repairKeys"}},
-    {"HUD", {"durabilityBar", "unarmedTile"}, picture = "settings-hud"},
+    {"HUD", {"durabilityBar", "unarmedTile"}, picture = "settings-hud", beside = true},
     {"Workbenches", {"craftRing", "craftTime"}},
-    {"Inventory", {"equipmentLayout", "collectionCount"}, picture = "effigies"},
+    {"Inventory", {"equipmentLayout", "collectionCount"}, picture = "effigies", beside = true},
     {"Compass and map", {"compassSupplyDrops", "compassBosses"}, picture = "settings-compass"},
     {"Base", {"bedCount"}}, -- no picture: the label says enough (PK)
 }
@@ -215,12 +218,25 @@ local function build(page)
     local rowClass = LoadAsset(ROW)
     for si, section in ipairs(SECTIONS) do
         line("PalishedSection" .. si, section[1])
+        local holder = box -- where the section's rows go
         if section.picture then
             local image = StaticConstructObject(StaticFindObject(IMAGE), tree, FName("PalishedPicture" .. si))
             assert(valid(image), "Could not make a Palished picture")
-            local s6 = box:AddChildToVerticalBox(image)
-            s6:SetHorizontalAlignment(CENTER)
-            s6:SetPadding({Left = 0, Top = 2, Right = 0, Bottom = 8})
+            if section.beside then -- rows on the left, filling the width; the picture on the right, at the top
+                local side = StaticConstructObject(StaticFindObject(HORIZONTAL), tree, FName("PalishedSide" .. si))
+                local rows = StaticConstructObject(StaticFindObject(VERTICAL), tree, FName("PalishedRows" .. si))
+                assert(valid(side) and valid(rows), "Could not make a Palished section")
+                box:AddChildToVerticalBox(side)
+                side:AddChildToHorizontalBox(rows):SetSize({SizeRule = FILL, Value = 1})
+                local s7 = side:AddChildToHorizontalBox(image)
+                s7:SetPadding({Left = 16, Top = 0, Right = 0, Bottom = 8})
+                s7:SetVerticalAlignment(TOP)
+                holder = rows
+            else
+                local s6 = box:AddChildToVerticalBox(image)
+                s6:SetHorizontalAlignment(CENTER)
+                s6:SetPadding({Left = 0, Top = 2, Right = 0, Bottom = 8})
+            end
             if section.picture == "effigies" then
                 p.effigies = {image = image, textures = {}}
             else
@@ -231,7 +247,7 @@ local function build(page)
         for _, key in ipairs(section[2]) do
             local row = widgets:Create(page, rowClass, pc)
             assert(valid(row), "Could not make a Palished row")
-            local s3 = box:AddChildToVerticalBox(row)
+            local s3 = holder:AddChildToVerticalBox(row)
             if valid(sample) then s3:SetPadding(sample.Slot.Padding) end
             row:SetInteractable(true)
             row.BP_PalTextBlock_Name:SetText(FText(LABELS[key]))
