@@ -1,12 +1,14 @@
--- Behavioral harness: compass supply markers, driven through the real supply_markers.lua on a fake engine.
+-- Behavioral harness: compass and world map supply markers, driven through the real supply_markers.lua on a fake engine.
 -- A marker gets the crate picture when a crate model carries its LocationId, or a crate or a falling capsule
 -- lies within 15 m; the meteorite picture when a meteorite or a falling meteor lies within 15 m; otherwise it
--- is never written. The pictures are the real files of Icons/, opened from the script's own path.
+-- is never written. A world map icon is judged the same way, from its LocationID and its location point.
+-- The pictures are the real files of Icons/, opened from the script's own path.
 local root=arg[1] or './'
 local realprint,realopen=print,io.open
 local PATHFILE=root..'Scripts/supply_markers.lua'
 local SRC=assert(realopen(PATHFILE)):read('a')
 local ICON='/Game/Pal/Blueprint/UI/UserInterface/InGame/Compass/WBP_IngameCompass_Supply.WBP_IngameCompass_Supply_C'
+local MAPICON='/Game/Pal/Blueprint/UI/UserInterface/Map/WBP_Map_IconSupply.WBP_Map_IconSupply_C'
 local CRATE='/Game/Pal/Blueprint/MapObject/Supply/BP_MapObject_SupplyDrop.BP_MapObject_SupplyDrop_C'
 local CAPSULE='/Game/Pal/Blueprint/Supply/BP_SupplyDropActor_Capsule.BP_SupplyDropActor_Capsule_C'
 local ROCK='/Game/Pal/Blueprint/MapObject/Object/BP_MapObject_MeteorDrop_Damagable.BP_MapObject_MeteorDrop_Damagable_C'
@@ -14,9 +16,11 @@ local FALLING='/Game/Pal/Blueprint/Supply/BP_SupplyDropActor_Meteor.BP_SupplyDro
 local MODEL='/Script/Pal.PalMapObjectSupplyStorageModel'
 local BOXPATH='/Game/Pal/Texture/UI/InGame/T_icon_compass_02.T_icon_compass_02'
 local RENDERING='/Script/Engine.Default__KismetRenderingLibrary'
-local LOADED='[Palished] Loaded: compass pictures for supply drops (bandit crate, meteorite)'
+local LOADED='[Palished] Loaded: supply drop pictures on the compass and the map (bandit crate, meteorite)'
 local CRATE_LINE='[Palished] Compass: supply crate marker drawn'
 local ROCK_LINE='[Palished] Compass: meteorite marker drawn'
+local MAP_CRATE_LINE='[Palished] Map: supply crate icon drawn'
+local MAP_ROCK_LINE='[Palished] Map: meteorite icon drawn'
 
 local function copy(t) local c={} for k,v in pairs(t) do c[k]=type(v)=='table' and copy(v) or v end return c end
 
@@ -41,6 +45,25 @@ local function marker(id,place,flags)
     end
     local m=obj({flags=flags,MyLocationID=id,Image_Icon=image})
     m['Target Location']=place or {X=0,Y=0,Z=0}
+    return m
+end
+-- a world map icon as the game builds it: image Icon, the location id and point given by the map's Setup.
+-- place=false: no location point; place='throw': reading the point fails
+local function mapIcon(id,place,flags)
+    local image=obj({Brush={ResourceObject=E.meteor}})
+    function image:SetBrushFromTexture(t,match)
+        assert(self.alive and t and t.alive,'bad texture');assert(match==false,'icon size must be kept')
+        E.writes[#E.writes+1]='map brush';self.Brush.ResourceObject=t
+    end
+    local m=obj({flags=flags,LocationID=id,Icon=image,place=place})
+    function m:GetLocationPoint()
+        assert(self.alive)
+        if self.place=='throw' then error('no GetLocationPoint') end
+        if not self.place then return nil end
+        local point=obj({place=self.place})
+        function point:GetLocation() assert(self.alive);return copy(self.place) end
+        return point
+    end
     return m
 end
 local function actor(place)
@@ -100,10 +123,10 @@ end
 local function announce(path,o) E.notify[path](o) end
 local function logged(line) local n=0 for _,l in ipairs(E.logs) do if l==line then n=n+1 end end return n end
 local function loggedLike(text) local n=0 for _,l in ipairs(E.logs) do if l:find(text,1,true) then n=n+1 end end return n end
-local function shows(m,name) local r=m.Image_Icon.Brush.ResourceObject return r and r.file and r.file:match('[^/\\]+$')==name end
+local function shows(m,name) local r=(m.Image_Icon or m.Icon).Brush.ResourceObject return r and r.file and r.file:match('[^/\\]+$')==name end
 local function isCrate(m) return shows(m,'supply-crate.png') end
 local function isRock(m) return shows(m,'supply-meteorite.png') end
-local function isGame(m) return m.Image_Icon.Brush.ResourceObject==E.meteor end
+local function isGame(m) return (m.Image_Icon or m.Icon).Brush.ResourceObject==E.meteor end
 local function clean() E.writes={} end
 
 -- 0. the shipped pictures exist, 64 x 64 PNG, next to the scripts
@@ -132,7 +155,7 @@ do
     assert(loggedLike('Compass: picture loaded')==2,'one load line per picture')
     clean();announce(MODEL,obj({LocationId=guid(5,5,5,5)}));advance(2000)
     assert(#E.writes==0,'nothing rewritten')
-    assert(E.finds==6,'FindAllOf only in the load pass')
+    assert(E.finds==7,'FindAllOf only in the load pass')
 end
 
 -- 2. a crate actor near the marker; the marker learns its place on the compass's first tick
@@ -302,5 +325,60 @@ do
     assert(isCrate(a) and E.imports[1]==dir..'\\Icons\\supply-crate.png','backslashes kept: '..tostring(E.imports[1]))
 end
 
+-- 16. world map: crate by the model carrying its LocationID, meteorite by the rock at its location point;
+-- a third icon is never written; one line each, prefixed Map
+do
+    load()
+    local crate=mapIcon(guid(1,2,3,4),at(-70000,3000));local rock=mapIcon(guid(9,9,9,9),at(50000,50000))
+    local other=mapIcon(guid(7,7,7,7),at(-90000,10000))
+    announce(MAPICON,crate);announce(MAPICON,rock);announce(MAPICON,other)
+    announce(MODEL,obj({LocationId=guid(1,2,3,4)}))
+    announce(ROCK,actor(at(50000+800,50000-900)))
+    advance(2000)
+    assert(isCrate(crate) and isRock(rock) and isGame(other),'map pictures')
+    assert(#E.writes==2 and E.writes[1]=='map brush','written into the map icon only')
+    assert(logged(MAP_CRATE_LINE)==1 and logged(MAP_ROCK_LINE)==1,'one Map line each')
+    assert(logged(CRATE_LINE)==0 and logged(ROCK_LINE)==0,'no Compass line')
+end
+
+-- 17. the same meteorite on the compass and the map: both painted, the picture imported once
+do
+    load()
+    local c=marker(guid(5,5,5,5),at(1000,1000));local m=mapIcon(guid(5,5,5,5),at(1000,1000))
+    announce(ROCK,actor(at(1200,900)));advance(500)
+    announce(ICON,c);announce(MAPICON,m);advance(2000)
+    assert(isRock(c) and isRock(m),'both')
+    assert(#E.imports==1,'one import for both')
+    assert(logged(ROCK_LINE)==1 and logged(MAP_ROCK_LINE)==1,'a line each')
+end
+
+-- 18. a map icon without a location point counts by its id only; a failing read is said once and
+-- breaks neither the id nor the compass
+do
+    load()
+    local none=mapIcon(guid(0,0,0,0),false);local bad=mapIcon(guid(0,0,0,0),'throw')
+    local badCrate=mapIcon(guid(3,3,3,3),'throw');local c=marker(guid(8,0,0,0),at(400,400))
+    announce(MAPICON,none);announce(MAPICON,bad);announce(MAPICON,badCrate);announce(ICON,c)
+    announce(ROCK,actor(at(0,0)));announce(ROCK,actor(at(400,400)));announce(MODEL,obj({LocationId=guid(3,3,3,3)}))
+    advance(2000)
+    assert(isGame(none) and isGame(bad),'no place, blank id: untouched')
+    assert(isCrate(badCrate),'id still counts')
+    assert(isRock(c),'compass unharmed')
+    assert(loggedLike("Map: a supply icon's place could not be read")==1,'said once')
+    assert(loggedLike('ERROR')==0,'no error line')
+end
+
+-- 19. mod loaded mid-game: the load pass finds map icons too; a map icon default object is ignored
+do
+    load()
+    local a=mapIcon(guid(1,9,9,9),at(-300,-300));local b=mapIcon(guid(2,9,9,9),at(9000,0))
+    E.all.WBP_Map_IconSupply_C={a,b,mapIcon(guid(1,9,9,9),at(-300,-300),0x10)}
+    E.all.PalMapObjectSupplyStorageModel={obj({LocationId=guid(1,9,9,9)})}
+    E.all.BP_MapObject_MeteorDrop_Damagable_C={actor(at(9000,100))}
+    advance(999);assert(isGame(a) and isGame(b),'not before one second')
+    advance(1)
+    assert(isCrate(a) and isRock(b) and #E.writes==2,'found by the load pass; default object ignored')
+end
+
 print,io.open=realprint,realopen
-print('PASS: shipped 64x64 PNGs; crate by LocationId, actor or falling capsule; meteorite by rock or falling meteor; 15 m limit; other markers untouched; order of arrival; gone things forgotten; repaint once; load pass over all kinds; default objects; blank ids and unknown place; missing or refused pictures fall back (box / game meteor) and are asked once; collected picture re-imported; reused address; Windows paths.')
+print('PASS: shipped 64x64 PNGs; crate by LocationId, actor or falling capsule; meteorite by rock or falling meteor; 15 m limit; other markers untouched; order of arrival; gone things forgotten; repaint once; load pass over all kinds; default objects; blank ids and unknown place; missing or refused pictures fall back (box / game meteor) and are asked once; collected picture re-imported; reused address; Windows paths; world map icons by LocationID or location point, shared pictures, unreadable place said once, load pass.')

@@ -146,7 +146,7 @@ start(settings.durabilityBar or settings.unarmedTile, "HUD", function() require(
 start(settings.equipmentLayout, "Equipment layout", function() require("equipment_layout")(later) end)
 start(settings.craftRing, "Craft ring", function() require("craft_ring")(later) end)
 start(settings.craftTime, "Craft time", function() require("craft_time")(later) end)
-start(settings.compassSupplyDrops, "Compass supply markers", function() require("supply_markers")(later) end)
+start(settings.compassSupplyDrops, "Supply drop pictures", function() require("supply_markers")(later) end)
 start(settings.compassBosses, "Compass boss icons", function() require("boss_markers")(later) end)
 start(settings.bedCount, "Bed count", function() require("bed_count")(later) end)
 start(settings.collectionCount, "Collection count", function() require("collection_count")(later) end)
