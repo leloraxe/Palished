@@ -124,6 +124,18 @@ local function load(opts)
     function utility:GetLocalPlayerController(c) assert(c.alive);return E.pc end
     function utility:GetPalmi(c) assert(c.alive);if opts.nobody then return nil end return player end
     function utility:GetLocalWorldMapData(c) assert(c.alive);if opts.nomap then return nil end return data end
+    -- the randomizer: opts.random maps a spawner to {pal, level, spawner}; opts.norandom: the question errors
+    local manager=obj({})
+    function manager:GetRandomSpawnerGroupInfo(name,instance,groups)
+        assert(instance=='' and type(groups)=='table' and #groups==0,'the map asks with an empty instance and an empty list')
+        E.asks=(E.asks or 0)+1
+        if opts.norandom then error('out parameter refused') end
+        local r=opts.random and opts.random[name:ToString()]
+        if not r then return false end
+        groups[1]={OriginalSpawnerName=FName(r.spawner),PalList={{PalID={Key=FName(r.pal)},Level_Max=r.level}}}
+        return true
+    end
+    function utility:GetRandomizerManager(c) assert(c.alive);return manager end
     local widgets=obj({})
     function widgets:Create(context,class,pc)
         assert(context.alive and pc==E.pc);E.creates=E.creates+1
@@ -133,14 +145,17 @@ local function load(opts)
     end
     E.pc=obj({});E.holderClass=obj({});E.iconClass=obj({});E.skull=obj({});E.imageClass=obj({})
     local found={[LIST]=list,[HOLDER]=E.holderClass,[ICON]=E.iconClass,[SKULL]=E.skull,[WIDGETS]=widgets,[UTILITY]=utility,[IMAGE]=E.imageClass}
-    StaticFindObject=function(path) -- an asset not loaded comes back as an invalid object, as in UE4SS
-        if path==SKULL and not found[path] then return {IsValid=function() return false end} end
-        assert(found[path],'unexpected find '..path);return found[path] end
+    StaticFindObject=function(path) -- /Script objects only: a /Game path costs 17 to 27 ms in the game
+        assert(not path:find('^/Game/'),'looked up by its /Game path: '..path)
+        assert(found[path],'unexpected find '..path);E.finds=(E.finds or 0)+1;return found[path] end
     E.found=found
-    LoadAsset=function(path) -- the skull can be loaded again once collected (E.reload: the new texture)
+    LoadAsset=function(path) -- the one in memory; the skull can be loaded again once collected (E.reload: the new texture)
+        E.gets=(E.gets or 0)+1
         if path==SKULL and E.reload then local t=E.reload;E.reload=nil;E.skull=t;found[SKULL]=t;E.loads=(E.loads or 0)+1;return t end
-        error('nothing to load: '..path)
+        assert(path:find('^/Game/'),'LoadAsset for game assets only: '..path)
+        return found[path] or {IsValid=function() return false end}
     end
+    RegisterLoadMapPreHook=function(fn) assert(not E.mapHook,'one map hook');E.mapHook=fn end
     StaticConstructObject=function(class,outer,fname)
         assert(class==E.imageClass and outer.alive and fname:ToString()=='PalishedBossBadge')
         local b=widget({kind='badge',visibility=4})
@@ -224,6 +239,16 @@ do
     walk(-340);advance(1000)
     assert(count(c.CustomMarkerMap.entries)==1 and bounty.removed,'the bounty given back at 720 m, the boss kept at 440 m')
     walk(-360);advance(1000);assert(count(c.CustomMarkerMap.entries)==0,'the boss given back at 460 m')
+    -- the list, both classes and the skull taken once each; the image class found once
+    assert(E.gets==4 and E.finds==3,'kept, not looked up again ('..tostring(E.gets)..' gets, '..tostring(E.finds)..' finds)')
+    assert(logged(' ms')==2 and logged('Compass: boss icon made for field_A_BOSS in ')==1,'each icon\'s time in its line')
+end
+
+-- 4b. a map loads: the kept handles of the world left are forgotten and taken again
+do
+    load();walk(0);local c=compass();E.notify[COMPASS](c);advance(1500);local gets=E.gets
+    E.mapHook();c.alive=false;local d=compass();E.notify[COMPASS](d);advance(1500)
+    assert(#holders(d)==1 and E.gets==gets+3,'both classes and the skull taken again ('..tostring(E.gets-gets)..')')
 end
 
 -- 5. a new compass (new HUD): the old icons go, the new compass gets its own; a dead holder is remade
@@ -263,6 +288,22 @@ do
     walk(0);advance(1000);assert(#holders(d)==1,'remade ('..tostring(E.logs[#E.logs])..')');b=badgeOf(holders(d)[1])
     assert(b.texture==E.skull and E.skull~=second and E.skull.alive,'remade with a live texture')
     assert(E.loads==2 and logged('ERROR')==0,'loaded again twice, no error')
+end
+
+-- 7. randomizer: the randomized boss, its level and spawner, the table's as the originals; a usual world unchanged;
+-- an unreadable randomizer said once, the table's boss shown
+do
+    load({random={field_A_BOSS={pal='BOSS_GrimGirl',level=55,spawner='random_A_7'}}});walk(0);local c=compass();E.notify[COMPASS](c);advance(1500)
+    local i=iconOf(holders(c)[1])
+    assert(i.boss.character=='BOSS_GrimGirl' and i.boss.level==55 and i.boss.spawner=='random_A_7','the randomized boss')
+    assert(i.boss.ocharacter=='BOSS_Horus' and i.boss.ospawner=='field_A_BOSS','the table boss as the originals')
+    assert(logged('Compass: boss icon made for field_A_BOSS (randomizer: BOSS_GrimGirl)')==1,'said in the log')
+    E.defeated.random_A_7=true;advance(1000);assert(iconOf(holders(c)[1]).Image_ClearMark.visibility==4,'defeat kept under the randomized spawner')
+    load({random={}});walk(0);c=compass();E.notify[COMPASS](c);advance(1500)
+    i=iconOf(holders(c)[1]);assert(i.boss.character=='BOSS_Horus' and i.boss.spawner=='field_A_BOSS' and logged('randomizer')==0,'usual world')
+    load({norandom=true});walk(60);c=compass();E.notify[COMPASS](c);advance(1500)
+    assert(#holders(c)==2 and iconOf(holders(c)[1]).boss.character~=nil,'icons still made')
+    assert(logged('Compass: randomizer not readable, the usual boss is shown')==1 and E.asks==2,'said once, asked per icon')
 end
 
 print=realprint

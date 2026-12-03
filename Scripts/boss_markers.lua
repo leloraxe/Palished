@@ -7,8 +7,10 @@
 -- distance (GetVisibleIcons, every second) and slides along the bar (Update Icon). The distance is the
 -- fast-travel statue's: DT_LocationUIData gives PointFastTravel a displayLength of 300 m.
 -- Holder: WBP_IngameCompass_BossTower (the compass arrow and the distance text; its tower picture is hidden).
--- Not handled: oil rigs (no boss picture on the map), and a randomizer world's substitutes (the map's
--- GetRandomSpawnerGroupInfo branch): such a world shows the table's boss.
+-- In a randomizer world the icon shows the boss the world really has: the map's own branch, PalRandomizerManager's
+-- GetRandomSpawnerGroupInfo, whose first group gives the Pal, its level and the spawner the defeat is kept under
+-- (a player's report on Nexus, 2026-11-30: the compass showed the usual Alpha in a random world).
+-- Not handled: oil rigs (no boss picture on the map).
 local LIST = "/Game/Pal/DataTable/UI/DT_BossSpawnerLoactionData.DT_BossSpawnerLoactionData"
 local COMPASS = "/Game/Pal/Blueprint/UI/UserInterface/InGame/Compass/WBP_Ingame_Compass.WBP_Ingame_Compass_C"
 local HOLDER = "/Game/Pal/Blueprint/UI/UserInterface/InGame/Compass/WBP_IngameCompass_BossTower.WBP_IngameCompass_BossTower_C"
@@ -25,12 +27,27 @@ local COLLAPSED, SEEN = 1, 3 -- ESlateVisibility: Collapsed, HitTestInvisible
 
 local bosses -- {name, character, level, at={X,Y,Z}, map, id} for each row, read once
 local compass, made, failure = nil, {}, nil -- made: boss index -> {holder, icon, badge, done, mark}
-local utility, widgets, skull
+local doubt -- the randomizer's last error, said once
+local utility, widgets, image
+-- Game assets (/Game/...) by path, kept: finding one by its path with StaticFindObject costs 17 to 27 ms in this game,
+-- and each boss icon took 16 to 51 ms with its two class lookups (PK's logs, 2026-11-28 to 12-02; JEU.md). LoadAsset
+-- gives the one in memory in about 0.2 ms, or reads it again once the engine let it go. Forgotten when a map loads:
+-- a handle from another world can pass IsValid (JEU.md).
+local kept = {}
+local clock = os.clock -- wall time in seconds in the game's runtime, for the "made" line
 local function valid(o) return o and o:IsValid() end
 local function log(s) print("[Palished] " .. tostring(s) .. "\n") end
 local function text(v) if type(v) == "string" then return v end return v:ToString() end
 local function vector(v) return {X=v.X, Y=v.Y, Z=v.Z} end
-local function asset(path)
+local function game(path)
+    local o = kept[path]
+    if valid(o) then return o end
+    o = LoadAsset(path)
+    assert(valid(o), "Unavailable: " .. path)
+    kept[path] = o
+    return o
+end
+local function asset(path) -- /Script objects: found by path without that cost
     local o = StaticFindObject(path)
     if not valid(o) then o = LoadAsset(path) end
     assert(valid(o), "Unavailable: " .. path)
@@ -42,7 +59,7 @@ local function read(context)
     local list, data = {}, nil
     local ok = pcall(function() data = utility:GetLocalWorldMapData(context) end)
     if not ok or not valid(data) then data = nil end
-    asset(LIST):ForEachRow(function(_, row)
+    game(LIST):ForEachRow(function(_, row)
         local name = text(row.SpawnerID)
         if not name:lower():find("oilrig", 1, true) then
             local at = vector(row.Location)
@@ -53,6 +70,26 @@ local function read(context)
     for i, b in ipairs(list) do b.id = {A=0x50616C69, B=0x73686564, C=0x426F7373, D=i} end -- "Palished Boss" + row
     log("Compass: " .. #list .. " bosses read from the map's list")
     return list
+end
+
+-- The boss a randomizer world puts at this spawner, as WBP_Map_Base "Add Boss Icon" reads it; nil in a usual world,
+-- or when the question cannot be asked (said once in the log; the table's boss is shown then).
+local function randomized(name)
+    local ok, answer = pcall(function()
+        local manager = utility:GetRandomizerManager(compass)
+        if not valid(manager) then return nil end
+        local groups = {}
+        if not manager:GetRandomSpawnerGroupInfo(FName(name), "", groups) then return nil end
+        local group = groups[1]
+        local pal = group and group.PalList[1]
+        if not pal then return nil end
+        return {character=text(pal.PalID.Key), level=pal.Level_Max, spawner=text(group.OriginalSpawnerName)}
+    end)
+    if ok then return answer end
+    if doubt ~= tostring(answer) then
+        doubt = tostring(answer)
+        log("Compass: randomizer not readable, the usual boss is shown (" .. doubt .. ")")
+    end
 end
 
 local function drop(i)
@@ -77,10 +114,11 @@ local function refresh(m)
 end
 
 local function make(i)
+    local started = clock()
     local b = bosses[i]
     local pc = utility:GetLocalPlayerController(compass)
-    local holder = widgets:Create(compass, asset(HOLDER), pc)
-    local icon = widgets:Create(compass, asset(ICON), pc)
+    local holder = widgets:Create(compass, game(HOLDER), pc)
+    local icon = widgets:Create(compass, game(ICON), pc)
     assert(valid(holder) and valid(icon), "Could not create the boss icon")
     local m = {holder=holder, icon=icon}
     made[i] = m
@@ -100,18 +138,20 @@ local function make(i)
     inner:SetPosition(box:GetPosition())
     inner:SetSize(box:GetSize())
     picture:SetVisibility(COLLAPSED)
-    icon:SetBoss(FName(b.character), b.level, FName(b.name), FName(b.character), FName(b.name), b.at, FName(b.map or "None"))
+    local random = randomized(b.name) or {}
+    icon:SetBoss(FName(random.character or b.character), random.level or b.level, FName(random.spawner or b.name),
+        FName(b.character), FName(b.name), b.at, FName(b.map or "None"))
     icon:SetRenderScale({X=SCALE, Y=SCALE})
     icon:SetVisibility(SEEN)
     -- the badge, at the place and size of the map icon's own check
     local check = icon.Image_ClearMark
-    local badge = StaticConstructObject(StaticFindObject(IMAGE), icon.WidgetTree, FName("PalishedBossBadge"))
+    image = valid(image) and image or StaticFindObject(IMAGE)
+    local badge = StaticConstructObject(image, icon.WidgetTree, FName("PalishedBossBadge"))
     assert(valid(badge), "Could not create the boss badge")
     m.badge = badge
     -- The texture is held only by our badges: the game collects it at the title screen and once every badge is given
     -- back. A dead handle here would write into freed memory (client crashes of 2026-11-28), so it is taken again.
-    if not valid(skull) then skull = asset(SKULL) end
-    badge:SetBrushFromTexture(skull, false)
+    badge:SetBrushFromTexture(game(SKULL), false)
     badge:SetVisibility(COLLAPSED)
     local corner, place = check:GetParent():AddChildToCanvas(badge), check.Slot
     corner:SetAnchors(place:GetAnchors())
@@ -119,7 +159,9 @@ local function make(i)
     corner:SetPosition(place:GetPosition())
     corner:SetSize(place:GetSize())
     refresh(m)
-    log("Compass: boss icon made for " .. b.name .. (m.done and " (defeated)" or m.mark and "" or " (hidden)"))
+    log("Compass: boss icon made for " .. b.name .. (random.character and " (randomizer: " .. random.character .. ")" or "")
+        .. (m.done and " (defeated)" or m.mark and "" or " (hidden)") .. " in "
+        .. math.floor((clock() - started) * 1000 + 0.5) .. " ms")
 end
 
 local function tick()
@@ -165,12 +207,15 @@ local function adopt(o)
     compass, made, failure = o, {}, nil
     utility = utility or asset(UTILITY)
     widgets = widgets or asset(WIDGETS)
-    if not valid(skull) then skull = asset(SKULL) end
+    game(SKULL)
     bosses = bosses or read(o)
     guarded()
 end
 
 return function(later)
+    RegisterLoadMapPreHook(function()
+        kept, image = {}, nil -- handles of the world being left (JEU.md)
+    end)
     NotifyOnNewObject(COMPASS, function(o)
         later(1000, function() adopt(o) end) -- after its Construct has bound its own markers
     end)
