@@ -288,7 +288,10 @@ local function tabs(context)
         for _, b in pairs(buttons) do if b.tab:GetAddress() == tab:GetAddress() and valid(b.button) then mine = b end end
         local game = p and valid(p.page) and p.page:IsVisible()
         if not game then
-            if mine then mine.button:SetVisibility(COLLAPSED) end
+            if mine then
+                mine.button:SetVisibility(COLLAPSED)
+                if valid(mine.last) then mine.last.Slot:SetPadding(mine.alone) end -- the game's last tab as the game has it
+            end
             return
         end
         if #tab.ActiveTabs ~= p.index then
@@ -320,9 +323,13 @@ local function tabs(context)
             local mould = look(last)
             put(button, mould)
             for _, m in ipairs(moved) do put(m.w, m) end
-            mine = {button = button, tab = tab}
+            -- the game's tabs keep a gap between them (their slots' padding); its last one has none, before the E icon:
+            -- while ours follows it, it takes the gap of the first
+            mine = {button = button, tab = tab, last = last, alone = mould.padding,
+                between = look(tab.ActiveTabs[1]).padding}
             buttons[button:GetAddress()] = mine
         end
+        if valid(mine.last) then mine.last.Slot:SetPadding(mine.between) end
         mine.owner = owner
         mine.button:SetName(FText(NAME), p.index)
         mine.button:SetVisibility(SELF)

@@ -95,7 +95,7 @@ local function settings(opts)
     local left,right=obj({name='WBP_PalKeyGuideIcon_Left'}),obj({name='WBP_PalKeyGuideIcon_Right'})
     local b0,b1,b2=button('WBP_OptionSettings_TabButton'),button('WBP_OptionSettings_TabButton_1'),button('WBP_OptionSettings_TabButton_2')
     for _,w in ipairs({left,b0,b1,b2,right}) do bar:AddChildToHorizontalBox(w) end
-    b1.Slot.Padding={Left=0,Top=0,Right=1,Bottom=0};b2.Slot.Padding={Left=0,Top=0,Right=0,Bottom=0};right.Slot.Padding={Left=20,Top=0,Right=0,Bottom=0}
+    b0.Slot.Padding={Left=0,Top=0,Right=1,Bottom=0};b1.Slot.Padding={Left=0,Top=0,Right=1,Bottom=0};b2.Slot.Padding={Left=0,Top=0,Right=0,Bottom=0};right.Slot.Padding={Left=20,Top=0,Right=0,Bottom=0}
     tab.Tabs=array({b0,b1,b2});tab.ActiveTabs=array({})
     function tab:SetupTabs(names) -- WBP_OptionSettings_Tab's own SetupTabs, then our hook
         local active={}
@@ -246,10 +246,13 @@ do
     local b=tab.bar.children[5]
     assert(b.label=='Palished' and b.Index==3 and b.visibility==4 and b.active==false,'named, index 3, shown, inactive')
     assert(b.Slot.Padding.Right==0 and tab.bar.children[6].Slot.Padding.Left==20,'slots kept')
+    assert(tab.bar.children[4].Slot.Padding.Right==1,'Controller Pad gets the gap the other tabs keep')
     assert(#tab.ActiveTabs==4 and tab.ActiveTabs[4]==b,'last of the active tabs')
     assert(box.visibility==1 and page.boxes[1].visibility==4,'Common shown')
     window:openControls();assert(b.visibility==1 and #tab.ActiveTabs==3,'Controls: our tab hidden, not in the list')
+    assert(tab.bar.children[4].Slot.Padding.Right==0,'Controller Pad as the game has it')
     local made=E.created;window:openGame();assert(E.created==made and tab.bar.children[5]==b and #tab.ActiveTabs==4,'back in Game Settings: the same button')
+    assert(tab.bar.children[4].Slot.Padding.Right==1,'the gap again')
 end
 
 -- 3. A click on our tab: the window switches to it as for its own; Q/E move through and stop at the ends
