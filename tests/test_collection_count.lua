@@ -232,6 +232,7 @@ do
     local b=window();E.notify(b);run(100);run(600);assert(#boxes(b)==14 and #E.created==28,'second window, its own grid')
     assert(E.loads==13 and #E.imports==2,'loaded pictures found again; the notes\' imported again')
     assert(E.tableReads==1,'the rank table read once')
+    assert(logged('Collection: built in')==2 and logged('with 13 loaded again, boxes')==1 and logged('with 0 loaded again, boxes')==1,'timing line, pictures loaded again counted')
     assert(boxes(b)[1].Text_Money.text=='1/64' and boxes(b)[2].Text_Money.text=='0/155' and boxes(b)[3].Text_Money.text=='0','counts')
     -- a picture collected since: loaded again
     E.textures[picture(3)].alive=false

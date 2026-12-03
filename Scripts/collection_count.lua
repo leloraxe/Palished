@@ -67,6 +67,9 @@ local current = {} -- the inventory window that has our boxes: its address, and 
 local hooked, toggled, utility, widgets, failure = false, false, nil, nil, nil
 local costs -- kind -> rank -> effigies that rank asks at the statue, read once from the game's rank table
 local said = {} -- log lines already written once
+local loads = 0 -- effigy pictures the engine had let go and that were loaded again, for the timing line
+local clock = os.clock -- wall time in seconds in the game's runtime, for the timing line
+local function ms(seconds) return math.floor(seconds * 1000 + 0.5) end
 local function valid(o) return o and o:IsValid() end
 local function log(s) print("[Palished] " .. tostring(s) .. "\n") end
 local function once(s) if not said[s] then said[s] = true; log(s) end end
@@ -175,8 +178,11 @@ end
 -- been collected (the compass skull crashes of 2026-11-28, JEU.md). The box's image holds it while it is shown.
 local function effigyPicture(name)
     local path = PICTURES .. name .. "." .. name
-    local tex = asset(path)
-    if tex then return tex end
+    local tex = StaticFindObject(path)
+    if valid(tex) then return tex end
+    loads = loads + 1
+    tex = LoadAsset(path)
+    if valid(tex) then return tex end
     once("Collection: picture not found, its box shows the count alone: " .. path)
 end
 
@@ -263,7 +269,7 @@ local function room(window, money)
     return true
 end
 
-local function show(window)
+local function show(window, since)
     if failure or not valid(window) or window:HasAnyFlags(0x30) then return end -- not a class default or archetype
     utility = utility or StaticFindObject(UTILITY)
     widgets = widgets or StaticFindObject(WIDGETS)
@@ -273,8 +279,10 @@ local function show(window)
     local canvas = money:GetParent()
     if current.window == window:GetAddress() and valid(current[1] and current[1].widget)
         and current[1].widget:GetParent():GetAddress() == canvas:GetAddress() then return end
+    local t0 = clock()
     local effigies, notes, mimog, detail = counts(window)
     if not effigies then return end
+    local t1 = clock()
     if not room(window, money) then
         once("Collection: the stats box is not where this build of the game puts it; no room, nothing shown")
         return
@@ -293,24 +301,34 @@ local function show(window)
         sum, world = sum + effigies[i], world + e[3]
         kinds[#kinds + 1] = e[1] .. " " .. effigies[i] .. "/" .. e[3]
     end
+    local tr = clock()
+    loads = 0
+    local note, pictures = notePicture(window), {}
+    local t2 = clock()
+    for i, e in ipairs(EFFIGIES) do pictures[i] = effigyPicture(e[2]) end
+    local mimogPicture = effigyPicture(MIMOG[2])
+    local t3 = clock()
     -- top line: the notes, then Lifmunk over the two other thirds
-    box(window, money, 0, 0, 1, notePicture(window), false, notes .. "/" .. NOTES)
-    box(window, money, 1, 0, COLUMNS - 1, effigyPicture(EFFIGIES[1][2]), true, effigies[1] .. "/" .. EFFIGIES[1][3])
+    box(window, money, 0, 0, 1, note, false, notes .. "/" .. NOTES)
+    box(window, money, 1, 0, COLUMNS - 1, pictures[1], true, effigies[1] .. "/" .. EFFIGIES[1][3])
     -- under it, three to a line: Mimog, then the other kinds in the game's order
-    box(window, money, 0, 1, 1, effigyPicture(MIMOG[2]), true, mimog and tostring(mimog) or "?")
+    box(window, money, 0, 1, 1, mimogPicture, true, mimog and tostring(mimog) or "?")
     for i = 2, #EFFIGIES do
         local n = i - 1 -- Mimog is place 0
-        box(window, money, n % COLUMNS, 1 + n // COLUMNS, 1, effigyPicture(EFFIGIES[i][2]), true,
-            effigies[i] .. "/" .. EFFIGIES[i][3])
+        box(window, money, n % COLUMNS, 1 + n // COLUMNS, 1, pictures[i], true, effigies[i] .. "/" .. EFFIGIES[i][3])
     end
+    local t4 = clock()
     log("Collection: effigies " .. sum .. "/" .. world .. ", notes " .. notes .. "/" .. NOTES .. ", Mimog "
         .. (mimog or "?") .. " (" .. table.concat(kinds, ", ") .. ")")
     if detail then log("Collection: " .. detail) end
+    log("Collection: built in " .. ms(t4 - t0) .. " ms, " .. ms(t0 - since) .. " ms after the window was made"
+        .. " (record " .. ms(t1 - t0) .. ", room " .. ms(tr - t1) .. ", notes picture " .. ms(t2 - tr)
+        .. ", effigy pictures " .. ms(t3 - t2) .. " with " .. loads .. " loaded again, boxes " .. ms(t4 - t3) .. ")")
 end
 
 return function(later)
-    local function guarded(window)
-        local ok, err = pcall(show, window)
+    local function guarded(window, since)
+        local ok, err = pcall(show, window, since)
         if not ok and failure ~= tostring(err) then
             failure = tostring(err)
             log("ERROR collection count, off until the game restarts: " .. failure)
@@ -318,8 +336,9 @@ return function(later)
     end
     NotifyOnNewObject(INVENTORY, function(window)
         -- The notice can come before the widget tree is built (see equipment_layout.lua).
-        later(100, function() guarded(window) end)
-        later(600, function() guarded(window) end)
+        local since = clock()
+        later(100, function() guarded(window, since) end)
+        later(600, function() guarded(window, since) end)
     end)
     local world = 0
     for _, e in ipairs(EFFIGIES) do world = world + e[3] end
