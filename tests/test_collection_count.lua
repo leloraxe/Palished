@@ -113,6 +113,7 @@ local function load(opts)
     local utility=obj({})
     function utility:GetLocalRecordData(context) assert(context.alive);if E.fail then error(E.fail) end return E.record end
     function utility:GetLocalPlayerController() return E.pc end
+    function utility:GetOptionSubsystem(c) assert(c.alive);return {GetUISettings=function() return {MinFontSize=E.minFont or 0} end} end
     -- the compact box's clock and mouse
     E.t=0;os.clock=function() return E.t end
     local widgets=obj({})
@@ -409,6 +410,19 @@ do
     shared.collectionCount='all';local v=window();E.notify(v);run(100);assert(#boxes(v)==14,'all, at the next opening')
     shared.collectionCount='compact';local u=window();E.notify(u);run(100);assert(#boxes(u)==3,'compact, at the next opening')
     shared.collectionCount='off';local q=window();E.notify(q);run(100);run(50);assert(#boxes(q)==0 and waiting(50)==0,'off again: nothing, and the compact timer gone')
+end
+
+-- 14. The game's minimum font size raises the counts up to 16, the count then nearer the right edge
+do
+    for least,want in pairs({[0]=14,[12]=14,[16]=16,[18]=16}) do
+        load();E.record=record({},{});E.minFont=least
+        local w=window();E.notify(w);run(100)
+        local b=boxes(w)
+        for _,x in ipairs(b) do
+            assert(x.Text_Money.fontSize==want,'minimum '..least..': '..want)
+            assert((x.Text_Money.Slot.position and x.Text_Money.Slot.position.X)==(want>14 and -4 or nil),'count moved only when larger')
+        end
+    end
 end
 
 realprint=nil

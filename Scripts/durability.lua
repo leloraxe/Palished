@@ -25,6 +25,12 @@ local function remove()
     if valid(state.text) then state.text:RemoveFromParent() end
     state.bar=nil;state.text=nil;state.last=nil;state.ratio=nil;state.color=nil;state.shown=nil
 end
+-- The game's minimum font size (Settings, Common: 0, 12, 16 or 18) raises the percentage, up to 12 in this small tile
+-- (as the game's own texts stop at a size of their own); read when the widgets are made, at each HUD.
+local function least(hud)
+    local ok,size=pcall(function() return StaticFindObject("/Script/Pal.Default__PalUtility"):GetOptionSubsystem(hud):GetUISettings().MinFontSize end)
+    return ok and type(size)=="number" and size or 0
+end
 local function create(hud)
     remove()
     assert(valid(hud.WidgetTree) and valid(hud.Canvas_WeaponInfo),"HUD tree unavailable")
@@ -42,9 +48,10 @@ local function create(hud)
     bar:SetPercent(0)
     local ts=hud.Canvas_WeaponInfo:AddChildToCanvas(text)
     ts:SetAnchors(anchors);ts:SetAlignment({X=1,Y=1})
-    ts:SetPosition({X=pos.X+size.X-2,Y=pos.Y+size.Y*0.5-7});ts:SetSize({X=46,Y=14});ts:SetZOrder(21)
+    local font=math.min(math.max(9,least(hud)),12)
+    ts:SetPosition({X=pos.X+size.X-2,Y=pos.Y+size.Y*0.5-7});ts:SetSize({X=46*font/9,Y=14*font/9});ts:SetZOrder(21)
     text:SetFont(hud.Text_WeaponName.Font)
-    text.Font.Size=9;text.Font.FontMaterial=nil;text:SetFont(text.Font);text:SetJustification(2)
+    text.Font.Size=font;text.Font.FontMaterial=nil;text:SetFont(text.Font);text:SetJustification(2)
     text:SetShadowColorAndOpacity({R=0,G=0,B=0,A=1});text:SetShadowOffset({X=1,Y=1})
     bar:SetVisibility(3);text:SetVisibility(3);state.shown=true
     log("Widgets created inside weapon tile")

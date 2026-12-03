@@ -198,6 +198,7 @@ local function boot(existing)
     function FText(s) return text(s) end
     local classes={['/Script/UMG.ProgressBar']=new(Widget,'ProgressBarClass',{make=function(n,o)return new(Bar,n,{outer=o,percent=0,Font=nil})end}),
         ['/Script/UMG.TextBlock']=new(Widget,'TextBlockClass',{make=function(n,o)return new(Label,n,{outer=o,text='',Font={Size=24,FontMaterial='default'}})end})}
+    if MINFONT then classes['/Script/Pal.Default__PalUtility']={GetOptionSubsystem=function(_,c) return {GetUISettings=function() return {MinFontSize=MINFONT} end} end} end
     function StaticFindObject(path)
         if classes[path] then return classes[path] end
         if path:sub(-13)==':SelectWeapon' then return new(Widget,'SelectWeapon') end
@@ -569,5 +570,16 @@ do
     SETTINGS=nil
 end
 
+-- the game's minimum font size raises the percentage up to 12, its box growing with it
+do
+    for least,want in pairs({[12]=12,[16]=12,[18]=12}) do
+        MINFONT=least
+        local hud=start(100,100);local _,label=ours(hud)
+        assert(label.Font.Size==want,'minimum '..least..': '..want)
+        same(label.Slot.size,{X=46*want/9,Y=14*want/9})
+    end
+    MINFONT=nil
+end
+
 print=realprint
-print('PASS: no work without a HUD; announced and scanned adoption; default objects refused; widgets once per HUD inside Canvas_WeaponInfo; ratios, colours, text and clamping; no writes on an unchanged tick, everything redrawn after any hide; NaN/zero maximum; riding, hidden tile/icon, invalid weapon/data; unarmed priority; second HUD cleanup; error logged once and recovery; library fetched once.')
+print('PASS: the minimum font size (up to 12); no work without a HUD; announced and scanned adoption; default objects refused; widgets once per HUD inside Canvas_WeaponInfo; ratios, colours, text and clamping; no writes on an unchanged tick, everything redrawn after any hide; NaN/zero maximum; riding, hidden tile/icon, invalid weapon/data; unarmed priority; second HUD cleanup; error logged once and recovery; library fetched once.')
