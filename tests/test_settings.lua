@@ -6,7 +6,7 @@ local root=arg[1] or './'
 local realprint=print
 local SRC=assert(io.open(root..'Scripts/settings.lua')):read('a')
 local NAMES={'repairKeys','durabilityBar','unarmedTile','equipmentLayout','craftRing','craftTime','compassSupplyDrops',
-    'compassBosses','bedCount'}
+    'compassBosses','bedCount','collectionCount'}
 local logs
 local function capture() logs={};print=function(s) logs[#logs+1]=tostring(s):gsub('\n$','') end end
 local function logged(text) local n=0 for _,l in ipairs(logs) do if l:find(text,1,true) then n=n+1 end end return n end
@@ -53,7 +53,7 @@ local function boot(off)
     local s={};for _,n in ipairs(NAMES) do s[n]=not off[n] end
     package.loaded.settings=nil;package.preload.settings=function() return s end
     package.preload.UEHelpers=function() return {} end
-    for _,m in ipairs({'durability','equipment_layout','craft_ring','craft_time','supply_markers','boss_markers','bed_count'}) do
+    for _,m in ipairs({'durability','equipment_layout','craft_ring','craft_time','supply_markers','boss_markers','bed_count','collection_count'}) do
         package.loaded[m]=nil
         package.preload[m]=function() started[m]=true;return function() end end
     end
@@ -67,7 +67,7 @@ end
 do
     local started,keys,notices=boot({})
     assert(keys==2 and notices==1,'repair keys on')
-    for _,m in ipairs({'durability','equipment_layout','craft_ring','craft_time','supply_markers','boss_markers','bed_count'}) do
+    for _,m in ipairs({'durability','equipment_layout','craft_ring','craft_time','supply_markers','boss_markers','bed_count','collection_count'}) do
         assert(started[m],m..' started')
     end
     local off={};for _,n in ipairs(NAMES) do off[n]=true end
@@ -80,5 +80,5 @@ end
 
 os.execute('rm -rf "'..dir..'"')
 print=realprint
-print('PASS: shipped config names all nine features, all on; false turns off; missing file or line, broken file and wrong'
+print('PASS: shipped config names all ten features, all on; false turns off; missing file or line, broken file and wrong'
     ..' values keep features on and are logged; main.lua starts only what is on (HUD timer kept for the Unarmed tile).')

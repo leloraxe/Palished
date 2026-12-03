@@ -1,7 +1,7 @@
 -- Which features are on: config.lua in the mod folder, read once at load.
 -- A missing file, a missing line or a value other than true or false keeps the feature on, and says so in the log.
 local NAMES = {"repairKeys", "durabilityBar", "unarmedTile", "equipmentLayout", "craftRing", "craftTime",
-    "compassSupplyDrops", "compassBosses", "bedCount"}
+    "compassSupplyDrops", "compassBosses", "bedCount", "collectionCount"}
 local function log(s) print("[Palished] " .. tostring(s) .. "\n") end
 local settings, known = {}, {}
 for _, name in ipairs(NAMES) do settings[name], known[name] = true, true end
