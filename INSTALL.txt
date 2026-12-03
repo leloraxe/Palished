@@ -1,4 +1,4 @@
-Palished 1.3.1-beta — UI enhancements for Palworld
+Palished 1.4.0-beta — UI enhancements for Palworld
 
 R: selected-item repair. Ctrl+R: normal Repair All confirmation.
 Only active at a repair bench; normal costs and disabled-button rules apply.
@@ -10,8 +10,14 @@ A workbench's panel shows the time left on its whole queue, every second.
 On the compass, a supply drop shows a bandit crate or a meteorite.
 On the compass, bosses within 300 m show the world map's own icon.
 The base bed count leaves out Pals that never sleep (Insomnia, Dark Pals).
+Above the money in the inventory: effigies of each kind and notes picked up,
+out of the world's total, and Mimog effigies earned (all, compact or off).
+On the world map too, a supply drop shows a bandit crate or a meteorite.
+A Palished tab in Settings, Game Settings, holds every setting.
 
-Turn any feature off: set its line to false in config.lua, then restart.
+Turn any feature off in the Palished tab (Settings, Game Settings), or set its
+line to false in config.lua; it applies at the next start of Palworld (the
+effigy display changes at once).
 A missing line keeps the feature on. Keep your config.lua when updating.
 
 CLIENT ONLY. Compatible UE4SS for Palworld is required, not bundled.
@@ -21,7 +27,7 @@ otherwise Palished stops at load with a message in the log. The craft ring and
 craft time also need CancelDelayedAction (same fork); without it only those two
 are left out.
 Close Palworld; extract Palished into your existing UE4SS Mods directory.
-Keep enabled.txt, and keep the Icons folder beside Scripts (compass pictures).
+Keep enabled.txt, and keep the Icons and Pictures folders beside Scripts.
 If using a mods list, enable Palished without replacing
 other entries. Do not install duplicate UE4SS loaders or duplicate mod copies.
 Manual loader path: Pal/Binaries/Win64/ue4ss/Mods/Palished

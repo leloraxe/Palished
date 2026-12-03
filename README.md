@@ -11,24 +11,27 @@ Small UI improvements for a smoother day in Palworld.
 - The right equipment column has evenly spaced groups, with Sphere Module's bottom aligned to the last accessory row.
 - The craft ring over a workbench glides from one progress update to the next instead of jumping, and finishes its turn before the next item starts.
 - A workbench's craft panel shows the time left on its whole queue next to the count ("48 /110  0:32"), counting down every second at the game's own pace.
-- On the compass, a supply drop shows what really fell: a bandit crate or a meteorite.
-- On the compass, a field boss or bounty within 300 m (the same distance as a fast-travel statue) shows with the world map's own icon: "?" while its place is still hidden, its portrait once found, with a boss badge until you defeat it, then the game's blue check.
+- On the compass and on the world map, a supply drop shows what really fell: a bandit crate or a meteorite.
+- On the compass, a field boss or bounty within 300 m (the same distance as a fast-travel statue) shows with the world map's own icon: "?" while its place is still hidden, its portrait once found, with a boss badge until you defeat it, then the game's blue check. In a randomizer world it shows the boss that world really has.
 - The base panel counts Pal beds against the Pals that actually sleep. Insomnia Pals and Dark Pals work through the night, so they no longer set off "Pals without Pal beds will get stressed!".
-- Every feature can be turned off in `config.lua`.
+- Above the money in your inventory, the effigies of each kind and the notes you picked up, out of all the world holds, with the game's own effigy pictures. Mimog effigies, earned by catching Pals, are counted too: the ones you kept plus the ones spent at the Statue of Power. Three displays: **All** (a grid of every kind), **Compact** (Lifmunk and the notes, and one box that changes from kind to kind; click it for the next) or **Off**.
+- A **Palished** tab in Settings, Game Settings, after Controller Pad: every feature in one place, in the game's own style, with pictures where words are not enough.
+- Palished's own texts follow the game's **Minimum font size**.
+- Every feature can be turned off in the Palished tab or in `config.lua`.
 
-Repair shortcuts only act in the repair-bench menu. Disabled buttons remain disabled, the pending-repair overlay blocks repeat requests, and the game/server keeps its normal repair costs. The HUD reads durability; it does not change it. The craft ring, the craft time, the compass icons and the bed count only change what is drawn: crafting, supply drops, bosses, Pals, beds and rewards stay the game's.
+Repair shortcuts only act in the repair-bench menu. Disabled buttons remain disabled, the pending-repair overlay blocks repeat requests, and the game/server keeps its normal repair costs. The HUD reads durability; it does not change it. The craft ring, the craft time, the compass and map icons, the bed count and the effigy count only change what is drawn: crafting, supply drops, bosses, Pals, beds, effigies and rewards stay the game's.
 
 ## Install
 
 **Client only.** Requires a compatible [UE4SS Experimental (Palworld)](https://www.nexusmods.com/palworld/mods/2237) installation; no server mod is required. UE4SS is not bundled. The loader must provide `ExecuteInGameThreadWithDelay` and `LoopInGameThreadWithDelay` (available in the tested Palworld fork **2281fa31**); otherwise Palished stops at load with a message in the log. The craft ring and the craft time also need `CancelDelayedAction` from the same fork; without it only those two are left out, with a line in the log.
 
-1. Close Palworld. Extract the `Palished` folder into your existing UE4SS `Mods` folder, usually `Pal/Binaries/Win64/ue4ss/Mods/`. Keep its `Icons` folder beside `Scripts`: the compass pictures are read from it.
+1. Close Palworld. Extract the `Palished` folder into your existing UE4SS `Mods` folder, usually `Pal/Binaries/Win64/ue4ss/Mods/`. Keep its `Icons` and `Pictures` folders beside `Scripts`: the compass, notes and settings pictures are read from them.
 2. Use the loader you already have. For a Workshop-installed UE4SS loader, its mod folder may instead be `Mods/NativeMods/UE4SS/Mods/`.
 3. Keep the included `enabled.txt`. If your loader uses an explicit mods list, enable `Palished` there without replacing the other entries.
 4. UE4SS hot reload uses Ctrl+R by default, which conflicts with Repair All. In your existing `UE4SS-settings.ini`, set `EnableHotReloadSystem = 0`, or change `HotReloadKey`.
 5. Restart Palworld. Open a repair bench to use R or Ctrl+R; equip a tool to see its durability; work at a bench to see the ring and the time left.
 
-**Turning a feature off:** open `config.lua` in the `Palished` folder, set that feature's line to `false`, and restart Palworld. A missing line keeps the feature on. Keep your `config.lua` when you update.
+**Turning a feature off:** in Settings, Game Settings, open the **Palished** tab, turn the feature off and apply; or open `config.lua` in the `Palished` folder and set that feature's line to `false`. Either way the change applies the next time Palworld starts, except the effigy display, which changes at once. A missing line keeps the feature on. Keep your `config.lua` when you update.
 
 **Updating from 1.1.2 or earlier?** Delete the old mod folder and its line in the loader's mods list first, so that two copies never run together; see `INSTALL.txt`.
 
@@ -39,7 +42,7 @@ Remove only the `Palished` folder and its loader-list entry while the game is cl
 Current release: **1.3.1-beta**: it fixes a game crash with the compass boss icons after a return to the title screen (25 trips from the author's server to the title screen and back ran without it; 1.3.0 crashed on the 7th). New in 1.3.0, seen in game by the author on his dedicated server: the craft ring's glide, the time left at a workbench, the compass pictures for supply drops, boss icons on the compass, and the bed count at two bases. On 1.2.0 the author confirmed R and Ctrl+R at the repair bench, and that session's log and captures show the key hints, the durability display and the equipment alignment at work. The unarmed HUD was last confirmed in game on 1.1.2.
 Tested on Palworld **1.0.5.102999**, UE4SS Palworld fork **2281fa31**, running Windows executables through Wine/Proton. Automated checks cover menu/disabled-button guards, native repair routes, Ctrl priority, cooldown, localized button hints, the durability HUD, the unarmed icon, the equipment layout, the craft ring (also at a dedicated server's uneven pace), the craft time, the compass markers and boss icons, the bed count, and the feature switches of `config.lua`.
 
-Not verified across other game/loader versions, native Windows OS installations, controller bindings, or other HUD mods. The new features have not been checked in a single-player world yet. A randomizer world's substitute bosses are not followed: the compass shows the boss of the game's own boss list. UI names may change in future game updates. The durability HUD is for the equipped tool/weapon, not every inventory item.
+Not verified across other game/loader versions, native Windows OS installations, controller bindings, or other HUD mods. The new features have not been checked in a single-player world yet. A meteorite far from you may keep the game's own icon on the world map, when the game has not loaded it yet. The randomizer world's bosses follow the game's own map code and automated checks; they have not been seen in a randomizer world yet. The effigy totals are the effigies and notes placed in the world in this game version; a game update that places more leaves them behind. UI names may change in future game updates. The durability HUD is for the equipped tool/weapon, not every inventory item.
 
 ## Share your experience
 
@@ -64,7 +67,10 @@ lua tests/test_supply_markers.lua ./
 lua tests/test_boss_markers.lua ./
 lua tests/test_bed_count.lua ./
 lua tests/test_settings.lua ./
+lua tests/test_collection_count.lua ./
+lua tests/test_config_file.lua ./
+lua tests/test_settings_tab.lua ./
 python3 tools/package.py
 ```
 
-The archive contains only the mod's Lua scripts, its settings file, its two compass pictures, enable marker, installation notes and license. Development tools and game assets are not bundled.
+The archive contains only the mod's Lua scripts, its settings file, its pictures (compass, notes, settings tab), enable marker, installation notes and license. Development tools and game assets are not bundled.
