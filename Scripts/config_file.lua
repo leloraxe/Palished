@@ -1,0 +1,95 @@
+-- config.lua as a file: where it is, what it holds, and writing new values into it.
+-- Reading gives each feature's value as the Palished tab shows it: true or false, and for collectionCount "all",
+-- "compact" or "off"; a missing file, line or a wrong value gives the feature's default (on, "all"), as settings.lua.
+-- Writing changes only the values of the lines it knows, keeping every comment where it was; a line missing from the
+-- file is added before the closing brace; a missing file is written whole. The new text goes to config.lua.new first,
+-- then takes config.lua's place.
+local M = {}
+M.NAMES = {"repairKeys", "durabilityBar", "unarmedTile", "equipmentLayout", "craftRing", "craftTime",
+    "compassSupplyDrops", "compassBosses", "bedCount", "collectionCount"}
+M.DISPLAYS = {"all", "compact", "off"}
+local DISPLAY = {all = true, compact = true, off = true}
+
+-- The mod's folder, from this script's own path (.../Palished/Scripts/config_file.lua).
+function M.path()
+    local source = debug.getinfo(1, "S").source:gsub("^@", "")
+    local root, sep = source:match("^(.*)([/\\])[Ss]cripts[/\\][^/\\]+$")
+    return root and root .. sep .. "config.lua"
+end
+
+function M.default(name) return name == "collectionCount" and "all" or true end
+
+function M.read()
+    local values = {}
+    for _, name in ipairs(M.NAMES) do values[name] = M.default(name) end
+    local file = M.path()
+    local ok, found = pcall(function() return assert(loadfile(file))() end)
+    if not ok or type(found) ~= "table" then return values end
+    for _, name in ipairs(M.NAMES) do
+        local v = found[name]
+        if name == "collectionCount" then
+            if v == true or v == false then values[name] = v and "all" or "off"
+            elseif DISPLAY[v] then values[name] = v end
+        elseif v == false then
+            values[name] = false
+        end
+    end
+    return values
+end
+
+local function literal(v)
+    if type(v) == "string" then return string.format("%q", v) end
+    return tostring(v)
+end
+
+local TEMPLATE = {
+    "-- Palished settings. Set a line to false to turn that feature off, then restart Palworld; or use the Palished tab",
+    "-- of Game Settings. A missing line, or a missing file, keeps that feature on. Keep this file when you update Palished.",
+    "return {",
+    "}",
+}
+
+-- values: name -> true, false or a display word. Returns true, or nil and the reason.
+function M.save(values)
+    local file = M.path()
+    if not file then return nil, "the mod's folder is unknown" end
+    local lines = {}
+    local f = io.open(file, "r")
+    if f then
+        for line in f:lines() do lines[#lines + 1] = line end
+        f:close()
+    end
+    local close
+    for i = #lines, 1, -1 do if lines[i]:match("^%s*}%s*$") then close = i; break end end
+    if not close then lines = {table.unpack(TEMPLATE)}; close = #lines end
+    local done = {}
+    for i, line in ipairs(lines) do
+        local indent, name, rest = line:match("^(%s*)([%a_][%w_]*)%s*=%s*[^,]-,(.*)$")
+        if name and values[name] ~= nil and not done[name] then
+            local head = indent .. name .. " = " .. literal(values[name]) .. ","
+            local spaces, comment = rest:match("^(%s*)(%-%-.*)$")
+            if comment then -- the comment keeps its column when there is room
+                local column = #line - #rest + #spaces
+                rest = string.rep(" ", math.max(1, column - #head)) .. comment
+            end
+            lines[i] = head .. rest
+            done[name] = true
+        end
+    end
+    local missing = {}
+    for _, name in ipairs(M.NAMES) do
+        if values[name] ~= nil and not done[name] then missing[#missing + 1] = "    " .. name .. " = " .. literal(values[name]) .. "," end
+    end
+    for k, line in ipairs(missing) do table.insert(lines, close + k - 1, line) end
+    local new = file .. ".new"
+    local out = io.open(new, "w")
+    if not out then return nil, "cannot write " .. new end
+    out:write(table.concat(lines, "\n"), "\n")
+    out:close()
+    os.remove(file)
+    local ok, err = os.rename(new, file)
+    if not ok then return nil, tostring(err) end
+    return true
+end
+
+return M

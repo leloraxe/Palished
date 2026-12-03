@@ -3,7 +3,7 @@
 -- collectionCount is a display, not a switch: "all", "compact" or "off" (true means "all", false "off"); anything
 -- else keeps "all". The Palished tab of Game Settings changes it while the game runs (see settings_tab.lua).
 local NAMES = {"repairKeys", "durabilityBar", "unarmedTile", "equipmentLayout", "craftRing", "craftTime",
-    "compassSupplyDrops", "compassBosses", "bedCount", "collectionCount"}
+    "compassSupplyDrops", "compassBosses", "bedCount", "collectionCount", "settingsTab"}
 local function log(s) print("[Palished] " .. tostring(s) .. "\n") end
 local settings, known = {}, {}
 for _, name in ipairs(NAMES) do settings[name], known[name] = true, true end
