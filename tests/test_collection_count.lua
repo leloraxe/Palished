@@ -9,6 +9,8 @@ local SRC=assert(io.open(root..'Scripts/collection_count.lua')):read('a')
 local INVENTORY='/Game/Pal/Blueprint/UI/UserInterface/MainMenu/InventoryEquipment/WBP_InventoryEquipment.WBP_InventoryEquipment_C'
 local MONEY='/Game/Pal/Blueprint/UI/UserInterface/MainMenu/WBP_MainMenu_Money.WBP_MainMenu_Money_C'
 local UPDATE=MONEY..':UpdateMoney'
+local AUTO=MONEY..':WBP_MainMenu_Money_AutoGenFunc'
+local TOGGLE=INVENTORY..':ToggleQuickStackPanel'
 local UTILITY='/Script/Pal.Default__PalUtility'
 local WIDGETS='/Script/UMG.Default__WidgetBlueprintLibrary'
 local RENDERING='/Script/Engine.Default__KismetRenderingLibrary'
@@ -57,6 +59,7 @@ local function moneyRow(name)
     inner:AddChildToCanvas(coin);inner:AddChildToCanvas(m.Text_Money) -- the coin is no variable of the row (as in the game)
     coin.Slot.size={X=30,Y=30}
     function m:GetClass() return E.moneyClass end
+    function m:GetVisibility() return self.visibility or 4 end -- SelfHitTestInvisible
     return m
 end
 local function window(opts)
@@ -99,7 +102,7 @@ end
 local function load(opts)
     opts=opts or {}
     nextAddress=0
-    E={jobs={},logs={},writes=0,record=nil,created={},moneyLoaded=true,textures={},loads=0,missing={},imports={},kept={},ranks={},tableReads=0}
+    E={jobs={},logs={},writes=0,record=nil,created={},moneyLoaded=true,textures={},loads=0,missing={},imports={},kept={},ranks={},tableReads=0,hooks={}}
     E.moneyClass=obj({name='WBP_MainMenu_Money_C'})
     FName=function(s) return s end
     FText=function(s) return s end
@@ -129,7 +132,8 @@ local function load(opts)
         if path==RENDERING then return rendering end
         if path==OPERATION then return operation end
         if path==RANKS then return E.rankTable end
-        if path==UPDATE then return E.moneyLoaded and obj({}) or nil end
+        if path==UPDATE or path==AUTO then return E.moneyLoaded and obj({}) or nil end
+        if path==TOGGLE then return obj({}) end
         if path:find('/InventoryItemIcon/',1,true) then return E.textures[path] end
         error('unexpected find '..path)
     end
@@ -141,7 +145,7 @@ local function load(opts)
         E.textures[path]=obj({name=path});return E.textures[path]
     end
     NotifyOnNewObject=function(path,fn) assert(path==INVENTORY);E.notify=fn end
-    RegisterHook=function(path,fn) assert(path==UPDATE and not E.hook,'one hook');E.hook=fn end
+    RegisterHook=function(path,fn) assert((path==UPDATE or path==AUTO or path==TOGGLE) and not E.hooks[path],'one hook each');E.hooks[path]=fn end
     local later=function(ms,fn) E.jobs[#E.jobs+1]={ms=ms,fn=fn} end
     assert(_G.load(SRC,'@'..(opts.path or root..'Scripts/collection_count.lua')))()(later)
     return E
@@ -207,18 +211,18 @@ end
 do
     load();E.record=record({CapturePower={true}},{})
     local w=window();E.notify(w);run(100)
-    local b=boxes(w);assert(E.hook,'hook set once the money class is there')
-    b[2].Text_Money.text='123456';E.hook({get=function() return b[2] end})
+    local b=boxes(w);assert(E.hooks[UPDATE] and E.hooks[AUTO] and E.hooks[TOGGLE],'hooks set once the classes are there')
+    b[2].Text_Money.text='123456';E.hooks[UPDATE]({get=function() return b[2] end})
     assert(b[2].Text_Money.text=='1/155','Lifmunk count back after the game wrote money in it')
-    b[1].Text_Money.text='123456';E.hook({get=function() return b[1] end});assert(b[1].Text_Money.text=='0/64','notes back')
-    b[3].Text_Money.text='123456';E.hook({get=function() return b[3] end});assert(b[3].Text_Money.text=='0','Mimog back')
-    local before=E.writes;E.hook({get=function() return w.WBP_MainMenu_Money end})
+    b[1].Text_Money.text='123456';E.hooks[UPDATE]({get=function() return b[1] end});assert(b[1].Text_Money.text=='0/64','notes back')
+    b[3].Text_Money.text='123456';E.hooks[UPDATE]({get=function() return b[3] end});assert(b[3].Text_Money.text=='0','Mimog back')
+    local before=E.writes;E.hooks[UPDATE]({get=function() return w.WBP_MainMenu_Money end})
     assert(E.writes==before,'real money row not written')
     -- an object at the address of one of our boxes, but named as the game's money row, is not ours
     local impostor=moneyRow('WBP_MainMenu_Money');impostor.address=b[4].address
-    before=E.writes;E.hook({get=function() return impostor end});assert(E.writes==before,'name check')
+    before=E.writes;E.hooks[UPDATE]({get=function() return impostor end});assert(E.writes==before,'name check')
     -- a box given back by the game is not written
-    b[4].alive=false;before=E.writes;E.hook({get=function() return b[4] end});assert(E.writes==before,'dead box')
+    b[4].alive=false;before=E.writes;E.hooks[UPDATE]({get=function() return b[4] end});assert(E.writes==before,'dead box')
 end
 
 -- 3. Each new window gets its own grid and its pictures found again; a window whose record is not there yet waits
@@ -259,8 +263,8 @@ end
 -- 6. The money class not loaded yet: boxes still made, hook set at the next window that has it
 do
     load();E.record=record({},{});E.moneyLoaded=false
-    local w=window();E.notify(w);run(100);assert(#boxes(w)==14 and not E.hook,'boxes without the hook')
-    E.moneyLoaded=true;local v=window();E.notify(v);run(100);assert(E.hook,'hook at the next window')
+    local w=window();E.notify(w);run(100);assert(#boxes(w)==14 and not E.hooks[UPDATE] and not E.hooks[AUTO],'boxes without the money hooks')
+    E.moneyLoaded=true;local v=window();E.notify(v);run(100);assert(E.hooks[UPDATE] and E.hooks[AUTO],'hooks at the next window')
 end
 
 -- 7. The stats box or its Confirm/Cancel panel somewhere else (a game update): nothing moved, nothing shown, said once
@@ -304,6 +308,26 @@ do
     load();E.record=record({},{});E.ranks={[12]=93}
     local x=window();E.notify(x);run(100);assert(boxes(x)[3].Text_Money.text=='?','unknown rank')
     assert(logged('No cost for rank 93 of effigy kind 12')==1,'said')
+end
+
+-- 10. Easy Bulk Storage: the money changed through its auto-generated function, the money hidden and shown back
+do
+    load();E.record=record({CapturePower={true}},{})
+    local w=window();E.notify(w);run(100)
+    local b=boxes(w)
+    for _,x in ipairs(b) do assert(x.visibility==4,'made as visible as the money') end
+    -- each box was written the money by the game's auto-generated function: given its count back
+    for _,x in ipairs(b) do x.Text_Money.text='67118';E.hooks[AUTO]({get=function() return x end}) end
+    assert(b[1].Text_Money.text=='0/64' and b[2].Text_Money.text=='1/155' and b[3].Text_Money.text=='0' and b[14].Text_Money.text=='0/4','counts back')
+    local before=E.writes;E.hooks[AUTO]({get=function() return w.WBP_MainMenu_Money end});assert(E.writes==before,'the money itself left alone')
+    -- the panel hides the money: ours hidden as well; shown back with it
+    w.WBP_MainMenu_Money.visibility=1;E.hooks[TOGGLE]({get=function() return w end})
+    for _,x in ipairs(b) do assert(x.visibility==1,'hidden with the money') end
+    w.WBP_MainMenu_Money.visibility=4;E.hooks[TOGGLE]({get=function() return w end})
+    for _,x in ipairs(b) do assert(x.visibility==4,'shown with the money') end
+    -- another window's panel: ours left as they are
+    local other=window();other.WBP_MainMenu_Money.visibility=1;E.hooks[TOGGLE]({get=function() return other end})
+    for _,x in ipairs(b) do assert(x.visibility==4,'not our window') end
 end
 
 realprint=nil

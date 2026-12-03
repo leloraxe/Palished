@@ -11,10 +11,15 @@
 -- The notes have no picture in the game (they are terminals): theirs is Icons/collection-note.png, in the coin's blue.
 -- To make room, the stats box moves up into the space under the gauge and loses the empty bottom under its last row;
 -- the stats' Confirm and Cancel buttons (shown while spending points) move up with it. The money is stretched to the
--- grid's width. Writes its boxes, those places and the money's width; the money's own content is left as it is.
+-- grid's width. The boxes hide and show with the money (Easy Bulk Storage hides it). Writes its boxes, those places
+-- and the money's width; the money's own content is left as it is.
 local INVENTORY = "/Game/Pal/Blueprint/UI/UserInterface/MainMenu/InventoryEquipment/WBP_InventoryEquipment.WBP_InventoryEquipment_C"
 local MONEY = "/Game/Pal/Blueprint/UI/UserInterface/MainMenu/WBP_MainMenu_Money.WBP_MainMenu_Money_C"
-local UPDATE = MONEY .. ":UpdateMoney"
+-- The money row writes the money in its text by two ways: UpdateMoney (when built), and its own auto-generated function
+-- bound to the money data's UpdatedMoneyDelegate (each change of money, as when Easy Bulk Storage stows).
+local WRITES = {MONEY .. ":UpdateMoney", MONEY .. ":WBP_MainMenu_Money_AutoGenFunc"}
+-- Easy Bulk Storage: this hides the money and the stats one by one, and shows them back.
+local TOGGLE = INVENTORY .. ":ToggleQuickStackPanel"
 local UTILITY = "/Script/Pal.Default__PalUtility"
 local WIDGETS = "/Script/UMG.Default__WidgetBlueprintLibrary"
 local RENDERING = "/Script/Engine.Default__KismetRenderingLibrary"
@@ -59,7 +64,7 @@ local PANEL = 40
 local COLLAPSED = 1 -- ESlateVisibility
 
 local current = {} -- the inventory window that has our boxes: its address, and each box with the count it shows
-local hooked, utility, widgets, failure = false, nil, nil, nil
+local hooked, toggled, utility, widgets, failure = false, false, nil, nil, nil
 local costs -- kind -> rank -> effigies that rank asks at the statue, read once from the game's rank table
 local said = {} -- log lines already written once
 local function valid(o) return o and o:IsValid() end
@@ -136,16 +141,34 @@ local function ours(widget)
     end
 end
 
--- The game's money row calls UpdateMoney when it is built and when the money changes: ours get their count back.
-local function after(context)
-    local ok, err = pcall(function()
-        local r = ours(context:get())
-        if r then r.widget.Text_Money:SetText(FText(r.shown)) end
-    end)
+local function guard(fn)
+    local ok, err = pcall(fn)
     if not ok and failure ~= tostring(err) then
         failure = tostring(err)
         log("ERROR collection count: " .. failure)
     end
+end
+
+-- After the game's money row wrote the money in its text (see WRITES): ours get their count back.
+local function after(context)
+    guard(function()
+        local r = ours(context:get())
+        if r then r.widget.Text_Money:SetText(FText(r.shown)) end
+    end)
+end
+
+-- After Easy Bulk Storage opened or closed: our boxes hidden or shown as the window's money.
+local function follow(context)
+    guard(function()
+        local window = context:get()
+        if not valid(window) or window:GetAddress() ~= current.window then return end
+        local money = window.WBP_MainMenu_Money
+        if not valid(money) then return end
+        local seen = money:GetVisibility()
+        for _, r in ipairs(current) do
+            if valid(r.widget) then r.widget:SetVisibility(seen) end
+        end
+    end)
 end
 
 -- An effigy's item picture, found or loaded again for each window: a texture kept from an earlier window could have
@@ -203,6 +226,7 @@ local function box(window, money, column, line, span, tex, white, shown)
     slot:SetSize({X=width, Y=ROW})
     slot:SetPosition({X=left + align.X * width, Y=y + align.Y * ROW})
     slot:SetZOrder(place:GetZOrder())
+    copy:SetVisibility(money:GetVisibility())
     local text = copy.Text_Money
     text.Font.Size = FONT
     text:SetFont(text.Font)
@@ -255,9 +279,13 @@ local function show(window)
         once("Collection: the stats box is not where this build of the game puts it; no room, nothing shown")
         return
     end
-    if not hooked and valid(StaticFindObject(UPDATE)) then
-        RegisterHook(UPDATE, after)
+    if not hooked and valid(StaticFindObject(WRITES[1])) and valid(StaticFindObject(WRITES[2])) then
+        for _, path in ipairs(WRITES) do RegisterHook(path, after) end
         hooked = true
+    end
+    if not toggled and valid(StaticFindObject(TOGGLE)) then
+        RegisterHook(TOGGLE, follow)
+        toggled = true
     end
     current = {window=window:GetAddress()}
     local sum, world, kinds = 0, 0, {}
