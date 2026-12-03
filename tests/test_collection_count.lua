@@ -29,6 +29,9 @@ local function obj(t) t=t or {};t.alive=true;nextAddress=nextAddress+1;t.address
     function t:GetAddress() return self.address end
     function t:HasAnyFlags(f) return self.flags and (self.flags & f)~=0 or false end
     function t:SetVisibility(v) self.visibility=v end
+    function t:SetRenderOpacity(a) self.opacity=a end
+    function t:IsHovered() return self.hovered==true end
+    function t:IsVisible() return self.visibility~=1 and self.visibility~=2 and not self.away end
     function t:GetParent() return self.parent end
     function t:GetFName() local n=self.name or 'X';return {ToString=function() return n end} end
     return t end
@@ -110,6 +113,8 @@ local function load(opts)
     local utility=obj({})
     function utility:GetLocalRecordData(context) assert(context.alive);if E.fail then error(E.fail) end return E.record end
     function utility:GetLocalPlayerController() return E.pc end
+    -- the compact box's clock and mouse
+    E.t=0;os.clock=function() return E.t end
     local widgets=obj({})
     function widgets:Create(context,class,pc)
         assert(class==E.moneyClass and pc==E.pc,'a copy of the money row for the local player')
@@ -126,6 +131,7 @@ local function load(opts)
     local ranks=obj({name='DT_PlayerStatusRankMasterDataTable'})
     function ranks:ForEachRow(fn) E.tableReads=E.tableReads+1;for i,row in ipairs(rows) do fn('r'..i,row) end end
     E.pc=obj({})
+    function E.pc:IsInputKeyDown(key) assert(key.KeyName=='LeftMouseButton');return E.down==true end
     StaticFindObject=function(path)
         if path==UTILITY then return utility end
         if path==WIDGETS then return widgets end
@@ -149,11 +155,12 @@ local function load(opts)
     RegisterLoadMapPreHook=function(fn) assert(not E.mapHook,'one map hook');E.mapHook=fn end
     RegisterHook=function(path,fn) assert((path==UPDATE or path==AUTO or path==TOGGLE) and not E.hooks[path],'one hook each');E.hooks[path]=fn end
     local later=function(ms,fn) E.jobs[#E.jobs+1]={ms=ms,fn=fn} end
-    assert(_G.load(SRC,'@'..(opts.path or root..'Scripts/collection_count.lua')))()(later)
+    assert(_G.load(SRC,'@'..(opts.path or root..'Scripts/collection_count.lua')))()(later,opts.settings)
     return E
 end
 -- runs the waiting jobs of one delay (100 or 600)
-local function run(ms) local keep={} for _,j in ipairs(E.jobs) do if j.ms==ms then j.fn() else keep[#keep+1]=j end end E.jobs=keep end
+local function run(ms) local jobs=E.jobs;E.jobs={} for _,j in ipairs(jobs) do if j.ms==ms then j.fn() else E.jobs[#E.jobs+1]=j end end end
+local function waiting(ms) local n=0 for _,j in ipairs(E.jobs) do if j.ms==ms then n=n+1 end end return n end
 local function logged(t) local n=0 for _,l in ipairs(E.logs) do if l:find(t,1,true) then n=n+1 end end return n end
 local function boxes(w) local r={} for _,c in ipairs(w.root.children) do if c~=w.WBP_MainMenu_Money then r[#r+1]=c end end return r end
 local function near(a,b) return math.abs(a-b)<1e-6 end
@@ -200,13 +207,13 @@ do
     assert(w.panel.Slot.Padding.Top==0,'Confirm/Cancel moved up as much')
     local ms=w.WBP_MainMenu_Money.Slot;assert(ms.size.X==290 and ms.size.Y==32 and ms.position.X==780 and ms.position.Y==415,'money stretched')
     assert(w.WBP_MainMenu_Money.Text_Money.text==nil and w.WBP_MainMenu_Money.coin.tex==nil,'the money\'s content untouched')
-    assert(logged('Collection: effigies 6/407, notes 2/64, Mimog 9 (CapturePower 3/155, HungerReduction 0/30,')==1,'result line')
+    assert(logged('Collection (all): effigies 6/407, notes 2/64, Mimog 9 (CapturePower 3/155, HungerReduction 0/30,')==1,'result line')
     assert(logged('RainbowPassiveRate 2/4)')==1,'every kind in the result line')
     assert(logged('Collection: Mimog 2 kept + 7 spent (rank 3) = 9; Lifmunk the same way: 1 kept + 37 spent = 38, picked up 3')==1,'how Mimog was counted, with the Lifmunk check')
     -- the 600 ms pass leaves the same window alone
     run(600);assert(#boxes(w)==14 and #E.created==14,'no second grid')
     assert(st.position.Y==248 and st.size.Y==340 and w.panel.Slot.Padding.Top==0,'moved once')
-    assert(logged('Collection: effigies')==1,'one result line per window')
+    assert(logged('Collection (all): effigies')==1,'one result line per window')
 end
 
 -- 2. UpdateMoney: our boxes get their count back; the real money row is never written
@@ -344,6 +351,64 @@ do
     w.WBP_MainMenu_Money.visibility=1;E.hooks[TOGGLE]({get=function() return w end})
     for _,x in ipairs(old) do assert(x.visibility==4,'old boxes forgotten') end
     local v=window();E.notify(v);run(100);assert(#boxes(v)==14 and E.loads==26,'pictures taken again in the new world')
+end
+
+-- 12. Compact: the same top line, one box under it that cross-fades from kind to kind; the stats stay where they are
+do
+    local shared={collectionCount='compact'}
+    load({settings=shared});E.record=record({CapturePower={true},HungerReduction={true,true}},{true})
+    E.kept={[12]=4};E.ranks={[12]=1}
+    local w=window();E.notify(w);run(100)
+    local b=boxes(w);assert(#b==3,'notes, Lifmunk and one box')
+    local cell=(290-12)/3
+    local x,y,wd,h=rect(b[1]);assert(near(x,490) and near(y,317) and near(wd,cell),'notes, top line two lines above the money')
+    x,y,wd,h=rect(b[2]);assert(near(y,317) and near(x+wd,780),'Lifmunk beside them')
+    local c=b[3];x,y,wd,h=rect(c);assert(near(x,490) and near(y,350) and near(wd,290) and near(h,27),'the changing box: the whole width, 6 above the money')
+    local st=w.Canvas_StatusPoint.Slot;assert(st.position.Y==288 and st.size.Y==380 and w.panel.Slot.Padding.Top==40,'stats left where the game puts them')
+    assert(w.WBP_MainMenu_Money.Slot.size.X==290,'money as wide as the grid')
+    -- it starts with Mimog, in its own colours, and can be hovered
+    assert(c.Text_Money.text=='5' and c.coin.tex==E.textures[picture(12)] and c.coin.color.G==1 and c.coin.visibility==4,'Mimog first: 4 kept + 1 spent')
+    assert(c.visibility==0,'hit-testable, for the click')
+    assert(logged('Collection (compact): effigies 3/407')==1,'result line names the display')
+    -- held 3 s, then 0.25 s out, the next kind, 0.25 s in
+    E.t=2.9;run(50);assert(c.coin.opacity==1 and c.Text_Money.text=='5','still Mimog')
+    E.t=3.1;run(50);assert(c.coin.opacity<1 and c.coin.opacity>0 and c.Text_Money.opacity==c.coin.opacity,'fading out')
+    E.t=3.3;run(50);assert(c.Text_Money.text=='2/30' and c.coin.tex==E.textures[picture(1)] and c.coin.opacity<1,'the next kind, fading in')
+    E.t=3.6;run(50);assert(c.coin.opacity==1 and c.Text_Money.text=='2/30','shown')
+    -- the game writes the money in it: its current count comes back
+    c.Text_Money.text='67118';E.hooks[AUTO]({get=function() return c end});assert(c.Text_Money.text=='2/30','current count back')
+    -- a click over it: the next one at once; held, nothing more; a second click, one more
+    c.hovered=true;E.down=true;E.t=4.0;run(50);assert(c.Text_Money.text=='0/30' and c.coin.opacity==1,'next at once')
+    E.t=4.1;run(50);assert(c.Text_Money.text=='0/30','held: no more')
+    E.down=false;run(50);E.down=true;run(50);assert(c.Text_Money.text=='0/30' and c.coin.tex==E.textures[picture(3)],'second click')
+    c.hovered=false;E.down=false;run(50)
+    -- a press elsewhere does nothing
+    E.down=true;run(50);E.down=false;run(50);assert(c.Text_Money.text=='0/30','press elsewhere: nothing')
+    assert(waiting(50)==1,'one timer')
+    -- Easy Bulk Storage hides it with the money and gives it back hit-testable
+    w.WBP_MainMenu_Money.visibility=1;E.hooks[TOGGLE]({get=function() return w end});assert(c.visibility==1,'hidden')
+    run(50);assert(waiting(50)==0 and waiting(500)==1,'not on screen: looks every 500 ms')
+    E.t=20;run(500);assert(c.Text_Money.text=='0/30' and c.coin.opacity==1,'no change while away')
+    w.WBP_MainMenu_Money.visibility=4;E.hooks[TOGGLE]({get=function() return w end});assert(c.visibility==0 and b[1].visibility==4,'back, clickable')
+    run(500);assert(waiting(50)==1,'back on screen: every 50 ms again')
+    -- the next window starts where this one was; the old box's timer stops
+    local v=window();E.notify(v);run(100);run(50)
+    local d=boxes(v)[3];assert(d.Text_Money.text=='0/30','the same kind in the next window')
+    assert(waiting(50)==1,'the old timer stopped')
+    -- the window let go: its timer stops
+    v.alive=false;run(50);assert(waiting(50)==0,'stops with its window')
+end
+
+-- 13. Off: the inventory as the game makes it; the display followed live from the shared settings
+do
+    local shared={collectionCount='off'}
+    load({settings=shared});E.record=record({},{})
+    local w=window();E.notify(w);run(100);run(600)
+    assert(#boxes(w)==0 and #E.created==0,'nothing made')
+    assert(w.Canvas_StatusPoint.Slot.position.Y==288 and w.WBP_MainMenu_Money.Slot.size.X==240,'stats and money left alone')
+    shared.collectionCount='all';local v=window();E.notify(v);run(100);assert(#boxes(v)==14,'all, at the next opening')
+    shared.collectionCount='compact';local u=window();E.notify(u);run(100);assert(#boxes(u)==3,'compact, at the next opening')
+    shared.collectionCount='off';local q=window();E.notify(q);run(100);run(50);assert(#boxes(q)==0 and waiting(50)==0,'off again: nothing, and the compact timer gone')
 end
 
 realprint=nil

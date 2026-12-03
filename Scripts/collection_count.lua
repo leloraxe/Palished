@@ -5,11 +5,16 @@
 -- Totals: the effigies and notes placed on the world map, counted in the game's files (see EFFIGIES and NOTES below).
 -- Mimog effigies are not picked up in the world but given for the Pals caught, so they have no flag and no total:
 -- their box shows how many were obtained, the ones kept plus the ones spent at the statue (see obtained below).
--- A grid of boxes above the money, made from the game's own money row (WBP_MainMenu_Money) so they look the same:
--- the effigy's own item picture where the coin is, "picked/total" where the money is. Top line: the notes, then
--- Lifmunk over two thirds (its "155/155" needs them); under it Mimog and the eleven other kinds, three to a line.
+-- Boxes above the money, made from the game's own money row (WBP_MainMenu_Money) so they look the same: the effigy's
+-- own item picture where the coin is, "picked/total" where the money is. Three displays, collectionCount in
+-- config.lua (the Palished tab of Game Settings writes it), read at each opening of the inventory:
+-- "all": top line the notes, then Lifmunk over two thirds (its "155/155" needs them); under it Mimog and the eleven
+--        other kinds, three to a line.
+-- "compact": the same top line, and under it one box that cross-fades from kind to kind; a click on it shows the
+--        next one at once. Two lines fit above the money without moving the stats.
+-- "off": nothing; the inventory as the game makes it.
 -- The notes have no picture in the game (they are terminals): theirs is Icons/collection-note.png, in the coin's blue.
--- To make room, the stats box moves up into the space under the gauge and loses the empty bottom under its last row;
+-- To make room for "all", the stats box moves up into the space under the gauge and loses the empty bottom under its last row;
 -- the stats' Confirm and Cancel buttons (shown while spending points) move up with it. The money is stretched to the
 -- grid's width. The boxes hide and show with the money (Easy Bulk Storage hides it). Writes its boxes, those places
 -- and the money's width; the money's own content is left as it is.
@@ -49,7 +54,8 @@ local NOTES = 64 -- one for each row of the game's note list (DT_NoteMasterDataT
 
 -- In the inventory's units. The grid and the money run from the stats rows' left edge to the money's right edge
 -- (490 to 780).
-local WIDTH, COLUMNS, LINES = 290, 3, 5
+local WIDTH, COLUMNS = 290, 3
+local LINES = {all = 5, compact = 2}
 local ROW, GAP = 27, 6 -- GAP between boxes and between the grid and the money
 local CELL = (WIDTH - (COLUMNS - 1) * GAP) / COLUMNS
 local ICON, FONT = 25, 14 -- the money's are 30 and 16: "30/30" then fits beside its picture in a third
@@ -61,7 +67,13 @@ local STATS_TOP, STATS_HEIGHT, RAISE, SHRINK = 288, 380, 40, 40
 -- The Confirm and Cancel buttons sit under the last stat row, PANEL below it (CanvasPanel_62 in the stats' list):
 -- moved up as much as the box shrinks, Cancel keeps the place of Enhance Stats, as in the game.
 local PANEL = 40
-local COLLAPSED = 1 -- ESlateVisibility
+local SHOWN, COLLAPSED, SELF = 0, 1, 4 -- ESlateVisibility: Visible, Collapsed, SelfHitTestInvisible
+local WHITE = {R=1, G=1, B=1, A=1}
+-- The compact box: each kind HOLD seconds, then FADE out and FADE in; the mouse and the fade are looked at every TICK.
+local HOLD, FADE, TICK, AWAY = 3.0, 0.25, 50, 500
+local turn = 1 -- the kind the compact box shows, kept from one opening to the next
+local later -- the game-thread timer of main.lua
+local settings = {} -- main.lua's settings (collectionCount: "all", "compact" or "off")
 
 local current = {} -- the inventory window that has our boxes: its address, and each box with the count it shows
 local hooked, toggled, utility, widgets, failure = false, false, nil, nil, nil
@@ -175,7 +187,7 @@ local function follow(context)
         if not valid(money) then return end
         local seen = money:GetVisibility()
         for _, r in ipairs(current) do
-            if valid(r.widget) then r.widget:SetVisibility(seen) end
+            if valid(r.widget) then r.widget:SetVisibility(r.clickable and seen == SELF and SHOWN or seen) end
         end
     end)
 end
@@ -222,19 +234,20 @@ end
 
 -- One box: column and line counted from the grid's top left, `span` columns wide. `white` shows the picture in its
 -- own colours instead of the coin's blue.
-local function box(window, money, column, line, span, tex, white, shown)
+local function box(window, money, lines, column, line, span, tex, white, shown)
     local copy = widgets:Create(window, money:GetClass(), utility:GetLocalPlayerController(window))
     assert(valid(copy) and valid(copy.Text_Money), "Could not create a collection box")
     local inner = copy.Text_Money:GetParent()
     local coin = valid(inner) and child(inner, "IconMoney")
     assert(coin, "No coin in the money row")
-    current[#current + 1] = {widget=copy, shown=shown}
+    local r = {widget=copy, shown=shown}
+    current[#current + 1] = r
     local place, slot = money.Slot, money:GetParent():AddChildToCanvas(copy)
     local at, size, align = place:GetPosition(), place:GetSize(), place:GetAlignment()
     local right, top = at.X + (1 - align.X) * size.X, at.Y - align.Y * size.Y -- the money's right edge and top
     local width = span * CELL + (span - 1) * GAP
     local left = right - WIDTH + column * (CELL + GAP)
-    local y = top - (LINES - line) * (ROW + GAP)
+    local y = top - (lines - line) * (ROW + GAP)
     slot:SetAnchors(place:GetAnchors())
     slot:SetAlignment(align)
     slot:SetSize({X=width, Y=ROW})
@@ -248,15 +261,75 @@ local function box(window, money, column, line, span, tex, white, shown)
     coin.Slot:SetSize({X=ICON, Y=ICON})
     if not tex then
         coin:SetVisibility(COLLAPSED)
-        return
+        return r, coin
     end
     coin:SetBrushFromTexture(tex, false)
-    if white then coin:SetColorAndOpacity({R=1, G=1, B=1, A=1}) end
+    if white then coin:SetColorAndOpacity(WHITE) end
+    return r, coin
+end
+
+-- The compact box: shows items[turn] (picture name and count), cross-fades to the next one every HOLD seconds, and
+-- goes to the next one at once when the left mouse button goes down over it. Stops with its window, or when another
+-- window has the boxes; while it is not on screen (inventory closed, Easy Bulk Storage open) it only looks every
+-- AWAY ms whether it is back.
+local function cycle(window, r, coin, items)
+    local token = {}
+    current.cycle = token
+    r.clickable = true
+    if r.widget:GetVisibility() == SELF then r.widget:SetVisibility(SHOWN) end -- hit-testable, for the click
+    local pc = utility:GetLocalPlayerController(window)
+    local button = {KeyName = FName("LeftMouseButton")}
+    local text = r.widget.Text_Money
+    local function paint(alpha) coin:SetRenderOpacity(alpha); text:SetRenderOpacity(alpha) end
+    local function put()
+        local it = items[turn]
+        r.shown = it.text
+        text:SetText(FText(it.text))
+        local tex = effigyPicture(it.picture)
+        if not tex then coin:SetVisibility(COLLAPSED); return end
+        coin:SetBrushFromTexture(tex, false)
+        coin:SetColorAndOpacity(WHITE)
+        coin:SetVisibility(SELF)
+    end
+    local function step() turn = turn % #items + 1; put() end
+    local since, swapped, down = clock(), false, false
+    local function tick()
+        if current.cycle ~= token or not valid(window) or not valid(r.widget) or not valid(coin) then return end
+        if not r.widget:IsVisible() then
+            down, since, swapped = false, clock(), false
+            paint(1)
+            later(AWAY, function() guard(tick) end)
+            return
+        end
+        local pressed = valid(pc) and pc:IsInputKeyDown(button) or false
+        if pressed and not down and r.widget:IsHovered() then
+            step(); paint(1); since, swapped = clock(), false
+        end
+        down = pressed
+        local t = clock() - since
+        if t >= HOLD + 2 * FADE then
+            paint(1); since, swapped = clock(), false
+        elseif t >= HOLD + FADE then
+            if not swapped then step(); swapped = true end
+            paint((t - HOLD - FADE) / FADE)
+        elseif t >= HOLD then
+            paint(1 - (t - HOLD) / FADE)
+        end
+        later(TICK, function() guard(tick) end)
+    end
+    if turn > #items then turn = 1 end
+    put(); paint(1)
+    later(TICK, function() guard(tick) end)
 end
 
 -- Makes the room, once per window: the stats box up and shorter, its Confirm/Cancel panel up as much, the money as
 -- wide as the grid. False, touching nothing, when the stats are not where this build of the game puts them.
-local function room(window, money)
+local function room(window, money, mode)
+    local wide = money.Slot:GetSize()
+    if mode == "compact" then
+        if wide.X ~= WIDTH then money.Slot:SetSize({X=WIDTH, Y=wide.Y}) end
+        return true
+    end
     local stats = window.Canvas_StatusPoint
     local slot = valid(stats) and stats.Slot
     local list = window.VerticalBox_StatusPointButton
@@ -272,13 +345,17 @@ local function room(window, money)
         local p = pad.Padding
         pad:SetPadding({Left=p.Left, Top=PANEL - SHRINK, Right=p.Right, Bottom=p.Bottom})
     end
-    local wide = money.Slot:GetSize()
     if wide.X ~= WIDTH then money.Slot:SetSize({X=WIDTH, Y=wide.Y}) end
     return true
 end
 
 local function show(window, since)
     if failure or not valid(window) or window:HasAnyFlags(0x30) then return end -- not a class default or archetype
+    local mode = settings.collectionCount
+    if mode ~= "all" and mode ~= "compact" then -- "off": the inventory as the game makes it
+        current = {} -- an earlier window's boxes let go, and its compact box's timer with them
+        return
+    end
     utility = utility or StaticFindObject(UTILITY)
     widgets = widgets or StaticFindObject(WIDGETS)
     local money = window.WBP_MainMenu_Money
@@ -291,7 +368,7 @@ local function show(window, since)
     local effigies, notes, mimog, detail = counts(window)
     if not effigies then return end
     local t1 = clock()
-    if not room(window, money) then
+    if not room(window, money, mode) then
         once("Collection: the stats box is not where this build of the game puts it; no room, nothing shown")
         return
     end
@@ -311,22 +388,30 @@ local function show(window, since)
     end
     local tr = clock()
     loads = 0
-    local note, pictures = notePicture(window), {}
+    local note, found = notePicture(window), {}
     local t2 = clock()
-    for i, e in ipairs(EFFIGIES) do pictures[i] = effigyPicture(e[2]) end
+    for i, e in ipairs(EFFIGIES) do found[i] = effigyPicture(e[2]) end
     local mimogPicture = effigyPicture(MIMOG[2])
     local t3 = clock()
+    local lines = LINES[mode]
     -- top line: the notes, then Lifmunk over the two other thirds
-    box(window, money, 0, 0, 1, note, false, notes .. "/" .. NOTES)
-    box(window, money, 1, 0, COLUMNS - 1, pictures[1], true, effigies[1] .. "/" .. EFFIGIES[1][3])
-    -- under it, three to a line: Mimog, then the other kinds in the game's order
-    box(window, money, 0, 1, 1, mimogPicture, true, mimog and tostring(mimog) or "?")
-    for i = 2, #EFFIGIES do
-        local n = i - 1 -- Mimog is place 0
-        box(window, money, n % COLUMNS, 1 + n // COLUMNS, 1, pictures[i], true, effigies[i] .. "/" .. EFFIGIES[i][3])
+    box(window, money, lines, 0, 0, 1, note, false, notes .. "/" .. NOTES)
+    box(window, money, lines, 1, 0, COLUMNS - 1, found[1], true, effigies[1] .. "/" .. EFFIGIES[1][3])
+    -- Mimog, then the other kinds in the game's order
+    local items = {{picture=MIMOG[2], text=mimog and tostring(mimog) or "?"}}
+    for i = 2, #EFFIGIES do items[#items + 1] = {picture=EFFIGIES[i][2], text=effigies[i] .. "/" .. EFFIGIES[i][3]} end
+    if mode == "compact" then -- one box under the top line, the whole width, from kind to kind
+        local r, coin = box(window, money, lines, 0, 1, COLUMNS, nil, true, items[1].text)
+        cycle(window, r, coin, items)
+    else -- three to a line
+        local pictureOf = {[MIMOG[2]] = mimogPicture}
+        for i = 2, #EFFIGIES do pictureOf[EFFIGIES[i][2]] = found[i] end
+        for n, it in ipairs(items) do
+            box(window, money, lines, (n - 1) % COLUMNS, 1 + (n - 1) // COLUMNS, 1, pictureOf[it.picture], true, it.text)
+        end
     end
     local t4 = clock()
-    log("Collection: effigies " .. sum .. "/" .. world .. ", notes " .. notes .. "/" .. NOTES .. ", Mimog "
+    log("Collection (" .. mode .. "): effigies " .. sum .. "/" .. world .. ", notes " .. notes .. "/" .. NOTES .. ", Mimog "
         .. (mimog or "?") .. " (" .. table.concat(kinds, ", ") .. ")")
     if detail then log("Collection: " .. detail) end
     log("Collection: built in " .. ms(t4 - t0) .. " ms, " .. ms(t0 - since) .. " ms after the window was made"
@@ -334,7 +419,8 @@ local function show(window, since)
         .. ", effigy pictures " .. ms(t3 - t2) .. " with " .. loads .. " loaded again, boxes " .. ms(t4 - t3) .. ")")
 end
 
-return function(later)
+return function(timer, shared)
+    later, settings = timer, shared or {collectionCount = "all"}
     local function guarded(window, since)
         local ok, err = pcall(show, window, since)
         if not ok and failure ~= tostring(err) then
@@ -343,7 +429,7 @@ return function(later)
         end
     end
     RegisterLoadMapPreHook(function()
-        pictures, current, operation = {}, {}, nil -- handles of the world being left (JEU.md)
+        pictures, current, operation = {}, {}, nil -- handles of the world being left (JEU.md); stops the compact box
     end)
     NotifyOnNewObject(INVENTORY, function(window)
         -- The notice can come before the widget tree is built (see equipment_layout.lua).
@@ -354,5 +440,5 @@ return function(later)
     local world = 0
     for _, e in ipairs(EFFIGIES) do world = world + e[3] end
     log("Loaded: effigies of each kind and notes picked up, out of the world's " .. world .. " and " .. NOTES
-        .. ", and Mimog effigies obtained, above the money in the inventory")
+        .. ", and Mimog effigies obtained, above the money in the inventory (" .. tostring(settings.collectionCount) .. ")")
 end

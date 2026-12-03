@@ -1,7 +1,8 @@
 -- Behavioral harness: config.lua and the feature switches.
 -- settings.lua reads config.lua from the mod folder (found from its own path): false turns a feature off; a missing
 -- file, a missing line, a broken file or a value other than true/false keeps it on and says so. main.lua starts only
--- the features that are on. The shipped config.lua names every feature, all on.
+-- the features that are on. The shipped config.lua names every feature, all on. collectionCount is a display:
+-- "all", "compact" or "off" (true is "all", false "off"); anything else keeps "all".
 local root=arg[1] or './'
 local realprint=print
 local SRC=assert(io.open(root..'Scripts/settings.lua')):read('a')
@@ -16,14 +17,19 @@ local function config(text)
     if text then local f=assert(io.open(dir..'/config.lua','w'));f:write(text);f:close() end
 end
 local function read() capture();return assert(load(SRC,'@'..dir..'/Scripts/settings.lua'))() end
-local function allOn(s) for _,n in ipairs(NAMES) do if s[n]~=true then return false end end return true end
+local function allOn(s)
+    for _,n in ipairs(NAMES) do if s[n]~=(n=='collectionCount' and 'all' or true) then return false end end
+    return true
+end
 
 -- 1. the shipped config.lua: every feature named, every one on
 do
     local shipped=assert(io.open(root..'config.lua')):read('a')
-    for _,n in ipairs(NAMES) do assert(shipped:find('\n    '..n..' = true,',1,true),'shipped config names '..n) end
+    for _,n in ipairs(NAMES) do
+        assert(shipped:find('\n    '..n..(n=='collectionCount' and ' = "all",' or ' = true,'),1,true),'shipped config names '..n)
+    end
     config(shipped);local s=read()
-    assert(allOn(s) and logged('[Palished] Config: every feature on')==1,'shipped: all on')
+    assert(allOn(s) and logged('[Palished] Config: every feature on; effigies all')==1,'shipped: all on')
 end
 
 -- 2. no file: all on, one line
@@ -39,6 +45,17 @@ do
     assert(logged('Config: off: craftRing, compassBosses')==1,'the off list, in feature order')
 end
 
+-- 3b. the effigy display: true is all, false off, the three words as they are, anything else all
+do
+    for value,want in pairs({['true']='all',['false']='off',['"all"']='all',['"compact"']='compact',['"off"']='off'}) do
+        config('return { collectionCount = '..value..' }');local s=read()
+        assert(s.collectionCount==want,'collectionCount = '..value..' gives '..want)
+    end
+    config('return { collectionCount = "off" }');read();assert(logged('Config: off: collectionCount; effigies off')==1,'off is in the off list')
+    config('return { collectionCount = "most" }');local s=read()
+    assert(s.collectionCount=='all' and logged('collectionCount must be "all", "compact" or "off"; kept "all"')==1,'a wrong word')
+end
+
 -- 4. a broken file or a file that is not a table: all on, one line
 do
     config('return {');local s=read();assert(allOn(s) and logged('could not be read')==1,'syntax error')
@@ -51,6 +68,7 @@ local function boot(off)
     capture()
     local started,keys,notices={},0,0
     local s={};for _,n in ipairs(NAMES) do s[n]=not off[n] end
+    s.collectionCount=off.collectionCount and 'off' or 'all'
     package.loaded.settings=nil;package.preload.settings=function() return s end
     package.preload.UEHelpers=function() return {} end
     for _,m in ipairs({'durability','equipment_layout','craft_ring','craft_time','supply_markers','boss_markers','bed_count','collection_count'}) do
@@ -76,9 +94,10 @@ do
     started=boot({durabilityBar=true});assert(started.durability,'the HUD timer still runs for the Unarmed tile alone')
     started=boot({durabilityBar=true,unarmedTile=true});assert(not started.durability,'no HUD timer when both are off')
     started=boot({compassBosses=true});assert(not started.boss_markers and started.bed_count,'one module off, the rest on')
+    started=boot({collectionCount=true});assert(not started.collection_count and started.bed_count,'effigies off: their module not started')
 end
 
 os.execute('rm -rf "'..dir..'"')
 print=realprint
-print('PASS: shipped config names all ten features, all on; false turns off; missing file or line, broken file and wrong'
+print('PASS: shipped config names all ten features, all on; false turns off; the effigy display all/compact/off; missing file or line, broken file and wrong'
     ..' values keep features on and are logged; main.lua starts only what is on (HUD timer kept for the Unarmed tile).')

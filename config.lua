@@ -10,5 +10,5 @@ return {
     compassSupplyDrops = true,  -- bandit crate and meteorite pictures on the compass and the map
     compassBosses = true,       -- nearby bosses on the compass, with the map's own icon
     bedCount = true,            -- base bed count leaves out Pals that never sleep
-    collectionCount = true,     -- effigies and notes picked up, above the money in the inventory
+    collectionCount = "all",    -- effigies and notes above the money: "all", "compact" (one box that changes) or "off"
 }
