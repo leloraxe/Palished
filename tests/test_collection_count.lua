@@ -368,9 +368,9 @@ do
     local c=b[3];x,y,wd,h=rect(c);assert(near(x,490) and near(y,350) and near(wd,290) and near(h,27),'the changing box: the whole width, 6 above the money')
     local st=w.Canvas_StatusPoint.Slot;assert(st.position.Y==288 and st.size.Y==380 and w.panel.Slot.Padding.Top==40,'stats left where the game puts them')
     assert(w.WBP_MainMenu_Money.Slot.size.X==290,'money as wide as the grid')
-    -- it starts with Mimog, in its own colours, and can be hovered
+    -- it starts with Mimog, in its own colours; it takes no click (PK, 2026-12-05: it changes by itself), as the money
     assert(c.Text_Money.text=='5' and c.coin.tex==E.textures[picture(12)] and c.coin.color.G==1 and c.coin.visibility==4,'Mimog first: 4 kept + 1 spent')
-    assert(c.visibility==0,'hit-testable, for the click')
+    assert(c.visibility==4 and not E.hooks[CLICK],'as the money, no click hook')
     assert(logged('Collection (compact): effigies 3/407')==1,'result line names the display')
     -- held 3 s, then 0.25 s out, the next kind, 0.25 s in
     E.t=2.9;run(50);assert(c.coin.opacity==1 and c.Text_Money.text=='5','still Mimog')
@@ -379,25 +379,16 @@ do
     E.t=3.6;run(50);assert(c.coin.opacity==1 and c.Text_Money.text=='2/30','shown')
     -- the game writes the money in it: its current count comes back
     c.Text_Money.text='67118';E.hooks[AUTO]({get=function() return c end});assert(c.Text_Money.text=='2/30','current count back')
-    -- a click on it (the game's OnMouseButtonDown on the widget under the pointer): the next one at once
-    local function click(w) E.hooks[CLICK]({get=function() return w end}) end
-    E.t=4.0;click(c);assert(c.Text_Money.text=='0/30' and c.coin.opacity==1,'next at once')
-    E.t=4.1;run(50);assert(c.Text_Money.text=='0/30','then held again')
-    click(c);assert(c.Text_Money.text=='0/30' and c.coin.tex==E.textures[picture(3)],'second click')
-    -- a click on another widget does nothing
-    click(b[1]);click(w.WBP_MainMenu_Money);run(50);assert(c.coin.tex==E.textures[picture(3)],'click elsewhere: nothing')
     assert(waiting(50)==1,'one timer')
     -- Easy Bulk Storage hides it with the money and gives it back hit-testable
     w.WBP_MainMenu_Money.visibility=1;E.hooks[TOGGLE]({get=function() return w end});assert(c.visibility==1,'hidden')
     run(50);assert(waiting(50)==0 and waiting(500)==1,'not on screen: looks every 500 ms')
-    E.t=20;run(500);assert(c.Text_Money.text=='0/30' and c.coin.opacity==1,'no change while away')
-    w.WBP_MainMenu_Money.visibility=4;E.hooks[TOGGLE]({get=function() return w end});assert(c.visibility==0 and b[1].visibility==4,'back, clickable')
+    E.t=20;run(500);assert(c.Text_Money.text=='2/30' and c.coin.opacity==1,'no change while away')
+    w.WBP_MainMenu_Money.visibility=4;E.hooks[TOGGLE]({get=function() return w end});assert(c.visibility==4 and b[1].visibility==4,'back, as the money')
     run(500);assert(waiting(50)==1,'back on screen: every 50 ms again')
     -- the next window starts where this one was; the old box's timer stops
     local v=window();E.notify(v);run(100);run(50)
-    local d=boxes(v)[3];assert(d.Text_Money.text=='0/30','the same kind in the next window')
-    click(c);assert(c.Text_Money.text=='0/30' and d.Text_Money.text=='0/30','the old box no longer answers')
-    click(d);assert(d.coin.tex==E.textures[picture(4)],'the new one does')
+    local d=boxes(v)[3];assert(d.Text_Money.text=='2/30','the same kind in the next window')
     assert(waiting(50)==1,'the old timer stopped')
     -- the window let go: its timer stops
     v.alive=false;run(50);assert(waiting(50)==0,'stops with its window')

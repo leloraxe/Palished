@@ -10,8 +10,8 @@
 -- config.lua (the Palished tab of Game Settings writes it), read at each opening of the inventory:
 -- "all": top line the notes, then Lifmunk over two thirds (its "155/155" needs them); under it Mimog and the eleven
 --        other kinds, three to a line.
--- "compact": the same top line, and under it one box that cross-fades from kind to kind; a click on it shows the
---        next one at once. Two lines fit above the money without moving the stats.
+-- "compact": the same top line, and under it one box that cross-fades from kind to kind by itself. Two lines fit
+--        above the money without moving the stats.
 -- "off": nothing; the inventory as the game makes it.
 -- The notes have no picture in the game (they are terminals): theirs is Icons/collection-note.png, in the coin's blue.
 -- To make room for "all", the stats box moves up into the space under the gauge and loses the empty bottom under its last row;
@@ -71,12 +71,10 @@ local STATS_TOP, STATS_HEIGHT, RAISE, SHRINK = 288, 380, 40, 40
 -- The Confirm and Cancel buttons sit under the last stat row, PANEL below it (CanvasPanel_62 in the stats' list):
 -- moved up as much as the box shrinks, Cancel keeps the place of Enhance Stats, as in the game.
 local PANEL = 40
-local SHOWN, COLLAPSED, SELF = 0, 1, 4 -- ESlateVisibility: Visible, Collapsed, SelfHitTestInvisible
+local COLLAPSED, SELF = 1, 4 -- ESlateVisibility: Collapsed, SelfHitTestInvisible
 local WHITE = {R=1, G=1, B=1, A=1}
--- The compact box: each kind HOLD seconds, then FADE out and FADE in; the mouse and the fade are looked at every TICK.
+-- The compact box: each kind HOLD seconds, then FADE out and FADE in; the fade is looked at every TICK.
 local HOLD, FADE, TICK, AWAY = 3.0, 0.25, 50, 500
-local CLICK = "/Script/UMG.UserWidget:OnMouseButtonDown"
-local clicking = false -- the click hook, set once
 local turn = 1 -- the kind the compact box shows, kept from one opening to the next
 local later -- the game-thread timer of main.lua
 local font = FONT -- the counts' size for the window being made
@@ -194,7 +192,7 @@ local function follow(context)
         if not valid(money) then return end
         local seen = money:GetVisibility()
         for _, r in ipairs(current) do
-            if valid(r.widget) then r.widget:SetVisibility(r.clickable and seen == SELF and SHOWN or seen) end
+            if valid(r.widget) then r.widget:SetVisibility(seen) end
         end
     end)
 end
@@ -276,25 +274,13 @@ local function box(window, money, lines, column, line, span, tex, white, shown)
     return r, coin
 end
 
--- The compact box: shows items[turn] (picture name and count), cross-fades to the next one every HOLD seconds, and
--- goes to the next one at once when it is clicked. Stops with its window, or when another window has the boxes; while
--- it is not on screen (inventory closed, Easy Bulk Storage open) it only looks every AWAY ms whether it is back.
--- The click: in a menu the mouse belongs to the interface, so the player controller never sees the button go down
--- (PK's test of 2026-12-03); the box is told by the game's own UserWidget:OnMouseButtonDown, which Slate calls on the
--- widget under the pointer (the money row is a plain UserWidget and does not take it over).
+-- The compact box: shows items[turn] (picture name and count) and cross-fades to the next one every HOLD seconds.
+-- Stops with its window, or when another window has the boxes; while it is not on screen (inventory closed, Easy Bulk
+-- Storage open) it only looks every AWAY ms whether it is back. It takes no click (PK, 2026-12-05: a hook on the
+-- game's UserWidget:OnMouseButtonDown never reached it in game, and the box changing by itself is enough).
 local function cycle(window, r, coin, items)
     local token = {}
     current.cycle = token
-    r.clickable = true
-    if r.widget:GetVisibility() == SELF then r.widget:SetVisibility(SHOWN) end -- hit-testable, for the click
-    if not clicking and valid(StaticFindObject(CLICK)) then
-        RegisterHook(CLICK, function(context) guard(function()
-            local w = context:get()
-            local on = current.onClick
-            if on and valid(w) and w:GetAddress() == on.address then on.fn() end
-        end) end)
-        clicking = true
-    end
     local text = r.widget.Text_Money
     local function paint(alpha) coin:SetRenderOpacity(alpha); text:SetRenderOpacity(alpha) end
     local function put()
@@ -309,10 +295,6 @@ local function cycle(window, r, coin, items)
     end
     local function step() turn = turn % #items + 1; put() end
     local since, swapped = clock(), false
-    current.onClick = {address = r.widget:GetAddress(), fn = function()
-        if current.cycle ~= token or not valid(r.widget) or not valid(coin) then return end
-        step(); paint(1); since, swapped = clock(), false
-    end}
     local function tick()
         if current.cycle ~= token or not valid(window) or not valid(r.widget) or not valid(coin) then return end
         if not r.widget:IsVisible() then
