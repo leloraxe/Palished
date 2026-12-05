@@ -144,7 +144,7 @@ local function make(i)
     inner:SetSize(box:GetSize())
     picture:SetVisibility(COLLAPSED)
     local random = randomized(b.name) or {}
-    icon:SetBoss(FName(random.character or b.character), random.level or b.level, FName(random.spawner or b.name),
+    icon:SetBoss(FName(random.character or b.character), b.level, FName(random.spawner or b.name),
         FName(b.character), FName(b.name), b.at, FName(b.map or "None"))
     icon:SetRenderScale({X=SCALE, Y=SCALE})
     icon:SetVisibility(SEEN)
