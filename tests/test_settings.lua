@@ -6,6 +6,7 @@
 local root=arg[1] or './'
 local realprint=print
 local SRC=assert(io.open(root..'Scripts/settings.lua')):read('a')
+local CONFIG=assert(io.open(root..'Scripts/config_file.lua')):read('a')
 local NAMES={'repairKeys','durabilityBar','unarmedTile','equipmentLayout','craftRing','craftTime','compassSupplyDrops',
     'compassBosses','bedCount','collectionCount','settingsTab'}
 local logs
@@ -17,7 +18,13 @@ local function config(text)
     os.remove(dir..'/config.lua')
     if text then local f=assert(io.open(dir..'/config.lua','w'));f:write(text);f:close() end
 end
-local function read() capture();return assert(load(SRC,'@'..dir..'/Scripts/settings.lua'))() end
+-- config_file.lua from the same folder, as the game's require finds it beside settings.lua
+local function read()
+    capture()
+    package.loaded.config_file=nil
+    package.preload.config_file=function() return assert(load(CONFIG,'@'..dir..'/Scripts/config_file.lua'))() end
+    return assert(load(SRC,'@'..dir..'/Scripts/settings.lua'))()
+end
 local function allOn(s)
     for _,n in ipairs(NAMES) do if s[n]~=(n=='collectionCount' and 'all' or true) then return false end end
     return true

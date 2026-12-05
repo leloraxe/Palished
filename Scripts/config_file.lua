@@ -1,12 +1,18 @@
--- config.lua as a file: where it is, what it holds, and writing new values into it.
--- Reading gives each feature's value as the Palished tab shows it: true or false, and for collectionCount "all",
--- "compact" or "off"; a missing file, line or a wrong value gives the feature's default (on, "all"), as settings.lua.
+-- config.lua as a file: where it is, what it holds, and writing new values into it. The one reader of config.lua:
+-- settings.lua reads the switches at load through it, the Palished tab reads and writes them.
+-- Reading gives each feature's value: true or false, and for collectionCount "all", "compact" or "off" (true means
+-- "all", false "off"); a missing file, line or a wrong value gives the feature's default (on, "all"), and is said
+-- through `say` when one is given.
 -- Writing changes only the values of the lines it knows, keeping every comment where it was; a line missing from the
 -- file is added before the closing brace; a missing file is written whole. The new text goes to config.lua.new first,
 -- then takes config.lua's place.
 local M = {}
+-- the Palished tab's rows
 M.NAMES = {"repairKeys", "durabilityBar", "unarmedTile", "equipmentLayout", "craftRing", "craftTime",
     "compassSupplyDrops", "compassBosses", "bedCount", "collectionCount"}
+-- every switch of config.lua: the tab's, and settingsTab, which the tab does not show (it would turn itself off)
+M.ALL = {table.unpack(M.NAMES)}
+M.ALL[#M.ALL + 1] = "settingsTab"
 M.DISPLAYS = {"all", "compact", "off"}
 local DISPLAY = {all = true, compact = true, off = true}
 
@@ -19,19 +25,34 @@ end
 
 function M.default(name) return name == "collectionCount" and "all" or true end
 
-function M.read()
+-- say: a function given each reason a value was not taken; nothing is said without it.
+function M.read(say)
+    say = say or function() end
     local values = {}
-    for _, name in ipairs(M.NAMES) do values[name] = M.default(name) end
+    for _, name in ipairs(M.ALL) do values[name] = M.default(name) end
     local file = M.path()
+    local present = file and io.open(file, "rb")
+    if not present then
+        say("config.lua not found next to the scripts; every feature on")
+        return values
+    end
+    present:close()
     local ok, found = pcall(function() return assert(loadfile(file))() end)
-    if not ok or type(found) ~= "table" then return values end
-    for _, name in ipairs(M.NAMES) do
-        local v = found[name]
-        if name == "collectionCount" then
+    if not ok or type(found) ~= "table" then
+        say("config.lua could not be read (" .. tostring(ok and "not a table" or found) .. "); every feature on")
+        return values
+    end
+    for name, v in pairs(found) do
+        if values[name] == nil then
+            say("unknown setting " .. tostring(name) .. " ignored")
+        elseif name == "collectionCount" then
             if v == true or v == false then values[name] = v and "all" or "off"
-            elseif DISPLAY[v] then values[name] = v end
+            elseif DISPLAY[v] then values[name] = v
+            else say("collectionCount must be \"all\", \"compact\" or \"off\"; kept \"all\"") end
         elseif v == false then
             values[name] = false
+        elseif v ~= true then
+            say(name .. " must be true or false; kept on")
         end
     end
     return values
