@@ -285,7 +285,9 @@ local function tabs(context)
         if not valid(tab) then return end
         local owner, p = pageOf(tab)
         local mine
-        for _, b in pairs(buttons) do if b.tab:GetAddress() == tab:GetAddress() and valid(b.button) then mine = b end end
+        for _, b in pairs(buttons) do
+            if valid(b.tab) and valid(b.button) and b.tab:GetAddress() == tab:GetAddress() then mine = b end
+        end
         local game = p and valid(p.page) and p.page:IsVisible()
         if not game then
             if mine then
