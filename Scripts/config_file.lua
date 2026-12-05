@@ -42,6 +42,13 @@ local function literal(v)
     return tostring(v)
 end
 
+-- A line's code and its comment ("" when none). No value of config.lua holds "--".
+local function split(line)
+    local at = line:find("--", 1, true)
+    if not at then return line, "" end
+    return line:sub(1, at - 1), line:sub(at)
+end
+
 local TEMPLATE = {
     "-- Palished settings. Set a line to false to turn that feature off, then restart Palworld; or use the Palished tab",
     "-- of Game Settings. A missing line, or a missing file, keeps that feature on. Keep this file when you update Palished.",
@@ -64,21 +71,31 @@ function M.save(values)
     if not close then lines = {table.unpack(TEMPLATE)}; close = #lines end
     local done = {}
     for i, line in ipairs(lines) do
-        local indent, name, rest = line:match("^(%s*)([%a_][%w_]*)%s*=%s*[^,]-,(.*)$")
+        -- the comma is optional: a hand-edited last line may have none
+        local code, comment = split(line)
+        local indent, name = code:match("^(%s*)([%a_][%w_]*)%s*=%s*[^,]-%s*,?%s*$")
         if name and values[name] ~= nil and not done[name] then
             local head = indent .. name .. " = " .. literal(values[name]) .. ","
-            local spaces, comment = rest:match("^(%s*)(%-%-.*)$")
-            if comment then -- the comment keeps its column when there is room
-                local column = #line - #rest + #spaces
-                rest = string.rep(" ", math.max(1, column - #head)) .. comment
-            end
-            lines[i] = head .. rest
+            -- the comment keeps its column when there is room
+            lines[i] = comment == "" and head or head .. string.rep(" ", math.max(1, #code - #head)) .. comment
             done[name] = true
         end
     end
     local missing = {}
     for _, name in ipairs(M.NAMES) do
         if values[name] ~= nil and not done[name] then missing[#missing + 1] = "    " .. name .. " = " .. literal(values[name]) .. "," end
+    end
+    if #missing > 0 then -- the last entry before the brace needs its comma, or the added lines break the table
+        for i = close - 1, 1, -1 do
+            local code, comment = split(lines[i])
+            if code:match("%S") then
+                if not code:match("[,;{]%s*$") then
+                    local body, space = code:match("^(.-)(%s*)$")
+                    lines[i] = body .. "," .. space .. comment
+                end
+                break
+            end
+        end
     end
     for k, line in ipairs(missing) do table.insert(lines, close + k - 1, line) end
     local new = file .. ".new"

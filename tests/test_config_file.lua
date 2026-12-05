@@ -2,7 +2,7 @@
 -- Reading gives every feature its value (defaults for a missing file, line or wrong value; true/false for the effigy
 -- display mean all/off). Writing changes only the values, keeps each comment in its column and the lines it does not
 -- know, adds a missing line before the closing brace, writes a whole file when there is none, and the result reads
--- back as written with the shipped config.lua.
+-- back as written with the shipped config.lua. A hand-edited line without its comma is changed in place, and the file still reads.
 local root=arg[1] or './'
 local SRC=assert(io.open(root..'Scripts/config_file.lua')):read('a')
 local dir=os.tmpname();os.remove(dir);assert(os.execute('mkdir -p "'..dir..'/Scripts"'))
@@ -67,6 +67,23 @@ do
     put(nil);assert(C.save({craftTime=false,collectionCount='off'}))
     text=get();assert(text:find('Palished tab',1,true) and text:find('craftTime = false,',1,true),'a whole file')
     local v=C.read();assert(v.craftTime==false and v.collectionCount=='off' and v.repairKeys==true,'reads back')
+end
+
+-- 5. a hand-edited file whose last lines have no comma: the value is changed in place, never added a second time, and
+-- a line added after a line without a comma gives that line its comma; the file still reads
+do
+    local C=module()
+    put('return {\n    craftRing = true -- mine\n}\n')
+    assert(C.save({craftRing=false}))
+    local text=get()
+    assert(select(2,text:gsub('craftRing',''))==1,'changed in place, not added again: '..text)
+    assert(text:find('craftRing = false, %-%- mine'),'comma and comment: '..text)
+    assert(C.read().craftRing==false,'reads back')
+    put('return {\n    craftRing = false,\n    settingsTab = true\n}\n')
+    assert(C.save({bedCount=false}))
+    text=get();assert(text:find('settingsTab = true,\n    bedCount = false,\n}',1,true),'the line before gets its comma: '..text)
+    local ok,v=pcall(function() return assert(loadfile(dir..'/config.lua'))() end)
+    assert(ok and v.settingsTab==true and v.bedCount==false and v.craftRing==false,'the file still reads')
 end
 
 os.execute('rm -rf "'..dir..'"')
