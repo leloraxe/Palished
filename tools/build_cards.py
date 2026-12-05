@@ -20,7 +20,7 @@ BG_IN, BG_MID, BG_OUT = '#22394b', '#14283a', '#0a1622'   # Reprisal's settings 
 PANEL, PANEL_EDGE = '#050d15', ICE                         # darker than every part of the ground
 LEFT, RIGHT, TOP, BOTTOM = 64, W - 64, 200, 664            # the content box, inside the corner frame
 
-# The emblem: the logo of assets/previews/palished-icon.svg without its square ground, its dark half and the dark
+# The emblem: the logo of .local/identity-20261109/previews/palished-icon.svg without its square ground, its dark half and the dark
 # outline that parted the gleam from the slot on that ground.
 EMBLEM = '''<svg xmlns="http://www.w3.org/2000/svg" viewBox="68 48 396 396">
 <path d="M384 128V437.33H74.67Z" fill="#84dcf1"/>
@@ -170,7 +170,7 @@ card('card-inventory', 'A tidier inventory', 'Equipment columns line up. The gam
 # 4. Bosses on the compass: the November captures of the 1.3.0 card, each in a panel.
 REL130 = '/home/pkseguin/Documents/palworld-mods/Palished/.local/release-130-20261128/shots'
 DEFEATED = '/home/pkseguin/Documents/palworld-mods/Palished/.local/compass-bosses-20261128/shots/pk-defeated-180m.webp'
-SUPPLY = '/home/pkseguin/Documents/palworld-mods/.worktrees/palished-boussole-caisse/.local/boussole-20261115/jeu'
+SUPPLY = '/home/pkseguin/Documents/palworld-mods/Palished/.local/boussole-20261115/jeu'
 
 
 def callouts(items, y, scale):
