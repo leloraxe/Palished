@@ -7,9 +7,9 @@
 -- distance (GetVisibleIcons, every second) and slides along the bar (Update Icon). The distance is the
 -- fast-travel statue's: DT_LocationUIData gives PointFastTravel a displayLength of 300 m.
 -- Holder: WBP_IngameCompass_BossTower (the compass arrow and the distance text; its tower picture is hidden).
--- In a randomizer world the icon shows the boss the world really has: the map's own branch, PalRandomizerManager's
--- GetRandomSpawnerGroupInfo, whose first group gives the Pal, its level and the spawner the defeat is kept under
--- (a player's report on Nexus, 2026-11-30: the compass showed the usual Alpha in a random world).
+-- In a randomizer world the icon shows the boss the world really has: PalRandomizerManager's GetBossRemap names the
+-- spawner whose boss was moved to this spot (a player's report on Nexus, 2026-11-30: the compass showed the usual
+-- Alpha in a random world).
 -- Not handled: oil rigs (no boss picture on the map).
 local LIST = "/Game/Pal/DataTable/UI/DT_BossSpawnerLoactionData.DT_BossSpawnerLoactionData"
 local COMPASS = "/Game/Pal/Blueprint/UI/UserInterface/InGame/Compass/WBP_Ingame_Compass.WBP_Ingame_Compass_C"
@@ -25,6 +25,7 @@ local SCALE = 0.75 -- the map icon's 64-unit frame in the compass's 48-unit icon
 local EVERY = 1000 -- ms
 local COLLAPSED, SEEN = 1, 3 -- ESlateVisibility: Collapsed, HitTestInvisible
 
+local byName = {} -- boss rows by spawner name, for the randomizer
 local bosses -- {name, character, level, at={X,Y,Z}, map, id} for each row, read once
 local compass, made, failure = nil, {}, nil -- made: boss index -> {holder, icon, badge, done, mark}
 local doubt -- the randomizer's last error, said once
@@ -67,23 +68,27 @@ local function read(context)
             list[#list + 1] = {name=name, character=text(row.CharacterID), level=row.Level, at=at, map=map}
         end
     end)
+    for _, b in ipairs(list) do byName[b.name] = b end
     for i, b in ipairs(list) do b.id = {A=0x50616C69, B=0x73686564, C=0x426F7373, D=i} end -- "Palished Boss" + row
     log("Compass: " .. #list .. " bosses read from the map's list")
     return list
 end
 
--- The boss a randomizer world puts at this spawner, as WBP_Map_Base "Add Boss Icon" reads it; nil in a usual world,
--- or when the question cannot be asked (said once in the log; the table's boss is shown then).
+-- The boss a randomizer world puts at this spawner; nil in a usual world, or when the question cannot be asked (said
+-- once in the log; the table's boss is shown then). The map (WBP_Map_Base "Add Boss Icon") reads the first group of
+-- GetRandomSpawnerGroupInfo, but this loader cannot read that out array back (PK's logs, 2026-12-05). GetBossRemap names
+-- the spawner whose boss the world moved here, itself where nothing moved; the icon takes that row's boss and keeps the
+-- spot's own level. Seen right in PK's Completely Random world: Wumpo Botan at Elphidran's spot, Smokie in the Autumn
+-- Rocks sealed realm, the Mammorest left in place.
 local function randomized(name)
     local ok, answer = pcall(function()
         local manager = utility:GetRandomizerManager(compass)
         if not valid(manager) then return nil end
-        local groups = {}
-        if not manager:GetRandomSpawnerGroupInfo(FName(name), "", groups) then return nil end
-        local group = groups[1]
-        local pal = group and group.PalList[1]
-        if not pal then return nil end
-        return {character=text(pal.PalID.Key), level=pal.Level_Max, spawner=text(group.OriginalSpawnerName)}
+        local to = text(manager:GetBossRemap(FName(name)))
+        if to == name or to == "None" then return nil end
+        local row = byName[to]
+        assert(row, "unknown boss " .. to)
+        return {character=row.character, spawner=to}
     end)
     if ok then return answer end
     if doubt ~= tostring(answer) then

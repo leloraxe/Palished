@@ -124,17 +124,12 @@ local function load(opts)
     function utility:GetLocalPlayerController(c) assert(c.alive);return E.pc end
     function utility:GetPalmi(c) assert(c.alive);if opts.nobody then return nil end return player end
     function utility:GetLocalWorldMapData(c) assert(c.alive);if opts.nomap then return nil end return data end
-    -- the randomizer: opts.random maps a spawner to {pal, level, spawner}; opts.norandom: the question errors
+    -- the randomizer: opts.random maps a spawner to the spawner whose boss the world moved there; opts.norandom: the
+    -- question errors.
     local manager=obj({})
-    function manager:GetRandomSpawnerGroupInfo(name,instance,groups)
-        assert(instance=='' and type(groups)=='table' and #groups==0,'the map asks with an empty instance and an empty list')
-        E.asks=(E.asks or 0)+1
-        if opts.norandom then error('out parameter refused') end
-        local r=opts.random and opts.random[name:ToString()]
-        if not r then return false end
-        groups[1]={OriginalSpawnerName=FName(r.spawner),PalList={{PalID={Key=FName(r.pal)},Level_Max=r.level}}}
-        return true
-    end
+    local function moved(n) E.asks=(E.asks or 0)+1;if opts.norandom then error('remap refused') end
+        return opts.random and opts.random[n:ToString()] end
+    function manager:GetBossRemap(n) return name(moved(n) or n:ToString()) end
     function utility:GetRandomizerManager(c) assert(c.alive);return manager end
     local widgets=obj({})
     function widgets:Create(context,class,pc)
@@ -293,14 +288,14 @@ end
 -- 7. randomizer: the randomized boss, its level and spawner, the table's as the originals; a usual world unchanged;
 -- an unreadable randomizer said once, the table's boss shown
 do
-    load({random={field_A_BOSS={pal='BOSS_GrimGirl',level=55,spawner='random_A_7'}}});walk(0);local c=compass();E.notify[COMPASS](c);advance(1500)
+    load({random={field_A_BOSS='far_E_BOSS'}});walk(0);local c=compass();E.notify[COMPASS](c);advance(1500)
     local i=iconOf(holders(c)[1])
-    assert(i.boss.character=='BOSS_GrimGirl' and i.boss.level==55 and i.boss.spawner=='random_A_7','the randomized boss')
+    assert(i.boss.character=='BOSS_GrimGirl' and i.boss.level==40 and i.boss.spawner=='far_E_BOSS','the moved boss, at the spot\'s level')
     assert(i.boss.ocharacter=='BOSS_Horus' and i.boss.ospawner=='field_A_BOSS','the table boss as the originals')
     assert(logged('Compass: boss icon made for field_A_BOSS (randomizer: BOSS_GrimGirl)')==1,'said in the log')
-    E.defeated.random_A_7=true;advance(1000);assert(iconOf(holders(c)[1]).Image_ClearMark.visibility==4,'defeat kept under the randomized spawner')
+    E.defeated.far_E_BOSS=true;advance(1000);assert(iconOf(holders(c)[1]).Image_ClearMark.visibility==4,'defeat kept under the moved boss\'s spawner')
     load({random={}});walk(0);c=compass();E.notify[COMPASS](c);advance(1500)
-    i=iconOf(holders(c)[1]);assert(i.boss.character=='BOSS_Horus' and i.boss.spawner=='field_A_BOSS' and logged('randomizer')==0,'usual world')
+    i=iconOf(holders(c)[1]);assert(i.boss.character=='BOSS_Horus' and i.boss.spawner=='field_A_BOSS' and logged('(randomizer')==0,'usual world')
     load({norandom=true});walk(60);c=compass();E.notify[COMPASS](c);advance(1500)
     assert(#holders(c)==2 and iconOf(holders(c)[1]).boss.character~=nil,'icons still made')
     assert(logged('Compass: randomizer not readable, the usual boss is shown')==1 and E.asks==2,'said once, asked per icon')
