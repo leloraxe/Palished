@@ -190,6 +190,7 @@ end
 local INVENTORY = "/Game/Pal/Blueprint/UI/UserInterface/MainMenu/InventoryEquipment/WBP_InventoryEquipment.WBP_InventoryEquipment_C"
 local CLICKED = "/Game/Pal/Blueprint/UI/Thumbnails/Item/Base/WBP_PalItemSlotButtonBase.WBP_PalItemSlotButtonBase_C:OnClicked_Internal"
 local CHANGED = "/Script/Pal.PalPlayerInventoryData:OnUpdateInventoryContainer"
+local fatal = {}
 local notify, hooks, loadMap, windows, texts, missing = nil, {}, nil, {}, nil, {}
 local advance
 local function load(o)
@@ -211,7 +212,9 @@ local function load(o)
         if path:find("DT_UI_Common_Text_Common", 1, true) then
             if missing.table then return nil end
             return {IsValid = function() return true end, FindRow = function(_, name)
-                local word = texts[name.s]
+                -- the loader reads a Lua string here; anything else crashed PK's game (no Lua error to catch)
+                if type(name) ~= "string" then fatal[#fatal + 1] = "FindRow given a " .. type(name); return nil end
+                local word = texts[name]
                 if not word then return nil end
                 return {TextData = {ToString = function() return word end, word = word}}
             end}
@@ -275,7 +278,8 @@ do
     local img, text, spacer = row.children[1], row.children[2], row.children[3]
     check(img.kind == "Image" and img.Brush == "brush Modifier" and img.Slot.Padding.Right == 6, "the picture copied")
     check(text.Font == "font 18" and text.ColorAndOpacity.R == 0.9 and text.Slot.Padding.Top == 2, "the title's style copied")
-    check(text.text.word == "Munitions", "the title is the game's own word")
+    check(text.text.text == "Munitions", "the title is the game's own word")
+    check(#fatal == 0, "FindRow is given a plain string (an FName crashed the game)")
     check(spacer.Size.X == 20 and spacer.Slot.Size.SizeRule == 1, "the spacer copied")
     check(holder.WidthOverride == 88 and holder.HeightOverride == 109 and holder.Slot.Padding.Left == 5, "the size box as the Sphere Module's")
     local button = holder.children[1]

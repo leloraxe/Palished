@@ -80,10 +80,12 @@ local function title()
     local ok, err = pcall(function()
         local table_ = StaticFindObject(TEXTS)
         if not valid(table_) then table_ = LoadAsset(TEXTS) end
-        local row = valid(table_) and table_:FindRow(FName(KEY))
+        -- FindRow takes a Lua string on this loader (as Reprisal calls it): given an FName it reads a null string
+        -- and the game crashes, out of reach of pcall (PK's game, 6 Dec 2026, crash-1 of .local/ammo-slot-20261206).
+        local row = valid(table_) and table_:FindRow(KEY)
         local found = row and row.TextData
         local word = found and found:ToString()
-        if type(word) == "string" and word ~= "" then text, source = found, "the game's text " .. KEY .. " = '" .. word .. "'" end
+        if type(word) == "string" and word ~= "" then text, source = FText(word), "the game's text " .. KEY .. " = '" .. word .. "'" end
     end)
     if not text then
         text = FText("Ammo")
