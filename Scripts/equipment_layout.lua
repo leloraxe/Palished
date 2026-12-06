@@ -4,8 +4,7 @@ local CLASS = "WBP_InventoryEquipment_C"
 local PATH = "/Game/Pal/Blueprint/UI/UserInterface/MainMenu/InventoryEquipment/WBP_InventoryEquipment." .. CLASS
 local function valid(object) return object and object:IsValid() end
 
-local function groupSlot(window, name)
-    local item = window[name]
+local function groupOf(item)
     if not valid(item) then return end
     local node = item:GetParent()
     -- Right-hand cases sit directly in their section; left-hand cases use a grid/row.
@@ -15,6 +14,8 @@ local function groupSlot(window, name)
         node = node:GetParent()
     end
 end
+
+local function groupSlot(window, name) return groupOf(window[name]) end
 
 local function frame(contentSlot, canvasHeight)
     local section = contentSlot.Parent
@@ -40,7 +41,7 @@ local function place(current, top, anchor, canvasHeight)
     return true
 end
 
-local function stack(window, slots)
+local function stack(window, slots, ammo)
     local canvas = window.Canvas_EquipmentSlots
     if not valid(canvas) or not valid(canvas.Slot) then return false, false end
     local height, frames = canvas.Slot:GetSize().Y, {}
@@ -58,7 +59,8 @@ local function stack(window, slots)
         changed = place(current, previous.top + previous.height + gap, anchor, height) or changed
     end
 
-    -- Distribute the right column between Head's top and the last Accessory case (Modifier is the Sphere Module slot).
+    -- Distribute the right column between Head's top and the last Accessory case's bottom (Modifier is the Sphere Module
+    -- slot). With the ammo section as a sixth box it runs down to the bottom of Food instead.
     local right, occupied = {}, 0
     for i, name in ipairs({"Head", "Body", "Shield", "Glider", "Modifier"}) do
         local slot = groupSlot(window, "WBP_ItemSlotButton_" .. name)
@@ -66,8 +68,15 @@ local function stack(window, slots)
         if not right[i] or right[i].contentHeight <= 0 then return changed, false end
         occupied = occupied + right[i].contentHeight
     end
-    if frames[2].contentHeight <= 0 then return changed, false end
-    local bottom = frames[2].top + frames[2].contentHeight
+    if ammo then
+        local slot = groupOf(ammo)
+        right[#right + 1] = slot and frame(slot, height)
+        if not right[#right] or right[#right].contentHeight <= 0 then return changed, false end
+        occupied = occupied + right[#right].contentHeight
+    end
+    local last = ammo and frames[3] or frames[2]
+    if last.contentHeight <= 0 then return changed, false end
+    local bottom = last.top + last.contentHeight
     local spacing = (bottom - right[1].top - occupied) / (#right - 1)
     if spacing < 0 then return changed, false end
     for i = 2, #right do
@@ -78,8 +87,10 @@ local function stack(window, slots)
     return changed, true
 end
 
-local function align(window)
+local function align(window, ammo)
     if not valid(window) or window:HasAnyFlags(0x10) then return end
+    -- The ammo section, when the server runs Palatable with it, is built first so that it takes part in the layout.
+    local extra = ammo and ammo.build(window)
     local weapon = groupSlot(window, "WBP_ItemSlotButton_Weapon_00")
     local accessory = groupSlot(window, "WBP_ItemSlotButton_Accessory_01")
     local food = groupSlot(window, "WBP_ItemSlotButton_Food_00")
@@ -92,21 +103,24 @@ local function align(window)
             changed = true
         end
     end
-    local stacked, rightReady = stack(window, {weapon, accessory, food})
+    local stacked, rightReady = stack(window, {weapon, accessory, food}, extra)
     if changed or stacked then
-        print(rightReady and "[Palished] Equipment columns aligned; Sphere Module follows Accessory bottom.\n"
+        print(rightReady and (extra and "[Palished] Equipment columns aligned; ammo slot follows Food bottom.\n"
+            or "[Palished] Equipment columns aligned; Sphere Module follows Accessory bottom.\n")
             or "[Palished] Left equipment column aligned.\n")
     end
 end
 
-return function(later)
+-- ammo: ammo_slot.lua's module when the ammo slot is on (its build(window) draws the sixth section and gives its slot
+-- button), else nil: the layout is then the game's five boxes.
+return function(later, ammo)
     NotifyOnNewObject(PATH, function(window)
         -- Object notification can precede construction of the widget tree.
-        later(100, function() align(window) end)
-        later(600, function() align(window) end)
+        later(100, function() align(window, ammo) end)
+        later(600, function() align(window, ammo) end)
     end)
     -- A mod loaded in the middle of a game finds the screen that already exists (one second after load: see main.lua).
     later(1000, function()
-        for _, window in ipairs(FindAllOf(CLASS) or {}) do align(window) end
+        for _, window in ipairs(FindAllOf(CLASS) or {}) do align(window, ammo) end
     end)
 end

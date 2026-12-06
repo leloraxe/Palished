@@ -1,0 +1,354 @@
+-- The ammo slot in the equipment screen, when the server runs Palatable with its ammo slot on.
+-- Palatable's server reserves one slot of the player's Common container for ammo (the slot index travels in the
+-- handshake record, palatable_link.lua). The game keeps and counts ammo in Common only, so that slot is an ordinary
+-- slot of the inventory grid; this module shows it where the player expects it: a sixth section of the equipment
+-- screen's right column under the Sphere Module, with a title and one slot button bound to that slot, and takes the
+-- slot's button out of the grid so that it is not drawn twice. The screen binds its own slots the same way (see
+-- the notes of Palatable's ammo-slot research): WBP_PalItemSlotButtonBase:Setup(<PalItemSlot>).
+-- Without a record, or with no ammo slot in it, nothing is drawn and nothing is hidden.
+-- Writes: the section's widgets, the grid button's visibility. Never an item, a slot or a container.
+-- A click is a call of the game's own InventoryModel:SelectItemSlot, as the equipment screen's food slots make it
+-- (OnClickedFoodSlot); that part, and the grid button's hiding, are only proved against a fake engine.
+local INVENTORY = "/Game/Pal/Blueprint/UI/UserInterface/MainMenu/InventoryEquipment/WBP_InventoryEquipment.WBP_InventoryEquipment_C"
+local CLASS = "WBP_InventoryEquipment_C"
+local CLICKED = "/Game/Pal/Blueprint/UI/Thumbnails/Item/Base/WBP_PalItemSlotButtonBase.WBP_PalItemSlotButtonBase_C:OnClicked_Internal"
+local CHANGED = "/Script/Pal.PalPlayerInventoryData:OnUpdateInventoryContainer"
+local TEXTS = "/Game/Pal/DataTable/Text/DT_UI_Common_Text_Common.DT_UI_Common_Text_Common"
+local KEY = "COMMON_ITEMTYPE_A_Ammo" -- the game's word for ammo ("Ammo" in English), the item type's own name
+local UTILITY = "/Script/Pal.Default__PalUtility"
+local WIDGETS = "/Script/UMG.Default__WidgetBlueprintLibrary"
+local VERTICAL, HORIZONTAL, SIZEBOX = "/Script/UMG.VerticalBox", "/Script/UMG.HorizontalBox", "/Script/UMG.SizeBox"
+local IMAGE, SPACER = "/Script/UMG.Image", "/Script/UMG.Spacer"
+local PANEL, USER, WRAP, CANVAS = "/Script/UMG.PanelWidget", "/Script/UMG.UserWidget", "/Script/UMG.WrapBox", "/Script/UMG.CanvasPanelSlot"
+local BOX, ROW, SIZE = "VerticalBox_PalishedAmmo", "HorizontalBox_PalishedAmmo", "SizeBox_PalishedAmmo"
+local COLLAPSED = 1 -- ESlateVisibility
+local WALK = 3000 -- widgets looked at, at most, in one walk of the inventory list
+
+local M = {}
+local later, link
+local windows, byButton = {}, {} -- the screens we built: window address -> entry, button address -> entry
+local hooked, said, failure = {}, {}, nil
+local caption -- the title's text and where it came from, read once
+
+local function valid(o) return o and o:IsValid() end
+local function log(s) print("[Palished] " .. tostring(s) .. "\n") end
+local function once(s) if not said[s] then said[s] = true; log(s) end end
+local function child(panel, name)
+    for i = 0, panel:GetChildrenCount() - 1 do
+        local c = panel:GetChildAt(i)
+        if valid(c) and c:GetFName():ToString() == name then return c end
+    end
+end
+-- The widget of `item`'s ancestors that sits in a canvas (the section of the screen it belongs to).
+local function section(item)
+    local node = item
+    for _ = 1, 4 do
+        if not valid(node) then return end
+        if valid(node.Slot) and node.Slot:IsA(CANVAS) then return node end
+        node = node:GetParent()
+    end
+end
+local function guarded(fn, ...)
+    local ok, result = pcall(fn, ...)
+    if not ok and failure ~= tostring(result) then
+        failure = tostring(result)
+        log("ERROR ammo slot, off until the game restarts: " .. failure)
+    end
+    if ok then return result end
+end
+
+-- The player's Common slot `index`, from the game's own inventory data; nil when the container has no such slot yet.
+local function commonSlot(window, index)
+    local utility = StaticFindObject(UTILITY)
+    local inventory = utility:GetLocalInventoryData(window)
+    if not valid(inventory) then return end
+    local common = utility:GetItemContainerManager(window):GetContainer(inventory.MyInventoryInfo.CommonContainerId)
+    if not valid(common) then return end
+    if index >= common:Num() then
+        once("Ammo slot: the Common container has " .. common:Num() .. " slots, none at index " .. index .. "; nothing drawn")
+        return
+    end
+    local slot = common:Get(index)
+    if valid(slot) then return slot end
+end
+
+-- The title: the game's own word for ammo from its text table; "Ammo" when it cannot be read. Said once.
+local function title()
+    if caption then return caption.text end
+    local text, source
+    local ok, err = pcall(function()
+        local table_ = StaticFindObject(TEXTS)
+        if not valid(table_) then table_ = LoadAsset(TEXTS) end
+        local row = valid(table_) and table_:FindRow(FName(KEY))
+        local found = row and row.TextData
+        local word = found and found:ToString()
+        if type(word) == "string" and word ~= "" then text, source = found, "the game's text " .. KEY .. " = '" .. word .. "'" end
+    end)
+    if not text then
+        text = FText("Ammo")
+        source = "fallback 'Ammo' (" .. (ok and KEY .. " not found in " .. TEXTS or tostring(err)) .. ")"
+    end
+    caption = {text = text, source = source}
+    log("Ammo slot: title from " .. source)
+    return text
+end
+
+-- A copy of the title row of the Sphere Module's section (a picture, the text, a spacer), with its own text.
+local function titleRow(tree, from)
+    local row = StaticConstructObject(StaticFindObject(HORIZONTAL), tree, FName(ROW))
+    assert(valid(row), "Could not make the ammo title row")
+    for i = 0, from:GetChildrenCount() - 1 do
+        local c = from:GetChildAt(i)
+        local copy
+        if c:IsA(IMAGE) then
+            copy = StaticConstructObject(StaticFindObject(IMAGE), tree, FName("Image_PalishedAmmo" .. i))
+            copy:SetBrush(c.Brush)
+            copy:SetColorAndOpacity(c.ColorAndOpacity)
+        elseif c:IsA(SPACER) then
+            copy = StaticConstructObject(StaticFindObject(SPACER), tree, FName("Spacer_PalishedAmmo" .. i))
+            copy:SetSize(c.Size)
+        else
+            copy = StaticConstructObject(c:GetClass(), tree, FName("Text_PalishedAmmo"))
+            copy:SetFont(c.Font)
+            copy:SetColorAndOpacity(c.ColorAndOpacity)
+            copy:SetText(title())
+        end
+        assert(valid(copy), "Could not make an ammo title part")
+        local s, o = row:AddChildToHorizontalBox(copy), c.Slot
+        s:SetPadding(o.Padding)
+        s:SetHorizontalAlignment(o.HorizontalAlignment)
+        s:SetVerticalAlignment(o.VerticalAlignment)
+        s:SetSize(o.Size)
+        copy:SetVisibility(c:GetVisibility())
+    end
+    return row
+end
+
+-- The section: a vertical box in the canvas, like the Sphere Module's, one step below it; its title row, and a size
+-- box holding one slot button of the class the screen uses. Returns the button.
+local function make(window, modifier)
+    local tree, canvas = window.WidgetTree, window.Canvas_EquipmentSlots
+    assert(valid(tree), "No widget tree on the equipment screen")
+    local source = section(modifier)
+    assert(source and valid(source:GetChildAt(0)) and valid(source:GetChildAt(1)), "Unexpected Sphere Module section")
+    local from, glider = source.Slot, section(window.WBP_ItemSlotButton_Glider)
+    local box = StaticConstructObject(StaticFindObject(VERTICAL), tree, FName(BOX))
+    assert(valid(box), "Could not make the ammo section")
+    local slot = canvas:AddChildToCanvas(box)
+    local at, size, anchors, align = from:GetPosition(), from:GetSize(), from:GetAnchors(), from:GetAlignment()
+    -- one step below the Sphere Module: the step between the Glider's section and its own
+    local step = size.Y * 1.2
+    if glider then
+        local g, ga = glider.Slot:GetPosition(), glider.Slot:GetAnchors()
+        if ga.Minimum.Y == anchors.Minimum.Y and ga.Maximum.Y == anchors.Maximum.Y
+            and glider.Slot:GetAlignment().Y == align.Y and at.Y - g.Y > 0 then step = at.Y - g.Y end
+    end
+    slot:SetAnchors(anchors)
+    slot:SetAlignment(align)
+    slot:SetAutoSize(from:GetAutoSize())
+    slot:SetSize(size)
+    slot:SetPosition({X = at.X, Y = at.Y + step})
+    slot:SetZOrder(from:GetZOrder())
+    local head, frame = source:GetChildAt(0), source:GetChildAt(1)
+    local row = titleRow(tree, head)
+    local rs = box:AddChildToVerticalBox(row)
+    rs:SetPadding(head.Slot.Padding)
+    rs:SetHorizontalAlignment(head.Slot.HorizontalAlignment)
+    rs:SetVerticalAlignment(head.Slot.VerticalAlignment)
+    local holder = StaticConstructObject(StaticFindObject(SIZEBOX), tree, FName(SIZE))
+    assert(valid(holder), "Could not make the ammo slot's size box")
+    if frame.WidthOverride and frame.WidthOverride > 0 then holder:SetWidthOverride(frame.WidthOverride) end
+    if frame.HeightOverride and frame.HeightOverride > 0 then holder:SetHeightOverride(frame.HeightOverride) end
+    local hs = box:AddChildToVerticalBox(holder)
+    hs:SetPadding(frame.Slot.Padding)
+    hs:SetHorizontalAlignment(frame.Slot.HorizontalAlignment)
+    hs:SetVerticalAlignment(frame.Slot.VerticalAlignment)
+    local utility = StaticFindObject(UTILITY)
+    local button = StaticFindObject(WIDGETS):Create(window, modifier:GetClass(), utility:GetLocalPlayerController(window))
+    assert(valid(button), "Could not make the ammo slot button")
+    local bs, o = holder:AddChild(button), modifier.Slot
+    if valid(o) and bs then
+        bs:SetPadding(o.Padding)
+        bs:SetHorizontalAlignment(o.HorizontalAlignment)
+        bs:SetVerticalAlignment(o.VerticalAlignment)
+    end
+    return box, button
+end
+
+-- The slot buttons of the inventory list: panels walked down, user widgets through their own tree, a slot button
+-- (the one with a MyItemSlotWidget) not entered.
+local function buttons(node, found, budget, depth)
+    if budget.n >= WALK or depth > 24 or not valid(node) then return end
+    budget.n = budget.n + 1
+    if valid(node.MyItemSlotWidget) then found[#found + 1] = node; return end
+    if node:IsA(PANEL) then
+        for i = 0, node:GetChildrenCount() - 1 do buttons(node:GetChildAt(i), found, budget, depth + 1) end
+    elseif node:IsA(USER) and valid(node.WidgetTree) then
+        buttons(node.WidgetTree.RootWidget, found, budget, depth + 1)
+    end
+end
+
+-- Collapse the grid's button of the ammo slot: the list's child of the wrap box that holds it, so that the grid closes
+-- ranks without a hole. Says what it did when that changes.
+local function hideGrid(entry, slot)
+    local list = entry.window.WBP_PalPlayerInventoryScrollList
+    local found, budget, state = {}, {n = 0}, nil
+    if valid(list) then buttons(list, found, budget, 0) end
+    local address, hidden = slot:GetAddress(), 0
+    for _, button in ipairs(found) do
+        local target = button.MyItemSlotWidget.targetSlot
+        if valid(target) and target:GetAddress() == address then
+            local node, boxed = button, false
+            for _ = 1, 4 do
+                local parent = node:GetParent()
+                if not valid(parent) then break end
+                if parent:IsA(WRAP) then boxed = true; break end
+                node = parent
+            end
+            if not boxed then node = button end
+            if node:GetVisibility() ~= COLLAPSED then node:SetVisibility(COLLAPSED) end
+            hidden = hidden + 1
+        end
+    end
+    state = valid(list) and (hidden > 0 and ("hidden (" .. hidden .. " of " .. #found .. " list buttons)")
+        or ("not in the list yet (" .. #found .. " list buttons, " .. budget.n .. " widgets looked at)")) or "no inventory list"
+    if entry.grid ~= state then
+        entry.grid = state
+        log("Ammo slot: Common slot " .. entry.index .. " in the inventory grid: " .. state)
+    end
+end
+
+-- Bind again when the slot object changed, and hide the grid's button again (the list is built anew at each opening).
+local function refresh(entry)
+    local window = entry.window
+    if not valid(window) or not valid(entry.button) then return end
+    local slot = commonSlot(window, entry.index)
+    if not slot then return end
+    local target = entry.button.MyItemSlotWidget.targetSlot
+    if not valid(target) or target:GetAddress() ~= slot:GetAddress() then
+        entry.button:Setup(slot)
+        log("Ammo slot: button bound to Common slot " .. entry.index)
+    end
+    hideGrid(entry, slot)
+end
+
+local function describe(slot)
+    local ok, text = pcall(function()
+        if slot:IsEmpty() then return "empty" end
+        return slot:GetItemId().StaticId:ToString() .. " x" .. slot.StackCount
+    end)
+    return ok and text or "unreadable"
+end
+
+local function existing(window)
+    local canvas = window.Canvas_EquipmentSlots
+    local box = valid(canvas) and child(canvas, BOX)
+    local holder = box and child(box, SIZE)
+    local button = holder and holder:GetChildAt(0)
+    if valid(button) then return box, button end
+end
+
+-- Draws the section on this equipment screen when the record says so; the screen's tree decides whether it exists
+-- already, so that it is made once whoever asks. Returns the section's slot button, or nil.
+local function build(window)
+    if failure or not valid(window) or window:HasAnyFlags(0x10) then return end
+    local canvas, modifier = window.Canvas_EquipmentSlots, window.WBP_ItemSlotButton_Modifier
+    if not valid(canvas) or not valid(modifier) then return end
+    local record = link.opening(window)
+    local index = record and record.ammoSlot
+    if not index then return end
+    local box, button = existing(window)
+    local key = window:GetAddress()
+    local entry = windows[key]
+    if not box then
+        local slot = commonSlot(window, index)
+        if not slot then return end
+        box, button = make(window, modifier)
+        button:Setup(slot)
+        entry = {window = window, box = box, button = button, index = index}
+        windows[key] = entry
+        byButton[button:GetAddress()] = entry
+        log("Ammo slot: section built under the Sphere Module, button bound to Common slot " .. index
+            .. " (" .. describe(slot) .. ")")
+    elseif not entry or not valid(entry.window) or entry.button:GetAddress() ~= button:GetAddress() then
+        entry = {window = window, box = box, button = button, index = index}
+        windows[key] = entry
+        byButton[button:GetAddress()] = entry
+    end
+    entry.index = index
+    refresh(entry)
+    return button
+end
+
+function M.build(window) return guarded(build, window) end
+
+-- The section's slot button on this screen, built or not yet; used by the layout, which spreads the column.
+function M.button(window)
+    if failure or not valid(window) then return end
+    local _, button = existing(window)
+    return button
+end
+
+-- A click on our button: the same call the equipment screen makes for a food slot.
+local function choose(entry)
+    local window = entry.window
+    if not valid(window) or not valid(entry.button) then return end
+    local slot = commonSlot(window, entry.index)
+    if not slot then return end
+    window.Model.InventoryModel:SelectItemSlot(slot:GetSlotId(), 0)
+    log("Ammo slot: click on the ammo slot, SelectItemSlot(Common slot " .. entry.index .. ", 0) called")
+end
+
+local function installHooks()
+    local function hook(path, fn)
+        if hooked[path] then return end
+        if not valid(StaticFindObject(path)) then once("Ammo slot: no function " .. path .. " to hook; that part is off"); return end
+        RegisterHook(path, fn)
+        hooked[path] = true
+        log("Ammo slot: hooked " .. path)
+    end
+    hook(CLICKED, function(context)
+        local button = context:get()
+        local entry = valid(button) and byButton[button:GetAddress()]
+        if entry and valid(entry.button) and entry.button:GetAddress() == button:GetAddress() then
+            later(0, function() guarded(choose, entry) end)
+        end
+    end)
+    hook(INVENTORY .. ":Setup", function(context) -- the screen binds its slots and builds its list at each opening
+        local window = context:get()
+        later(100, function() M.build(window) end)
+        later(600, function() M.build(window) end)
+    end)
+    local pending = false
+    hook(CHANGED, function() -- a container changed: our slot object may be another, the list is made anew
+        if pending or next(windows) == nil then return end
+        pending = true
+        later(200, function()
+            pending = false
+            for address, entry in pairs(windows) do
+                if valid(entry.window) then
+                    if entry.window:IsVisible() then guarded(refresh, entry) end
+                else
+                    windows[address] = nil
+                end
+            end
+        end)
+    end)
+end
+
+return function(timer, shared)
+    later, link = timer, shared
+    RegisterLoadMapPreHook(function() windows, byButton = {}, {} end) -- handles of the world being left (JEU.md)
+    NotifyOnNewObject(INVENTORY, function(window)
+        -- The notice can come before the widget tree is built (see equipment_layout.lua).
+        later(100, function() guarded(installHooks); M.build(window) end)
+        later(600, function() M.build(window) end)
+    end)
+    -- A mod loaded in the middle of a game finds the screen that already exists, one second after load (see main.lua).
+    later(1000, function()
+        guarded(installHooks)
+        for _, window in ipairs(FindAllOf(CLASS) or {}) do M.build(window) end
+    end)
+    log("Loaded: ammo slot (a sixth section under the Sphere Module when the server runs Palatable with it)")
+    return M
+end

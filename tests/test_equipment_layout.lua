@@ -76,9 +76,12 @@ local function build(o)
         Body={top=230,height=90,content=80,anchor=0,align=0},
         Shield={top=330,height=100,content=80,anchor=0.5,align=0.5},
         Glider={top=440,height=90,content=80,anchor=1,align=1},
-        Modifier={top=530,height=80,content=80,anchor=0,align=0}}
+        Modifier={top=530,height=80,content=80,anchor=0,align=0},
+        Ammo={top=640,height=80,content=80,anchor=0,align=0}} -- the sixth box, the ammo slot's, only when o.ammo
     for k,v in pairs(o.spec or {}) do for f,x in pairs(v) do spec[k][f]=x end end
-    for _,name in ipairs(NAMES) do
+    local names=NAMES
+    if o.ammo then names={table.unpack(NAMES)};names[#names+1]='Ammo' end
+    for _,name in ipairs(names) do
         local s=spec[name]
         local position=s.top-s.anchor*H+s.align*s.height
         local section=stubobj('section '..name,{window=win,desired={X=300,Y=s.content}})
@@ -103,7 +106,7 @@ local function build(o)
 end
 
 -- `existing` fills the windows that are already in the game when the mod loads; without it the game is empty at load
-local function load(existing)
+local function load(existing,ammo)
     writes,logs,jobs,notify,now={},{},{},{},0
     local windows={}
     local env={windows=windows}
@@ -131,7 +134,7 @@ local function load(existing)
         now=target
     end
     if existing then existing(windows) end
-    dofile(root..'Scripts/equipment_layout.lua')(later)
+    dofile(root..'Scripts/equipment_layout.lua')(later,ammo)
     -- NotifyOnNewObject receives the class path
     env.announce=function(win) local fn
         for p,f in pairs(notify) do assert(p:find('WBP_InventoryEquipment_C',1,true));fn=f end
@@ -336,5 +339,49 @@ do
     expectTop(p2.Food_00.section.Slot,611.98999,0,'second')
 end
 
+-- 8. the ammo slot's sixth box: the right column runs from Head's top to the bottom of Food, six boxes evenly spaced;
+--    the ammo module is asked to build before anything is measured; without its button the column is the game's five
+do
+    local built=0
+    local function module(button) return {build=function(w) built=built+1;return button and w.WBP_ItemSlotButton_Ammo end} end
+    for _,A in ipairs({0,0.5}) do
+        local win,p=build{anchor=A,ammo=true}
+        local env=load(nil,module(true));built=0
+        run(win,env)
+        assert(built==1,'the ammo module built once before the first pass')
+        local foodBottom=611.98999+120
+        local gap=(foodBottom-120-6*80)/5
+        local tops={}
+        for i,n in ipairs({'Head','Body','Shield','Glider','Modifier','Ammo'}) do tops[i]=p[n].section.Slot end
+        near(topOf(tops[1]),120,'head top');assert(not wroteTo('section Head'))
+        for i=2,6 do expectTop(tops[i],120+(i-1)*(80+gap),A,'six boxes '..i) end
+        near(topOf(tops[6])+80,foodBottom,'ammo box ends where Food ends')
+        near(tops[3].pos.Y,topOf(tops[3])-A*H+0.5*100,'Shield position (centre aligned)')
+        for i=2,6 do near(tops[i].pos.X,7,'x kept') end
+        -- the left column is the same as without the ammo slot
+        expectTop(p.Accessory_01.section.Slot,393.98999,A,'Accessory');expectTop(p.Food_00.section.Slot,611.98999,A,'Food')
+        expectLog('Equipment columns aligned; ammo slot follows Food bottom.')
+        local nw,nl=#writes,#logs
+        env.advance(3000);assert(#writes==nw and #logs==nl,'second pass wrote or logged')
+        assert(built==2,'the ammo module is asked at each pass (it builds once itself)')
+    end
+    -- the ammo module has nothing to draw (no record): the game's five boxes, exactly as without a module
+    local win,p=build{}
+    local env=load(nil,module(false));run(win,env)
+    expectTop(p.Modifier.section.Slot,505.98999,0,'Modifier');near(topOf(p.Modifier.section.Slot)+80,585.98999,'Accessory bottom')
+    expectLog(FULL)
+    -- a sixth box that cannot be measured (no content height): the right column is left alone, the left aligned
+    local win2,p2=build{ammo=true,spec={Ammo={content=0}}}
+    local before=copy(p2.Modifier.section.Slot.pos)
+    env=load(nil,module(true));run(win2,env)
+    assert(not wroteTo('section Modifier') and not wroteTo('section Ammo'),'right column untouched')
+    expectLog(LEFT)
+    near(p2.Modifier.section.Slot.pos.Y,before.Y,'Modifier kept')
+    -- six boxes that do not fit between Head and Food
+    local win3,p3=build{ammo=true,spec={Ammo={content=400}}}
+    env=load(nil,module(true));run(win3,env)
+    assert(not wroteTo('section Modifier'),'too tall: right column untouched');expectLog(LEFT)
+end
+
 print=realprint
-print('PASS: native gap/tops/content bottom on both columns for two anchors; padding copied from Weapon; X, sizes and Head untouched; second pass and late scan silent; class default object, stretched, missing, negative-gap and bad-canvas refusals; right-column refusals keep the left aligned with the shorter log line.')
+print('PASS: native gap/tops/content bottom on both columns for two anchors; padding copied from Weapon; X, sizes and Head untouched; second pass and late scan silent; class default object, stretched, missing, negative-gap and bad-canvas refusals; right-column refusals keep the left aligned with the shorter log line; with the ammo slot the right column is six boxes down to the bottom of Food, and the game\'s five without it.')
