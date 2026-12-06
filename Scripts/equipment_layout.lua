@@ -112,8 +112,11 @@ local function align(window, ammo)
 end
 
 -- ammo: ammo_slot.lua's module when the ammo slot is on (its build(window) draws the sixth section and gives its slot
--- button), else nil: the layout is then the game's five boxes.
+-- button; its afterBuild(fn) calls fn(window) whenever it made a section), else nil: the layout is then the game's five boxes.
 return function(later, ammo)
+    -- The section can be made after the layout's own passes (the record arrives late, or the screen is kept between
+    -- openings): align again, so that it takes part in the spread.
+    if ammo then ammo.afterBuild(function(window) later(0, function() align(window, ammo) end) end) end
     NotifyOnNewObject(PATH, function(window)
         -- Object notification can precede construction of the widget tree.
         later(100, function() align(window, ammo) end)

@@ -29,6 +29,7 @@ local later, link
 local windows, byButton = {}, {} -- the screens we built: window address -> entry, button address -> entry
 local hooked, said, failure = {}, {}, nil
 local caption -- the title's text and where it came from, read once
+local built -- called with the screen when a section is made on it (the layout re-aligns then)
 
 local function valid(o) return o and o:IsValid() end
 local function log(s) print("[Palished] " .. tostring(s) .. "\n") end
@@ -248,6 +249,16 @@ local function existing(window)
     if valid(button) then return box, button end
 end
 
+-- Records `entry` for its window and its button; the button of the entry it replaces is forgotten, so that an address
+-- the game hands out again can never find an old entry.
+local function register(key, entry)
+    local old = windows[key]
+    if old and old.at and byButton[old.at] == old then byButton[old.at] = nil end
+    entry.at = entry.button:GetAddress()
+    windows[key] = entry
+    byButton[entry.at] = entry
+end
+
 -- Draws the section on this equipment screen when the record says so; the screen's tree decides whether it exists
 -- already, so that it is made once whoever asks. Returns the section's slot button, or nil.
 local function build(window)
@@ -259,34 +270,50 @@ local function build(window)
     if not index then return end
     local box, button = existing(window)
     local key = window:GetAddress()
-    local entry = windows[key]
+    local entry, fresh = windows[key], false
     if not box then
         local slot = commonSlot(window, index)
         if not slot then return end
         box, button = make(window, modifier)
         button:Setup(slot)
         entry = {window = window, box = box, button = button, index = index}
-        windows[key] = entry
-        byButton[button:GetAddress()] = entry
+        register(key, entry)
         log("Ammo slot: section built under the Sphere Module, button bound to Common slot " .. index
             .. " (" .. describe(slot) .. ")")
+        fresh = true
     elseif not entry or not valid(entry.window) or entry.button:GetAddress() ~= button:GetAddress() then
         entry = {window = window, box = box, button = button, index = index}
-        windows[key] = entry
-        byButton[button:GetAddress()] = entry
+        register(key, entry)
     end
     entry.index = index
     refresh(entry)
+    if fresh and built then built(window) end
     return button
 end
 
 function M.build(window) return guarded(build, window) end
+
+-- `fn(window)` is called each time a section is made on a screen (the layout asks, to spread the column over it).
+function M.afterBuild(fn) built = fn end
 
 -- The section's slot button on this screen, built or not yet; used by the layout, which spreads the column.
 function M.button(window)
     if failure or not valid(window) then return end
     local _, button = existing(window)
     return button
+end
+
+-- Whether `button` is the ammo button of a screen we built: the entry found by its address must still own it on its
+-- screen (a screen made anew may get a game button at an address we saw before), and it must sit in our size box.
+local function ours(button)
+    local entry = valid(button) and byButton[button:GetAddress()]
+    if not entry or not valid(entry.window) or not valid(entry.button) then return end
+    local parent = button:GetParent()
+    if not valid(parent) or parent:GetFName():ToString() ~= SIZE then return end
+    local _, now = existing(entry.window)
+    if valid(now) and now:GetAddress() == button:GetAddress() and entry.button:GetAddress() == button:GetAddress() then
+        return entry
+    end
 end
 
 -- A click on our button: the same call the equipment screen makes for a food slot.
@@ -299,20 +326,23 @@ local function choose(entry)
     log("Ammo slot: click on the ammo slot, SelectItemSlot(Common slot " .. entry.index .. ", 0) called")
 end
 
-local function installHooks()
+-- screen: whether an equipment screen exists, so that the game's widget classes are loaded; a function missing before
+-- that is only not loaded yet, and is looked for again when a screen opens.
+local function installHooks(screen)
     local function hook(path, fn)
         if hooked[path] then return end
-        if not valid(StaticFindObject(path)) then once("Ammo slot: no function " .. path .. " to hook; that part is off"); return end
+        if not valid(StaticFindObject(path)) then
+            if screen then once("Ammo slot: no function " .. path .. " to hook; that part is off")
+            else once("Ammo slot: " .. path .. " is not loaded yet, will look again when the equipment screen opens") end
+            return
+        end
         RegisterHook(path, fn)
         hooked[path] = true
         log("Ammo slot: hooked " .. path)
     end
     hook(CLICKED, function(context)
-        local button = context:get()
-        local entry = valid(button) and byButton[button:GetAddress()]
-        if entry and valid(entry.button) and entry.button:GetAddress() == button:GetAddress() then
-            later(0, function() guarded(choose, entry) end)
-        end
+        local entry = ours(context:get())
+        if entry then later(0, function() guarded(choose, entry) end) end
     end)
     hook(INVENTORY .. ":Setup", function(context) -- the screen binds its slots and builds its list at each opening
         local window = context:get()
@@ -329,6 +359,7 @@ local function installHooks()
                 if valid(entry.window) then
                     if entry.window:IsVisible() then guarded(refresh, entry) end
                 else
+                    if entry.at and byButton[entry.at] == entry then byButton[entry.at] = nil end
                     windows[address] = nil
                 end
             end
@@ -341,13 +372,14 @@ return function(timer, shared)
     RegisterLoadMapPreHook(function() windows, byButton = {}, {} end) -- handles of the world being left (JEU.md)
     NotifyOnNewObject(INVENTORY, function(window)
         -- The notice can come before the widget tree is built (see equipment_layout.lua).
-        later(100, function() guarded(installHooks); M.build(window) end)
+        later(100, function() guarded(installHooks, true); M.build(window) end)
         later(600, function() M.build(window) end)
     end)
     -- A mod loaded in the middle of a game finds the screen that already exists, one second after load (see main.lua).
     later(1000, function()
-        guarded(installHooks)
-        for _, window in ipairs(FindAllOf(CLASS) or {}) do M.build(window) end
+        local screens = FindAllOf(CLASS) or {}
+        guarded(installHooks, #screens > 0)
+        for _, window in ipairs(screens) do M.build(window) end
     end)
     log("Loaded: ammo slot (a sixth section under the Sphere Module when the server runs Palatable with it)")
     return M

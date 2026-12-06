@@ -119,7 +119,8 @@ local function container(kind, n)
     return c
 end
 local utility = {}
-function utility:GetLocalInventoryData(w) assert(w:IsValid()); return {IsValid = function() return true end, MyInventoryInfo = {CommonContainerId = "common"}} end
+utility.reads = 0 -- one per read of the Common container: a refresh or a build makes one
+function utility:GetLocalInventoryData(w) assert(w:IsValid()); utility.reads = utility.reads + 1; return {IsValid = function() return true end, MyInventoryInfo = {CommonContainerId = "common"}} end
 function utility:GetItemContainerManager() return {GetContainer = function(_, id) return id == "common" and common or nil end} end
 function utility:GetLocalPlayerController() return {IsValid = function() return true end} end
 
@@ -331,10 +332,15 @@ do
     check(w.gridButtons[0].vis == 1, "hidden again after the screen's Setup")
     check(logged("in the inventory grid") == 1, "the same state is not said twice")
     w.gridButtons[0].vis = 0
-    hooks[CHANGED]({}); hooks[CHANGED]({}); advance(200)
-    check(w.gridButtons[0].vis == 1, "hidden again after a container update (one refresh for two updates)")
-    -- a screen that is not on show is left alone by container updates
     advance(1000) -- the passes the Setup hook scheduled
+    w.gridButtons[0].vis = 0
+    local reads = utility.reads
+    hooks[CHANGED]({}); hooks[CHANGED]({}); advance(200)
+    check(w.gridButtons[0].vis == 1, "hidden again after a container update")
+    check(utility.reads == reads + 1, "one refresh for two updates, not two")
+    hooks[CHANGED]({}); advance(200)
+    check(utility.reads == reads + 2, "and the next update is refreshed again ")
+    -- a screen that is not on show is left alone by container updates
     w.gridButtons[0].vis = 0; w.vis = 1
     hooks[CHANGED]({}); advance(200)
     check(w.gridButtons[0].vis == 0, "a hidden screen is not refreshed")
@@ -368,6 +374,36 @@ do
     check(#w.selected == 1, "a dead button is ignored")
 end
 
+-- 6b. a screen made anew in the same world: a game button at the address of an old ammo button is not ours
+do
+    local M = load(); local w = screen(); open(M, w)
+    local old = M.button(w)
+    local w2 = screen({id = 2}); open(M, w2)
+    w2.gridButtons[3].address = old:GetAddress() -- the game hands out the address again
+    hooks[CLICKED]({get = function() return w2.gridButtons[3] end}); advance(10)
+    check(#w.selected == 0 and #w2.selected == 0, "SelectItemSlot calls after a click on an ordinary grid button: 0")
+    hooks[CLICKED]({get = function() return M.button(w2) end}); advance(10)
+    check(#w2.selected == 1, "the new screen's own ammo button still works")
+    -- our section taken out of its screen (the screen's tree was made anew): the old button is not clickable
+    local canvas = w.Canvas_EquipmentSlots
+    for i, c in ipairs(canvas.children) do if c == ammoBox(w) then table.remove(canvas.children, i); break end end
+    hooks[CLICKED]({get = function() return old end}); advance(10)
+    check(#w.selected == 0, "a button whose section is gone from its screen is ignored")
+end
+
+-- 6c. the record's slot index changes on a screen that already has the section: the button follows
+do
+    local M, link = load(); local w = screen(); open(M, w)
+    local button = M.button(w)
+    link.record = {version = {0, 2, 0}, ammoSlot = 5}
+    check(M.build(w) == button and button.MyItemSlotWidget.targetSlot == common.slots[5], "bound to the new slot index")
+    check(w.gridButtons[5].vis == 1, "the new slot's grid button is hidden")
+    hooks[CLICKED]({get = function() return button end}); advance(10)
+    check(#w.selected == 1 and w.selected[1].id.SlotIndex == 5, "a click selects the new slot")
+    hooks[CHANGED]({}); advance(200)
+    check(button.MyItemSlotWidget.targetSlot == common.slots[5], "a container update keeps the new slot")
+end
+
 -- 7. a map load forgets the screens: an old button's address is no longer ours; a new world's screen is built afresh
 do
     local M = load(); local w = screen(); open(M, w)
@@ -382,6 +418,10 @@ do
     -- a recycled address: a new screen in the old window's place does not inherit its box
     local w3 = screen({id = 3}); w3.address = w2.address; open(M, w3)
     check(boxesIn(w3) == 1 and M.button(w3) ~= M.button(w2), "a window at a recycled address gets its own section")
+    hooks[CLICKED]({get = function() return M.button(w2) end}); advance(10)
+    check(#w2.selected == 1, "the replaced entry's button no longer reaches its screen (only the earlier click)")
+    hooks[CLICKED]({get = function() return M.button(w3) end}); advance(10)
+    check(#w3.selected == 1, "the new entry's button does")
 end
 
 -- 8. the Common container has no such slot yet: nothing drawn, said once; drawn when it has
@@ -404,6 +444,20 @@ do
     check(title.text.text == "Ammo" and logged("Ammo slot: title from fallback 'Ammo'") == 1, "fallback title")
     M = load({missing = {table = true}}); w = screen(); open(M, w)
     check(ammoBox(w).children[1].children[2].text.text == "Ammo", "fallback without the table")
+end
+
+-- 10b. afterBuild: called once per section made, never for a section that exists
+do
+    local M, link = load(); local calls = {}
+    M.afterBuild(function(w) calls[#calls + 1] = w end)
+    link.record = nil
+    local w = screen(); open(M, w); advance(1000)
+    check(#calls == 0, "no section, no call")
+    link.record = {version = {0, 2, 0}, ammoSlot = 0}
+    hooks[INVENTORY .. ":Setup"]({get = function() return w end}); advance(1000)
+    check(#calls == 1 and calls[1] == w and boxesIn(w) == 1, "called when the section is made, by the Setup hook")
+    notify(w); advance(1000); M.build(w)
+    check(#calls == 1, "not called again for the section that exists")
 end
 
 -- 11. screens that are not ours to touch: the class default object, a screen without the Sphere Module, a dead one
@@ -435,6 +489,25 @@ do
     local M = load({missing = {[CHANGED] = true}}); local w = screen(); open(M, w)
     check(logged("no function " .. CHANGED .. " to hook") == 1 and hooks[CHANGED] == nil and hooks[CLICKED], "a missing hook is said")
     check(boxesIn(w) == 1, "the section is drawn without it")
+end
+
+-- 13b. at the load pass no screen exists and the widget classes are not loaded: said as "not yet", the "off" wording
+--      only for a miss once a screen is there; the hooks are put in when the classes have come
+do
+    local M = load({missing = {[CLICKED] = true, [INVENTORY .. ":Setup"] = true}})
+    advance(1000)
+    check(logged("no function") == 0 and logged("is not loaded yet, will look again") == 2, "load pass: not loaded yet, not off")
+    check(hooks[CLICKED] == nil and hooks[INVENTORY .. ":Setup"] == nil and hooks[CHANGED], "only what exists is hooked")
+    missing[CLICKED], missing[INVENTORY .. ":Setup"] = nil, nil
+    local w = screen(); open(M, w)
+    check(logged("no function") == 0 and hooks[CLICKED] and hooks[INVENTORY .. ":Setup"], "hooked when the screen opens")
+    check(logged("Ammo slot: hooked " .. CLICKED) == 1, "hook line")
+    -- still missing with a screen there: that is off
+    local M2 = load({missing = {[CLICKED] = true}}); local w2 = screen(); open(M2, w2)
+    check(logged("no function " .. CLICKED .. " to hook; that part is off") == 1 and logged("not loaded yet") == 0, "a miss with a screen is off")
+    -- a screen already there at the load pass: the same
+    local w3 = screen(); local M3 = load({missing = {[CLICKED] = true}, windows = {w3}}); advance(1000)
+    check(logged("no function " .. CLICKED .. " to hook; that part is off") == 1, "load pass with a screen: off")
 end
 
 -- 14. a screen that exists when the mod loads is found by the load pass

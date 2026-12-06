@@ -343,7 +343,7 @@ end
 --    the ammo module is asked to build before anything is measured; without its button the column is the game's five
 do
     local built=0
-    local function module(button) return {build=function(w) built=built+1;return button and w.WBP_ItemSlotButton_Ammo end} end
+    local function module(button) return {afterBuild=function() end,build=function(w) built=built+1;return button and w.WBP_ItemSlotButton_Ammo end} end
     for _,A in ipairs({0,0.5}) do
         local win,p=build{anchor=A,ammo=true}
         local env=load(nil,module(true));built=0
@@ -383,5 +383,31 @@ do
     assert(not wroteTo('section Modifier'),'too tall: right column untouched');expectLog(LEFT)
 end
 
+-- 9. the section is made after the layout's own passes (the record arrives late, or the screen is kept between
+--    openings): the ammo module tells the layout, which spreads the six boxes then
+do
+    local ready,onBuilt=false,nil
+    local mod={afterBuild=function(fn) onBuilt=fn end,
+        build=function(w) return ready and w.WBP_ItemSlotButton_Ammo or nil end}
+    local win,p=build{ammo=true}
+    local env=load(nil,mod);run(win,env);env.advance(3000)
+    expectLog(FULL) -- the game's five boxes first
+    assert(type(onBuilt)=='function','the layout registered with the ammo module')
+    local foodBottom=611.98999+120
+    local before=topOf(p.Modifier.section.Slot)
+    near(before,505.98999,'five boxes: Modifier under the spread of five')
+    logs={}
+    ready=true -- the module's own Setup hook made the section now, and tells the layout
+    onBuilt(win);env.advance(0)
+    local gap=(foodBottom-120-6*80)/5
+    for i,n in ipairs({'Head','Body','Shield','Glider','Modifier','Ammo'}) do
+        if i>1 then expectTop(p[n].section.Slot,120+(i-1)*(80+gap),0,'late six boxes '..n) end
+    end
+    near(topOf(p.Ammo.section.Slot)+80,foodBottom,'late: ammo box ends where Food ends')
+    expectLog('Equipment columns aligned; ammo slot follows Food bottom.')
+    local nw,nl=#writes,#logs
+    env.advance(3000);assert(#writes==nw and #logs==nl,'nothing more after the late pass')
+end
+
 print=realprint
-print('PASS: native gap/tops/content bottom on both columns for two anchors; padding copied from Weapon; X, sizes and Head untouched; second pass and late scan silent; class default object, stretched, missing, negative-gap and bad-canvas refusals; right-column refusals keep the left aligned with the shorter log line; with the ammo slot the right column is six boxes down to the bottom of Food, and the game\'s five without it.')
+print('PASS: native gap/tops/content bottom on both columns for two anchors; padding copied from Weapon; X, sizes and Head untouched; second pass and late scan silent; class default object, stretched, missing, negative-gap and bad-canvas refusals; right-column refusals keep the left aligned with the shorter log line; with the ammo slot the right column is six boxes down to the bottom of Food, and the game\'s five without it; a section made late by the ammo module is spread at once.')
