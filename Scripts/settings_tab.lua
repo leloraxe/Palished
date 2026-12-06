@@ -34,6 +34,7 @@ local LABELS = {
     durabilityBar = "Durability bar in the weapon tile",
     unarmedTile = "Fist icon when you choose bare hands",
     equipmentLayout = "Aligned equipment columns",
+    ammoSlot = "Ammo slot under the Sphere Module (server with Palatable)",
     craftRing = "Smooth craft ring over workbenches",
     craftTime = "Time left at workbenches",
     compassSupplyDrops = "Supply drop pictures on the compass and the map",
@@ -48,7 +49,7 @@ local SECTIONS = {
     {"Repair bench", {"repairKeys"}},
     {"HUD", {"durabilityBar", "unarmedTile"}, picture = "settings-hud", beside = true},
     {"Workbenches", {"craftRing", "craftTime"}},
-    {"Inventory", {"equipmentLayout", "collectionCount"}, picture = "effigies", beside = true},
+    {"Inventory", {"equipmentLayout", "ammoSlot", "collectionCount"}, picture = "effigies", beside = true},
     {"Compass and map", {"compassSupplyDrops", "compassBosses"}, picture = "settings-compass"},
     {"Base", {"bedCount"}}, -- no picture: the label says enough (PK)
 }

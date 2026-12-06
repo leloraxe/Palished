@@ -5,6 +5,7 @@ return {
     durabilityBar = true,           -- durability bar and percentage in the weapon tile
     unarmedTile = true,             -- fist icon and name when you choose bare hands
     equipmentLayout = true,         -- aligned columns in the equipment screen
+    ammoSlot = true,                -- the ammo slot under the Sphere Module, when the server runs Palatable with it
     craftRing = true,               -- smooth progress ring over workbenches
     craftTime = true,               -- time left on a workbench's queue
     compassSupplyDrops = true,      -- bandit crate and meteorite pictures on the compass and the map

@@ -9,6 +9,7 @@ Small UI improvements for a smoother day in Palworld.
 - A compact bar and percentage show the equipped tool's durability in the weapon HUD. Blue normally, red below 20%, like the game's own item gauge.
 - Accessory and Food slots align with Weapon, with consistent spacing between the three equipment sections.
 - The right equipment column has evenly spaced groups, with Sphere Module's bottom aligned to the last accessory row.
+- When the server runs Palatable with its ammo slot, the equipment screen shows that slot as a sixth section under the Sphere Module, with the game's own word for ammo, and the slot leaves the inventory grid. The right column then spreads down to the bottom of the Food row. On any other server nothing changes.
 - The craft ring over a workbench glides from one progress update to the next instead of jumping, and finishes its turn before the next item starts.
 - A workbench's craft panel shows the time left on its whole queue next to the count ("48 /110  0:32"), counting down every second at the game's own pace.
 - On the compass and on the world map, a supply drop shows what really fell: a bandit crate or a meteorite.
@@ -23,7 +24,7 @@ Repair shortcuts only act in the repair-bench menu. Disabled buttons remain disa
 
 ## Install
 
-**Client only.** Requires a compatible [UE4SS Experimental (Palworld)](https://www.nexusmods.com/palworld/mods/2237) installation; no server mod is required. UE4SS is not bundled. The loader must provide `ExecuteInGameThreadWithDelay` and `LoopInGameThreadWithDelay` (available in the tested Palworld fork **2281fa31**); otherwise Palished stops at load with a message in the log. The craft ring and the craft time also need `CancelDelayedAction` from the same fork; without it only those two are left out, with a line in the log.
+**Client only.** Requires a compatible [UE4SS Experimental (Palworld)](https://www.nexusmods.com/palworld/mods/2237) installation; no server mod is required (the ammo slot appears only on a server that runs Palatable). UE4SS is not bundled. The loader must provide `ExecuteInGameThreadWithDelay` and `LoopInGameThreadWithDelay` (available in the tested Palworld fork **2281fa31**); otherwise Palished stops at load with a message in the log. The craft ring and the craft time also need `CancelDelayedAction` from the same fork; without it only those two are left out, with a line in the log.
 
 1. Close Palworld. Extract the `Palished` folder into your existing UE4SS `Mods` folder, usually `Pal/Binaries/Win64/ue4ss/Mods/`. Keep its `Icons` and `Pictures` folders beside `Scripts`: the compass, notes and settings pictures are read from them.
 2. Use the loader you already have. For a Workshop-installed UE4SS loader, its mod folder may instead be `Mods/NativeMods/UE4SS/Mods/`.

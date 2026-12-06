@@ -143,7 +143,10 @@ local function start(on, label, fn)
     if not ok then log(label .. " load failed: " .. tostring(err)) end
 end
 start(settings.durabilityBar or settings.unarmedTile, "HUD", function() require("durability") end)
-start(settings.equipmentLayout, "Equipment layout", function() require("equipment_layout")(later) end)
+-- The ammo slot first: the layout asks it to draw its section, and spreads the right column over six boxes when it did.
+local ammo -- ammo_slot's module, or nil: the screen is then the game's own
+start(settings.ammoSlot, "Ammo slot", function() ammo = require("ammo_slot")(later, require("palatable_link").start()) end)
+start(settings.equipmentLayout, "Equipment layout", function() require("equipment_layout")(later, ammo) end)
 start(settings.craftRing, "Craft ring", function() require("craft_ring")(later) end)
 start(settings.craftTime, "Craft time", function() require("craft_time")(later) end)
 start(settings.compassSupplyDrops, "Supply drop pictures", function() require("supply_markers")(later) end)

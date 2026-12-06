@@ -7,7 +7,7 @@ local root=arg[1] or './'
 local realprint=print
 local SRC=assert(io.open(root..'Scripts/settings.lua')):read('a')
 local CONFIG=assert(io.open(root..'Scripts/config_file.lua')):read('a')
-local NAMES={'repairKeys','durabilityBar','unarmedTile','equipmentLayout','craftRing','craftTime','compassSupplyDrops',
+local NAMES={'repairKeys','durabilityBar','unarmedTile','equipmentLayout','ammoSlot','craftRing','craftTime','compassSupplyDrops',
     'compassBosses','bedCount','collectionCount','settingsTab'}
 local logs
 local given
@@ -83,6 +83,10 @@ local function boot(off)
         package.loaded[m]=nil
         package.preload[m]=function() started[m]=true;return function(...) given[m]={...} end end
     end
+    -- the ammo slot module gets the link and answers with the module the layout is given
+    package.loaded.palatable_link=nil;package.preload.palatable_link=function() started.palatable_link=true;return {start=function() return 'link' end} end
+    package.loaded.ammo_slot=nil
+    package.preload.ammo_slot=function() started.ammo_slot=true;return function(...) given.ammo_slot={...};return 'ammo module' end end
     ExecuteInGameThreadWithDelay=function() end;LoopInGameThreadWithDelay=function() end
     NotifyOnNewObject=function() notices=notices+1 end
     RegisterKeyBind=function() keys=keys+1 end
@@ -93,14 +97,18 @@ end
 do
     local started,keys,notices=boot({})
     assert(keys==2 and notices==1,'repair keys on')
-    for _,m in ipairs({'durability','equipment_layout','craft_ring','craft_time','supply_markers','boss_markers','bed_count','collection_count','settings_tab'}) do
+    for _,m in ipairs({'durability','equipment_layout','craft_ring','craft_time','supply_markers','boss_markers','bed_count','collection_count','settings_tab','ammo_slot','palatable_link'}) do
         assert(started[m],m..' started')
     end
+    assert(given.ammo_slot[2]=='link' and given.equipment_layout[2]=='ammo module','the ammo slot gets the link, the layout gets the ammo slot')
     local off={};for _,n in ipairs(NAMES) do off[n]=true end
     started,keys,notices=boot(off)
     assert(keys==0 and notices==0 and next(started)==nil,'everything off: no key, no notice, no module')
     started=boot({durabilityBar=true});assert(started.durability,'the HUD timer still runs for the Unarmed tile alone')
     started=boot({durabilityBar=true,unarmedTile=true});assert(not started.durability,'no HUD timer when both are off')
+    -- the ammo slot is its own switch: off, nothing of it starts and the layout gets no ammo module
+    started=boot({ammoSlot=true});assert(not started.ammo_slot and not started.palatable_link and started.equipment_layout and given.equipment_layout[2]==nil,'ammo slot off: the layout alone')
+    started=boot({equipmentLayout=true});assert(started.ammo_slot and not started.equipment_layout,'layout off: the ammo slot still runs')
     started=boot({compassBosses=true});assert(not started.boss_markers and started.bed_count,'one module off, the rest on')
     started=boot({collectionCount=true});assert(not started.collection_count and started.bed_count,'effigies off: their module not started')
     -- the Palished tab turns the effigies on: their module starts then, once; off again starts nothing
@@ -112,5 +120,5 @@ end
 
 os.execute('rm -rf "'..dir..'"')
 print=realprint
-print('PASS: shipped config names all eleven settings, all on; false turns off; the effigy display all/compact/off; missing file or line, broken file and wrong'
+print('PASS: shipped config names all twelve settings, all on; false turns off; the effigy display all/compact/off; missing file or line, broken file and wrong'
     ..' values keep features on and are logged; main.lua starts only what is on (HUD timer kept for the Unarmed tile).')
