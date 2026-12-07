@@ -4,7 +4,7 @@ Small UI improvements for a smoother day in Palworld.
 
 - **R** repairs the selected item at a repair bench.
 - **Ctrl+R** opens the normal **Repair All** confirmation.
-- Hold the repair key (R by default) on a damaged structure to keep repairing it, instead of pressing it again and again: Palished repeats the game's own free repair request every 0.45 s until you let go, the piece is full, or you turn to another piece. The server's repair stays what it is: 20 % of the piece's health per request, no materials.
+- Hold the repair key on a damaged structure to keep repairing it, instead of pressing it again and again: Palished repeats the game's own free repair request every 0.45 s until you let go, the piece is full, or you start repairing another piece. The server's repair stays what it is: 20 % of the piece's health per request, no materials.
 - Repair buttons show their keyboard shortcuts while preserving the game's current language.
 - The main weapon tile shows Palworld's own fist and localized Unarmed name when you select your bare hands.
 - A compact bar and percentage show the equipped tool's durability in the weapon HUD. Blue normally, red below 20%, like the game's own item gauge.
