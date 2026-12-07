@@ -7,7 +7,7 @@ local root=arg[1] or './'
 local realprint=print
 local SRC=assert(io.open(root..'Scripts/settings.lua')):read('a')
 local CONFIG=assert(io.open(root..'Scripts/config_file.lua')):read('a')
-local NAMES={'repairKeys','durabilityBar','unarmedTile','equipmentLayout','ammoSlot','craftRing','craftTime','compassSupplyDrops',
+local NAMES={'repairKeys','holdRepair','durabilityBar','unarmedTile','equipmentLayout','ammoSlot','craftRing','craftTime','compassSupplyDrops',
     'compassBosses','bedCount','collectionCount','settingsTab'}
 local logs
 local given
@@ -79,7 +79,7 @@ local function boot(off)
     s.collectionCount=off.collectionCount and 'off' or 'all'
     package.loaded.settings=nil;package.preload.settings=function() return s end
     package.preload.UEHelpers=function() return {} end
-    for _,m in ipairs({'durability','equipment_layout','craft_ring','craft_time','supply_markers','boss_markers','bed_count','collection_count','settings_tab'}) do
+    for _,m in ipairs({'durability','equipment_layout','craft_ring','craft_time','supply_markers','boss_markers','bed_count','hold_repair','collection_count','settings_tab'}) do
         package.loaded[m]=nil
         package.preload[m]=function() started[m]=true;return function(...) given[m]={...} end end
     end
@@ -97,7 +97,7 @@ end
 do
     local started,keys,notices=boot({})
     assert(keys==2 and notices==1,'repair keys on')
-    for _,m in ipairs({'durability','equipment_layout','craft_ring','craft_time','supply_markers','boss_markers','bed_count','collection_count','settings_tab','ammo_slot','palatable_link'}) do
+    for _,m in ipairs({'durability','equipment_layout','craft_ring','craft_time','supply_markers','boss_markers','bed_count','hold_repair','collection_count','settings_tab','ammo_slot','palatable_link'}) do
         assert(started[m],m..' started')
     end
     assert(given.ammo_slot[2]=='link' and given.equipment_layout[2]=='ammo module','the ammo slot gets the link, the layout gets the ammo slot')
@@ -110,6 +110,8 @@ do
     started=boot({ammoSlot=true});assert(not started.ammo_slot and not started.palatable_link and started.equipment_layout and given.equipment_layout[2]==nil,'ammo slot off: the layout alone')
     started=boot({equipmentLayout=true});assert(started.ammo_slot and not started.equipment_layout,'layout off: the ammo slot still runs')
     started=boot({compassBosses=true});assert(not started.boss_markers and started.bed_count,'one module off, the rest on')
+    started=boot({holdRepair=true});assert(not started.hold_repair and started.bed_count and started.durability,'hold repair is its own switch')
+    assert(given.hold_repair==nil,'not given a thing when off')
     started=boot({collectionCount=true});assert(not started.collection_count and started.bed_count,'effigies off: their module not started')
     -- the Palished tab turns the effigies on: their module starts then, once; off again starts nothing
     local turnOn=given.settings_tab[3];assert(type(turnOn)=='function','the tab gets the way to start the effigies')
@@ -120,5 +122,5 @@ end
 
 os.execute('rm -rf "'..dir..'"')
 print=realprint
-print('PASS: shipped config names all twelve settings, all on; false turns off; the effigy display all/compact/off; missing file or line, broken file and wrong'
+print('PASS: shipped config names all thirteen settings, all on; false turns off; the effigy display all/compact/off; missing file or line, broken file and wrong'
     ..' values keep features on and are logged; main.lua starts only what is on (HUD timer kept for the Unarmed tile).')

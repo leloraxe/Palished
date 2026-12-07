@@ -4,6 +4,7 @@ Small UI improvements for a smoother day in Palworld.
 
 - **R** repairs the selected item at a repair bench.
 - **Ctrl+R** opens the normal **Repair All** confirmation.
+- Hold the repair key (R by default) on a damaged structure to keep repairing it, instead of pressing it again and again: Palished repeats the game's own free repair request every 0.45 s until you let go, the piece is full, or you turn to another piece. The server's repair stays what it is: 20 % of the piece's health per request, no materials.
 - Repair buttons show their keyboard shortcuts while preserving the game's current language.
 - The main weapon tile shows Palworld's own fist and localized Unarmed name when you select your bare hands.
 - A compact bar and percentage show the equipped tool's durability in the weapon HUD. Blue normally, red below 20%, like the game's own item gauge.
@@ -20,7 +21,7 @@ Small UI improvements for a smoother day in Palworld.
 - Palished's own texts follow the game's **Minimum font size**.
 - Every feature can be turned off in the Palished tab or in `config.lua`.
 
-Repair shortcuts only act in the repair-bench menu. Disabled buttons remain disabled, the pending-repair overlay blocks repeat requests, and the game/server keeps its normal repair costs. The HUD reads durability; it does not change it. The craft ring, the craft time, the compass and map icons, the bed count and the effigy count only change what is drawn: crafting, supply drops, bosses, Pals, beds, effigies and rewards stay the game's.
+Repair shortcuts only act in the repair-bench menu; hold-to-repair rides the game's own repair interaction on structures and binds no key. Disabled buttons remain disabled, the pending-repair overlay blocks repeat requests, and the game/server keeps its normal repair costs. The HUD reads durability; it does not change it. The craft ring, the craft time, the compass and map icons, the bed count and the effigy count only change what is drawn: crafting, supply drops, bosses, Pals, beds, effigies and rewards stay the game's.
 
 ## Install
 
@@ -67,6 +68,7 @@ lua tests/test_craft_time.lua ./
 lua tests/test_supply_markers.lua ./
 lua tests/test_boss_markers.lua ./
 lua tests/test_bed_count.lua ./
+lua tests/test_hold_repair.lua ./
 lua tests/test_settings.lua ./
 lua tests/test_collection_count.lua ./
 lua tests/test_config_file.lua ./

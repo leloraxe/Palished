@@ -8,7 +8,7 @@
 -- then takes config.lua's place.
 local M = {}
 -- the Palished tab's rows
-M.NAMES = {"repairKeys", "durabilityBar", "unarmedTile", "equipmentLayout", "ammoSlot", "craftRing", "craftTime",
+M.NAMES = {"repairKeys", "holdRepair", "durabilityBar", "unarmedTile", "equipmentLayout", "ammoSlot", "craftRing", "craftTime",
     "compassSupplyDrops", "compassBosses", "bedCount", "collectionCount"}
 -- every switch of config.lua: the tab's, and settingsTab, which the tab does not show (it would turn itself off)
 M.ALL = {table.unpack(M.NAMES)}

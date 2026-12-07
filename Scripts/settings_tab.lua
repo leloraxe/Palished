@@ -31,6 +31,7 @@ local FILL, TOP = 1, 1 -- ESlateSizeRule Fill, EVerticalAlignment Top
 local NOTE = "Palished: changes apply the next time Palworld starts; the effigy display changes at once."
 local LABELS = {
     repairKeys = "Repair keys: R and Ctrl+R at the repair bench",
+    holdRepair = "Hold the repair key to keep repairing a structure",
     durabilityBar = "Durability bar in the weapon tile",
     unarmedTile = "Fist icon when you choose bare hands",
     equipmentLayout = "Aligned equipment columns",
@@ -51,7 +52,7 @@ local SECTIONS = {
     {"Workbenches", {"craftRing", "craftTime"}},
     {"Inventory", {"equipmentLayout", "ammoSlot", "collectionCount"}, picture = "effigies", beside = true},
     {"Compass and map", {"compassSupplyDrops", "compassBosses"}, picture = "settings-compass"},
-    {"Base", {"bedCount"}}, -- no picture: the label says enough (PK)
+    {"Base", {"holdRepair", "bedCount"}}, -- no picture: the label says enough (PK)
 }
 local RENDERING = "/Script/Engine.Default__KismetRenderingLibrary"
 local CENTER = 2 -- EHorizontalAlignment

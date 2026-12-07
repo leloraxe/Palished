@@ -9,6 +9,7 @@ The craft ring over a workbench glides between the game's progress updates.
 A workbench's panel shows the time left on its whole queue, every second.
 On the compass, a supply drop shows a bandit crate or a meteorite.
 On the compass, bosses within 300 m show the world map's own icon.
+Hold the repair key on a damaged structure to keep repairing it (the game's own request, repeated every 0.45 s).
 The base bed count leaves out Pals that never sleep (Insomnia, Dark Pals).
 Above the money in the inventory: effigies of each kind and notes picked up,
 out of the world's total, and Mimog effigies earned (all, compact or off).
