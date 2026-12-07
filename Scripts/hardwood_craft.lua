@@ -29,8 +29,9 @@ return function(api)
     local valid, plain, log, once = api.valid, api.plain, api.log, api.once
     local M = {classes = {WORKSPACE}, screen = WORKSPACE, hooks = {}}
     local waiting, pressing = false, false -- a conversion is under way / our own second press is running
+    local generation = 0 -- grows at every map load: a wait of the old world stops before it touches its screen
 
-    function M.forget() waiting, pressing = false, false end
+    function M.forget() waiting, pressing = false, false; generation = generation + 1 end
 
     -- Every entry of an out array (a plain table, or the loader's array).
     local function each(list, fn)
@@ -84,8 +85,9 @@ return function(api)
     end
 
     -- The game's own check passes again: Start is pressed once more, for the player.
-    local function wait(screen, model, name, tries)
+    local function wait(screen, model, name, tries, born)
         api.later(POLL_MS, function()
+            if born ~= generation then return end -- the world changed: screen and model may be reused memory
             api.guarded(function()
                 local function done(text) waiting = false; log("Hardwood craft: " .. text) end
                 if not (valid(screen) and valid(model) and activated(screen)) then
@@ -101,7 +103,7 @@ return function(api)
                 if tries >= POLLS then
                     return done("gave up for " .. name .. ": the wood did not arrive within " .. POLLS * POLL_MS .. " ms (the server may not have the convert request), nothing more is sent")
                 end
-                wait(screen, model, name, tries + 1)
+                wait(screen, model, name, tries + 1, born)
             end)
         end)
     end
@@ -169,7 +171,7 @@ return function(api)
             log("Hardwood craft: " .. why .. (asked > 0 and (" (" .. asked .. " already asked for)") or ""))
             return
         end
-        wait(screen, model, name, 1)
+        wait(screen, model, name, 1, generation)
     end
 
     M.hooks[1] = {path = START, fn = pressed}

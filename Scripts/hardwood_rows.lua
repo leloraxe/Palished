@@ -144,8 +144,9 @@ return function(api)
         return text, plan, row
     end
     -- IsExistsMaterial: the game's answer for the banner. A build the menu was told "enough" for is not "insufficient".
-    M.hooks[#M.hooks + 1] = {path = INFO .. ":IsExistsMaterial", fn = function(context, data, result)
-        if plain(result) ~= false then return end
+    -- A Blueprint function's return value is set from what the post hook returns (it gets no return parameter): true
+    -- for a covered build, nil to leave the game's answer.
+    M.hooks[#M.hooks + 1] = {path = INFO .. ":IsExistsMaterial", fn = function(context, data)
         local panel = plain(context)
         if not api.gate(panel, false) then return end
         local row = plain(data)
@@ -153,13 +154,22 @@ return function(api)
         if not valid(widget) then return end
         local text = api.covered(widget, row)
         if not text then return end
-        result:set(true)
         local id = row.MapObjectId:ToString()
         once("Hardwood rows: the 'Insufficient materials' banner is not shown for " .. id .. " (" .. text .. ")")
+        return true
     end}
     M.hooks[#M.hooks + 1] = {path = INFO .. ":UpdateDetail", fn = function(context)
         local panel = plain(context)
-        if applying or not api.gate(panel, false) then return end
+        if applying then return end
+        -- The game has just re-run Setup on this panel's four items for the build now shown: whatever row we kept for
+        -- them is gone from the screen. Only what the current build needs is added again.
+        if valid(panel) then
+            for i = 1, MATERIALS do
+                local item = panel[ITEMS[i]]
+                if valid(item) then rows[key(item)] = nil end
+            end
+        end
+        if not api.gate(panel, false) then return end
         local _, plan, data = build(panel)
         if not plan then return end
         for i = 1, MATERIALS do
@@ -167,7 +177,7 @@ return function(api)
             local item = panel[ITEMS[i]]
             if id == WOOD and need > 0 and valid(item) and plan.wood < need then
                 add({kind = "build", widget = item, need = need, has = plan.wood, short = math.min(need, plan.missing),
-                    hardwood = plan.hardwood, own = 0})
+                    hardwood = plan.hardwood, own = plan.own or 0})
             end
         end
     end}

@@ -93,7 +93,7 @@ local function covered(widget, data)
     if mine and mine < spare then spare = mine end
     if spare < missing then return end
     return string.format("wood %d/%d, hardwood %d (the build itself needs %d)", have(WOOD), needWood, have(HARDWOOD), needHardwood),
-        {wood = have(WOOD), missing = missing, hardwood = mine or have(HARDWOOD)}
+        {wood = have(WOOD), missing = missing, hardwood = mine or have(HARDWOOD), own = needHardwood}
 end
 
 local function afterEnough(context, data, enough)
@@ -283,7 +283,7 @@ local function installHooks()
     hook(PRESS, function(...) guarded(pressedBefore, ...) end, function() guarded(pressedAfter) end)
     hook(REQUEST, function(...) guarded(sent, ...) end)
     for _, part in ipairs(parts) do
-        for _, spec in ipairs(part.hooks) do hook(spec.path, function(...) guarded(spec.fn, ...) end, function() end) end
+        for _, spec in ipairs(part.hooks) do hook(spec.path, function(...) return guarded(spec.fn, ...) end, function() end) end
     end
 end
 

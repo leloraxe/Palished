@@ -108,11 +108,16 @@ local function infoPanel(data, visible)
     local calls = {}
     for name in pairs(items) do
         local w
-        w = widget({IsVisible = function() return w.visible end, Setup = function(_, id, need, has) calls[#calls + 1] = {name = name, id = id.name, need = need, has = has} end})
+        w = widget({IsVisible = function() return w.visible end, Setup = function(_, id, need, has)
+            if w.failNext then error("Setup failed") end
+            calls[#calls + 1] = {name = name, id = id.name, need = need, has = has}
+            if w.reenter then local f = w.reenter; w.reenter = nil; f() end -- the game's own Setup calls the hooked function again
+        end})
         panel[name] = w
     end
     local p = widget(panel)
     p.calls = calls
+    p.fields = panel
     return p
 end
 local theCounts = {}
@@ -124,9 +129,8 @@ local function menuTold(counts, data)
     return theMenu
 end
 local function updateDetail(p) hooks[INFO .. ":UpdateDetail"].first({get = function() return p end}) end
-local function exists(p, data, was)
-    local r = out(was); hooks[INFO .. ":IsExistsMaterial"].first({get = function() return p end}, param(data), r); return r
-end
+-- A Blueprint post hook gets the parameters only (no return parameter); what it returns becomes the function's result.
+local function exists(p, data) return hooks[INFO .. ":IsExistsMaterial"].first({get = function() return p end}, param(data)) end
 local function names(p) local t = {} for _, c in ipairs(p.calls) do t[#t + 1] = c.name:gsub("WBP_IngameMenuConstruction_InfoItem", "I") .. ":" .. c.id .. ":" .. c.need .. ":" .. c.has end return table.concat(t, " ") end
 
 do
@@ -134,11 +138,9 @@ do
     local data = row("Workbench", {{"Wood", 5}, {"Stone", 2}})
     menuTold({Wood = 2, Wood_Fine = 9, Stone = 2}, data)
     local p = infoPanel(data)
-    local e = exists(p, data, false)
-    check(e.value == true and e.sets == 1 and logged("the 'Insufficient materials' banner is not shown for Workbench") == 1, "the banner is not shown for a covered build")
-    exists(p, data, false)
-    check(logged("banner is not shown for Workbench") == 1, "said once")
-    check(exists(p, data, true).sets == 0, "the game's own yes is never answered over")
+    local e = exists(p, data)
+    check(e == true and logged("the 'Insufficient materials' banner is not shown for Workbench") == 1, "the banner is not shown for a covered build")
+    check(exists(p, data) == true and logged("banner is not shown for Workbench") == 1, "answered every time, said once")
     updateDetail(p)
     check(#p.calls == 1 and names(p) == "I:Wood:5:5", "the wood row (the first) is shown as enough at once, the stone row is left to the game: " .. names(p))
     check(logged("construction row shows wood 2/5 as covered by 9 hardwood") == 1, "the row is logged")
@@ -177,19 +179,73 @@ do
     local data2 = row("Furnace2", {{"Wood", 2}, {"Stone", 3}})
     local p = infoPanel(data2)
     menuTold({Wood = 0, Wood_Fine = 9, Stone = 1}, data2) -- stone short: the menu says no and the banner stays
-    check(exists(p, data2, false).value == false and exists(p, data2, false).sets == 0, "another material short: the banner stays")
+    check(exists(p, data2) == nil, "another material short: the banner stays (nothing returned)")
     updateDetail(p); check(#p.calls == 0 and #jobs == 0, "and no row is touched")
     menuTold({Wood = 5, Wood_Fine = 9, Stone = 3}, data2)
-    check(exists(p, data2, true).sets == 0, "the game's own yes is left alone")
+    check(exists(p, data2) == nil, "wood is not short: the game's answer is left alone")
     updateDetail(p); check(#p.calls == 0, "wood is not short: no row")
     link.record = OLD
     menuTold({Wood = 0, Wood_Fine = 9, Stone = 3}, data2)
-    check(exists(p, data2, false).sets == 1, "an older record with the hardwood bit still covers building (the build request is old)")
+    check(exists(p, data2) == true, "an older record with the hardwood bit still covers building (the build request is old)")
     link.record = nil
-    check(exists(p, data2, false).sets == 0, "no record: the banner stays")
+    check(exists(p, data2) == nil, "no record: the banner stays")
     updateDetail(p); check(#p.calls == 0 and #jobs == 0, "no record: no row")
     link.record = {version = {0, 3, 0}, features = {ammoSlot = true}}
-    check(exists(p, data2, false).sets == 0, "record without the bit: the banner stays")
+    check(exists(p, data2) == nil, "record without the bit: the banner stays")
+end
+
+-- the panel shows another build: the game re-runs Setup on the same four items, our rows for the old build are dropped
+do
+    world(); link.record = FEATURE; carried = 9; logs = {}
+    local bench = row("Workbench", {{"Wood", 5}, {"Stone", 2}})
+    menuTold({Wood = 2, Wood_Fine = 9, Stone = 2}, bench)
+    local p = infoPanel(bench); updateDetail(p)
+    check(names(p) == "I:Wood:5:5" and #jobs == 1, "a covered Workbench is shown")
+    local wall = row("StoneWall", {{"Stone", 3}})
+    menuTold({Wood = 2, Wood_Fine = 9, Stone = 2}, wall) -- stone is short here, and the build has no wood
+    p.fields["Build Object Data"] = wall
+    updateDetail(p) -- the game has re-run Setup for the wall; its own Stone row is on the first item
+    local n = #p.calls
+    run(3000)
+    check(#p.calls == n and #jobs == 0, "the old wood row is not written over the wall's stone row: " .. names(p))
+    -- a covered build after a covered build: the rows follow the new build, not the old one
+    local chest = row("Chest3", {{"Stone", 1}, {"Wood", 4}})
+    menuTold({Wood = 1, Wood_Fine = 9, Stone = 1}, chest)
+    p.fields["Build Object Data"] = bench
+    menuTold({Wood = 2, Wood_Fine = 9, Stone = 2}, bench); updateDetail(p)
+    p.fields["Build Object Data"] = chest
+    menuTold({Wood = 1, Wood_Fine = 9, Stone = 1}, chest); updateDetail(p)
+    for i = #p.calls, 1, -1 do table.remove(p.calls, i) end
+    run(1500)
+    check(names(p) == "I_1:Wood_Fine:3:9", "only the chest's wood row (the second item) alternates, the first item is not touched: " .. names(p))
+    p["WBP_IngameMenuConstruction_InfoItem_1"].visible = false; run(3000)
+end
+
+-- the build's own hardwood need counts in the rows' recheck as in the menu
+do
+    world(); link.record = FEATURE; carried = 6; logs = {}
+    local data = row("Forge", {{"Wood", 5}, {"Wood_Fine", 2}})
+    menuTold({Wood = 2, Wood_Fine = 6}, data)
+    local p = infoPanel(data); updateDetail(p)
+    check(names(p) == "I:Wood:5:5" and #jobs == 1, "6 carried, 2 for the build itself, 4 spare for 3 missing: covered")
+    carried = 4 -- 2 spare for 3 missing: the menu and the build key say no, the row must too
+    for i = #p.calls, 1, -1 do table.remove(p.calls, i) end
+    run(1500)
+    check(names(p) == "I:Wood:5:2" and #jobs == 0, "the build's own hardwood is kept out of the recheck: back to the game's row: " .. names(p))
+    carried = 9
+end
+
+-- re-entry: the game's own Setup (and, in section 3, SetInfo) calls the hooked function again while a row is being shown
+do
+    world(); link.record = FEATURE; carried = 9; logs = {}
+    local data = row("Chest4", {{"Wood", 4}})
+    menuTold({Wood = 1, Wood_Fine = 9}, data)
+    local p = infoPanel(data)
+    local item = p["WBP_IngameMenuConstruction_InfoItem"]
+    item.reenter = function() updateDetail(p) end
+    updateDetail(p)
+    check(#p.calls == 1 and #jobs == 1, "UpdateDetail called again from inside Setup does nothing more: " .. #p.calls .. " Setup call(s), " .. #jobs .. " timer(s)")
+    item.visible = false; run(3000)
 end
 
 -- ---------------------------------------------------------------- 2. the row stops with its widget
@@ -274,6 +330,19 @@ do
     carried = 9
 end
 
+do
+    -- SetInfo calls SetDetails' hook again
+    world(); link.record = FEATURE; carried = 9
+    local tech = techBox({Wood = 2}, {1})
+    tech.children[1].reenter = true
+    local child = tech.children[1]
+    local inner = child.SetInfo
+    child.SetInfo = function(self, ...) inner(self, ...); if child.reenter then child.reenter = false; details(tech, {{"Wood", 5}}, true) end end
+    details(tech, {{"Wood", 5}}, true)
+    check(#child.calls == 1 and #jobs == 1, "SetDetails called again from inside SetInfo does nothing more: " .. #child.calls .. " SetInfo call(s)")
+    child.visible = false; run(3000)
+end
+
 -- ---------------------------------------------------------------- 4. the recipe tiles
 local tiles
 local function tile(needs, grey, id)
@@ -338,6 +407,22 @@ do
     p = widget({["Build Object Data"] = data, WBP_IngameMenuConstruction_InfoItem = bad})
     updateDetail(p)
     check(logged("ERROR hardwood for wood") == 1 and #jobs == 0, "a failing row is logged, no timer is left")
+end
+
+-- a row that fails while the timer runs: every row goes back, the timer stops, nothing more is written
+do
+    world(); link.record = FEATURE; carried = 9; logs = {}
+    local data = row("Chest5", {{"Wood", 4}})
+    menuTold({Wood = 1, Wood_Fine = 9}, data)
+    local p = infoPanel(data); updateDetail(p)
+    check(#jobs == 1 and #p.calls == 1, "a row is shown")
+    p["WBP_IngameMenuConstruction_InfoItem"].failNext = true
+    run(1500)
+    check(#jobs == 0 and logged("ERROR hardwood for wood: ") >= 1, "the failing tick is logged and the timer stops")
+    p["WBP_IngameMenuConstruction_InfoItem"].failNext = false
+    local n = #p.calls
+    run(6000)
+    check(#jobs == 0 and #p.calls == n, "the rows were cleared: nothing is written afterwards")
 end
 
 print = realprint

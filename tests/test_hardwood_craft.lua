@@ -81,9 +81,8 @@ local function scenario(o)
         WBP_InventoryEquipment_ItemInfo_Tecnology = tech,
         StartProduce = function() presses = presses + 1; if o.refuseAgain then startState = 4 end; hooks[START].first({get = function() return screen end}) end, -- the hook sees our own press too
     })
-    local boxSlots = {}
-    for i, n in ipairs(S.slots) do boxSlots[i - 1] = slotOf(i, "Wood_Fine", n) end
-    boxSlots[#S.slots] = slotOf(99, "Stone", 50) -- a slot of something else in the same box
+    local boxSlots = {[0] = slotOf(99, "Stone", 50)} -- a slot of something else comes first in the same box
+    for i, n in ipairs(S.slots) do boxSlots[i] = slotOf(i, "Wood_Fine", n) end
     local box = object({Num = function() return #S.slots + 1 end, Get = function(_, i) return boxSlots[i] end})
     local item = object({RequestDispose_ToServer = function(_, id, what)
         if o.failDispose then error("boom") end
@@ -129,6 +128,7 @@ do
     local r = requests[1]
     check(r.id.A == 0x50414C54 and r.id.B == 0x48415244 and r.id.C == 1 and type(r.id.D) == "number", "the marker id")
     check(r.what.SlotId == "slot1" and r.what.Num == 3, "exactly the missing hardwood from the slot")
+    for _, q in ipairs(requests) do check(q.what.SlotId ~= "slot99", "no request names the foreign slot") end
     check(logged("start refused for recipe Recipe_Axe, short of 3 wood") == 1 and logged("converting 3") == 1, "the counts are logged")
     check(logged("dispose request sent for 3 hardwood from slot slot1") == 1, "the request is logged")
     run(250); check(presses == 0, "wood not there yet: no second press")
@@ -166,6 +166,7 @@ local function silent(o, why, line)
     local s = scenario(o); fresh()
     press(s); run(5000)
     check(#requests == 0 and presses == 0, why)
+    check(logged("converting") == 0 and logged("ERROR") == 0 and logged("dispose request") == 0, why .. ": no conversion started, no error")
     if line then check(logged(line) == 1, why .. ": the reason is logged (" .. line .. ")") end
     return s
 end
@@ -180,7 +181,7 @@ do -- the recipe needs hardwood itself and enough is spare: converts the wood on
     startState = 0; run(250)
 end
 silent({recipe = {{"Stone", 2}}, stock = {Stone = 0}}, "a recipe without wood is not ours")
-silent({stock = {Wood = 5, Stone = 2}}, "wood is not short: not ours")
+silent({stock = {Wood = 5, Stone = 2}}, "wood is not short (the game refused for another reason, state 4): not ours")
 do
     link.record = FEATURE
     local s = scenario({}); startState = 0; press(s); check(#requests == 0, "the game's own check passes: nothing")
@@ -245,6 +246,15 @@ do
     s = scenario({}); press(s)
     check(#requests == 1, "after a map load a new conversion may start at once")
     startState = 0; run(5000)
+    -- the old screen's memory is valid again in the next world (JEU.md): its wait must not look at it nor press
+    link.record = FEATURE
+    s = scenario({}); fresh(); press(s)
+    local before = presses
+    for _, f in ipairs(mapHooks) do f() end
+    startState = 0 -- the reused object would now answer "go"
+    run(5000)
+    check(presses == before and #jobs == 0 and logged("pressing Start again") == 0 and logged("gave up") == 0 and logged("closed before") == 0,
+        "a wait started before the map load stops without touching the reused screen")
 end
 
 print = realprint
