@@ -489,6 +489,10 @@ return function(timer, shared)
         later(100, function() guarded(installHooks, true); M.build(window) end)
         later(600, function() M.build(window) end)
     end)
+    -- A chest opened before the inventory: its list is made before any equipment screen, so it puts the hooks in too.
+    NotifyOnNewObject(LIST, function(list)
+        later(100, function() guarded(installHooks, true); guarded(hideList, list) end)
+    end)
     -- A mod loaded in the middle of a game finds the screen that already exists, one second after load (see main.lua).
     later(1000, function()
         local screens = FindAllOf(CLASS) or {}

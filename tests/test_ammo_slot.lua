@@ -217,6 +217,7 @@ local CHANGED = "/Script/Pal.PalPlayerInventoryData:OnUpdateInventoryContainer"
 local EQUIP = "/Game/Pal/Blueprint/UI/Thumbnails/Item/Base/WBP_PalItemSlotButtonBase.WBP_PalItemSlotButtonBase_C:TryEquipSlot"
 local LIST = "/Game/Pal/Blueprint/UI/Inventory/WBP_PalPlayerInventoryScrollList.WBP_PalPlayerInventoryScrollList_C"
 local fatal = {}
+local notifyList
 local notify, hooks, loadMap, windows, texts, missing = nil, {}, nil, {}, nil, {}
 local advance
 local function load(o)
@@ -258,7 +259,10 @@ local function load(o)
     end
     function FName(s) return {s = s, ToString = function() return s end} end
     function FText(s) return {text = s, ToString = function() return s end} end
-    function NotifyOnNewObject(path, fn) assert(path == INVENTORY); notify = fn end
+    function NotifyOnNewObject(path, fn)
+        if path == LIST then notifyList = fn return end
+        assert(path == INVENTORY); notify = fn
+    end
     function RegisterHook(path, fn) hooks[path] = fn end
     function RegisterLoadMapPreHook(fn) loadMap = fn end
     function FindAllOf(class) assert(class == "WBP_InventoryEquipment_C"); return #windows > 0 and {table.unpack(windows)} or nil end
@@ -618,6 +622,13 @@ do
     loadMap(); chest.gridButtons[0].vis = 0
     hooks[CHANGED]({}); advance(200)
     check(chest.gridButtons[0].vis == 0, "a list of the old world is not touched")
+    -- a chest opened first, before any equipment screen, with the classes loaded only then: the list's own creation
+    -- puts the hooks in and hides the slot
+    local M3 = load({missing = {[LIST .. ":Setup"] = true}}); local c3 = screen(); advance(1000)
+    check(hooks[LIST .. ":Setup"] == nil, "not hooked while the class is not loaded")
+    missing[LIST .. ":Setup"] = nil
+    notifyList(c3.WBP_PalPlayerInventoryScrollList); advance(100)
+    check(hooks[LIST .. ":Setup"] ~= nil and c3.gridButtons[0].vis == 1, "a chest list made first: hooked and hidden")
     -- no record: nothing hidden
     local M2, link2 = load({record = false}); local c2 = screen(); advance(1000)
     hooks[LIST .. ":Setup"]({get = function() return c2.WBP_PalPlayerInventoryScrollList end}); advance(200)
