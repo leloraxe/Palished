@@ -291,7 +291,7 @@ return function(timer, shared)
     later, link = timer, shared
     api.later, api.link = timer, shared
     M.clock = function(fn) api.clock = fn end -- tests only: the time source of the tile counts
-    for _, name in ipairs({"hardwood_craft"}) do parts[#parts + 1] = require(name)(api) end
+    for _, name in ipairs({"hardwood_craft", "hardwood_rows"}) do parts[#parts + 1] = require(name)(api) end
     RegisterLoadMapPreHook(function() -- the world being left: forget its objects (JEU.md)
         told = fresh()
         for _, part in ipairs(parts) do part.forget() end
