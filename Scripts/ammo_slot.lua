@@ -12,6 +12,7 @@
 local INVENTORY = "/Game/Pal/Blueprint/UI/UserInterface/MainMenu/InventoryEquipment/WBP_InventoryEquipment.WBP_InventoryEquipment_C"
 local CLASS = "WBP_InventoryEquipment_C"
 local CLICKED = "/Game/Pal/Blueprint/UI/Thumbnails/Item/Base/WBP_PalItemSlotButtonBase.WBP_PalItemSlotButtonBase_C:OnClicked_Internal"
+local LIST = "/Game/Pal/Blueprint/UI/Inventory/WBP_PalPlayerInventoryScrollList.WBP_PalPlayerInventoryScrollList_C"
 local EQUIP = "/Game/Pal/Blueprint/UI/Thumbnails/Item/Base/WBP_PalItemSlotButtonBase.WBP_PalItemSlotButtonBase_C:TryEquipSlot"
 local CHANGED = "/Script/Pal.PalPlayerInventoryData:OnUpdateInventoryContainer"
 local TEXTS = "/Game/Pal/DataTable/Text/DT_UI_Common_Text_Common.DT_UI_Common_Text_Common"
@@ -197,11 +198,11 @@ end
 
 -- Collapse the grid's button of the ammo slot: the list's child of the wrap box that holds it, so that the grid closes
 -- ranks without a hole. Says what it did when that changes.
-local function hideGrid(entry, slot)
-    local list = entry.window.WBP_PalPlayerInventoryScrollList
-    local found, budget, state = {}, {n = 0}, nil
-    if valid(list) then buttons(list, found, budget, 0) end
-    local address, hidden = slot:GetAddress(), 0
+-- Collapses, in `list`, the button of the slot at `address`: the list's child of the wrap box that holds it, so that
+-- the grid closes ranks without a hole. Returns how many were hidden, how many buttons were seen, widgets looked at.
+local function collapse(list, address)
+    local found, budget, hidden = {}, {n = 0}, 0
+    buttons(list, found, budget, 0)
     for _, button in ipairs(found) do
         local target = button.MyItemSlotWidget.targetSlot
         if valid(target) and target:GetAddress() == address then
@@ -217,11 +218,44 @@ local function hideGrid(entry, slot)
             hidden = hidden + 1
         end
     end
-    state = valid(list) and (hidden > 0 and ("hidden (" .. hidden .. " of " .. #found .. " list buttons)")
-        or ("not in the list yet (" .. #found .. " list buttons, " .. budget.n .. " widgets looked at)")) or "no inventory list"
+    return hidden, #found, budget.n
+end
+
+local function hideGrid(entry, slot)
+    local list = entry.window.WBP_PalPlayerInventoryScrollList
+    local state = "no inventory list"
+    if valid(list) then
+        local hidden, found, looked = collapse(list, slot:GetAddress())
+        state = hidden > 0 and ("hidden (" .. hidden .. " of " .. found .. " list buttons)")
+            or ("not in the list yet (" .. found .. " list buttons, " .. looked .. " widgets looked at)")
+    end
     if entry.grid ~= state then
         entry.grid = state
         log("Ammo slot: Common slot " .. entry.index .. " in the inventory grid: " .. state)
+    end
+end
+
+-- Every other screen that lists the player's inventory (a chest, a workbench, a Pal's...) uses the same list widget:
+-- the ammo slot is its own slot to the player (PK, 6 Dec 2026: "i shouldnt be seeing the munitions when they are in my
+-- slot when i open any chest"), so it is taken out of each of them too. Lists seen in this world, by address.
+local lists = {}
+local function hideList(list)
+    if failure or not valid(list) or list:HasAnyFlags(0x10) then return end
+    local record = link.current(list)
+    local index = record and record.ammoSlot
+    if not index then return end
+    local slot = commonSlot(list, index)
+    if not slot then return end
+    local key = list:GetAddress()
+    local seen = lists[key]
+    if not seen or seen.list ~= list then seen = {list = list}; lists[key] = seen end
+    local hidden, found = collapse(list, slot:GetAddress())
+    local state = hidden > 0 and "hidden" or ("not in it (" .. found .. " list buttons)")
+    if seen.state ~= state then
+        seen.state = state
+        local outer = list:GetOuter()
+        log("Ammo slot: Common slot " .. index .. " in an inventory list of "
+            .. (valid(outer) and outer:GetFName():ToString() or "a screen") .. ": " .. state)
     end
 end
 
@@ -414,6 +448,11 @@ local function installHooks(screen)
         local button = context:get()
         later(0, function() guarded(snap, button) end)
     end)
+    hook(LIST .. ":Setup", function(context) -- any screen's inventory list is (re)built
+        local list = context:get()
+        later(0, function() guarded(hideList, list) end)
+        later(100, function() guarded(hideList, list) end)
+    end)
     hook(INVENTORY .. ":Setup", function(context) -- the screen binds its slots and builds its list at each opening
         local window = context:get()
         later(100, function() M.build(window) end)
@@ -421,7 +460,7 @@ local function installHooks(screen)
     end)
     local pending = false
     hook(CHANGED, function() -- a container changed: our slot object may be another, the list is made anew
-        if pending or next(windows) == nil then return end
+        if pending or (next(windows) == nil and next(lists) == nil) then return end
         pending = true
         later(200, function()
             pending = false
@@ -433,13 +472,18 @@ local function installHooks(screen)
                     windows[address] = nil
                 end
             end
+            for address, seen in pairs(lists) do
+                if valid(seen.list) then
+                    if seen.list:IsVisible() then guarded(hideList, seen.list) end
+                else lists[address] = nil end
+            end
         end)
     end)
 end
 
 return function(timer, shared)
     later, link = timer, shared
-    RegisterLoadMapPreHook(function() windows, byButton = {}, {} end) -- handles of the world being left (JEU.md)
+    RegisterLoadMapPreHook(function() windows, byButton, lists = {}, {}, {} end) -- handles of the world being left (JEU.md)
     NotifyOnNewObject(INVENTORY, function(window)
         -- The notice can come before the widget tree is built (see equipment_layout.lua).
         later(100, function() guarded(installHooks, true); M.build(window) end)

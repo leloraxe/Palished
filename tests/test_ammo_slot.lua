@@ -189,6 +189,7 @@ local function screen(o)
     block2.WidgetTree = new("Tree", "tree block2")
     local wrap2 = new("Wrap", "WrapBox_92"); block2.WidgetTree.RootWidget = wrap2
     w.essentialButton = commonButton(essential.slots[0]); wrap2:AddChild(w.essentialButton)
+    function list:GetOuter() return w end
     w.WBP_PalPlayerInventoryScrollList = list
     w.wrap = wrap
     w.selected = {}
@@ -214,6 +215,7 @@ local INVENTORY = "/Game/Pal/Blueprint/UI/UserInterface/MainMenu/InventoryEquipm
 local CLICKED = "/Game/Pal/Blueprint/UI/Thumbnails/Item/Base/WBP_PalItemSlotButtonBase.WBP_PalItemSlotButtonBase_C:OnClicked_Internal"
 local CHANGED = "/Script/Pal.PalPlayerInventoryData:OnUpdateInventoryContainer"
 local EQUIP = "/Game/Pal/Blueprint/UI/Thumbnails/Item/Base/WBP_PalItemSlotButtonBase.WBP_PalItemSlotButtonBase_C:TryEquipSlot"
+local LIST = "/Game/Pal/Blueprint/UI/Inventory/WBP_PalPlayerInventoryScrollList.WBP_PalPlayerInventoryScrollList_C"
 local fatal = {}
 local notify, hooks, loadMap, windows, texts, missing = nil, {}, nil, {}, nil, {}
 local advance
@@ -245,7 +247,7 @@ local function load(o)
         end
         if hooks.known == nil then hooks.known = {} end
         if missing[path] then return nil end
-        if path == CLICKED or path == CHANGED or path == EQUIP or path == INVENTORY .. ":Setup" then return {IsValid = function() return true end} end
+        if path == CLICKED or path == CHANGED or path == EQUIP or path == LIST .. ":Setup" or path == INVENTORY .. ":Setup" then return {IsValid = function() return true end} end
     end
     function LoadAsset(path) return nil end
     function StaticConstructObject(class, outer, name)
@@ -273,6 +275,7 @@ local function load(o)
     package.loaded.ammo_slot = nil
     local link = {record = o.record == nil and {version = {0, 2, 0}, ammoSlot = 0} or o.record or nil, opened = 0}
     function link.opening(w) assert(w:IsValid()); link.opened = link.opened + 1; return link.record end
+    function link.current(w) assert(w:IsValid()); return link.record end
     local M = dofile(root .. "Scripts/ammo_slot.lua")(later, link)
     return M, link
 end
@@ -592,6 +595,33 @@ do
     lift.held = nil; w.vis = 1
     rclick(w.gridButtons[6]); check(#w.selected == 0, "no visible equipment screen: nothing")
     lift.model = nil
+end
+
+-- 16. any other screen's inventory list (a chest's): the ammo slot is hidden there too, when its Setup runs and after
+--     a container update; never without a record; forgotten at a map load
+do
+    local M, link = load(); local chest = screen()  -- a chest screen: its list, no equipment section
+    local list = chest.WBP_PalPlayerInventoryScrollList
+    advance(1000) -- load pass: hooks
+    check(hooks[LIST .. ":Setup"] ~= nil, "the list's Setup is hooked")
+    hooks[LIST .. ":Setup"]({get = function() return list end}); advance(1)
+    check(chest.gridButtons[0].vis == 1, "slot 0 hidden in the chest's list")
+    check(chest.gridButtons[1].vis ~= 1 and chest.essentialButton.vis ~= 1, "only slot 0, not the key item slot 0")
+    check(logged("Ammo slot: Common slot 0 in an inventory list of") == 1, "list line said once")
+    hooks[LIST .. ":Setup"]({get = function() return list end}); advance(200)
+    check(logged("Ammo slot: Common slot 0 in an inventory list of") == 1, "not said again")
+    -- the game shows it again (rebuilt): a container update hides it again
+    chest.gridButtons[0].vis = 0
+    hooks[CHANGED]({}); advance(200)
+    check(chest.gridButtons[0].vis == 1, "hidden again after a container update")
+    -- a map load forgets the list
+    loadMap(); chest.gridButtons[0].vis = 0
+    hooks[CHANGED]({}); advance(200)
+    check(chest.gridButtons[0].vis == 0, "a list of the old world is not touched")
+    -- no record: nothing hidden
+    local M2, link2 = load({record = false}); local c2 = screen(); advance(1000)
+    hooks[LIST .. ":Setup"]({get = function() return c2.WBP_PalPlayerInventoryScrollList end}); advance(200)
+    check(c2.gridButtons[0].vis ~= 1, "no record: the chest's list stays as the game made it")
 end
 
 -- 14. a screen that exists when the mod loads is found by the load pass
