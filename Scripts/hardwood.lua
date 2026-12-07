@@ -1,29 +1,42 @@
 -- Hardwood for wood while building, when the server runs Palatable with its hardwood feature on.
 -- Palatable's server part swaps the missing wood for hardwood before the game handles a build request (1 hardwood for
--- 1 missing wood); this is the player's half: the construction menu asks IsEnoughMaterials of each build, and the game
--- answers "not enough" while wood is short. After that answer, when the handshake record says the server has the
--- feature (palatable_link.lua), the answer is turned into "enough" if every other material is there and the spare
--- hardwood (what the build itself does not need) covers the missing wood. Without the record bit nothing is touched.
--- Writes: the out value of IsEnoughMaterials, nothing else. Never an item, a slot or a container.
--- The counts come from the widget's own CachedControllableItemNumMap (what the player carries and the boxes near);
--- the proof of the menu half is the solo try of 5 Dec 2026 (the menu let the build go). What is NOT known is whether
--- the player's game, online, refuses the build later in its C++ check (PalBuilderComponent::BuildObject, which
--- calls the same material test and shows the failure without sending anything). Three lines of the log tell:
---   "Hardwood: the menu is told 'enough' ..."   the menu half worked (once per build)
---   "Hardwood: build key pressed ..."           the game's BuildObject was called after that
---   "Hardwood: build request sent ..."          RequestBuild_ToServer left the player's game for that build
--- A key line with no request line after it means the C++ check refused the build before sending it.
+-- 1 missing wood); this is the player's half, in two steps.
+-- 1. The menu: it asks IsEnoughMaterials of each build and the game answers "not enough" while wood is short. After that
+--    answer, when the handshake record says the server has the feature (palatable_link.lua), the answer is turned into
+--    "enough" if every other material is there and the spare hardwood (what the build itself does not need) covers the
+--    missing wood. Without the record bit nothing is touched. The counts come from the widget's own
+--    CachedControllableItemNumMap (what the player carries and the boxes near); proved by the solo try of 5 Dec 2026.
+-- 2. The build key: that is not enough, because PalBuilderComponent::BuildObject (C++) checks the materials again, shows
+--    the failure and sends nothing (the 5 Dec log: a key press with no request between the hook's before and after; every
+--    request there was the probe's own). So after the key, when the game refused for want of wood that the menu said
+--    hardwood covers and the placement is valid (IsEnableBuild == 62), the mod sends the request itself, through the
+--    local player's own PalNetworkPlayerComponent, with the preview's place and its turn as a quaternion (the probe's
+--    clienthook.lua; its quaternion matched the game's on the one turn checked). The server then swaps and builds.
+-- Writes: the out value of IsEnoughMaterials and that one request. Never an item, a slot or a container.
+-- The in-game try reads like this (client lines; the server's own SWAP line in Palatable's log is the surest sign):
+--   "Hardwood: the menu is told 'enough' ..."      the menu half worked (once per build)
+--   "Hardwood: build key pressed for X"             the key, for a build the menu was told about
+--   "Hardwood: the game refused X, sending ..."     the game refused for wood, the mod sends the request
+--   "Hardwood: build request sent ..."              the hook on RequestBuild_ToServer saw a request for such a build; on a
+--                                                   pure client it may not appear (a remote call need not run the hooked thunk)
 local MENU = "/Game/Pal/Blueprint/UI/UserInterface/IngameMenu/Construction/WBP_IngameMenu_Construction_Menu.WBP_IngameMenu_Construction_Menu_C"
 local ENOUGH = MENU .. ":IsEnoughMaterials"
 local PRESS = "/Script/Pal.PalUIBuildingModel:BuildObject"
 local REQUEST = "/Script/Pal.PalNetworkPlayerComponent:RequestBuild_ToServer"
+local UTILITY = "/Script/Pal.Default__PalUtility"
+local BUILD_TABLE = "/Game/Pal/DataTable/MapObject/Building/DT_BuildObjectDataTable.DT_BuildObjectDataTable"
 local WOOD, HARDWOOD = "Wood", "Wood_Fine" -- the game's item ids
 local MATERIALS = 4 -- a build has four material slots (Material1_Id ... Material4_Id)
+local PLACEABLE = 62 -- PalBuilderComponent:IsEnableBuild() while the preview sits where the build may go (5 Dec 2026 log)
+local LOOKUPS = 3 -- how many times per world the player's own components are searched for (each search walks every object)
 
 local M = {}
 local later, link
 local hooked, said, failure = {}, {}, nil
-local told = {last = nil, ids = {}} -- the builds the menu was told "enough" for in this world, and the latest one
+-- What the menu was told in this world: the builds it was told "enough" for (and the latest answer for each), the
+-- menu widget that told it, the local player's own components once found, the build the key press is to send.
+local function fresh() return {ids = {}, seen = {}, widget = nil, own = nil, lookups = 0, pending = nil} end
+local told = fresh()
 
 local function valid(o) return o and o:IsValid() end
 local function log(s) print("[Palished] " .. tostring(s) .. "\n") end
@@ -44,8 +57,8 @@ local function plain(x)
     return x
 end
 
--- Whether the menu's answer for this build is to become "enough": returns the build's id and the counts to log, or
--- nil. `widget` is the construction menu, `data` the build's row.
+-- Whether the menu's answer for this build is to become "enough": returns the counts to log, or nil. `widget` is the
+-- construction menu, `data` the build's row.
 local function covered(widget, data)
     local map = widget.CachedControllableItemNumMap
     local function have(id)
@@ -65,29 +78,135 @@ local function covered(widget, data)
     if missing <= 0 then return end -- wood is not short (the game said no for another reason)
     local spare = have(HARDWOOD) - needHardwood -- the build's own hardwood comes first
     if spare < missing then return end
-    return data.MapObjectId:ToString(), string.format("wood %d/%d, hardwood %d (the build itself needs %d)",
-        have(WOOD), needWood, have(HARDWOOD), needHardwood)
+    return string.format("wood %d/%d, hardwood %d (the build itself needs %d)", have(WOOD), needWood, have(HARDWOOD), needHardwood)
 end
 
 local function afterEnough(context, data, enough)
-    if plain(enough) then return end -- the game said yes already
+    local row = plain(data)
+    if plain(enough) then -- the game said yes: an older "enough" of ours for this build no longer holds
+        if next(told.ids) then told.ids[row.MapObjectId:ToString()] = nil end
+        return
+    end
     local widget = context:get()
     local record = valid(widget) and link.current(widget)
     if not (record and record.features and record.features.hardwood) then return end
-    local id, counts = covered(widget, plain(data))
-    if not id then return end
+    local id = row.MapObjectId:ToString()
+    local counts = covered(widget, row)
+    if not counts then told.ids[id] = nil; return end
     enough:set(true)
-    told.last = id
-    if not told.ids[id] then
-        told.ids[id] = true
+    told.widget = widget
+    told.ids[id] = true
+    if not told.seen[id] then
+        told.seen[id] = true
         log("Hardwood: the menu is told 'enough' for " .. id .. " thanks to hardwood: " .. counts)
     end
 end
 
--- The build key and the request that leaves the game are logged only for a build the menu was told about.
-local function pressed()
-    if told.last then log("Hardwood: build key pressed (the menu's last hardwood answer was for " .. told.last .. ")") end
+-- ---------------------------------------------------------------- the build key
+-- The game's own C++ check refuses a build the menu was told is fine, and sends nothing; the mod then sends it.
+
+local function same(a, b)
+    local ok, equal = pcall(function() return a:GetAddress() == b:GetAddress() end)
+    return ok and equal == true
 end
+-- Whether `component` hangs under one of `owners`: its owner, that owner's owner, and so on up to four steps.
+local function belongsTo(component, owners)
+    local node = component
+    for _ = 1, 4 do
+        local ok, up = pcall(function() return node:GetOwner() end)
+        if not ok or not valid(up) then return false end
+        for _, owner in ipairs(owners) do if same(up, owner) then return true end end
+        node = up
+    end
+    return false
+end
+-- The first live component of the class that belongs to the local player (never just the first one in the world).
+local function mineOf(class, owners)
+    for _, component in ipairs(FindAllOf(class) or {}) do
+        if valid(component) and belongsTo(component, owners) then return component end
+    end
+end
+
+-- The local player's builder and network components, kept for the world (found again when one went stale).
+local function player(model)
+    local own = told.own
+    if own and valid(own.builder) and valid(own.net) then return own end
+    told.own = nil
+    if told.lookups >= LOOKUPS then return end
+    told.lookups = told.lookups + 1
+    local utility = StaticFindObject(UTILITY)
+    if not valid(utility) then return end
+    local controller
+    for _, from in ipairs({told.widget, model}) do -- the menu may be gone by now: the model is the other world object at hand
+        if valid(from) then
+            local ok, got = pcall(function() return utility:GetLocalPlayerController(from) end)
+            if ok and valid(got) then controller = got; break end
+        end
+    end
+    if not controller then once("Hardwood: the local player controller was not found, the build request cannot be sent"); return end
+    local owners = {controller}
+    local okp, pawn = pcall(function() return controller.Pawn end)
+    if okp and valid(pawn) then owners[2] = pawn end
+    local builder, net = mineOf("PalBuilderComponent", owners), mineOf("PalNetworkPlayerComponent", owners)
+    if not (builder and net) then
+        once("Hardwood: the local player's " .. (builder and "network" or "builder") .. " component was not found, the build request cannot be sent")
+        return
+    end
+    told.own = {builder = builder, net = net}
+    return told.own
+end
+
+local function buildRow(id)
+    local table_ = StaticFindObject(BUILD_TABLE)
+    if not valid(table_) then return end
+    local ok, row = pcall(function() return table_:FindRow(id) end) -- a plain Lua string: an FName crashed the game
+    if ok and row ~= nil then return row end
+end
+
+-- Before the game handles the key: a build the menu was told "enough" for, that the game's own check would refuse
+-- while the placement is valid, is marked to be sent once the game is done.
+local function pressedBefore(context)
+    told.pending = nil
+    if not next(told.ids) then return end -- no hardwood answer in this world: this key is not ours
+    local mine = player(plain(context))
+    if not mine then return end
+    local answer = {}
+    mine.builder:GetSelectedBuildObjectId(answer)
+    local id = answer.OutSelectedBuildObjectId:ToString()
+    if not told.ids[id] then return end
+    log("Hardwood: build key pressed for " .. id)
+    local row = buildRow(id)
+    if not row then once("Hardwood: no row for " .. id .. " in the build table, the build request cannot be sent"); return end
+    if mine.builder:IsEnableBuild() == PLACEABLE and mine.builder:IsExistsMaterialForBuildObject(row) == false then
+        told.pending = id
+    end
+end
+
+-- A rotator (degrees) as the quaternion the game's own request carries (the probe's: it matched the game's).
+local function quaternion(r)
+    local d = math.pi / 360
+    local sp, cp = math.sin(r.Pitch * d), math.cos(r.Pitch * d)
+    local sy, cy = math.sin(r.Yaw * d), math.cos(r.Yaw * d)
+    local sr, cr = math.sin(r.Roll * d), math.cos(r.Roll * d)
+    return {X = cr * sp * sy - sr * cp * cy, Y = -cr * sp * cy - sr * cp * sy, Z = cr * cp * sy - sr * sp * cy, W = cr * cp * cy + sr * sp * sy}
+end
+M.quaternion = quaternion
+
+-- After the game handled the key and refused: the request goes out with the preview's own place and turn.
+local function pressedAfter()
+    local id = told.pending
+    told.pending = nil
+    local mine = id and told.own
+    if not (mine and valid(mine.builder) and valid(mine.net)) then return end
+    local target = mine.builder.InstallChecker.TargetBuildObject
+    if not valid(target) then once("Hardwood: no preview to place " .. id .. ", the build request cannot be sent"); return end
+    local at, turn = target:K2_GetActorLocation(), target:K2_GetActorRotation()
+    log("Hardwood: the game refused " .. id .. " for want of wood, sending the build request (the server swaps hardwood for the wood)")
+    mine.net:RequestBuild_ToServer(FName(id), {X = at.X, Y = at.Y, Z = at.Z}, quaternion(turn), {}, {})
+end
+
+-- A request that leaves the game, seen by the hook. On a pure client this may never appear: a remote call does not
+-- necessarily run the hooked function here. The server's own log tells for sure.
 local function sent(_, id)
     if not next(told.ids) then return end
     local ok, name = pcall(function() return plain(id):ToString() end) -- the id only: the turn parameter fails to read
@@ -107,13 +226,13 @@ local function installHooks()
     end
     -- The same call shape as the solo try of 5 Dec 2026, where the menu answer was changed (callback first).
     hook(ENOUGH, function(...) guarded(afterEnough, ...) end, function() end)
-    hook(PRESS, function() guarded(pressed) end)
+    hook(PRESS, function(...) guarded(pressedBefore, ...) end, function() guarded(pressedAfter) end)
     hook(REQUEST, function(...) guarded(sent, ...) end)
 end
 
 return function(timer, shared)
     later, link = timer, shared
-    RegisterLoadMapPreHook(function() told = {last = nil, ids = {}} end) -- the world being left (JEU.md)
+    RegisterLoadMapPreHook(function() told = fresh() end) -- the world being left: forget its objects (JEU.md)
     NotifyOnNewObject(MENU, function() later(100, function() guarded(installHooks) end) end)
     -- A mod loaded in the middle of a game finds the menu class that already exists (see main.lua).
     later(1000, function() guarded(installHooks) end)

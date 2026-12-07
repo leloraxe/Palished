@@ -2,7 +2,9 @@
 -- The construction menu asks IsEnoughMaterials of each build; the game answers through an out value, and the mod's
 -- hook (the loader runs it after the game's function) may turn "not enough" into "enough" when the Palatable record
 -- says the server swaps hardwood for the missing wood and the player's counts cover it. The counts are the menu's
--- own CachedControllableItemNumMap. The record comes from a fake link; the loader's hooks, timers and objects are fakes.
+-- own CachedControllableItemNumMap. The game's own check then refuses the build in C++ and sends nothing: after the build key
+-- the mod sends the request itself through the local player's own network component. The record comes from a fake link;
+-- the loader's hooks, timers and objects are fakes.
 local root = arg[1] or "./"
 package.path = root .. "Scripts/?.lua;" .. package.path
 local realprint = print
@@ -14,6 +16,8 @@ local function logged(text) local n = 0 for _, l in ipairs(logs) do if l:find(te
 
 local MENU = "/Game/Pal/Blueprint/UI/UserInterface/IngameMenu/Construction/WBP_IngameMenu_Construction_Menu.WBP_IngameMenu_Construction_Menu_C"
 local ENOUGH, PRESS, REQUEST = MENU .. ":IsEnoughMaterials", "/Script/Pal.PalUIBuildingModel:BuildObject", "/Script/Pal.PalNetworkPlayerComponent:RequestBuild_ToServer"
+local UTILITY = "/Script/Pal.Default__PalUtility"
+local BUILD_TABLE = "/Game/Pal/DataTable/MapObject/Building/DT_BuildObjectDataTable.DT_BuildObjectDataTable"
 
 -- ---------------------------------------------------------------- the loader
 local loaded, hooks, notices, mapHooks, jobs, now = {}, {}, {}, {}, {}, 0
@@ -25,7 +29,9 @@ local function object(fields) -- an engine object: IsValid, and nothing else unl
     end})
 end
 function FName(s) return {name = s, ToString = function() return s end} end
-function StaticFindObject(path) if loaded[path] then return object({}) end end
+local found, lists, scans = {}, {}, 0
+function StaticFindObject(path) if found[path] then return found[path] end; if loaded[path] then return object({}) end end
+function FindAllOf(class) scans = scans + 1; return lists[class] end
 function RegisterHook(path, first, second) assert(type(first) == "function", "hook callback"); assert(not hooks[path], "hooked twice: " .. path); hooks[path] = {first = first, second = second} end
 function NotifyOnNewObject(path, fn) notices[path] = fn end
 function RegisterLoadMapPreHook(fn) mapHooks[#mapHooks + 1] = fn end
@@ -82,6 +88,7 @@ loaded[ENOUGH] = true
 notices[MENU](object({})); run(100)
 check(hooks[ENOUGH], "the menu's IsEnoughMaterials hooked once its class is there")
 check(type(hooks[ENOUGH].first) == "function" and type(hooks[ENOUGH].second) == "function", "callback first, empty one second (the call shape proved on 5 Dec)")
+check(type(hooks[PRESS].first) == "function" and type(hooks[PRESS].second) == "function", "the build key: a callback before and one after")
 check(logged("hooked " .. ENOUGH) == 1, "hook line")
 notices[MENU](object({})); run(100)
 check(logged("hooked " .. ENOUGH) == 1, "never hooked twice")
@@ -171,35 +178,150 @@ do
     check(logged("ERROR hardwood for wood") == 1, "the same error is said once")
 end
 
--- ---------------------------------------------------------------- 6. the key and the request that tell the in-game try
+-- ---------------------------------------------------------------- 6. the build key: the game's own check refuses, the mod sends
+-- Two players in the world, the other one's components listed first: the request must leave through ours.
+local requests, selected, has, enable, target
+local pc1, pawn1, builder1, net1
+local function thing(name, owner, fields)
+    fields = fields or {}
+    fields.GetAddress = function() return name end
+    fields.GetOwner = function() return owner end
+    return object(fields)
+end
+local function world(opts)
+    opts = opts or {}
+    requests, selected, has, enable = {}, "Workbench", false, 62
+    target = object({K2_GetActorLocation = function() return {X = 10.5, Y = 20.5, Z = 30.5} end,
+                     K2_GetActorRotation = function() return {Pitch = 5.0, Yaw = 123.1, Roll = -1.4} end})
+    local function builderOf(owner, name)
+        return thing(name, owner, {
+            GetSelectedBuildObjectId = function(_, out) if selected == "unreadable" then error("no id") end; out.OutSelectedBuildObjectId = FName(selected) end,
+            IsEnableBuild = function() return enable end,
+            IsExistsMaterialForBuildObject = function(_, row) assert(row.MapObjectId:ToString() == selected, "the build's row is asked about"); return has end,
+            InstallChecker = {TargetBuildObject = target}})
+    end
+    local pc2 = thing("pc2"); local pawn2 = thing("pawn2", pc2); pc2.Pawn = pawn2
+    local builder2, net2 = builderOf(pawn2, "b2"), thing("n2", thing("t2", pc2), {RequestBuild_ToServer = function() error("the other player's component was used") end})
+    pc1 = thing("pc1"); pawn1 = thing("pawn1", pc1); pc1.Pawn = pawn1
+    builder1 = builderOf(pawn1, "b1")
+    net1 = thing("n1", thing("t1", pc1), {RequestBuild_ToServer = function(_, id, loc, rot, a, b) requests[#requests + 1] = {id = id, loc = loc, rot = rot, a = a, b = b} end})
+    lists = opts.nothing and {} or {PalBuilderComponent = {builder2, builder1}, PalNetworkPlayerComponent = {net2, net1}}
+    found[UTILITY] = object({GetLocalPlayerController = function(_, from) assert(from:IsValid(), "a live object to ask from"); return pc1 end})
+    found[BUILD_TABLE] = object({FindRow = function(_, id) assert(type(id) == "string", "FindRow takes a plain string"); return row(id, {{"Wood", 2}}) end})
+    scans = 0
+    for _, f in ipairs(mapHooks) do f() end -- a new world
+end
+local model = {get = function() return object({}) end}
+local function press(afterToo)
+    hooks[PRESS].first(model)
+    if afterToo ~= false then hooks[PRESS].second(model) end
+end
+
 do
     reset(); link.record = FEATURE
     local touched = 0
     local id = {get = function() touched = touched + 1; return FName("Workbench") end}
-    -- a new world: nothing told yet
-    for _, f in ipairs(mapHooks) do f() end
-    hooks[PRESS].first({get = function() end})
+    world()
+    press()
     hooks[REQUEST].first({get = function() end}, id)
-    check(#logs == 0 and touched == 0, "no hardwood answer yet: key and request are not logged, the id not read")
-    ask(menu({Wood = 0, Wood_Fine = 9}), SHOP)
+    check(#logs == 0 and touched == 0 and scans == 0 and #requests == 0, "no hardwood answer yet: key and request are not logged, the id not read, no object search")
+    local w = menu({Wood = 0, Wood_Fine = 9})
+    ask(w, SHOP)
     logs = {}
-    hooks[PRESS].first({get = function() end})
-    check(logged("build key pressed (the menu's last hardwood answer was for Workbench)") == 1, "the key press names the build")
+    press()
+    check(scans == 2, "the player's builder and network components are searched once")
+    check(logged("build key pressed for Workbench") == 1, "the key press names the selected build")
+    check(logged("the game refused Workbench for want of wood, sending the build request") == 1, "the refusal and the send are logged")
+    check(#requests == 1, "one request leaves, through the local player's own component")
+    local r = requests[1]
+    check(r.id:ToString() == "Workbench" and r.loc.X == 10.5 and r.loc.Y == 20.5 and r.loc.Z == 30.5, "with the build id and the preview's place")
+    local q = M.quaternion({Pitch = 5.0, Yaw = 123.1, Roll = -1.4})
+    check(math.abs(q.X - 0.044) < 0.002 and math.abs(q.Y + 0.010) < 0.002 and math.abs(q.Z - 0.879) < 0.002 and math.abs(q.W - 0.475) < 0.002, "the quaternion matches the game's own for the one turn checked")
+    local want = M.quaternion({Pitch = 5.0, Yaw = 123.1, Roll = -1.4})
+    check(r.rot.X == want.X and r.rot.Y == want.Y and r.rot.Z == want.Z and r.rot.W == want.W, "the turn is sent as that quaternion")
+    check(type(r.a) == "table" and type(r.b) == "table" and next(r.a) == nil and next(r.b) == nil, "the two trailing parameters are empty tables, as in the probe")
     hooks[REQUEST].first({get = function() end}, id)
-    check(logged("build request sent to the server for Workbench") == 1, "the request that left is named")
+    check(logged("build request sent to the server for Workbench") == 1, "the hook's line for the request that left")
     hooks[REQUEST].first({get = function() end}, {get = function() return FName("Foundation") end})
     check(logged("build request sent") == 1, "a request for a build the menu was not told about is not logged")
     hooks[REQUEST].first({get = function() end}, {get = function() error("unreadable") end})
     check(logged("build request sent") == 1 and logged("ERROR") == 0, "an id that cannot be read is skipped quietly")
-    -- a map load forgets what was told
+    -- the next presses reuse the components
+    press(); press()
+    check(scans == 2 and #requests == 3, "later presses do not search again")
+    -- the game said yes in the meantime (wood arrived): the old answer no longer holds
+    ask(w, SHOP, true)
+    logs = {}; press()
+    check(#requests == 3 and #logs == 0, "after the game's own yes for the build: no key line, no request")
+    -- covered again, then the counts drop below what hardwood covers
+    ask(w, SHOP)
+    ask(menu({Wood = 0, Wood_Fine = 1}), SHOP)
+    logs = {}; press()
+    check(#requests == 3 and #logs == 0, "after a menu answer that hardwood no longer covers: nothing")
+end
+
+-- the cases where the request does not leave
+do
+    reset(); link.record = FEATURE
+    world(); ask(menu({Wood = 0, Wood_Fine = 9}), SHOP); logs = {}
+    has = true
+    press()
+    check(#requests == 0 and logged("build key pressed for Workbench") == 1, "the game's check passes (the game sends its own): the key is logged, nothing is sent")
+    has = false; enable = 28
+    press()
+    check(#requests == 0, "the placement is not valid (enable ~= 62): nothing is sent")
+    enable = 62; selected = "Foundation"; logs = {}
+    press()
+    check(#requests == 0 and #logs == 0, "another build is selected, one the menu was not told about: no line, no request")
+    selected = "Workbench"
+    -- the game's key hook ran, but our after-hook finds the player's components gone
+    press(false)
+    builder1.alive = false
+    hooks[PRESS].second(model)
+    check(#requests == 0, "a stale builder at the after-hook: nothing is sent")
+    -- the pre-hook error is said once, never raised; the pending send is dropped
+    builder1.alive = true; selected = "unreadable"; logs = {}
+    press()
+    check(#requests == 0 and logged("ERROR hardwood for wood") == 1, "an unreadable selection is logged, not raised")
+end
+
+-- a stale component is looked for again; the searches are limited
+do
+    reset(); link.record = FEATURE
+    world(); ask(menu({Wood = 0, Wood_Fine = 9}), SHOP); logs = {}
+    press(); check(scans == 2 and #requests == 1, "first press")
+    builder1.alive = false
+    lists.PalBuilderComponent = {} -- the world has no live builder of ours
+    press()
+    check(scans == 4 and #requests == 1 and logged("builder component was not found") == 1, "a stale builder: searched again, said when not found")
+    press(); press(); press()
+    check(scans == 6 and logged("component was not found") == 1, "the searches stop after a few tries, the line is said once")
+    -- no local controller at all
+    reset(); world(); found[UTILITY] = object({GetLocalPlayerController = function() return nil end})
+    ask(menu({Wood = 0, Wood_Fine = 9}), SHOP); press()
+    check(#requests == 0 and scans == 0 and logged("local player controller was not found") <= 1, "no local controller: no search, no request")
+    -- components that belong to somebody else only
+    reset(); world({nothing = true}); ask(menu({Wood = 0, Wood_Fine = 9}), SHOP); press()
+    check(#requests == 0, "no component of ours in the world: nothing is sent")
+    -- a build row that cannot be found
+    reset(); world(); found[BUILD_TABLE] = nil; ask(menu({Wood = 0, Wood_Fine = 9}), SHOP); logs = {}; press()
+    check(#requests == 0 and logged("no row for Workbench") == 1, "no row for the selected build: said, nothing sent")
+end
+
+-- a map load forgets what was told, and the components
+do
+    reset(); link.record = FEATURE
+    world(); ask(menu({Wood = 0, Wood_Fine = 9}), SHOP); press()
+    check(#requests == 1, "sent in this world")
     for _, f in ipairs(mapHooks) do f() end
-    logs = {}
-    hooks[PRESS].first({get = function() end}); hooks[REQUEST].first({get = function() end}, id)
-    check(#logs == 0, "after a map load: nothing told, nothing logged")
+    logs = {}; scans = 0
+    press(); hooks[REQUEST].first({get = function() end}, {get = function() return FName("Workbench") end})
+    check(#logs == 0 and scans == 0 and #requests == 1, "after a map load: nothing told, nothing logged, nothing searched, nothing sent")
 end
 
 print = realprint
 print("PASS: hardwood.lua on a fake engine: hooks put in when their functions exist (once); without the record or its hardwood bit nothing is read or"
     .. " changed; short wood covered by spare hardwood (counts as numbers or wrapped) becomes 'enough', logged once per build; refused when hardwood does"
     .. " not cover, another material is missing, wood is not short, or the build's own hardwood is short; dead widget and errors harmless; key and"
-    .. " request lines only for builds the menu was told about, forgotten at a map load.")
+    .. " the build key sends the request itself, through the local player's own components, only when the game's check refused a build the menu"
+    .. " was told about and the placement is valid; lines only for such builds; everything forgotten at a map load.")
