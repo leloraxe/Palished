@@ -22,7 +22,7 @@ end
 -- 2. no file, a broken file, wrong values: defaults; true/false for the effigy display
 do
     local C=module()
-    put(nil);assert(C.read().craftTime==true and C.read().collectionCount=='all','no file: defaults')
+    put(nil);assert(C.read().craftTime==true and C.read().holdRepair==true and C.read().collectionCount=='all','no file: defaults')
     put('return {');assert(C.read().bedCount==true,'broken file: defaults')
     put('return { bedCount = "no", craftRing = false, collectionCount = false }')
     local v=C.read();assert(v.bedCount==true and v.craftRing==false and v.collectionCount=='off','wrong word on, false off')

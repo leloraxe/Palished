@@ -2,6 +2,7 @@
 -- of Game Settings. A missing line, or a missing file, keeps that feature on. Keep this file when you update Palished.
 return {
     repairKeys = true,              -- R and Ctrl+R at the repair bench
+    holdRepair = true,              -- hold the repair key on a structure to keep repairing it
     durabilityBar = true,           -- durability bar and percentage in the weapon tile
     unarmedTile = true,             -- fist icon and name when you choose bare hands
     equipmentLayout = true,         -- aligned columns in the equipment screen

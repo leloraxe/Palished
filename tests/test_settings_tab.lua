@@ -200,7 +200,7 @@ local function byLabel(box,start) for _,r in ipairs(rowsOf(box)) do if r.BP_PalT
 local function named(box,name) local f;walk(box,function(c) if c.name==name and not f then f=c end end);return f end
 local function titles(box) local t={} for _,c in ipairs(box.children) do if c.name and c.name:find('^PalishedSection') then t[#t+1]=c.text end end return table.concat(t,',') end
 local function names(bar) local t={} for _,c in ipairs(bar.children) do t[#t+1]=c.name end return table.concat(t,',') end
-local KEYS={'repairKeys','durabilityBar','unarmedTile','equipmentLayout','ammoSlot','hardwoodForWood','craftRing','craftTime','compassSupplyDrops','compassBosses','bedCount','collectionCount'}
+local KEYS={'repairKeys','holdRepair','durabilityBar','unarmedTile','equipmentLayout','ammoSlot','hardwoodForWood','craftRing','craftTime','compassSupplyDrops','compassBosses','bedCount','collectionCount'}
 
 -- 1. The page made: our panel, collapsed, like the Common one, with its title, note and twelve rows filled from config.lua;
 --    at the end of the page's panels and first rows
@@ -224,10 +224,11 @@ do
     assert(named(box,'PalishedPicture5').parent==box and named(box,'PalishedPicture5').Slot.HorizontalAlignment==2,'compass: above its rows, centred')
     assert(named(box,'PalishedPicture5').texture.name=='settings-compass','compass picture')
     assert(not named(box,'PalishedPicture1') and not named(box,'PalishedPicture3') and not named(box,'PalishedPicture6') and not named(box,'PalishedPicture7'),'no picture where the words are enough')
-    local rows=rowsOf(box);assert(#rows==12,'twelve rows')
+    local rows=rowsOf(box);assert(#rows==13,'thirteen rows')
     local hw=byLabel(box,'Hardwood stands in');assert(hw and hw.parent==box and hw.WBP_OptionSettings_ListContentSwitch.CurrentIsOn==true,'the hardwood row: ON/OFF, in the Building section')
     for i,r in ipairs(rows) do assert(r.interactable and r.Slot.Padding.Bottom==4 and r.BP_PalTextBlock_Name.text~=nil,'row '..i..' like the game\'s') end
     assert(rows[1].BP_PalTextBlock_Name.text:find('Repair keys',1,true),'repair keys first')
+    local holdRow=byLabel(box,'Hold the repair key');assert(holdRow and holdRow.WBP_OptionSettings_ListContentSwitch.CurrentIsOn==true,'the hold repair row: ON/OFF')
     local ammoRow=byLabel(box,'Ammo slot');assert(ammoRow and ammoRow.parent.name=='PalishedRows4' and ammoRow.WBP_OptionSettings_ListContentSwitch.CurrentIsOn==true,'the ammo slot row: ON/OFF, in the Inventory section')
     local ring,time,eff=byLabel(box,'Smooth craft ring'),byLabel(box,'Time left'),byLabel(box,'Effigies')
     assert(ring.WBP_OptionSettings_ListContentSwitch.CurrentIsOn==false and time.WBP_OptionSettings_ListContentSwitch.CurrentIsOn==true,'switches from config.lua')
