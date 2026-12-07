@@ -14,6 +14,22 @@ check(r and r.ammoSlot == nil and not r.features.ammoSlot, "feature off")
 loc, scale = W.encode({ 0, 2, 1 }, { ammoSlot = true }, nil, 0)
 r = W.decode(loc, scale)
 check(r and r.ammoSlot == nil and not r.features.ammoSlot, "feature bit without a slot is off")
+-- the hardwood bit, alone and with the ammo slot
+loc, scale = W.encode({ 0, 3, 0 }, { hardwood = true }, nil, 0)
+r = W.decode(loc, scale)
+check(r and r.features.hardwood and not r.features.ammoSlot and r.ammoSlot == nil, "hardwood alone")
+loc, scale = W.encode({ 0, 3, 0 }, { hardwood = true, ammoSlot = true }, 0, 1)
+r = W.decode(loc, scale)
+check(r and r.features.hardwood and r.features.ammoSlot and r.ammoSlot == 0, "hardwood and ammo slot")
+r = W.decode(W.encode({ 0, 3, 0 }, { ammoSlot = true }, 0, 1))
+check(r and not r.features.hardwood, "no hardwood bit: off")
+-- a bit this reader does not know (a later Palatable) is ignored, the record still reads
+do
+    local l, s = W.encode({ 0, 9, 0 }, { ammoSlot = true }, 0, 0)
+    l.Z = l.Z + 64; s.Y = W.sum(l.Y, l.Z, s.X)
+    local rr = W.decode(l, s)
+    check(rr and rr.ammoSlot == 0, "unknown bit ignored")
+end
 -- floats as the engine gives them
 loc, scale = W.encode({ 0, 9, 9 }, { ammoSlot = true }, 41, 4095)
 local f = function(v) return { X = v.X + 0.0, Y = v.Y + 0.0, Z = v.Z + 0.0 } end

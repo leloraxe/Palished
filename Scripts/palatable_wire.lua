@@ -13,7 +13,7 @@ local W = {}
 W.STAMP = 7412001              -- 7412000 + protocol 1; the grapple table uses 7411001
 W.COMPONENT = "/Script/Engine.SceneComponent"
 W.NO_SLOT = 4095
-W.FEATURES = { ammoSlot = 1 }  -- bit values
+W.FEATURES = { ammoSlot = 1, hardwood = 2 }  -- bit values; a reader ignores bits it does not know
 W.MAJOR = 0                    -- a reader refuses a record of another major version
 local LIMIT = 16777216
 
@@ -64,7 +64,7 @@ function W.decode(loc, scale)
     local on = n[3] & W.FEATURES.ammoSlot ~= 0
     return {
         version = { major, (n[2] // 256) % 256, n[2] % 256 },
-        features = { ammoSlot = on and slot ~= W.NO_SLOT },
+        features = { ammoSlot = on and slot ~= W.NO_SLOT, hardwood = n[3] & W.FEATURES.hardwood ~= 0 },
         ammoSlot = (on and slot ~= W.NO_SLOT) and slot or nil,
         revision = rev,
     }
