@@ -168,6 +168,7 @@ local function screen(o)
     w.WBP_ItemSlotButton_Glider = glider
     if not o.nomodifier then
         local _, modifier = sectionOf("Modifier", "Text_Glider_1", 536)
+        modifier.IsEnableDragDrop = true -- set in the screen's designer
         w.WBP_ItemSlotButton_Modifier = modifier
         w.modifierButton = modifier
     end
@@ -309,7 +310,8 @@ do
     check(button.kind == "Button" and button.Slot.Padding.Left == 1, "one slot button of the screen's class, in the size box")
     check(button.MyItemSlotWidget.targetSlot == common.slots[0] and button.setups == 1, "bound to Common slot 0, once")
     check(logged("Ammo slot: title from the game's text COMMON_ITEMTYPE_A_Ammo = 'Munitions'") == 1, "title source logged")
-    check(logged("Ammo slot: section built under the Sphere Module, button bound to Common slot 0 (Bullet_Rifle x120)") == 1, "built line")
+    check(logged("Ammo slot: section built under the Sphere Module, button bound to Common slot 0 (Bullet_Rifle x120), drag and drop on") == 1, "built line")
+    check(M.button(w).IsEnableDragDrop == true, "drag and drop turned on like the Sphere Module's button")
     check(M.button(w) == button and M.build(w) == button, "the layout's handle on the button, from button() and from build()")
     -- the grid's own button of Common slot 0 is collapsed; the others and Essential's slot 0 are not
     check(w.gridButtons[0].vis == 1, "grid slot 0 collapsed")
@@ -392,7 +394,9 @@ do
     local button = M.button(w)
     hooks[CLICKED]({get = function() return w.gridButtons[3] end}); advance(10)
     check(#w.selected == 0, "a grid button's click is not ours")
-    hooks[CLICKED]({get = function() return button end}); advance(10)
+    hooks[CLICKED]({get = function() return button end})
+    check(#w.selected == 1, "the click acts at once (a drag from the slot clicks source then target in one go)")
+    advance(10)
     check(#w.selected == 1 and w.selected[1].press == 0 and w.selected[1].id.SlotIndex == 0 and w.selected[1].id.Container == "common", "SelectItemSlot(slot id, 0)")
     check(logged("Ammo slot: click on the ammo slot, SelectItemSlot(Common slot 0, 0) called") == 1, "click line")
     -- a dead button or window does nothing

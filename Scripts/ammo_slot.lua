@@ -170,6 +170,9 @@ local function make(window, modifier)
     local utility = StaticFindObject(UTILITY)
     local button = StaticFindObject(WIDGETS):Create(window, modifier:GetClass(), utility:GetLocalPlayerController(window))
     assert(valid(button), "Could not make the ammo slot button")
+    -- Drag and drop: the screen's designer turns it on for its own slot buttons, the class default leaves it off; a
+    -- drop on a button without it does not finish (PK, 6 Dec 2026: "i have to click again to deposit it").
+    button.IsEnableDragDrop = modifier.IsEnableDragDrop == true
     local bs, o = holder:AddChild(button), modifier.Slot
     if valid(o) and bs then
         bs:SetPadding(o.Padding)
@@ -282,7 +285,7 @@ local function build(window)
         entry = {window = window, box = box, button = button, index = index}
         register(key, entry)
         log("Ammo slot: section built under the Sphere Module, button bound to Common slot " .. index
-            .. " (" .. describe(slot) .. ")")
+            .. " (" .. describe(slot) .. "), drag and drop " .. (button.IsEnableDragDrop and "on" or "off"))
         fresh = true
     elseif not entry or not valid(entry.window) or entry.button:GetAddress() ~= button:GetAddress() then
         entry = {window = window, box = box, button = button, index = index}
@@ -403,7 +406,9 @@ local function installHooks(screen)
     end
     hook(CLICKED, function(context)
         local entry = ours(context:get())
-        if entry then later(0, function() guarded(choose, entry) end) end
+        -- At once, not a tick later: a drag from our slot to the grid "clicks" the two buttons in one go (OnDrop of
+        -- WBP_PalItemSlotButtonBase), and the pick-up must come before the put-down.
+        if entry then guarded(choose, entry) end
     end)
     hook(EQUIP, function(context) -- a right-click on a grid item: the game tried to equip it
         local button = context:get()
