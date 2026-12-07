@@ -39,14 +39,20 @@ local function load(opts)
     opts=opts or {}
     E={now=0,jobs={},logs={},hooks={},unhooked={},models={},calls={},reads=0,touched=0,controllerAsks=0,down={},
         found=opts.found~=false,pc=nil,loadmap=nil,gets=0}
-    local pc=obj({})
-    pc.Transmitter={MapObject={RequestRepair_ToServer=function(_,id)
-        if E.failCall then error('network gone') end
-        E.calls[#E.calls+1]={id=id,at=E.now}
-        local m=E.models[id.A];if m and E.heal then local v=m.Hp.CurrentValue+E.heal;m.Hp.CurrentValue=math.min(v,m.Hp.MaxValue) end
-    end}}
-    function pc:IsInputKeyDown(key) return E.down[key.KeyName:ToString()]==true end
-    E.pc=pc
+    local function mkpc(tag,isLocal)
+        local pc=obj({tag=tag})
+        pc.Transmitter={MapObject={RequestRepair_ToServer=function(_,id)
+            if E.failCall then error('network gone') end
+            E.calls[#E.calls+1]={id=id,at=E.now,by=tag}
+            local m=E.models[id.A];if m and E.heal then local v=m.Hp.CurrentValue+E.heal;m.Hp.CurrentValue=math.min(v,m.Hp.MaxValue) end
+        end}}
+        function pc:IsInputKeyDown(key) return E.down[key.KeyName:ToString()]==true end
+        function pc:IsLocalController() return isLocal end
+        return pc
+    end
+    E.mkpc=mkpc
+    E.pc=mkpc('local',true)
+    E.all={E.pc};E.findAllAsks=0
     -- the option subsystem: toggle flags and the key config's two maps
     E.toggle={keyboard=false,pad=false}
     E.keyboardMap={{'Reload',keyPair('R')},{'Jump',keyPair('SpaceBar')}}
@@ -63,13 +69,14 @@ local function load(opts)
     print=function(s) E.logs[#E.logs+1]=tostring(s):gsub('\n$','') end
     package.preload.UEHelpers=function() return {GetPlayerController=function() E.controllerAsks=E.controllerAsks+1;return E.pc end} end
     package.loaded.UEHelpers=nil
+    FindAllOf=function(cls) E.findAllAsks=E.findAllAsks+1;assert(cls=='PlayerController');return E.all end
     StaticFindObject=function(path)
         if path==OPTIONS then return utility end
         for _,e in ipairs(EVENTS) do if path==CLASS..':'..e then return E.found and obj({}) or nil end end
         error('unexpected find '..path)
     end
     RegisterHook=function(path,fn)
-        if E.hookError then error('cannot hook') end
+        if E.hookError or (E.hookFail and E.hookFail[path]) then error('cannot hook') end
         E.hooks[path]=fn;E.hookCount=(E.hookCount or 0)+1
         return 11,12
     end
@@ -119,6 +126,13 @@ do
     check(E.hookCount==4 and count('hooked 4 interaction events')==1 and count('gave up')==0,'found at the second asking')
     load();E.hookError=true;advance(1000)
     check(count('no hook on OnStartTriggerInteract: ')==1 and E.hookCount==nil,'a hook that fails is said')
+    check(count('hooked 4')==0,'no "hooked 4" when none is in')
+    advance(4000);advance(15000);check(count('no hook on OnStartTriggerInteract: ')==3 and count('gave up: 4 of the model')==1,'a refused hook is asked again, then given up')
+    -- a hook that fails among the others: the summary does not claim all four, the failed one is asked again and lands
+    load();E.hookFail={[CLASS..':OnEndTriggerInteract']=true};advance(1000)
+    check(E.hookCount==3 and count('no hook on OnEndTriggerInteract: ')==1 and count('hooked 4 interaction events')==0,'one refused: no "hooked 4" line')
+    E.hookFail=nil;advance(4000);check(E.hookCount==4 and count('hooked 4 interaction events')==1 and count('gave up')==0,'asked again, then all four')
+    advance(60000);check(E.hookCount==4,'the three that were in are not hooked twice')
 end
 
 -- 3. press, hold, release: one request every 450 ms after the game's own, the loop ends on the release
@@ -175,8 +189,12 @@ do
     -- an unreadable indicator is not a repair
     E.hooks[CLASS..':OnStartTriggerInteract']({get=function() return m end},param({}),{get=function() error('bad param') end})
     advance(2000);check(#E.calls==0 and count('Hold repair: started')==0,'unreadable: not a repair')
-    -- an end with nothing held: nothing read at all
-    E.reads,E.gets=0,0;fire('OnEndTriggerInteract',m,0);check(E.reads==0 and E.gets==0,'nothing held: the end reads nothing')
+    -- an end with nothing held: the kind is read only until both release lines were said; the context is read for the late-Trigger guard
+    fire('OnEndTriggerInteract',m,0);fire('OnEndTriggerInteract',m,REPAIR)
+    check(count('OnEndTriggerInteract seen with indicator 0x0, piece Wall_Wood (no hold of it running)')==1
+        and count('OnEndTriggerInteract seen with the repair indicator, piece Wall_Wood (no hold of it running)')==1,'idle ends said, once each kind')
+    E.reads,E.gets=0,0;fire('OnEndTriggerInteract',m,0);check(E.reads==0 and E.gets==1,'both said: an idle end reads only its context')
+    check(#E.calls==0 and count('Hold repair: started')==0,'and calls nothing')
     -- a Triggering of another indicator is not told
     check(count('OnTriggeringInteract seen')==0,'triggering with another indicator: unsaid')
 end
@@ -251,28 +269,113 @@ end
 do
     ready();E.toggle.keyboard=true;E.down.R=true;local m=piece()
     fire('OnStartTriggerInteract',m,REPAIR)
-    check(count('started on Wall_Wood, HP 40/100, toggle-interact is on (keyboard): the Reload key is polled, 1 key(s)')==1,'toggle start line')
+    check(count('started on Wall_Wood, HP 40/100, toggle-interact is on (keyboard): the Reload key is polled, 2 key(s)')==1,'toggle start line: both devices\' keys')
     advance(900);check(#E.calls==2,'key down: the loop runs')
     fire('OnEndTriggerInteract',m,0);check(count('stopped')==0 and count('release ignored: toggle-interact is on, the key decides')==1,'a release does not stop it')
     advance(450);check(#E.calls==3,'still running')
     E.down.R=false;advance(450);check(#E.calls==3 and count('stopped (key released) piece Wall_Wood, HP 40/100, 3 calls')==1,'key up: stop')
-    -- the pad's option reads the pad's map; both read the keyboard's
+    -- the option does not say which device the player is on: the keyboard's and the pad's keys are both polled
     ready();E.toggle.pad=true;E.down.Gamepad_FaceButton_Left=true;m=piece();fire('OnStartTriggerInteract',m,REPAIR)
     check(count('toggle-interact is on (pad)')==1,'pad');advance(450);check(#E.calls==1,'pad key polled');E.down.Gamepad_FaceButton_Left=false;advance(450);check(count('key released')==1,'pad key up')
+    -- pad option on, player on the keyboard: R holds it (before: the pad's button alone was polled, the loop ended at once)
+    ready();E.toggle.pad=true;E.down.R=true;m=piece();fire('OnStartTriggerInteract',m,REPAIR)
+    advance(1350);check(#E.calls==3 and count('stopped')==0,'pad option, R held: the loop runs');E.down.R=false;advance(450)
+    check(#E.calls==3 and count('stopped (key released) piece Wall_Wood, HP 40/100, 3 calls')==1,'R up: stop')
+    -- both options on, player on the pad: the pad's button holds it (before: R alone was polled)
+    ready();E.toggle.pad=true;E.toggle.keyboard=true;E.down.Gamepad_FaceButton_Left=true;m=piece();fire('OnStartTriggerInteract',m,REPAIR)
+    check(count('toggle-interact is on (keyboard+pad)')==1,'both');advance(900);check(#E.calls==2,'both options, pad button held: the loop runs')
+    fire('OnEndTriggerInteract',m,0);E.down.Gamepad_FaceButton_Left=false;advance(450);check(#E.calls==2 and count('key released')==1,'pad button up: stop')
+    -- both on, player on the keyboard
     ready();E.toggle.pad=true;E.toggle.keyboard=true;E.down.R=true;m=piece();fire('OnStartTriggerInteract',m,REPAIR)
-    check(count('toggle-interact is on (keyboard+pad)')==1,'both');advance(450);check(#E.calls==1,'the keyboard\'s key polled');fire('OnEndTriggerInteract',m,0);E.down.R=false;advance(450)
+    advance(450);check(#E.calls==1,'both options, R held: the loop runs');fire('OnEndTriggerInteract',m,0);E.down.R=false;advance(450);check(count('key released')==1,'R up')
+    -- one map that cannot be read does not hide the other
+    ready();E.toggle.keyboard=true;E.down.Gamepad_FaceButton_Left=true;E.keyboardMap=setmetatable({},{__index=function() error('unreadable') end})
+    local brokenMap=E.keyboardMap;m=piece();fire('OnStartTriggerInteract',m,REPAIR);advance(450);check(#E.calls==1 and count('1 key(s)')==1,'the pad\'s key alone when the keyboard\'s map fails');fire('OnEndTriggerInteract',m,0);E.down.Gamepad_FaceButton_Left=false;advance(450)
     -- the secondary key counts
     ready();E.toggle.keyboard=true;E.keyboardMap={{'Reload',keyPair('R','Q')}};E.down.Q=true;m=piece();fire('OnStartTriggerInteract',m,REPAIR)
-    check(count('2 key(s)')==1,'two keys');advance(900);check(#E.calls==2,'the secondary key holds it');E.down.Q=false;advance(450);check(count('key released')==1,'both up: stop')
+    check(count('3 key(s)')==1,'three keys: R, Q and the pad\'s');advance(900);check(#E.calls==2,'the secondary key holds it');E.down.Q=false;advance(450);check(count('key released')==1,'both up: stop')
     -- the key cannot be read: no loop, the game's single repair stays
-    ready();E.toggle.keyboard=true;E.keyboardMap={{'Jump',keyPair('SpaceBar')}};m=piece();fire('OnStartTriggerInteract',m,REPAIR);advance(2000)
+    ready();E.toggle.keyboard=true;E.keyboardMap={{'Jump',keyPair('SpaceBar')}};E.padMap={{'Jump',keyPair('Gamepad_FaceButton_Bottom')}};m=piece();fire('OnStartTriggerInteract',m,REPAIR);advance(2000)
     check(#E.calls==0 and count('not started: toggle-interact is on (keyboard) and the Reload key cannot be read; the game\'s single repair per press stays')==1,'no key: no loop')
     check(count('Hold repair: started')==0,'and no start line')
-    ready();E.toggle.keyboard=true;E.keyboardMap={{'Reload',keyPair('None')}};fire('OnStartTriggerInteract',piece(),REPAIR);advance(900);check(#E.calls==0,'a key bound to nothing: no loop')
+    ready();E.toggle.keyboard=true;E.keyboardMap={{'Reload',keyPair('None')}};E.padMap={{'Reload',keyPair('None')}};fire('OnStartTriggerInteract',piece(),REPAIR);advance(900);check(#E.calls==0,'a key bound to nothing: no loop')
     -- the option cannot be read: taken as off, said once
     ready();E.noOptions=true;m=piece();fire('OnStartTriggerInteract',m,REPAIR);check(count('toggle-interact option unreadable, taken as off')==1,'said')
     advance(450);check(#E.calls==1,'the events decide');fire('OnEndTriggerInteract',m,0);fire('OnStartTriggerInteract',m,REPAIR);fire('OnEndTriggerInteract',m,0)
     check(count('option unreadable')==1,'once')
+end
+
+-- 13. a Trigger after the End of the same press (if the game sends one on release) starts no hold; a new Start does
+do
+    ready();local m=piece({hp=40})
+    fire('OnStartTriggerInteract',m,REPAIR);fire('OnEndTriggerInteract',m,REPAIR);check(count('stopped (released)')==1,'released')
+    fire('OnTriggerInteract',m,REPAIR);advance(5000)
+    check(#E.calls==0 and count('Hold repair: started')==1,'a Trigger after the End: no second hold, no call (tap = no loop)')
+    check(count('OnTriggerInteract came after the release with no new start, piece Wall_Wood: no hold started')==1,'said')
+    fire('OnTriggerInteract',m,REPAIR);check(count('came after the release')==1,'said once')
+    fire('OnStartTriggerInteract',m,REPAIR);advance(450);check(#E.calls==1 and count('Hold repair: started')==2,'the next press starts it again')
+    fire('OnTriggerInteract',m,REPAIR);fire('OnEndTriggerInteract',m,0)
+    -- the End of a piece with no hold running is remembered as well (idle End, then a Trigger)
+    ready();m=piece({hp=40});fire('OnStartTriggerInteract',m,REPAIR);fire('OnEndTriggerInteract',m,REPAIR)
+    local other=piece();fire('OnEndTriggerInteract',other,REPAIR);fire('OnTriggerInteract',other,REPAIR);advance(2000)
+    check(#E.calls==0 and count('stopped (released)')==1,'an idle End then a Trigger: nothing starts')
+    -- a Start that never fires: the Trigger decides (nothing proves a late one)
+    ready();m=piece();fire('OnTriggerInteract',m,REPAIR);advance(450);check(#E.calls==1,'no Start seen yet: Trigger starts a hold')
+    fire('OnEndTriggerInteract',m,0);fire('OnTriggerInteract',m,REPAIR);advance(450);check(count('Hold repair: started')==2,'and still does after an End')
+    fire('OnEndTriggerInteract',m,0)
+    -- a map load forgets the Ends
+    ready();m=piece();fire('OnStartTriggerInteract',m,REPAIR);fire('OnEndTriggerInteract',m,0);E.loadmap()
+    fire('OnTriggerInteract',m,REPAIR);advance(450);check(#E.calls==1,'after a map load, a Trigger starts again')
+    fire('OnEndTriggerInteract',m,0)
+end
+
+-- 14. the release hook not in: no hold outside toggle mode, said once; the toggle mode does not need it
+do
+    ready();E.hooks[CLASS..':OnEndTriggerInteract']=nil
+    load();E.hookFail={[CLASS..':OnEndTriggerInteract']=true};advance(1000)
+    local m=piece();fire('OnStartTriggerInteract',m,REPAIR);advance(3000)
+    check(#E.calls==0 and count('not started: the release hook (OnEndTriggerInteract) is not in')==1 and count('Hold repair: started')==0,'no release hook: no hold, said')
+    fire('OnStartTriggerInteract',m,REPAIR);check(count('release hook')==1,'once')
+    load();E.hookFail={[CLASS..':OnEndTriggerInteract']=true};advance(1000);E.toggle.keyboard=true;E.down.R=true
+    m=piece();fire('OnStartTriggerInteract',m,REPAIR);advance(900);check(#E.calls==2,'toggle mode: the key decides, no release hook needed')
+    E.down.R=false;advance(450);check(count('key released')==1,'stops on the key')
+end
+
+-- 15. the release is told even when no hold starts (the first try must show which events fire)
+do
+    ready();local m=piece({piece='None'})
+    fire('OnStartTriggerInteract',m,REPAIR);check(count('not started: not a player-built piece')==1,'refused')
+    fire('OnEndTriggerInteract',m,REPAIR)
+    check(count('OnEndTriggerInteract seen with the repair indicator, piece None (no hold of it running)')==1,'End said though the hold was refused')
+    fire('OnEndTriggerInteract',m,REPAIR);fire('OnEndTriggerInteract',m,0)
+    check(count('OnEndTriggerInteract seen')==2,'one line per kind of release')
+    -- an unreadable instance id and a full piece: the same
+    ready();m=piece({hp=100});fire('OnStartTriggerInteract',m,REPAIR);fire('OnEndTriggerInteract',m,0)
+    check(count('OnEndTriggerInteract seen with indicator 0x0, piece Wall_Wood (no hold of it running)')==1,'a full piece: End said')
+    -- a dead model or an unreadable kind makes no line and no error
+    ready();m=piece();m.alive=false;fire('OnEndTriggerInteract',m,REPAIR);check(count('OnEndTriggerInteract seen')==0,'dead model: nothing')
+end
+
+-- 16. the player controller is the local one, not another player's
+do
+    ready();local remote=E.mkpc('remote',false);local mine=E.mkpc('mine',true)
+    E.pc=remote;E.all={remote,mine}
+    local m=piece();fire('OnStartTriggerInteract',m,REPAIR);advance(900)
+    check(#E.calls==2 and E.calls[1].by=='mine' and E.calls[2].by=='mine','the request goes through the local controller')
+    check(E.findAllAsks==1,'the list is looked at once, then the controller is kept')
+    fire('OnEndTriggerInteract',m,0)
+    -- the helper's own pick is local: no list
+    ready();m=piece();fire('OnStartTriggerInteract',m,REPAIR);advance(450);check(#E.calls==1 and E.calls[1].by=='local' and E.findAllAsks==0,'a local pick needs no list')
+    fire('OnEndTriggerInteract',m,0)
+    -- no local one anywhere (or the question cannot be answered): the helper's pick stays
+    ready();remote=E.mkpc('remote',false);E.pc=remote;E.all={remote};m=piece();fire('OnStartTriggerInteract',m,REPAIR);advance(450)
+    check(#E.calls==1 and E.calls[1].by=='remote','fallback: the helper\'s controller');fire('OnEndTriggerInteract',m,0)
+    ready();remote=E.mkpc('unknown',false);remote.IsLocalController=nil;E.pc=remote;E.all={remote};m=piece();fire('OnStartTriggerInteract',m,REPAIR);advance(450)
+    check(#E.calls==1 and E.calls[1].by=='unknown','IsLocalController missing: the helper\'s controller');fire('OnEndTriggerInteract',m,0)
+    -- the controller is chosen again after a map load
+    ready();remote=E.mkpc('remote',false);mine=E.mkpc('mine',true);E.pc=remote;E.all={remote,mine};m=piece();fire('OnStartTriggerInteract',m,REPAIR);advance(450)
+    E.loadmap();m=piece();fire('OnStartTriggerInteract',m,REPAIR);advance(450);check(E.findAllAsks==2 and E.calls[2].by=='mine','asked again in the new world')
+    fire('OnEndTriggerInteract',m,0)
 end
 
 -- 12. no key bind, errors in the hooks reach no one but the log of the caller (the caller guards: main.lua's later)
