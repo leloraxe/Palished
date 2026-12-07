@@ -77,6 +77,13 @@ local function covered(widget, data)
     local missing = needWood - have(WOOD)
     if missing <= 0 then return end -- wood is not short (the game said no for another reason)
     local spare = have(HARDWOOD) - needHardwood -- the build's own hardwood comes first
+    -- The server turns only what the player carries (the map counts the base's chests too): no more than that.
+    local carried
+    pcall(function()
+        local n = StaticFindObject(UTILITY):GetLocalInventoryData(widget):CountItemNum(FName(HARDWOOD))
+        if math.type(n) == "integer" then carried = n end
+    end)
+    if carried and carried < spare then spare = carried end
     if spare < missing then return end
     return string.format("wood %d/%d, hardwood %d (the build itself needs %d)", have(WOOD), needWood, have(HARDWOOD), needHardwood)
 end

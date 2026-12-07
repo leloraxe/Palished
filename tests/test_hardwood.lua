@@ -142,6 +142,23 @@ do
     check(e.value == false, "no hardwood at all: refused")
 end
 
+-- ---------------------------------------------------------------- 3b. hardwood in a base chest does not count: the server
+-- turns only what the player carries, so the menu does not promise more
+do
+    reset(); link.record = FEATURE
+    local carried = 1
+    found[UTILITY] = object({GetLocalInventoryData = function(_, from)
+        assert(from:IsValid(), "asked from a live widget")
+        return {CountItemNum = function(_, name) assert(name.name == "Wood_Fine"); return carried end}
+    end})
+    local e = ask(menu({Wood = 0, Wood_Fine = 9}), row("Carried_A", {{"Wood", 2}}))
+    check(e.value == false and e.sets == 0, "9 hardwood around but 1 carried: 2 missing, not enough")
+    carried = 2
+    e = ask(menu({Wood = 0, Wood_Fine = 9}), row("Carried_B", {{"Wood", 2}}))
+    check(e.value == true, "2 carried cover 2 missing")
+    found[UTILITY] = nil
+end
+
 -- ---------------------------------------------------------------- 4. the other cases
 do
     reset(); link.record = FEATURE
