@@ -35,7 +35,7 @@ local later, link
 local hooked, said, failure = {}, {}, nil
 -- What the menu was told in this world: the builds it was told "enough" for (and the latest answer for each), the
 -- menu widget that told it, the local player's own components once found, the build the key press is to send.
-local function fresh() return {ids = {}, seen = {}, widget = nil, own = nil, lookups = 0, pending = nil} end
+local function fresh() return {ids = {}, seen = {}, widget = nil, own = nil, lookups = 0, pending = nil, screen = nil} end
 local told = fresh()
 
 local function valid(o) return o and o:IsValid() end
@@ -57,8 +57,19 @@ local function plain(x)
     return x
 end
 
--- Whether the menu's answer for this build is to become "enough": returns the counts to log, or nil. `widget` is the
--- construction menu, `data` the build's row.
+-- How much hardwood the player carries himself (the menu's map counts the base's chests too, and the server turns only what
+-- he carries), or nil when the count cannot be read. `ctx` is any live widget.
+local function carried(ctx)
+    local n
+    pcall(function()
+        local got = StaticFindObject(UTILITY):GetLocalInventoryData(ctx):CountItemNum(FName(HARDWOOD))
+        if math.type(got) == "integer" then n = got end
+    end)
+    return n
+end
+
+-- Whether the menu's answer for this build is to become "enough": returns the counts to log and a plan (what the
+-- rows show), or nil. `widget` is the construction menu, `data` the build's row.
 local function covered(widget, data)
     local map = widget.CachedControllableItemNumMap
     local function have(id)
@@ -78,14 +89,11 @@ local function covered(widget, data)
     if missing <= 0 then return end -- wood is not short (the game said no for another reason)
     local spare = have(HARDWOOD) - needHardwood -- the build's own hardwood comes first
     -- The server turns only what the player carries (the map counts the base's chests too): no more than that.
-    local carried
-    pcall(function()
-        local n = StaticFindObject(UTILITY):GetLocalInventoryData(widget):CountItemNum(FName(HARDWOOD))
-        if math.type(n) == "integer" then carried = n end
-    end)
-    if carried and carried < spare then spare = carried end
+    local mine = carried(widget)
+    if mine and mine < spare then spare = mine end
     if spare < missing then return end
-    return string.format("wood %d/%d, hardwood %d (the build itself needs %d)", have(WOOD), needWood, have(HARDWOOD), needHardwood)
+    return string.format("wood %d/%d, hardwood %d (the build itself needs %d)", have(WOOD), needWood, have(HARDWOOD), needHardwood),
+        {wood = have(WOOD), missing = missing, hardwood = mine or have(HARDWOOD)}
 end
 
 local function afterEnough(context, data, enough)
@@ -220,11 +228,50 @@ local function sent(_, id)
     if ok and told.ids[name] then log("Hardwood: build request sent to the server for " .. name) end
 end
 
+-- What the two other halves (craft convert, rows and tiles) share with this one.
+local parts = {}
+local function stockOf(tech, id) -- the count the workbench screen itself shows for an item (its own GetStockNum)
+    local out = {}
+    local ok = pcall(function() tech:GetStockNum(FName(id), true, out) end)
+    local n = ok and out.Stock
+    if math.type(n) == "integer" then return n end
+end
+local api = {
+    valid = valid, plain = plain, log = log, once = once, guarded = guarded, carried = carried, covered = covered,
+    told = function() return told end,
+    clock = function() return os.clock() end,
+    stock = stockOf,
+    -- the Tecnology widget of the workbench screen that was seen last (the one that counts what the recipe needs)
+    techOf = function()
+        local screen = told.screen
+        if not valid(screen) then return end
+        local ok, tech = pcall(function() return screen.WBP_InventoryEquipment_ItemInfo_Tecnology end)
+        if ok and valid(tech) then return tech end
+    end,
+    -- The handshake record when the server runs Palatable with the hardwood feature (and, for crafting, a version that
+    -- understands the convert request: 0.3.0 and later), or nil.
+    gate = function(ctx, crafting)
+        local record = valid(ctx) and link.current(ctx)
+        if not (record and record.features and record.features.hardwood) then return end
+        if crafting then
+            local v = record.version
+            if type(v) ~= "table" then return end
+            for i, least in ipairs({0, 3, 0}) do
+                if (v[i] or 0) ~= least then
+                    if (v[i] or 0) < least then return end
+                    break
+                end
+            end
+        end
+        return record
+    end,
+}
+
 local function installHooks()
     local function hook(path, fn, ...)
         if hooked[path] then return end
         if not valid(StaticFindObject(path)) then
-            once("Hardwood: " .. path .. " is not loaded yet, will look again when the construction menu opens")
+            once("Hardwood: " .. path .. " is not loaded yet, will look again when its screen opens")
             return
         end
         RegisterHook(path, fn, ...)
@@ -235,14 +282,31 @@ local function installHooks()
     hook(ENOUGH, function(...) guarded(afterEnough, ...) end, function() end)
     hook(PRESS, function(...) guarded(pressedBefore, ...) end, function() guarded(pressedAfter) end)
     hook(REQUEST, function(...) guarded(sent, ...) end)
+    for _, part in ipairs(parts) do
+        for _, spec in ipairs(part.hooks) do hook(spec.path, function(...) guarded(spec.fn, ...) end, function() end) end
+    end
 end
 
 return function(timer, shared)
     later, link = timer, shared
-    RegisterLoadMapPreHook(function() told = fresh() end) -- the world being left: forget its objects (JEU.md)
+    api.later, api.link = timer, shared
+    M.clock = function(fn) api.clock = fn end -- tests only: the time source of the tile counts
+    for _, name in ipairs({"hardwood_craft"}) do parts[#parts + 1] = require(name)(api) end
+    RegisterLoadMapPreHook(function() -- the world being left: forget its objects (JEU.md)
+        told = fresh()
+        for _, part in ipairs(parts) do part.forget() end
+    end)
     NotifyOnNewObject(MENU, function() later(100, function() guarded(installHooks) end) end)
+    for _, part in ipairs(parts) do
+        for _, class in ipairs(part.classes) do
+            NotifyOnNewObject(class, function(object)
+                if class == part.screen and valid(object) then told.screen = object end
+                later(100, function() guarded(installHooks) end)
+            end)
+        end
+    end
     -- A mod loaded in the middle of a game finds the menu class that already exists (see main.lua).
     later(1000, function() guarded(installHooks) end)
-    log("Loaded: hardwood for wood (the construction menu counts spare hardwood for missing wood, when the server runs Palatable with it)")
+    log("Loaded: hardwood for wood (the construction menu and the workbench screen count spare hardwood for missing wood, when the server runs Palatable with it)")
     return M
 end
