@@ -200,9 +200,9 @@ local function byLabel(box,start) for _,r in ipairs(rowsOf(box)) do if r.BP_PalT
 local function named(box,name) local f;walk(box,function(c) if c.name==name and not f then f=c end end);return f end
 local function titles(box) local t={} for _,c in ipairs(box.children) do if c.name and c.name:find('^PalishedSection') then t[#t+1]=c.text end end return table.concat(t,',') end
 local function names(bar) local t={} for _,c in ipairs(bar.children) do t[#t+1]=c.name end return table.concat(t,',') end
-local KEYS={'repairKeys','durabilityBar','unarmedTile','equipmentLayout','ammoSlot','craftRing','craftTime','compassSupplyDrops','compassBosses','bedCount','collectionCount'}
+local KEYS={'repairKeys','durabilityBar','unarmedTile','equipmentLayout','ammoSlot','hardwoodForWood','craftRing','craftTime','compassSupplyDrops','compassBosses','bedCount','collectionCount'}
 
--- 1. The page made: our panel, collapsed, like the Common one, with its title, note and eleven rows filled from config.lua;
+-- 1. The page made: our panel, collapsed, like the Common one, with its title, note and twelve rows filled from config.lua;
 --    at the end of the page's panels and first rows
 do
     put((SHIPPED:gsub('craftRing = true,','craftRing = false,'):gsub('collectionCount = "all",','collectionCount = "compact",')))
@@ -214,7 +214,7 @@ do
     local tips=box.children[1];assert(tips.name=='PalishedTips' and tips.Slot.Padding.Left==30 and #tips.children==3,'the tips box')
     assert(tips.children[1].brush.id=='Image_52' and tips.children[3].brush.id=='Image_105' and tips.children[3].Slot.HorizontalAlignment==1,'its background and icon')
     local note=tips.children[2];assert(note.text:find('next time Palworld starts',1,true) and note.font==14 and note.color.yellow and note.Slot.Padding.Left==40,'its text')
-    assert(titles(box)=='Repair bench,HUD,Workbenches,Inventory,Compass and map,Base','sections in order')
+    assert(titles(box)=='Repair bench,HUD,Workbenches,Inventory,Compass and map,Base,Building','sections in order')
     local hud=named(box,'PalishedSection2');assert(hud.font==18 and hud.Slot.Padding.Top==6,'titles in the Common titles\' style')
     local pic=named(box,'PalishedPicture2');assert(pic.texture.name=='settings-hud','HUD picture')
     local side=named(box,'PalishedSide2');assert(pic.parent==side and side.children[1].name=='PalishedRows2' and side.children[2]==pic,'HUD: rows on the left, picture on the right')
@@ -223,8 +223,9 @@ do
     assert(named(box,'PalishedPicture4').parent==named(box,'PalishedSide4') and byLabel(box,'Effigies').parent.name=='PalishedRows4','Inventory: picture on the right')
     assert(named(box,'PalishedPicture5').parent==box and named(box,'PalishedPicture5').Slot.HorizontalAlignment==2,'compass: above its rows, centred')
     assert(named(box,'PalishedPicture5').texture.name=='settings-compass','compass picture')
-    assert(not named(box,'PalishedPicture1') and not named(box,'PalishedPicture3') and not named(box,'PalishedPicture6'),'no picture where the words are enough')
-    local rows=rowsOf(box);assert(#rows==11,'eleven rows')
+    assert(not named(box,'PalishedPicture1') and not named(box,'PalishedPicture3') and not named(box,'PalishedPicture6') and not named(box,'PalishedPicture7'),'no picture where the words are enough')
+    local rows=rowsOf(box);assert(#rows==12,'twelve rows')
+    local hw=byLabel(box,'Hardwood stands in');assert(hw and hw.parent==box and hw.WBP_OptionSettings_ListContentSwitch.CurrentIsOn==true,'the hardwood row: ON/OFF, in the Building section')
     for i,r in ipairs(rows) do assert(r.interactable and r.Slot.Padding.Bottom==4 and r.BP_PalTextBlock_Name.text~=nil,'row '..i..' like the game\'s') end
     assert(rows[1].BP_PalTextBlock_Name.text:find('Repair keys',1,true),'repair keys first')
     local ammoRow=byLabel(box,'Ammo slot');assert(ammoRow and ammoRow.parent.name=='PalishedRows4' and ammoRow.WBP_OptionSettings_ListContentSwitch.CurrentIsOn==true,'the ammo slot row: ON/OFF, in the Inventory section')

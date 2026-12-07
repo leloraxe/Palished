@@ -35,6 +35,7 @@ local LABELS = {
     unarmedTile = "Fist icon when you choose bare hands",
     equipmentLayout = "Aligned equipment columns",
     ammoSlot = "Ammo slot under the Sphere Module (server with Palatable)",
+    hardwoodForWood = "Hardwood stands in for missing wood when building (server with Palatable)",
     craftRing = "Smooth craft ring over workbenches",
     craftTime = "Time left at workbenches",
     compassSupplyDrops = "Supply drop pictures on the compass and the map",
@@ -52,6 +53,7 @@ local SECTIONS = {
     {"Inventory", {"equipmentLayout", "ammoSlot", "collectionCount"}, picture = "effigies", beside = true},
     {"Compass and map", {"compassSupplyDrops", "compassBosses"}, picture = "settings-compass"},
     {"Base", {"bedCount"}}, -- no picture: the label says enough (PK)
+    {"Building", {"hardwoodForWood"}}, -- no picture either
 }
 local RENDERING = "/Script/Engine.Default__KismetRenderingLibrary"
 local CENTER = 2 -- EHorizontalAlignment
