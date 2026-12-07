@@ -101,7 +101,7 @@ Methods.AddChild = adder()
 local function item(slot) return slot end
 local function makeSlot(index, kind)
     nextAddress = nextAddress + 16
-    local s = {index = index, address = nextAddress, alive = true, id = kind .. index}
+    local s = {index = index, SlotIndex = index, address = nextAddress, alive = true, id = kind .. index, StackCount = 0}
     function s:IsValid() return self.alive end
     function s:GetAddress() return self.address end
     function s:IsEmpty() return not self.item end
@@ -123,6 +123,15 @@ utility.reads = 0 -- one per read of the Common container: a refresh or a build 
 function utility:GetLocalInventoryData(w) assert(w:IsValid()); utility.reads = utility.reads + 1; return {IsValid = function() return true end, MyInventoryInfo = {CommonContainerId = "common"}} end
 function utility:GetItemContainerManager() return {GetContainer = function(_, id) return id == "common" and common or nil end} end
 function utility:GetLocalPlayerController() return {IsValid = function() return true end} end
+local AMMOS = {Arrow = true, PistolBullet = true}
+function utility:GetItemIDManager() return {GetStaticItemData = function(_, id)
+    local name = id:ToString()
+    return {IsValid = function() return true end, TypeA = AMMOS[name] and 7 or 1}
+end} end
+local lift = {held = nil, swapHands = true} -- what the cursor holds: {item, count}
+function utility:GetHUDService() return {IsValid = function() return true end, GetLiftSlotModel = function()
+    return {IsValid = function() return true end, IsLift = function() return lift.held ~= nil end}
+end} end
 
 local function commonButton(slot) -- a slot button as the list makes them, bound to its slot
     local b = new("Button", "WBP_PalInGameMenuItemSlotButton_C_" .. slot.id, {MyItemSlotWidget = {IsValid = function() return true end, targetSlot = slot}})
@@ -182,7 +191,20 @@ local function screen(o)
     w.WBP_PalPlayerInventoryScrollList = list
     w.wrap = wrap
     w.selected = {}
-    w.Model = {InventoryModel = {SelectItemSlot = function(_, id, press) w.selected[#w.selected + 1] = {id = id, press = press} end}}
+    w.Model = {InventoryModel = {SelectItemSlot = function(_, id, press)
+        w.selected[#w.selected + 1] = {id = id, press = press}
+        if not lift.model then return end
+        local s = (id.Container == "common" and common or essential).slots[id.SlotIndex]
+        if not lift.held then
+            if s.item then lift.held = {s.item, s.StackCount}; s.item, s.StackCount = nil, 0 end
+        elseif not s.item then s.item, s.StackCount = lift.held[1], lift.held[2]; lift.held = nil
+        elseif s.item == lift.held[1] then s.StackCount = s.StackCount + lift.held[2]; lift.held = nil
+        else
+            local old = {s.item, s.StackCount}
+            s.item, s.StackCount = lift.held[1], lift.held[2]
+            lift.held = lift.swapHands and old or nil
+        end
+    end}}
     return w
 end
 
@@ -190,6 +212,7 @@ end
 local INVENTORY = "/Game/Pal/Blueprint/UI/UserInterface/MainMenu/InventoryEquipment/WBP_InventoryEquipment.WBP_InventoryEquipment_C"
 local CLICKED = "/Game/Pal/Blueprint/UI/Thumbnails/Item/Base/WBP_PalItemSlotButtonBase.WBP_PalItemSlotButtonBase_C:OnClicked_Internal"
 local CHANGED = "/Script/Pal.PalPlayerInventoryData:OnUpdateInventoryContainer"
+local EQUIP = "/Game/Pal/Blueprint/UI/Thumbnails/Item/Base/WBP_PalItemSlotButtonBase.WBP_PalItemSlotButtonBase_C:TryEquipSlot"
 local fatal = {}
 local notify, hooks, loadMap, windows, texts, missing = nil, {}, nil, {}, nil, {}
 local advance
@@ -221,7 +244,7 @@ local function load(o)
         end
         if hooks.known == nil then hooks.known = {} end
         if missing[path] then return nil end
-        if path == CLICKED or path == CHANGED or path == INVENTORY .. ":Setup" then return {IsValid = function() return true end} end
+        if path == CLICKED or path == CHANGED or path == EQUIP or path == INVENTORY .. ":Setup" then return {IsValid = function() return true end} end
     end
     function LoadAsset(path) return nil end
     function StaticConstructObject(class, outer, name)
@@ -512,6 +535,59 @@ do
     -- a screen already there at the load pass: the same
     local w3 = screen(); local M3 = load({missing = {[CLICKED] = true}, windows = {w3}}); advance(1000)
     check(logged("no function " .. CLICKED .. " to hook; that part is off") == 1, "load pass with a screen: off")
+end
+
+-- 15. right-click on an ammo stack of the grid (the game tried to equip it): it is picked up and put on the ammo slot
+do
+    local function fresh(o)
+        local M = load(); local w = screen(); open(M, w)
+        lift.model, lift.held, lift.swapHands = true, nil, o == nil or o.swapHands
+        for i = 0, common:Num() - 1 do common.slots[i].item, common.slots[i].StackCount = nil, 0 end
+        return M, w
+    end
+    local function rclick(b) hooks[EQUIP]({get = function() return b end}); advance(10) end
+    check(hooks[EQUIP] ~= nil, "the right-click hook is installed")
+    -- into an empty ammo slot
+    local M, w = fresh()
+    common.slots[7].item, common.slots[7].StackCount = "Arrow", 20
+    rclick(w.gridButtons[7])
+    check(common.slots[0].item == "Arrow" and common.slots[0].StackCount == 20 and not common.slots[7].item and not lift.held, "moved into the empty slot")
+    check(logged("Ammo slot: right-click put Arrow x20 from Common slot 7 into the ammo slot (it held empty)") == 1, "move line")
+    -- the same ammo merges
+    M, w = fresh()
+    common.slots[0].item, common.slots[0].StackCount = "Arrow", 5
+    common.slots[3].item, common.slots[3].StackCount = "Arrow", 4
+    rclick(w.gridButtons[3])
+    check(common.slots[0].StackCount == 9 and not common.slots[3].item and not lift.held, "merged")
+    -- other ammo: the game hands the old stack back, it goes where the clicked one was
+    M, w = fresh()
+    common.slots[0].item, common.slots[0].StackCount = "Arrow", 5
+    common.slots[4].item, common.slots[4].StackCount = "PistolBullet", 30
+    rclick(w.gridButtons[4])
+    check(common.slots[0].item == "PistolBullet" and common.slots[4].item == "Arrow" and common.slots[4].StackCount == 5 and not lift.held, "swapped")
+    check(logged("that went to slot 4") == 1, "swap line")
+    -- a game that swaps without handing back: no third click
+    M, w = fresh({swapHands = false})
+    common.slots[0].item, common.slots[0].StackCount = "Arrow", 5
+    common.slots[4].item, common.slots[4].StackCount = "PistolBullet", 30
+    rclick(w.gridButtons[4])
+    check(#w.selected == 2 and common.slots[0].item == "PistolBullet", "two clicks when nothing comes back")
+    -- not ammo, the ammo slot itself, a key item, an empty slot, something already held: nothing
+    M, w = fresh()
+    common.slots[5].item, common.slots[5].StackCount = "Wood", 10
+    rclick(w.gridButtons[5]); check(#w.selected == 0 and common.slots[5].item == "Wood", "not ammo: left alone")
+    common.slots[0].item = "Arrow"; common.slots[0].StackCount = 1
+    rclick(w.gridButtons[0]); rclick(M.button(w)); check(#w.selected == 0, "the ammo slot itself: left alone")
+    essential.slots[0].item = "Arrow"
+    rclick(w.essentialButton); check(#w.selected == 0, "a key item slot: left alone"); essential.slots[0].item = nil
+    rclick(w.gridButtons[9]); check(#w.selected == 0, "an empty slot: left alone")
+    common.slots[6].item, common.slots[6].StackCount = "Arrow", 2
+    lift.held = {"Stone", 1}
+    rclick(w.gridButtons[6]); check(#w.selected == 0 and logged("while an item is held; left alone") == 1, "something held: left alone")
+    -- no screen of ours shown: nothing
+    lift.held = nil; w.vis = 1
+    rclick(w.gridButtons[6]); check(#w.selected == 0, "no visible equipment screen: nothing")
+    lift.model = nil
 end
 
 -- 14. a screen that exists when the mod loads is found by the load pass

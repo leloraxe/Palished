@@ -12,6 +12,7 @@
 local INVENTORY = "/Game/Pal/Blueprint/UI/UserInterface/MainMenu/InventoryEquipment/WBP_InventoryEquipment.WBP_InventoryEquipment_C"
 local CLASS = "WBP_InventoryEquipment_C"
 local CLICKED = "/Game/Pal/Blueprint/UI/Thumbnails/Item/Base/WBP_PalItemSlotButtonBase.WBP_PalItemSlotButtonBase_C:OnClicked_Internal"
+local EQUIP = "/Game/Pal/Blueprint/UI/Thumbnails/Item/Base/WBP_PalItemSlotButtonBase.WBP_PalItemSlotButtonBase_C:TryEquipSlot"
 local CHANGED = "/Script/Pal.PalPlayerInventoryData:OnUpdateInventoryContainer"
 local TEXTS = "/Game/Pal/DataTable/Text/DT_UI_Common_Text_Common.DT_UI_Common_Text_Common"
 local KEY = "COMMON_ITEMTYPE_A_Ammo" -- the game's word for ammo ("Ammo" in English), the item type's own name
@@ -328,6 +329,64 @@ local function choose(entry)
     log("Ammo slot: click on the ammo slot, SelectItemSlot(Common slot " .. entry.index .. ", 0) called")
 end
 
+-- Right-click on an ammo stack of the grid (PK, 6 Dec 2026: "when i right click on a piece of armor, it snap to the
+-- slot, could the same be done for the ammos?"). A right-click on a grid item asks the game to equip it
+-- (WBP_PalItemSlotButtonBase:TryEquipSlot); ammo has no equipment slot, so the game does nothing with it. We then do
+-- what the player's hands would do, through the same call as a click: pick the stack up (SelectItemSlot on its slot),
+-- put it down on the ammo slot (SelectItemSlot there; the same ammo merges), and when the game hands back what the ammo
+-- slot held (other ammo), put that down where the clicked stack was. Nothing is moved by any other call.
+local AMMO = 7 -- EPalItemTypeA::Ammo
+local function lifted(window)
+    local hud = StaticFindObject(UTILITY):GetHUDService(window)
+    local model = valid(hud) and hud:GetLiftSlotModel()
+    return valid(model) and model:IsLift() == true
+end
+local function isAmmo(window, slot)
+    local data = StaticFindObject(UTILITY):GetItemIDManager(window):GetStaticItemData(slot:GetItemId().StaticId)
+    return valid(data) and data.TypeA == AMMO
+end
+-- The visible equipment screen we built, if any (the grid's right-click happens there).
+local function shown()
+    for _, entry in pairs(windows) do
+        if valid(entry.window) and valid(entry.button) and entry.window:IsVisible() then return entry end
+    end
+end
+local function snap(button)
+    local entry = shown()
+    if not entry or not valid(button) or ours(button) then return end
+    local widget = button.MyItemSlotWidget
+    local from = valid(widget) and widget.targetSlot
+    if not valid(from) or from:IsEmpty() then return end
+    local window = entry.window
+    local target = commonSlot(window, entry.index)
+    if not target or target:GetAddress() == from:GetAddress() then return end
+    -- only a stack of the player's own Common container (not a chest's, not the key items)
+    local index = from.SlotIndex
+    local same = type(index) == "number" and commonSlot(window, index)
+    if not same or same:GetAddress() ~= from:GetAddress() then return end
+    if not isAmmo(window, from) then return end
+    if lifted(window) then log("Ammo slot: right-click on ammo while an item is held; left alone") return end
+    local what, held = describe(from), describe(target)
+    local model = window.Model.InventoryModel
+    model:SelectItemSlot(from:GetSlotId(), 0)
+    later(0, function() guarded(function()
+        if not valid(window) or not valid(from) or not valid(target) then return end
+        if not lifted(window) then
+            log("Ammo slot: right-click on " .. what .. " in Common slot " .. index .. ": the game did not pick it up; nothing moved")
+            return
+        end
+        model:SelectItemSlot(target:GetSlotId(), 0)
+        later(0, function() guarded(function()
+            if not valid(window) or not valid(from) then return end
+            local back = lifted(window)
+            if back then model:SelectItemSlot(from:GetSlotId(), 0) end
+            log("Ammo slot: right-click put " .. what .. " from Common slot " .. index .. " into the ammo slot (it held "
+                .. held .. (back and "; that went to slot " .. index or "") .. ")"
+                .. (back and lifted(window) and "; something is still held" or ""))
+        end) end)
+    end) end)
+end
+
 -- screen: whether an equipment screen exists, so that the game's widget classes are loaded; a function missing before
 -- that is only not loaded yet, and is looked for again when a screen opens.
 local function installHooks(screen)
@@ -345,6 +404,10 @@ local function installHooks(screen)
     hook(CLICKED, function(context)
         local entry = ours(context:get())
         if entry then later(0, function() guarded(choose, entry) end) end
+    end)
+    hook(EQUIP, function(context) -- a right-click on a grid item: the game tried to equip it
+        local button = context:get()
+        later(0, function() guarded(snap, button) end)
     end)
     hook(INVENTORY .. ":Setup", function(context) -- the screen binds its slots and builds its list at each opening
         local window = context:get()
