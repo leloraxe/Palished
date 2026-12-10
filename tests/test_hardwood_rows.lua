@@ -47,6 +47,28 @@ local function run(ms)
     end
 end
 local function param(v) return {get = function() return v end} end
+-- The loader's own array, as UE4SS 3.0.1 (2281fa31, LuaTArray.cpp) hands a hook's array parameter: a userdata that is
+-- counted by `#` or GetArrayNum and walked by ForEach(place from 1, wrapped entry). It has no Num(): a key that is not
+-- one of its own methods is read as a place, and a name reads as place 0, "TArray index out of range." (PK's game,
+-- 9 Dec 2026). A place past the end would make the loader GROW the game's array: the fake refuses it.
+local loaders, rawtype = setmetatable({}, {__mode = "k"}), type
+function type(v) return loaders[v] and "userdata" or rawtype(v) end
+local function tarray(items)
+    local methods = {
+        GetArrayNum = function() return #items end,
+        IsValid = function() return true end,
+        ForEach = function(_, fn) for i = 1, #items do fn(i, param(items[i])) end end,
+    }
+    local a = setmetatable({}, {__len = function() return #items end, __index = function(_, k)
+        if methods[k] then return methods[k] end
+        local place = math.tointeger(k) or 0
+        if place < 1 then error("TArray index out of range.") end
+        assert(place <= #items, "place " .. place .. " is past the " .. #items .. " entries: the loader would grow the game's array")
+        return items[place]
+    end})
+    loaders[a] = true
+    return a
+end
 local function out(v) local o = {value = v, sets = 0}; function o.get() return o.value end; function o.set(_, x) o.value = x; o.sets = o.sets + 1 end; return o end
 
 local link = {record = nil}
@@ -291,13 +313,15 @@ end
 local function details(tech, list, withStock)
     local arr = {}
     for _, m in ipairs(list) do arr[#arr + 1] = {StaticItemId = FName(m[1]), Num = m[2]} end
-    hooks[TECH .. ":SetDetails"].first({get = function() return tech end}, param(arr), param(withStock))
+    hooks[TECH .. ":SetDetails"].first({get = function() return tech end}, param(tarray(arr)), param(withStock)) -- a hook's array: the loader's own
 end
+local function errors() local t = {} for _, l in ipairs(logs) do if l:find("ERROR", 1, true) then t[#t + 1] = l end end return table.concat(t, " | ") end
 do
     world(); link.record = FEATURE; carried = 9; logs = {}
     local list = {{"Wood", 5}, {"None", 0}, {"Stone", 2}}
     local tech = techBox({Wood = 2, Stone = 2}, {1, 2})
     details(tech, list, true)
+    check(errors() == "", "the recipe's materials come as the loader's own array and are read without an error: " .. errors())
     local wood = tech.children[1]
     check(#wood.calls == 1 and wood.calls[1].name == "name:Wood" and wood.calls[1].num == 5 and wood.calls[1].stock == 5 and wood.calls[1].icon == "icon:Wood", "the wood row: shown as enough, with the game's own name and icon")
     check(#tech.children[2].calls == 0, "the stone row is the game's")

@@ -25,6 +25,28 @@ local function object(fields)
     end})
 end
 function FName(s) return {name = s, ToString = function() return s end} end
+-- The loader's own array (UE4SS 3.0.1, 2281fa31, LuaTArray.cpp): a userdata counted by `#` or GetArrayNum and walked by
+-- ForEach(place from 1, wrapped entry). It has no Num(): a key that is not one of its own methods is read as a place,
+-- and a name reads as place 0, "TArray index out of range." (PK's game, 9 Dec 2026, on the workbench rows). A place
+-- past the end would make the loader GROW the game's array: the fake refuses it.
+local loaders, rawtype = setmetatable({}, {__mode = "k"}), type
+function type(v) return loaders[v] and "userdata" or rawtype(v) end
+local function tarray(items)
+    local methods = {
+        GetArrayNum = function() return #items end,
+        IsValid = function() return true end,
+        ForEach = function(_, fn) for i = 1, #items do fn(i, {get = function() return items[i] end}) end end,
+    }
+    local a = setmetatable({}, {__len = function() return #items end, __index = function(_, k)
+        if methods[k] then return methods[k] end
+        local place = math.tointeger(k) or 0
+        if place < 1 then error("TArray index out of range.") end
+        assert(place <= #items, "place " .. place .. " is past the " .. #items .. " entries: the loader would grow the game's array")
+        return items[place]
+    end})
+    loaders[a] = true
+    return a
+end
 function StaticFindObject(path) if found[path] then return found[path] end; if loaded[path] then return object({}) end end
 function FindAllOf() return {} end
 function RegisterHook(path, first, second) assert(not hooks[path], "hooked twice: " .. path); hooks[path] = {first = first, second = second} end
@@ -69,7 +91,7 @@ local function scenario(o)
     for _, m in ipairs(S.recipe) do list[#list + 1] = {StaticItemId = FName(m[1]), Num = m[2]} end
     local model = object({
         CanStartProduction = function() return startState end,
-        ProductSettingModel = object({GetRequiredMaterialInfos = function(_, out, flag) assert(flag == false); out.RequiredMaterialInfos = list end}),
+        ProductSettingModel = object({GetRequiredMaterialInfos = function(_, out, flag) assert(flag == false); out.RequiredMaterialInfos = o.loaderArray and tarray(list) or list end}),
     })
     local tech = object({GetStockNum = function(_, name, with, out) assert(with == true); out.Stock = S.stock[name.name] or 0 end})
     local screen
@@ -140,6 +162,18 @@ do
     check(logged("pressing Start again") == 1 and logged("Start pressed again for recipe Recipe_Axe") == 1, "both lines")
     check(#requests == 1, "our own second press, seen by the hook, sent nothing more")
     run(5000); check(presses == 1 and #requests == 1 and #jobs == 0, "nothing further, no timer left")
+end
+
+-- The recipe's materials as the loader's own array instead of a plain table (which of the two the loader gives for an
+-- out array is not known from a game session): the same request goes out.
+do
+    link.record = FEATURE
+    local s = scenario({loaderArray = true}); fresh(); notices[WORKSPACE](s)
+    press(s)
+    check(logged("ERROR") == 0, "the loader's own array is read without an error: " .. table.concat(logs, " | "))
+    check(#requests == 1 and requests[1].what.SlotId == "slot1" and requests[1].what.Num == 3, "the same request for the 3 missing wood")
+    startState = 0; run(250); check(presses == 1, "and Start pressed again once")
+    run(5000); check(#jobs == 0, "no timer left")
 end
 
 -- two stacks, the second marker id differs

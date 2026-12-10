@@ -26,19 +26,12 @@ local POLL_MS, POLLS = 250, 12 -- the wait for the wood: 12 looks, a quarter sec
 local counter = 0 -- D of the marker id: grows for the whole session, never twice the same
 
 return function(api)
-    local valid, plain, log, once = api.valid, api.plain, api.log, api.once
+    local valid, plain, each, log, once = api.valid, api.plain, api.each, api.log, api.once
     local M = {classes = {WORKSPACE}, screen = WORKSPACE, hooks = {}}
     local waiting, pressing = false, false -- a conversion is under way / our own second press is running
     local generation = 0 -- grows at every map load: a wait of the old world stops before it touches its screen
 
     function M.forget() waiting, pressing = false, false; generation = generation + 1 end
-
-    -- Every entry of an out array (a plain table, or the loader's array).
-    local function each(list, fn)
-        if list == nil then return end
-        local n = type(list) == "table" and #list or list:Num()
-        for i = 1, n do fn(list[i]) end
-    end
 
     local function activated(screen)
         local ok, yes = pcall(function() return screen:IsActivated() end)

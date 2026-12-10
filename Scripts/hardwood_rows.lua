@@ -25,7 +25,7 @@ local MATERIALS = 4
 local DISABLED, HIDDEN, SHOWN = 4, 2, 4 -- ESlateVisibility: SelfHitTestInvisible, Hidden, SelfHitTestInvisible
 
 return function(api)
-    local valid, plain, log, once = api.valid, api.plain, api.log, api.once
+    local valid, plain, each, log, once = api.valid, api.plain, api.each, api.log, api.once
     local M = {classes = {INFO, TECH, TILE}, hooks = {}}
     local rows, running, phase, applying = {}, false, false, false
     local looks, said = {}, {}
@@ -36,11 +36,6 @@ return function(api)
     local function key(widget)
         local ok, address = pcall(function() return widget:GetAddress() end)
         return ok and tostring(address) or tostring(widget)
-    end
-    local function each(list, fn)
-        if list == nil then return end
-        local n = type(list) == "table" and #list or list:Num()
-        for i = 1, n do fn(list[i], i) end
     end
 
     -- The game's own name and icon of an item, read once per world (the craft rows need them to say "Wood" or "Hardwood").

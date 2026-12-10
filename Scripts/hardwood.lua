@@ -57,6 +57,20 @@ local function plain(x)
     return x
 end
 
+-- Every entry of an array the game hands over, in order. Two shapes come: a plain Lua table, or the loader's own array
+-- (a hook's array parameter). The loader's array is walked with its ForEach, as bed_count.lua walks the slots: it has
+-- no Num(), and a name it does not know is read as a place in the array, which fails with "TArray index out of range"
+-- (PK's game, 9 Dec 2026: list:Num() failed at each recipe a workbench showed). A place past its end would make the
+-- loader grow the game's array, so no place is asked for.
+local function each(list, fn)
+    if list == nil then return end
+    if type(list) == "table" then
+        for i = 1, #list do fn(list[i]) end
+    else
+        list:ForEach(function(_, entry) fn(plain(entry)) end)
+    end
+end
+
 -- How much hardwood the player carries himself (the menu's map counts the base's chests too, and the server turns only what
 -- he carries), or nil when the count cannot be read. `ctx` is any live widget.
 local function carried(ctx)
@@ -237,7 +251,7 @@ local function stockOf(tech, id) -- the count the workbench screen itself shows 
     if math.type(n) == "integer" then return n end
 end
 local api = {
-    valid = valid, plain = plain, log = log, once = once, guarded = guarded, carried = carried, covered = covered,
+    valid = valid, plain = plain, each = each, log = log, once = once, guarded = guarded, carried = carried, covered = covered,
     told = function() return told end,
     clock = function() return os.clock() end,
     stock = stockOf,
