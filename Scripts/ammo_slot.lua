@@ -34,6 +34,17 @@ local caption -- the title's text and where it came from, read once
 local built -- called with the screen when a section is made on it (the layout re-aligns then)
 
 local function valid(o) return o and o:IsValid() end
+-- A handle kept from an earlier moment is asked whether it is still its object before anything else is called on it.
+-- The game destroys the widgets of a closed screen and gives their memory to other objects; IsValid then says yes
+-- again for the old handle (JEU.md). PK's game, 9 Dec 2026: a kept list had become an object with no IsVisible, and
+-- later another had become a piece of the landscape and was walked as a list. So the class of a screen or a list is
+-- kept beside its handle, and an object of another class is no longer ours.
+local function classOf(object) return object:GetClass():GetAddress() end
+local function still(object, class)
+    if not (class and valid(object)) then return false end
+    local ok, now = pcall(classOf, object)
+    return ok and now == class
+end
 local function log(s) print("[Palished] " .. tostring(s) .. "\n") end
 local function once(s) if not said[s] then said[s] = true; log(s) end end
 local function child(panel, name)
@@ -248,7 +259,7 @@ local function hideList(list)
     if not slot then return end
     local key = list:GetAddress()
     local seen = lists[key]
-    if not seen or seen.list ~= list then seen = {list = list}; lists[key] = seen end
+    if not seen or seen.list ~= list then seen = {list = list, class = classOf(list)}; lists[key] = seen end
     local hidden, found = collapse(list, slot:GetAddress())
     local state = hidden > 0 and "hidden" or ("not in it (" .. found .. " list buttons)")
     if seen.state ~= state then
@@ -295,6 +306,7 @@ local function register(key, entry)
     local old = windows[key]
     if old and old.at and byButton[old.at] == old then byButton[old.at] = nil end
     entry.at = entry.button:GetAddress()
+    entry.class = classOf(entry.window)
     windows[key] = entry
     byButton[entry.at] = entry
 end
@@ -385,7 +397,7 @@ end
 -- The visible equipment screen we built, if any (the grid's right-click happens there).
 local function shown()
     for _, entry in pairs(windows) do
-        if valid(entry.window) and valid(entry.button) and entry.window:IsVisible() then return entry end
+        if still(entry.window, entry.class) and valid(entry.button) and entry.window:IsVisible() then return entry end
     end
 end
 local function snap(button)
@@ -465,7 +477,7 @@ local function installHooks(screen)
         later(200, function()
             pending = false
             for address, entry in pairs(windows) do
-                if valid(entry.window) then
+                if still(entry.window, entry.class) then
                     if entry.window:IsVisible() then guarded(refresh, entry) end
                 else
                     if entry.at and byButton[entry.at] == entry then byButton[entry.at] = nil end
@@ -473,7 +485,7 @@ local function installHooks(screen)
                 end
             end
             for address, seen in pairs(lists) do
-                if valid(seen.list) then
+                if still(seen.list, seen.class) then
                     if seen.list:IsVisible() then guarded(hideList, seen.list) end
                 else lists[address] = nil end
             end

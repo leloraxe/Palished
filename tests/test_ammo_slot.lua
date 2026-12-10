@@ -42,7 +42,29 @@ function Methods.HasAnyFlags(o, mask) assert(math.type(mask) == "integer"); retu
 function Methods.GetVisibility(o) return o.vis end
 function Methods.SetVisibility(o, v) o.vis = v; o.writes[#o.writes + 1] = "SetVisibility" end
 function Methods.IsVisible(o) return o.vis ~= 1 and o.vis ~= 2 end
-function Methods.GetClass(o) return {kind = o.kind, IsValid = function() return true end} end
+local classes = {} -- one class object per kind, at its own address
+function Methods.GetClass(o)
+    local c = classes[o.kind]
+    if not c then
+        nextAddress = nextAddress + 16
+        c = {kind = o.kind, address = nextAddress, IsValid = function() return true end, GetAddress = function(self) return self.address end}
+        classes[o.kind] = c
+    end
+    return c
+end
+-- The game destroyed `o` and gave its memory to another object: the handle is the same and IsValid says yes again
+-- (JEU.md), but it is an object of another class that answers only what `has` holds. Every other name asked of it is
+-- kept in o.asked: a call on such an object is what failed in PK's game on 9 Dec 2026.
+local function reuse(o, has)
+    local address = o.address
+    for k in pairs(o) do o[k] = nil end
+    o.kind, o.address, o.alive, o.asked = "Reused", address, true, {}
+    setmetatable(o, {__index = function(t, k)
+        if k == "IsValid" or k == "GetAddress" or k == "GetClass" then return Methods[k] end
+        t.asked[#t.asked + 1] = k
+        return has[k]
+    end})
+end
 function Methods.GetChildrenCount(o) return #(o.children or {}) end
 function Methods.GetChildAt(o, i) return (o.children or {})[i + 1] end
 function Methods.SetBrush(o, b) o.Brush = b end
@@ -633,6 +655,51 @@ do
     local M2, link2 = load({record = false}); local c2 = screen(); advance(1000)
     hooks[LIST .. ":Setup"]({get = function() return c2.WBP_PalPlayerInventoryScrollList end}); advance(200)
     check(c2.gridButtons[0].vis ~= 1, "no record: the chest's list stays as the game made it")
+end
+
+-- 17. a kept handle whose object the game destroyed, its memory given to another object (IsValid says yes again):
+--     nothing is called on it, and the other lists and screens are served as before.
+--     PK's game, 9 Dec 2026: "attempt to call a TrivialObject value (method 'IsVisible')" at a container change, and
+--     later "Common slot 0 in an inventory list of PL_MainWorld5_HLOD0_Landscape_...: not in it (0 list buttons)".
+do
+    local function chests()
+        local M = load(); advance(1000)
+        local a, b = screen(), screen({id = 2})
+        -- each chest is opened and its list settled (the passes 0 and 100 ms after Setup are done) long before it is closed
+        for _, c in ipairs({a, b}) do hooks[LIST .. ":Setup"]({get = function() return c.WBP_PalPlayerInventoryScrollList end}); advance(200) end
+        check(a.gridButtons[0].vis == 1 and b.gridButtons[0].vis == 1, "two chests' lists: slot 0 hidden in both")
+        return a.WBP_PalPlayerInventoryScrollList, b
+    end
+    local function change()
+        local ok, err = pcall(function() hooks[CHANGED]({}); advance(200) end)
+        check(ok, "a container change raises nothing: " .. tostring(err))
+    end
+    -- the first chest's list is now an object with no IsVisible function
+    local gone, b = chests()
+    reuse(gone, {IsVisible = setmetatable({}, {__name = "TrivialObject"})})
+    b.gridButtons[0].vis = 0
+    change()
+    check(#gone.asked == 0, "nothing is called on an object that is no longer the list: " .. table.concat(gone.asked, ", "))
+    check(b.gridButtons[0].vis == 1, "the other chest's list is still hidden again after a container change")
+    -- the first chest's list is now a visible piece of the landscape
+    gone, b = chests()
+    local lines = #logs
+    reuse(gone, {IsVisible = function() return true end, HasAnyFlags = function() return false end, IsA = function() return false end,
+        GetOuter = function() return new("Block", "PL_MainWorld5_HLOD0_Landscape") end})
+    b.gridButtons[0].vis = 0
+    change()
+    check(#gone.asked == 0, "nothing is called on a visible object that is no longer the list: " .. table.concat(gone.asked, ", "))
+    check(#logs == lines, "and nothing is said about it: " .. tostring(logs[#logs]))
+    check(b.gridButtons[0].vis == 1, "the other chest's list is still hidden again")
+    gone.asked = {}; change(); check(#gone.asked == 0, "the handle is forgotten: not even looked at on the next change")
+    -- an equipment screen of ours is now another object: not refreshed, not taken for the visible screen of a right-click
+    local M = load(); local w = screen(); open(M, w)
+    local w2 = screen({id = 2}); open(M, w2)
+    reuse(w, {IsVisible = function() return true end})
+    change()
+    check(#w.asked == 0, "nothing is called on an object that is no longer the equipment screen: " .. table.concat(w.asked, ", "))
+    local ok, err = pcall(function() hooks[EQUIP]({get = function() return w2.gridButtons[5] end}); advance(10) end)
+    check(ok and #w.asked == 0 and logged("ERROR") == 0, "a right-click looks for the visible screen without calling it: " .. tostring(err) .. " " .. table.concat(w.asked, ", "))
 end
 
 -- 14. a screen that exists when the mod loads is found by the load pass
