@@ -163,5 +163,10 @@ to = boxSlot()
 P.copySlot(look, to, true)
 check(table.concat(to.calls, ",") == "Padding,HorizontalAlignment,VerticalAlignment,Size" and to.Size == look.Size, "copySlot: the size too when asked")
 
+-- the version is written once, here; the packaging script reads it from this file for the zip's name
+check(type(P.VERSION) == "string" and P.VERSION:match("^%d+%.%d+%.%d+") ~= nil, "VERSION: a version number")
+local package = assert(io.open(root .. "tools/package.py")):read("a")
+check(package:find("M\\.VERSION", 1, true) and not package:find("Palished-%d"), "package.py reads VERSION, no version of its own")
+
 print = realprint
 print("test_palished: " .. checks .. " checks passed")

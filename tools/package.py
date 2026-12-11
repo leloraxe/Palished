@@ -1,10 +1,15 @@
 from pathlib import Path
 import hashlib
+import re
 import zipfile
 root=Path(__file__).resolve().parents[1]
 files=['config.lua','Scripts/main.lua','Scripts/settings.lua','Scripts/durability.lua','Scripts/equipment_layout.lua','Scripts/unarmed.lua','Scripts/craft_ring.lua','Scripts/craft_time.lua',
-       'Scripts/supply_markers.lua','Scripts/boss_markers.lua','Scripts/bed_count.lua','Scripts/collection_count.lua','Scripts/config_file.lua','Scripts/settings_tab.lua','Scripts/ammo_slot.lua','Scripts/hold_repair.lua','Scripts/hardwood.lua','Scripts/hardwood_craft.lua','Scripts/hardwood_rows.lua','Scripts/palished.lua','Scripts/palatable_link.lua','Scripts/palatable_wire.lua','Icons/supply-crate.png','Icons/supply-meteorite.png','Icons/collection-note.png','Pictures/settings-hud.png','Pictures/settings-compass.png','Pictures/settings-effigies-all.png','Pictures/settings-effigies-off.png','Pictures/settings-effigies-compact.png','enabled.txt','INSTALL.txt','LICENSE.txt']
-out=root/'build/Palished-1.4.0-beta.zip'
+       'Scripts/supply_markers.lua','Scripts/boss_markers.lua','Scripts/bed_count.lua','Scripts/collection_count.lua','Scripts/config_file.lua','Scripts/settings_tab.lua','Scripts/mods_tab.lua','Scripts/ammo_slot.lua','Scripts/hold_repair.lua','Scripts/hardwood.lua','Scripts/hardwood_craft.lua','Scripts/hardwood_rows.lua','Scripts/palished.lua','Scripts/palatable_link.lua','Scripts/palatable_wire.lua','Icons/supply-crate.png','Icons/supply-meteorite.png','Icons/collection-note.png','Pictures/settings-hud.png','Pictures/settings-compass.png','Pictures/settings-effigies-all.png','Pictures/settings-effigies-off.png','Pictures/settings-effigies-compact.png','enabled.txt','INSTALL.txt','LICENSE.txt']
+# the version is written once, in Scripts/palished.lua; no version, no zip
+found=re.search(r'^M\.VERSION\s*=\s*"([^"]+)"',(root/'Scripts/palished.lua').read_text(),re.M)
+if not found: raise SystemExit('package.py: no M.VERSION in Scripts/palished.lua')
+version=found.group(1)
+out=root/f'build/Palished-{version}.zip'
 out.parent.mkdir(exist_ok=True)
 with zipfile.ZipFile(out,'w',zipfile.ZIP_DEFLATED) as z:
     for name in files:
