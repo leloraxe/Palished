@@ -6,15 +6,16 @@
 -- Nocturnal flag, read with the game's GetNocturnal; in DT_PalMonsterParameter that flag is on every Dark Pal and on
 -- no other; PK, 2026-11-28: "dark = No sleep"). After the game's "Set Pal Slots", this writes "beds/Pals that sleep",
 -- and takes the red and the warning away when the beds are enough.
--- Writes only those two widgets of the panel, and only when the base has a Pal that never sleeps.
-local helpers = require("UEHelpers")
+-- The write is the game's own function, "Set Camp Pal and Bed Num" (nowPalNum, maxPalNum, BedNum: three integers), called
+-- with the Pals that sleep: it picks the text, the font material and the warning by the game's own rule, so no material
+-- is looked up here. It also writes the panel's Pals count, which is put back.
+-- Only when the base has a Pal that never sleeps.
 local PATH = "/Game/Pal/Blueprint/UI/UserInterface/IngameMenu/Task/WBP_IngameMenu_Task_Simple.WBP_IngameMenu_Task_Simple_C"
 local HOOK = PATH .. ":Set Pal Slots"
-local WHITE = "/Game/Pal/Material/UI/Fontcolor/MI_UI_Color_White_01.MI_UI_Color_White_01" -- the panel's own "enough"
 local UTILITY = "/Script/Pal.Default__PalUtility"
-local COLLAPSED = 1
+local SET = "Set Camp Pal and Bed Num"
 
-local hooked, failure, last, white, database = false, nil, nil, nil, nil
+local hooked, failure, last, database = false, nil, nil
 local told = {} -- character id -> true once its line is in the log
 local night = {} -- character id -> its species' Nocturnal flag
 local function valid(o) return o and o:IsValid() end
@@ -51,25 +52,24 @@ local function count(slots, context)
     return all, awake
 end
 
-local function rewrite(panel, slots, beds)
+local function rewrite(panel, slots, max, beds)
     local all, awake = count(slots, panel)
     if awake == 0 then return end -- the game's count is already right
     local sleepers = all - awake
-    panel.Text_BedNum:SetText(helpers.GetKismetTextLibrary():Conv_StringToText(beds .. "/" .. sleepers))
-    if sleepers <= beds then
-        if not valid(white) then white = StaticFindObject(WHITE) end
-        if valid(white) then panel.Text_BedNum:SetFontMaterial(white) end
-        panel.Text_BedInsufficient:SetVisibility(COLLAPSED)
-    end
+    -- The game's function counts the Pals shown in the top line too: that text is kept and put back.
+    local pals = panel.Text_PalNum:GetText()
+    local ok, err = pcall(function() panel[SET](panel, sleepers, max, beds) end)
+    panel.Text_PalNum:SetText(pals)
+    if not ok then error(err, 0) end
     local line = beds .. "/" .. sleepers .. " (" .. awake .. " of " .. all .. " Pals never sleep)"
     if line ~= last then last = line; log("Beds: " .. line) end
 end
 
-local function after(context, slots, _, beds)
+local function after(context, slots, max, beds)
     local ok, err = pcall(function()
         local panel = context:get()
         if not valid(panel) then return end
-        rewrite(panel, slots:get(), beds:get())
+        rewrite(panel, slots:get(), max:get(), beds:get())
     end)
     if not ok and failure ~= tostring(err) then
         failure = tostring(err)
@@ -78,7 +78,7 @@ local function after(context, slots, _, beds)
 end
 
 return function(later)
-    RegisterLoadMapPreHook(function() white, database = nil, nil end) -- handles of the world being left (JEU.md)
+    RegisterLoadMapPreHook(function() database = nil end) -- the handle of the world being left (JEU.md)
     local tries = 0
     local function hook()
         -- RegisterHook looks the function up itself (a Blueprint function exists only after its package has loaded) and
