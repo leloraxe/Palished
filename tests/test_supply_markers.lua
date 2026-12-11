@@ -4,6 +4,7 @@
 -- is never written. A world map icon is judged the same way, from its LocationID and its location point.
 -- The pictures are the real files of Icons/, opened from the script's own path.
 local root=arg[1] or './'
+package.path=root..'Scripts/?.lua;'..package.path -- palished.lua, which the module shares
 local realprint,realopen=print,io.open
 local PATHFILE=root..'Scripts/supply_markers.lua'
 local SRC=assert(realopen(PATHFILE)):read('a')

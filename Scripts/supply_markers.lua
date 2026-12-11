@@ -9,6 +9,8 @@
 -- Pictures: Icons/supply-crate.png and Icons/supply-meteorite.png, rendered from the game's own models
 -- (SM_supplyBox_A, SM_Meteor), loaded with the engine's ImportFileAsTexture2D. Without them the crate
 -- falls back to the game's box (T_icon_compass_02) and the meteorite keeps the game's meteor.
+local Palished = require("palished")
+local valid, live, same, log = Palished.valid, Palished.live, Palished.same, Palished.log
 local MARKERS = { -- path, short class name for the load pass, where the marker is shown
     {"/Game/Pal/Blueprint/UI/UserInterface/InGame/Compass/WBP_IngameCompass_Supply.WBP_IngameCompass_Supply_C", "WBP_IngameCompass_Supply_C", "compass"},
     {"/Game/Pal/Blueprint/UI/UserInterface/Map/WBP_Map_IconSupply.WBP_Map_IconSupply_C", "WBP_Map_IconSupply_C", "map"},
@@ -28,7 +30,6 @@ local UTILITY = "/Script/Pal.Default__PalUtility"
 local COMPASS_SETUP = "/Game/Pal/Blueprint/UI/UserInterface/InGame/Compass/WBP_IngameCompass_Supply.WBP_IngameCompass_Supply_C:SetupTexture"
 local MAP_SETUP = "/Game/Pal/Blueprint/UI/WorldMap/IconWidgets/WBP_WorldMap_IconBase_NoDesign.WBP_WorldMap_IconBase_NoDesign_C:Setup"
 local BOX = "/Game/Pal/Texture/UI/InGame/T_icon_compass_02.T_icon_compass_02"
-local RENDERING = "/Script/Engine.Default__KismetRenderingLibrary"
 local FILES = {crate="supply-crate.png", meteor="supply-meteorite.png"}
 local RADIUS = 1500 -- cm, flat distance from the marker to what fell there
 
@@ -38,9 +39,6 @@ local pictures = {} -- kind -> {tex=texture, file=path} or {file=false} once abs
 local unreadable = false -- a map icon's place could not be read: said once
 local unplaced = false -- a compass marker's place could not be read at its setup: said once
 local utility
-local function valid(o) return o and o:IsValid() end
-local function live(o) return valid(o) and not o:HasAnyFlags(0x30) end -- not a class default or archetype
-local function log(s) print("[Palished] " .. tostring(s) .. "\n") end
 -- A dead entry goes before anything is added: an address freed by the engine can come back as a new object.
 local function prune(list)
     for i = #list, 1, -1 do
@@ -58,7 +56,7 @@ local function remember(list, o, kind, how)
     list[#list + 1] = {o=o, key=key, kind=kind, how=how}
 end
 local function blank(g) return g.A == 0 and g.B == 0 and g.C == 0 and g.D == 0 end
-local function same(a, b) return a.A == b.A and a.B == b.B and a.C == b.C and a.D == b.D end
+local function sameId(a, b) return a.A == b.A and a.B == b.B and a.C == b.C and a.D == b.D end
 local function near(a, b)
     local dx, dy = a.X - b.X, a.Y - b.Y
     return dx * dx + dy * dy <= RADIUS * RADIUS
@@ -103,7 +101,7 @@ local function kindOf(entry)
     local id, at = whereIs(entry)
     if id and not blank(id) then
         for _, model in ipairs(models) do
-            if same(model.o.LocationId, id) then return "crate" end
+            if sameId(model.o.LocationId, id) then return "crate" end
         end
     end
     if not at or (at.X == 0 and at.Y == 0) then return nil end
@@ -113,30 +111,16 @@ local function kindOf(entry)
     end
 end
 
--- The mod's folder, from this script's own path (…/Palished/Scripts/supply_markers.lua).
-local function iconFile(kind)
-    local source = debug.getinfo(1, "S").source:gsub("^@", "")
-    local root, sep = source:match("^(.*)([/\\])[Ss]cripts[/\\][^/\\]+$")
-    if not root then return nil end
-    return root .. sep .. "Icons" .. sep .. FILES[kind]
-end
 local function picture(kind, context)
     local p = pictures[kind]
     if p and valid(p.tex) then return p.tex end
     if p and p.file == false then return nil end -- absent or refused once: not asked again this session
-    local file = p and p.file or iconFile(kind)
-    local f = file and io.open(file, "rb")
-    if not f then
+    local file = p and p.file or Palished.modFile("Icons", FILES[kind])
+    local tex, why = Palished.importPng(context, file)
+    if not tex then
         pictures[kind] = {file=false}
-        log("Compass: " .. FILES[kind] .. " not found next to the scripts (" .. tostring(file) .. ")")
-        return nil
-    end
-    f:close()
-    local lib = StaticFindObject(RENDERING)
-    local tex = valid(lib) and lib:ImportFileAsTexture2D(context, file)
-    if not valid(tex) then
-        pictures[kind] = {file=false}
-        log("Compass: the engine refused " .. file)
+        log("Compass: " .. (why == "absent" and FILES[kind] .. " not found next to the scripts (" .. tostring(file) .. ")"
+            or "the engine refused " .. file))
         return nil
     end
     if not p then log("Compass: picture loaded " .. file) end
@@ -171,7 +155,7 @@ local function paint(entry, kind)
     local tex = texture(kind, icon)
     if not tex then return end
     local current = image.Brush.ResourceObject
-    if painted[key] == kind and valid(current) and current:GetAddress() == tex:GetAddress() then return end
+    if painted[key] == kind and same(current, tex) then return end
     image:SetBrushFromTexture(tex, false) -- keep the native icon size and tint
     if painted[key] ~= kind then log(LINES[entry.how][kind]) end
     painted[key] = kind
