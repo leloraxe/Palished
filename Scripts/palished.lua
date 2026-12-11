@@ -1,6 +1,6 @@
 -- What every Palished module would otherwise copy: validity, the log, object flags, the numbers of ESlateVisibility,
--- the game's minimum font size, the mod's folder and the import of a picture. Plain helpers only: no hook, no timer,
--- and nothing kept from a world. Each module keeps its own failure guard, its caches and what it forgets at a map load.
+-- the game's minimum font size, the mod's folder and the import of a picture, and the guarded game-thread timer.
+-- Plain helpers only: no hook of its own, and nothing kept from a world. Each module keeps its own failure guard, its caches and what it forgets at a map load.
 local RENDERING = "/Script/Engine.Default__KismetRenderingLibrary"
 local UTILITY = "/Script/Pal.Default__PalUtility"
 local M = {}
@@ -21,6 +21,16 @@ function M.log(s) print("[Palished] " .. tostring(s) .. "\n") end
 function M.logger()
     local said = {}
     return M.log, function(s) if not said[s] then said[s] = true; M.log(s) end end
+end
+
+-- A call that may fail, which logs its error instead of letting it out.
+function M.safe(fn)
+    local ok, err = pcall(fn)
+    if not ok then M.log("ERROR " .. tostring(err)) end
+end
+-- A game-thread timer whose callback is guarded by safe.
+function M.later(ms, fn)
+    ExecuteInGameThreadWithDelay(ms, function() M.safe(fn) end)
 end
 
 -- A child of a panel, by name (a widget that is not a variable of its screen).

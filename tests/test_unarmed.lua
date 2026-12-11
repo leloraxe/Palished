@@ -149,4 +149,14 @@ do
     for i=1,20 do notify(obj('late menu '..i));for _,job in ipairs(jobs) do job() end end
     assert(not hook and registers-before<=6,'bounded tries, got '..(registers-before))
 end
+-- a delayed pass that fails is logged by the shared guarded timer, not thrown into the game thread
+do
+    local said,realprint={},print
+    print=function(line)said[#said+1]=line end
+    local broken=obj('broken menu');function broken:IsValid()error('boom',0) end
+    notify(broken)
+    local ok=pcall(jobs[#jobs])
+    print=realprint
+    assert(ok and said[1]=='[Palished] ERROR boom\n','a failing delayed pass is logged, got '..tostring(said[1]))
+end
 print('PASS: native fist/localized label, explicit selection, riding/sphere exclusion, real-weapon ownership, lifecycle and no repeated writes/scans')

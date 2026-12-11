@@ -44,6 +44,23 @@ again("a")
 check(#printed == 3 and printed[1] == "[Palished] a\n" and printed[2] == "[Palished] b\n" and printed[3] == "[Palished] a\n",
     "each module keeps the lines it said")
 
+-- the guarded call and the guarded timer
+printed = {}
+local ran = 0
+P.safe(function() ran = ran + 1 end)
+check(ran == 1 and #printed == 0, "a call that works says nothing")
+P.safe(function() error("boom", 0) end)
+check(#printed == 1 and printed[1] == "[Palished] ERROR boom\n", "a failing call is logged, not thrown")
+local timers = {}
+function ExecuteInGameThreadWithDelay(ms, fn) timers[#timers + 1] = {ms = ms, fn = fn} end
+printed = {}
+P.later(250, function() ran = ran + 1 end)
+P.later(5, function() error("late", 0) end)
+check(#timers == 2 and timers[1].ms == 250 and timers[2].ms == 5 and ran == 1, "the timer is the game thread's, delay kept")
+timers[1].fn(); timers[2].fn()
+check(ran == 2 and #printed == 1 and printed[1] == "[Palished] ERROR late\n", "a timer callback runs guarded")
+ExecuteInGameThreadWithDelay = nil
+
 -- child
 local function panel(names)
     local p = object()

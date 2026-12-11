@@ -3,6 +3,7 @@ local helpers = require("UEHelpers")
 local unarmed = require("unarmed")
 local Palished = require("palished")
 local valid, live, same, log, Visibility = Palished.valid, Palished.live, Palished.same, Palished.log, Palished.Visibility
+local later = Palished.later
 local settings = require("settings") -- durabilityBar, unarmedTile
 local CLASS = "WBP_Ingame_PlayerGauge_Separated_C"
 local PATH = "/Game/Pal/Blueprint/UI/UserInterface/InGame/PlayerGauge/WBP_Ingame_PlayerGauge_Separated.WBP_Ingame_PlayerGauge_Separated_C"
@@ -120,10 +121,10 @@ RegisterLoadMapPreHook(function() state.hud,state.bar,state.text,state.last,stat
 NotifyOnNewObject(PATH,function(hud)
     -- The class exists once its first HUD does: the hook goes in now, before that HUD's first call.
     pcall(installHook)
-    ExecuteInGameThreadWithDelay(500,function()installHook();adopt(hud)end)
+    later(500,function()installHook();adopt(hud)end)
 end)
 -- A mod loaded in the middle of a game finds the HUD that already exists (one second after load: see main.lua).
-ExecuteInGameThreadWithDelay(1000,function()
+later(1000,function()
     installHook()
     for _,hud in ipairs(FindAllOf(CLASS) or {}) do adopt(hud) end
 end)

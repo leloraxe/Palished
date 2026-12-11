@@ -5,6 +5,7 @@ local UEHelpers = require("UEHelpers")
 local settings = require("settings")
 local Palished = require("palished")
 local valid, live, log, Visibility = Palished.valid, Palished.live, Palished.log, Palished.Visibility
+local safe, later = Palished.safe, Palished.later
 local CLASS = "WBP_RepairEquipment_C"
 local PATH = "/Game/Pal/Blueprint/UI/Repair/WBP_RepairEquipment.WBP_RepairEquipment_C"
 local SINGLE = "BndEvt__WBP_RepairEquipment_WBP_IngameMenu_Repair_K2Node_ComponentBoundEvent_2_OnClickedRepairButton__DelegateSignature"
@@ -12,13 +13,6 @@ local ALL = "BndEvt__WBP_RepairEquipment_WBP_IngameMenu_Repair_K2Node_ComponentB
 local hooked = {}
 local pending, cooldown = nil, false
 local seen = false -- a repair window was announced, and no search since has found them all gone
-local function safe(fn)
-    local ok, err = pcall(fn)
-    if not ok then log("ERROR " .. tostring(err)) end
-end
-local function later(ms, fn)
-    ExecuteInGameThreadWithDelay(ms, function() safe(fn) end)
-end
 
 -- The repair-all label is not a reflected variable in this game build.
 -- Walk only that button's small widget tree, never all text objects in the game.

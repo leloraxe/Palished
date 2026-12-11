@@ -3,6 +3,7 @@
 -- loading and special actions can also leave the weapon tile empty).
 local Palished=require("palished")
 local valid,live,same,Visibility=Palished.valid,Palished.live,Palished.same,Palished.Visibility
+local later=Palished.later
 local U = {}
 local path='/Game/Pal/Blueprint/UI/UserInterface/InGame/PlayerGauge/WBP_Ingame_WeaponChange.WBP_Ingame_WeaponChange_C'
 local menu,painted
@@ -71,12 +72,12 @@ NotifyOnNewObject(path,function(candidate)
     pcall(installHook)
     -- Creation notifications can precede widget initialization. Read its flags
     -- after construction, on the game thread, as the other HUD modules do.
-    ExecuteInGameThreadWithDelay(100,function()
+    later(100,function()
         adopt(candidate);installHook()
     end)
 end)
 -- A mod loaded in the middle of a game finds the menu that already exists (one second after load: see main.lua).
-ExecuteInGameThreadWithDelay(1000,function()
+later(1000,function()
     installHook()
     for _,candidate in ipairs(FindAllOf('WBP_Ingame_WeaponChange_C') or {}) do adopt(candidate) end
 end)
