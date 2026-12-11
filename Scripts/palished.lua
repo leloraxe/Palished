@@ -1,0 +1,64 @@
+-- What every Palished module would otherwise copy: validity, the log, object flags, the numbers of ESlateVisibility,
+-- the game's minimum font size, the mod's folder and the import of a picture. Plain helpers only: no hook, no timer,
+-- and nothing kept from a world. Each module keeps its own failure guard, its caches and what it forgets at a map load.
+local RENDERING = "/Script/Engine.Default__KismetRenderingLibrary"
+local UTILITY = "/Script/Pal.Default__PalUtility"
+local M = {}
+
+-- ESlateVisibility, as the engine takes it in SetVisibility and gives it from GetVisibility.
+M.Visibility = {Visible = 0, Collapsed = 1, Hidden = 2, HitTestInvisible = 3, SelfHitTestInvisible = 4}
+
+local function valid(o) return o and o:IsValid() end
+M.valid = valid
+-- A real object of the game: not a class default object (0x10) nor an archetype (0x20), which the game's screens are
+-- also announced for.
+function M.live(o) return valid(o) and not o:HasAnyFlags(0x30) end
+-- The same object, by address: two handles can name one object.
+function M.same(a, b) return valid(a) and valid(b) and a:GetAddress() == b:GetAddress() end
+
+function M.log(s) print("[Palished] " .. tostring(s) .. "\n") end
+-- A log function and a once-only one of a module, which keeps the lines it said.
+function M.logger()
+    local said = {}
+    return M.log, function(s) if not said[s] then said[s] = true; M.log(s) end end
+end
+
+-- A child of a panel, by name (a widget that is not a variable of its screen).
+function M.child(panel, name)
+    for i = 0, panel:GetChildrenCount() - 1 do
+        local c = panel:GetChildAt(i)
+        if valid(c) and c:GetFName():ToString() == name then return c end
+    end
+end
+
+-- The game's minimum font size (Settings, Common: 0, 12, 16 or 18); 0 when it cannot be read. `context` is any
+-- widget; the caller keeps its own clamp.
+function M.minFontSize(context)
+    local ok, size = pcall(function()
+        return StaticFindObject(UTILITY):GetOptionSubsystem(context):GetUISettings().MinFontSize
+    end)
+    return ok and type(size) == "number" and size or 0
+end
+
+-- A file of the mod's folder, found from the path of the script that asks (.../Palished/Scripts/<script>.lua): the
+-- parts are joined to the folder with its own separator, as in modFile("Icons", "x.png"). nil when that path is
+-- unknown. Not to be called as a tail call, which would hide the asking script from debug.getinfo.
+function M.modFile(...)
+    local source = debug.getinfo(2, "S").source:gsub("^@", "")
+    local root, sep = source:match("^(.*)([/\\])[Ss]cripts[/\\][^/\\]+$")
+    return root and table.concat({root, ...}, sep)
+end
+
+-- A picture file as a texture of the engine. nil, "absent" when the file cannot be opened (or is nil), nil,
+-- "refused" when the engine gives no texture. The caller keeps the texture and says what it wants of either.
+function M.importPng(context, file)
+    local f = file and io.open(file, "rb")
+    if not f then return nil, "absent" end
+    f:close()
+    local lib = StaticFindObject(RENDERING)
+    local tex = valid(lib) and lib:ImportFileAsTexture2D(context, file)
+    if valid(tex) then return tex end
+    return nil, "refused"
+end
+
+return M

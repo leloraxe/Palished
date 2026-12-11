@@ -3,7 +3,7 @@
 -- collectionCount is a display, not a switch: "all", "compact" or "off" (true means "all", false "off"); anything
 -- else keeps "all". The Palished tab of Game Settings changes it while the game runs (see settings_tab.lua).
 local Config = require("config_file")
-local function log(s) print("[Palished] " .. tostring(s) .. "\n") end
+local log = require("palished").log
 local settings = Config.read(function(reason) log("Config: " .. reason) end)
 local off = {}
 for _, name in ipairs(Config.ALL) do if not settings[name] or settings[name] == "off" then off[#off + 1] = name end end

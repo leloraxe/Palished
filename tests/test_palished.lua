@@ -1,0 +1,102 @@
+-- Behavioral harness: palished.lua, the helpers every module shares, on fake objects.
+local root = arg[1] or "./"
+package.path = root .. "Scripts/?.lua;" .. package.path
+local realprint = print
+local P = require("palished")
+local checks = 0
+local function check(c, what) checks = checks + 1; assert(c, what) end
+
+local printed = {}
+function print(s) printed[#printed + 1] = s end
+local function object(t) t = t or {}; t.alive = t.alive ~= false; function t:IsValid() return self.alive end; return t end
+
+-- the numbers of ESlateVisibility
+local V = P.Visibility
+check(V.Visible == 0 and V.Collapsed == 1 and V.Hidden == 2 and V.HitTestInvisible == 3 and V.SelfHitTestInvisible == 4,
+    "the engine's numbers of ESlateVisibility")
+
+-- valid, live and same
+check(not P.valid(nil) and not P.valid(object{alive = false}) and P.valid(object()), "valid")
+local function flagged(mask, address)
+    local o = object({address = address or 1})
+    function o:HasAnyFlags(m) return mask & m ~= 0 end
+    function o:GetAddress() return self.address end
+    return o
+end
+check(P.live(flagged(0)), "an ordinary object is live")
+check(not P.live(flagged(0x10)), "a class default object is not live")
+check(not P.live(flagged(0x20)), "an archetype is not live")
+check(not P.live(nil), "nothing is not live")
+local dead = flagged(0); dead.alive = false
+check(not P.live(dead), "a destroyed object is not live")
+check(P.same(flagged(0, 7), flagged(0, 7)) and not P.same(flagged(0, 7), flagged(0, 8)), "same, by address")
+check(not P.same(flagged(0, 7), nil) and not P.same(dead, flagged(0, 1)), "same asks both to be valid")
+
+-- the log and the once-only log of a module
+P.log("one"); P.log(2)
+check(printed[1] == "[Palished] one\n" and printed[2] == "[Palished] 2\n", "the log line: prefix, text, newline")
+printed = {}
+local log, once = P.logger()
+check(log == P.log, "a module's log is the shared one")
+once("a"); once("a"); once("b")
+local _, again = P.logger()
+again("a")
+check(#printed == 3 and printed[1] == "[Palished] a\n" and printed[2] == "[Palished] b\n" and printed[3] == "[Palished] a\n",
+    "each module keeps the lines it said")
+
+-- child
+local function panel(names)
+    local p = object()
+    function p:GetChildrenCount() return #names end
+    function p:GetChildAt(i)
+        local c = object({alive = names[i + 1] ~= "gone"})
+        function c:GetFName() return {ToString = function() return names[i + 1] end} end
+        return c
+    end
+    return p
+end
+check(P.child(panel{"a", "gone", "b"}, "b") ~= nil, "child found by name")
+check(P.child(panel{"a", "gone"}, "gone") == nil and P.child(panel{}, "a") == nil, "child absent or destroyed")
+
+-- the minimum font size
+local size, UTIL = 16, {}
+function StaticFindObject(path)
+    if path == "/Script/Pal.Default__PalUtility" then return UTIL end
+end
+function UTIL:GetOptionSubsystem(context)
+    assert(context == "ctx", "the asking widget goes to the game")
+    return {GetUISettings = function() return {MinFontSize = size} end}
+end
+check(P.minFontSize("ctx") == 16, "the minimum font size is read")
+size = "x"; check(P.minFontSize("ctx") == 0, "not a number: 0")
+function UTIL:GetOptionSubsystem() error("no subsystem") end
+check(P.minFontSize("ctx") == 0, "unreadable: 0")
+
+-- the mod's folder, from the chunk that asks
+local function ask(chunk, ...)
+    local fn = assert(load("local P = ...; local a, b = P.modFile('Icons', 'x.png'); local c = P.modFile('config.lua'); return a, b, c", chunk))
+    return fn(P)
+end
+check(ask("@/games/Palished/Scripts/ammo.lua") == "/games/Palished/Icons/x.png", "folder, forward slashes")
+check(select(3, ask("@/games/Palished/Scripts/ammo.lua")) == "/games/Palished/config.lua", "the file at the folder's root")
+check(ask("@C:\\games\\Palished\\scripts\\ammo.lua") == "C:\\games\\Palished\\Icons\\x.png", "folder, backslashes")
+check(ask("@/nowhere/ammo.lua") == nil and ask("=?") == nil, "a script outside a Scripts folder has none")
+
+-- the import of a picture
+local file = os.tmpname()
+local texture = object()
+local lib = object({ImportFileAsTexture2D = function(_, context, path) assert(context == "ctx" and path == file); return texture end})
+function StaticFindObject(path)
+    if path == "/Script/Engine.Default__KismetRenderingLibrary" then return lib end
+end
+check(P.importPng("ctx", file) == texture, "the engine's texture")
+local t, why = P.importPng("ctx", nil); check(t == nil and why == "absent", "no file")
+t, why = P.importPng("ctx", file .. ".missing"); check(t == nil and why == "absent", "a file that cannot be opened")
+texture.alive = false
+t, why = P.importPng("ctx", file); check(t == nil and why == "refused", "the engine gives a destroyed texture")
+lib = nil
+t, why = P.importPng("ctx", file); check(t == nil and why == "refused", "no rendering library")
+os.remove(file)
+
+print = realprint
+print("test_palished: " .. checks .. " checks passed")

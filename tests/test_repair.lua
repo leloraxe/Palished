@@ -1,4 +1,5 @@
 -- Behavioral harness: menu lifecycle, disabled buttons, key overlap, native routes.
+package.path=(arg[1] or './')..'Scripts/?.lua;'..package.path -- palished.lua, which main.lua and settings.lua share
 local jobs, hooks, notifications, keys, logs = {}, {}, {}, {}, {}
 local time, windows, count = 0, {}, {single=0,all=0}
 local function obj(name)

@@ -3,6 +3,8 @@ assert(type(ExecuteInGameThreadWithDelay) == "function" and type(LoopInGameThrea
     "Palished needs a UE4SS loader with ExecuteInGameThreadWithDelay and LoopInGameThreadWithDelay")
 local UEHelpers = require("UEHelpers")
 local settings = require("settings")
+local Palished = require("palished")
+local valid, live, log, Visibility = Palished.valid, Palished.live, Palished.log, Palished.Visibility
 local CLASS = "WBP_RepairEquipment_C"
 local PATH = "/Game/Pal/Blueprint/UI/Repair/WBP_RepairEquipment.WBP_RepairEquipment_C"
 local SINGLE = "BndEvt__WBP_RepairEquipment_WBP_IngameMenu_Repair_K2Node_ComponentBoundEvent_2_OnClickedRepairButton__DelegateSignature"
@@ -10,8 +12,6 @@ local ALL = "BndEvt__WBP_RepairEquipment_WBP_IngameMenu_Repair_K2Node_ComponentB
 local hooked = {}
 local pending, cooldown = nil, false
 local seen = false -- a repair window was announced, and no search since has found them all gone
-local function log(s) print("[Palished] " .. tostring(s) .. "\n") end
-local function valid(o) return o and o:IsValid() end
 local function safe(fn)
     local ok, err = pcall(fn)
     if not ok then log("ERROR " .. tostring(err)) end
@@ -44,7 +44,7 @@ local function suffix(label, hint)
     end
 end
 local function labelWindow(window)
-    if not valid(window) or window:HasAnyFlags(0x10) then return end -- class default object
+    if not live(window) then return end
     local panel = window.WBP_IngameMenu_Repair
     if not valid(panel) then return end
     local single, all = panel.WBP_IngameMenu_RepairButton, panel.WBP_IngameMenu_RepairAllButton
@@ -98,10 +98,10 @@ end
 local function activeWindow()
     seen = false
     for _, window in ipairs(FindAllOf(CLASS) or {}) do
-        if valid(window) and not window:HasAnyFlags(0x10) then
+        if live(window) then
             seen = true
             if window:IsActivated() and window:IsVisible() and window:GetIsEnabled()
-                and window:GetVisibility() ~= 3 then
+                and window:GetVisibility() ~= Visibility.HitTestInvisible then
                 -- Repairing overlay blocks a second request while the server responds.
                 if not window.Overlay_Repairing:IsVisible() then return window end
             end
@@ -119,7 +119,8 @@ local function dispatch(mode)
     -- Enabled: Visible, or SelfHitTestInvisible for Repair All; HitTestInvisible means disabled.
     if not valid(hit) or not hit:GetIsEnabled() then return end
     local visibility = hit:GetVisibility()
-    if visibility ~= 0 and not (mode == "all" and visibility == 4) then return end
+    if visibility ~= Visibility.Visible
+        and not (mode == "all" and visibility == Visibility.SelfHitTestInvisible) then return end
     if mode == "all" and not window.CanAllRepair then return end
     safe(function() labelWindow(window) end)
     if mode == "all" then window[ALL](window) else window[SINGLE](window) end

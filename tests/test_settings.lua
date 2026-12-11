@@ -5,6 +5,7 @@
 -- "all", "compact" or "off" (true is "all", false "off"); anything else keeps "all".
 local root=arg[1] or './'
 local realprint=print
+package.path=root..'Scripts/?.lua;'..package.path -- palished.lua, which main.lua and settings.lua share
 local SRC=assert(io.open(root..'Scripts/settings.lua')):read('a')
 local CONFIG=assert(io.open(root..'Scripts/config_file.lua')):read('a')
 local NAMES={'repairKeys','holdRepair','durabilityBar','unarmedTile','equipmentLayout','ammoSlot','hardwoodForWood','craftRing','craftTime','compassSupplyDrops',
