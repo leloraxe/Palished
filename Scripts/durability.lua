@@ -98,11 +98,32 @@ local function adopt(hud)
     if valid(state.hud) and state.hud:GetAddress()==hud:GetAddress() then return end
     remove();state.hud=hud;state.error=nil;guarded()
 end
+-- The bar changes in the frame the game changes the tile (PK, 2026-12-10: Palished's parts "load up" where the vanilla
+-- renders instantly). A hook on a Blueprint function runs after its body: the HUD's "Update Weapon" sets nowHasWeapon,
+-- the icon and the name at each change of tool, or hides them all; its hook draws the bar (or the fist) at once. The
+-- weapon menu's SelectWeapon, which picks the fist's row, does the same through unarmed.lua. The 250 ms tick stays for
+-- what no call of the game announces: the tool wearing down, riding, the tile hidden.
+local HOOK=PATH..":Update Weapon"
+local hooked=false
+local function follow(context)
+    local hud=context:get()
+    if not valid(hud) then return end
+    if valid(state.hud) and state.hud:GetAddress()==hud:GetAddress() then guarded() else adopt(hud) end
+end
+local function installHook()
+    if hooked or not valid(StaticFindObject(HOOK)) then return end
+    RegisterHook(HOOK,follow)
+    hooked=true
+end
+unarmed.changed=guarded
 NotifyOnNewObject(PATH,function(hud)
-    ExecuteInGameThreadWithDelay(500,function()adopt(hud)end)
+    -- The class exists once its first HUD does: the hook goes in now, before that HUD's first call.
+    pcall(installHook)
+    ExecuteInGameThreadWithDelay(500,function()installHook();adopt(hud)end)
 end)
 -- A mod loaded in the middle of a game finds the HUD that already exists (one second after load: see main.lua).
 ExecuteInGameThreadWithDelay(1000,function()
+    installHook()
     for _,hud in ipairs(FindAllOf(CLASS) or {}) do adopt(hud) end
 end)
 LoopInGameThreadWithDelay(250,guarded)

@@ -52,12 +52,19 @@ local function adopt(candidate)
     if valid(candidate) and not candidate:HasAnyFlags(0x30)
         and valid(candidate:GetOwningPlayer()) then menu=candidate end
 end
+-- U.changed: set by durability.lua, which draws the tile; called after the game's SelectWeapon, which has just picked
+-- the row (the fist's or a weapon's), so the tile follows in the same frame.
 local function installHook()
     if hooked or not valid(StaticFindObject(path..':SelectWeapon')) then return end
-    RegisterHook(path..':SelectWeapon',function(context) adopt(context:get()) end)
+    RegisterHook(path..':SelectWeapon',function(context)
+        adopt(context:get())
+        if U.changed then U.changed() end
+    end)
     hooked=true
 end
 NotifyOnNewObject(path,function(candidate)
+    -- The class exists once its first menu does: the hook goes in now, before that menu's first call.
+    pcall(installHook)
     -- Creation notifications can precede widget initialization. Read its flags
     -- after construction, on the game thread, as the other HUD modules do.
     ExecuteInGameThreadWithDelay(100,function()

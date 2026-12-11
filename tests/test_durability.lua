@@ -202,6 +202,7 @@ local function boot(existing)
     function StaticFindObject(path)
         if classes[path] then return classes[path] end
         if path:sub(-13)==':SelectWeapon' then return new(Widget,'SelectWeapon') end
+        if path:sub(-14)==':Update Weapon' then return new(Widget,'Update Weapon') end
     end
     function StaticConstructObject(class,outer,fname)
         assert(type(class)=='table' and class.make and class.alive,'bad class');assert(type(outer)=='table' and outer.alive,'bad outer')
@@ -581,5 +582,51 @@ do
     MINFONT=nil
 end
 
+-- 15. the bar is drawn in the frame the game changes the tile: the HUD's creation notice puts the hook in at once, and
+-- the game's "Update Weapon" (nowHasWeapon, icon and name set in its body) draws it, with no tick
+do
+    boot()
+    local hud=newHud();equip(hud,newWeapon(80,100))
+    local function update() W.hooks[PATH..':Update Weapon']({get=function() return hud end}) end
+    announce(PATH,hud)
+    assert(W.hooks[PATH..':Update Weapon'],'hook not put in at the HUD creation notice')
+    local t=W.now
+    update();expectShown(hud,80,CYAN,'first Update Weapon, before the delayed adoption')
+    equip(hud,newWeapon(15,100));update();expectShown(hud,15,RED,'another tool')
+    equip(hud,nil);update();expectHidden(hud,'nothing in hand') -- its unbind empties nowHasWeapon
+    assert(W.now==t,'a timer ran')
+    W.advance(1000);expectHidden(hud,'the tick agrees')
+end
+
+-- 16. bare hands, in both orders the game may call them: the weapon menu's SelectWeapon picks the fist's row, the HUD's
+-- "Update Weapon" with no weapon empties the tile (HideAllWeaponInfo). The last of the two draws the fist, with no tick.
+do
+    for _,order in ipairs({{'select','update'},{'update','select'}}) do
+        boot()
+        local hud=newHud();equip(hud,newWeapon(80,100))
+        announce(PATH,hud)
+        local menu,source,fist=newMenu();announce(MENU,menu)
+        assert(W.hooks[MENU..':SelectWeapon'],'menu hook not put in at its creation notice')
+        W.hooks[PATH..':Update Weapon']({get=function() return hud end})
+        expectShown(hud,80,CYAN,'tool in hand')
+        local t=W.now
+        local steps={
+            select=function()
+                menu.LastSelectedWeaponActor=nil;menu.CachedSelectedWeaponListWidget=source
+                W.hooks[MENU..':SelectWeapon']({get=function() return menu end})
+            end,
+            update=function()
+                equip(hud,nil);hud.Icon_Weapon.Brush.ResourceObject=W.invisible;hud.Icon_Weapon.visibility=4
+                hud.Text_WeaponName.text=''
+                W.hooks[PATH..':Update Weapon']({get=function() return hud end})
+            end}
+        for _,step in ipairs(order) do steps[step]() end
+        assert(W.now==t,'a timer ran')
+        assert(hud.Icon_Weapon.Brush.ResourceObject==fist and hud.Icon_Weapon.visibility==3,order[1]..' first: fist not drawn in the call')
+        assert(hud.Text_WeaponName.text=='Mains nues',order[1]..' first: name')
+        expectHidden(hud,order[1]..' first: bar with bare hands')
+    end
+end
+
 print=realprint
-print('PASS: the minimum font size (up to 12); no work without a HUD; announced and scanned adoption; default objects refused; widgets once per HUD inside Canvas_WeaponInfo; ratios, colours, text and clamping; no writes on an unchanged tick, everything redrawn after any hide; NaN/zero maximum; riding, hidden tile/icon, invalid weapon/data; unarmed priority; second HUD cleanup; error logged once and recovery; library fetched once.')
+print('PASS: drawn in the game own Update Weapon and SelectWeapon calls; the minimum font size (up to 12); no work without a HUD; announced and scanned adoption; default objects refused; widgets once per HUD inside Canvas_WeaponInfo; ratios, colours, text and clamping; no writes on an unchanged tick, everything redrawn after any hide; NaN/zero maximum; riding, hidden tile/icon, invalid weapon/data; unarmed priority; second HUD cleanup; error logged once and recovery; library fetched once.')
