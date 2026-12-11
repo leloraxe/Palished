@@ -152,7 +152,7 @@ local function load(opts)
     function utility:GetLocalPlayerController(c) assert(c.alive);return E.pc end
     function utility:GetOptionSubsystem(c) assert(c.alive);return {GetUISettings=function() return {MinFontSize=E.minFont or 0} end} end
     local rendering=obj({})
-    function rendering:ImportFileAsTexture2D(c,file) assert(c.alive);E.imports[#E.imports+1]=file;return obj({name=file:match('([%w%-]+)%.png$')}) end
+    function rendering:ImportFileAsTexture2D(c,file) assert(c.alive);E.imports[#E.imports+1]=file;if opts.refuse then return nil end return obj({name=file:match('([%w%-]+)%.png$')}) end
     function widgets:Create(owner,class,pc)
         assert(owner.alive and pc==E.pc,'made for the local player')
         E.created=E.created+1
@@ -361,6 +361,13 @@ do
     os.remove(dir..'/Pictures/settings-compass.png')
     load();window,tab,page=settings();E.notify(page);run(100)
     assert(named(ours(page),'PalishedPicture5').visibility==1 and logged('Palished tab: picture not found')==1,'missing picture collapsed, said')
+    -- a picture the engine refuses: collapsed too, and said once
+    os.remove(dir..'/Pictures/settings-hud.png')
+    local file=assert(io.open(dir..'/Pictures/settings-hud.png','w'));file:write('x');file:close()
+    load({refuse=true});window,tab,page=settings();E.notify(page);run(100)
+    assert(named(ours(page),'PalishedPicture5').visibility==1 and logged('Palished tab: the engine refused')>=1,'refused picture collapsed, said')
+    local refused=logged('Palished tab: the engine refused '..dir..'/Pictures/settings-hud.png')
+    assert(refused==1,'each refused picture said once')
 end
 
 -- the page's functions never come: each path tried 6 times at most over any number of pages, none once hooked

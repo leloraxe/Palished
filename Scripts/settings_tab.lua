@@ -13,6 +13,9 @@
 -- question); a change marks the page changed, as the game's rows do. The effigy display changes at the next opening of
 -- the inventory; the other features at the next start of Palworld, as the panel says.
 local Config = require("config_file")
+local Palished = require("palished")
+local valid, live, child, Visibility = Palished.valid, Palished.live, Palished.child, Palished.Visibility
+local log, once = Palished.logger()
 local ROOT = "/Game/Pal/Blueprint/UI/UserInterface/MainMenu/Option/"
 local PAGE = ROOT .. "WBP_Control_Settings.WBP_Control_Settings_C"
 local TAB = ROOT .. "WBP_OptionSettings_Tab.WBP_OptionSettings_Tab_C"
@@ -56,28 +59,17 @@ local SECTIONS = {
     {"Base", {"holdRepair", "bedCount"}}, -- no picture: the label says enough (PK)
     {"Building", {"hardwoodForWood"}}, -- no picture either
 }
-local RENDERING = "/Script/Engine.Default__KismetRenderingLibrary"
 local CENTER = 2 -- EHorizontalAlignment
-local COLLAPSED, SELF = 1, 4 -- ESlateVisibility
 
 local pages = {} -- page address -> {page, box, rows = {name -> row}, index}
 local buttons = {} -- our button's address -> {button, tab}
-local hooked, failure, said = {}, nil, {}
+local hooked, failure = {}, nil
 local settings, onEffigies, later
-local function valid(o) return o and o:IsValid() end
-local function log(s) print("[Palished] " .. tostring(s) .. "\n") end
-local function once(s) if not said[s] then said[s] = true; log(s) end end
 local function guard(fn)
     local ok, err = pcall(fn)
     if not ok and failure ~= tostring(err) then
         failure = tostring(err)
         log("ERROR Palished tab, off until the game restarts: " .. failure)
-    end
-end
-local function child(panel, name)
-    for i = 0, panel:GetChildrenCount() - 1 do
-        local c = panel:GetChildAt(i)
-        if valid(c) and c:GetFName():ToString() == name then return c end
     end
 end
 local function indexOf(panel, widget)
@@ -95,26 +87,13 @@ local function append(array, value)
         "could not add to the game's list")
     return n -- the 0-based index the game uses
 end
--- The game's minimum font size (Settings, Common, "Minimum font size": 0, 12, 16 or 18); 0 when it cannot be read.
-local function minimum(context)
-    local ok, size = pcall(function()
-        return StaticFindObject(UTILITY):GetOptionSubsystem(context):GetUISettings().MinFontSize
-    end)
-    return ok and type(size) == "number" and size or 0
-end
 
 -- A picture of Pictures/, imported for this page; nil (said once) when absent or refused.
 local function import(context, name)
-    local source = debug.getinfo(1, "S").source:gsub("^@", "")
-    local root, sep = source:match("^(.*)([/\\])[Ss]cripts[/\\][^/\\]+$")
-    local file = root and root .. sep .. "Pictures" .. sep .. name .. ".png"
-    local f = file and io.open(file, "rb")
-    if not f then once("Palished tab: picture not found: " .. tostring(file)); return end
-    f:close()
-    local lib = StaticFindObject(RENDERING)
-    local tex = valid(lib) and lib:ImportFileAsTexture2D(context, file)
-    if valid(tex) then return tex end
-    once("Palished tab: the engine refused " .. file)
+    local file = Palished.modFile("Pictures", name .. ".png")
+    local tex, why = Palished.importPng(context, file)
+    if tex then return tex end
+    once(why == "absent" and "Palished tab: picture not found: " .. tostring(file) or "Palished tab: the engine refused " .. file)
 end
 
 -- The effigy picture for the display chosen in its row; imported again if the engine let the texture go (JEU.md).
@@ -124,9 +103,9 @@ local function effigies(p)
     local word = Config.DISPLAYS[p.byKey.collectionCount.row.WBP_OptionSettings_ListContentLR.Current + 1] or "all"
     if not valid(e.textures[word]) then e.textures[word] = import(p.page, "settings-effigies-" .. word) end
     local tex = e.textures[word]
-    if not tex then e.image:SetVisibility(COLLAPSED); return end
+    if not tex then e.image:SetVisibility(Visibility.Collapsed); return end
     e.image:SetBrushFromTexture(tex, true)
-    e.image:SetVisibility(SELF)
+    e.image:SetVisibility(Visibility.SelfHitTestInvisible)
 end
 
 local function choice(row, values)
@@ -173,8 +152,8 @@ local function build(page)
     slot:SetAlignment(place:GetAlignment())
     slot:SetAutoSize(place:GetAutoSize())
     slot:SetZOrder(place:GetZOrder())
-    box:SetVisibility(COLLAPSED)
-    local least = minimum(page)
+    box:SetVisibility(Visibility.Collapsed)
+    local least = Palished.minFontSize(page)
     local header = child(common, "BP_PalTextBlock_C_1")
     local textClass = valid(header) and header:GetClass() or LoadAsset(TEXT)
     local function line(name, s)
@@ -245,7 +224,7 @@ local function build(page)
                 p.effigies = {image = image, textures = {}}
             else
                 local tex = import(page, section.picture)
-                if tex then image:SetBrushFromTexture(tex, true) else image:SetVisibility(COLLAPSED) end
+                if tex then image:SetBrushFromTexture(tex, true) else image:SetVisibility(Visibility.Collapsed) end
             end
         end
         for _, key in ipairs(section[2]) do
@@ -295,7 +274,7 @@ local function tabs(context)
         local game = p and valid(p.page) and p.page:IsVisible()
         if not game then
             if mine then
-                mine.button:SetVisibility(COLLAPSED)
+                mine.button:SetVisibility(Visibility.Collapsed)
                 if valid(mine.last) then mine.last.Slot:SetPadding(mine.alone) end -- the game's last tab as the game has it
             end
             return
@@ -338,7 +317,7 @@ local function tabs(context)
         if valid(mine.last) then mine.last.Slot:SetPadding(mine.between) end
         mine.owner = owner
         mine.button:SetName(FText(NAME), p.index)
-        mine.button:SetVisibility(SELF)
+        mine.button:SetVisibility(Visibility.SelfHitTestInvisible)
         mine.button:SetTabActive(false)
         append(tab.ActiveTabs, mine.button)
     end)
@@ -425,7 +404,7 @@ end
 
 -- Built when the page exists; the hooks once their classes are loaded (the Settings window opens first).
 local function adopt(page, again)
-    if failure or not valid(page) or page:HasAnyFlags(0x30) then return end
+    if failure or not live(page) then return end
     guard(function()
         hook(TAB .. ":SetupTabs", tabs)
         hook(CLICK, click)
