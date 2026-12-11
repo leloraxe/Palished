@@ -62,7 +62,8 @@ local function build(o)
     o=o or {}
     local A=o.anchor or 0
     local win=stubobj('window',{flags=o.flags,prepared=false})
-    function win:ForceLayoutPrepass() self.prepared=true end
+    -- before its Construct the screen has no Slate widgets: the prepass then measures nothing (built=false)
+    function win:ForceLayoutPrepass() if self.built~=false then self.prepared=true end end
     win.Canvas_EquipmentSlots=stubobj('canvas',{window=win})
     win.Canvas_EquipmentSlots.Slot=slot('canvas','/Script/UMG.CanvasPanelSlot',{size={X=800,Y=H},pos={X=0,Y=0},
         anchors={Minimum={X=0,Y=0},Maximum={X=0,Y=0}},align={X=0,Y=0}})
@@ -111,6 +112,9 @@ local function load(existing,ammo)
     local windows={}
     local env={windows=windows}
     function NotifyOnNewObject(path,fn) notify[path]=fn end
+    local hooks={};env.hooks=hooks
+    function StaticFindObject(path) if path:find('WBP_InventoryEquipment_C:',1,true) then return stubobj('function '..path) end end
+    function RegisterHook(path,fn) assert(not hooks[path],'hooked twice: '..path);hooks[path]=fn end
     function FindAllOf(class)
         assert(class=='WBP_InventoryEquipment_C','unexpected class '..tostring(class))
         if #windows==0 then return nil end
@@ -409,5 +413,51 @@ do
     env.advance(3000);assert(#writes==nw and #logs==nl,'nothing more after the late pass')
 end
 
+-- 10. the columns are placed in the frame the game fills the screen, which the game makes anew at each opening: its
+--     creation notice puts the hooks in at once, and the screen's own calls place the columns, with no timer run.
+--     Setup can come before the widgets are built (nothing measured: the left column is placed, the right waits),
+--     Construct places what is left; or Construct comes first and places both.
+do
+    local PATH='/Game/Pal/Blueprint/UI/UserInterface/MainMenu/InventoryEquipment/WBP_InventoryEquipment.WBP_InventoryEquipment_C'
+    local expected={120,216.4974975,312.994995,409.4924925,505.98999}
+    local function rightPlaced(p,what)
+        for i,n in ipairs({'Head','Body','Shield','Glider','Modifier'}) do expectTop(p[n].section.Slot,expected[i],0,what..' '..n) end
+    end
+    for _,order in ipairs({{'Setup','Construct'},{'Construct','Setup'}}) do
+        local win,p=build{}
+        local env=load()
+        env.windows[1]=win
+        win.built=false
+        env.announce(win)
+        assert(env.hooks[PATH..':Construct'] and env.hooks[PATH..':Setup'],'hooks not put in at the creation notice')
+        local t=now
+        local function call(name)
+            if name=='Construct' then win.built=true end
+            env.hooks[PATH..':'..name]({get=function() return win end})
+        end
+        call(order[1])
+        expectTop(p.Accessory_01.section.Slot,393.98999,0,order[1]..' first: Accessory')
+        expectTop(p.Food_00.section.Slot,611.98999,0,order[1]..' first: Food')
+        if order[1]=='Setup' then
+            near(topOf(p.Body.section.Slot),230,'Setup before the widgets: the right column is not placed unmeasured')
+            expectLog(LEFT);logs={}
+        else
+            rightPlaced(p,'Construct first');expectLog(FULL);logs={}
+        end
+        call(order[2])
+        rightPlaced(p,order[1]..' then '..order[2])
+        if order[1]=='Setup' then expectLog(FULL) else assert(#logs==0,'second call logged') end
+        assert(now==t,'a timer ran')
+        local nw=#writes;env.advance(3000)
+        assert(#writes==nw,'the passes after the calls wrote again')
+    end
+    -- Setup alone, before the widgets are built: the right column is placed on the next frame
+    local win,p=build{}
+    local env=load();env.windows[1]=win;win.built=false;env.announce(win)
+    env.hooks[PATH..':Setup']({get=function() return win end})
+    win.built=true;env.advance(0)
+    rightPlaced(p,'the frame after Setup')
+end
+
 print=realprint
-print('PASS: native gap/tops/content bottom on both columns for two anchors; padding copied from Weapon; X, sizes and Head untouched; second pass and late scan silent; class default object, stretched, missing, negative-gap and bad-canvas refusals; right-column refusals keep the left aligned with the shorter log line; with the ammo slot the right column is six boxes down to the bottom of Food, and the game\'s five without it; a section made late by the ammo module is spread at once.')
+print('PASS: placed in the screen own Setup and Construct calls, the right column a frame later when not measurable; native gap/tops/content bottom on both columns for two anchors; padding copied from Weapon; X, sizes and Head untouched; second pass and late scan silent; class default object, stretched, missing, negative-gap and bad-canvas refusals; right-column refusals keep the left aligned with the shorter log line; with the ammo slot the right column is six boxes down to the bottom of Food, and the game\'s five without it; a section made late by the ammo module is spread at once.')

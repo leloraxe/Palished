@@ -87,14 +87,15 @@ local function stack(window, slots, ammo)
     return changed, true
 end
 
+-- Returns true once both columns are placed; false while the right column cannot be measured yet.
 local function align(window, ammo)
-    if not valid(window) or window:HasAnyFlags(0x10) then return end
+    if not valid(window) or window:HasAnyFlags(0x10) then return true end
     -- The ammo section, when the server runs Palatable with it, is built first so that it takes part in the layout.
     local extra = ammo and ammo.build(window)
     local weapon = groupSlot(window, "WBP_ItemSlotButton_Weapon_00")
     local accessory = groupSlot(window, "WBP_ItemSlotButton_Accessory_01")
     local food = groupSlot(window, "WBP_ItemSlotButton_Food_00")
-    if not weapon or not accessory or not food then return end
+    if not weapon or not accessory or not food then return true end
     local left, changed = weapon.Padding.Left, false
     for _, slot in ipairs({accessory, food}) do
         local padding = slot.Padding
@@ -109,21 +110,51 @@ local function align(window, ammo)
             or "[Palished] Equipment columns aligned; Sphere Module follows Accessory bottom.\n")
             or "[Palished] Left equipment column aligned.\n")
     end
+    return rightReady
 end
 
 -- ammo: ammo_slot.lua's module when the ammo slot is on (its build(window) draws the sixth section and gives its slot
 -- button; its afterBuild(fn) calls fn(window) whenever it made a section), else nil: the layout is then the game's five boxes.
+-- The columns are placed in the frame the game fills the screen (PK, 2026-12-10: Palished's parts "load up" where the
+-- vanilla renders instantly; the game makes this screen anew at each opening). A hook on a Blueprint function runs
+-- after its body: Construct runs once the screen's widgets are built (they can be measured), Setup at each opening
+-- binds the slots and builds the item list. Whichever comes first places what it can; one that comes before the
+-- widgets are built cannot measure the right column, which then waits one frame. The passes 100 and 600 ms after the
+-- creation notice stay, to settle anything the game changed after them.
+local hooked = {}
+local function opened(later, ammo)
+    return function(context)
+        local window = context:get()
+        local ok, ready = pcall(align, window, ammo)
+        if not ok then print("[Palished] ERROR equipment layout: " .. tostring(ready) .. "\n") end
+        if ok and not ready then later(0, function() align(window, ammo) end) end
+    end
+end
+local function installHooks(later, ammo)
+    -- Blueprint functions exist only after their package has loaded.
+    for _, name in ipairs({"Construct", "Setup"}) do
+        local path = PATH .. ":" .. name
+        if not hooked[path] and valid(StaticFindObject(path)) then
+            RegisterHook(path, opened(later, ammo))
+            hooked[path] = true
+        end
+    end
+end
+
 return function(later, ammo)
     -- The section can be made after the layout's own passes (the record arrives late, or the screen is kept between
     -- openings): align again, so that it takes part in the spread.
     if ammo then ammo.afterBuild(function(window) later(0, function() align(window, ammo) end) end) end
     NotifyOnNewObject(PATH, function(window)
+        -- The class exists once its first screen does: the hooks go in now, before that screen's first call.
+        pcall(installHooks, later, ammo)
         -- Object notification can precede construction of the widget tree.
-        later(100, function() align(window, ammo) end)
+        later(100, function() installHooks(later, ammo); align(window, ammo) end)
         later(600, function() align(window, ammo) end)
     end)
     -- A mod loaded in the middle of a game finds the screen that already exists (one second after load: see main.lua).
     later(1000, function()
+        installHooks(later, ammo)
         for _, window in ipairs(FindAllOf(CLASS) or {}) do align(window, ammo) end
     end)
 end
