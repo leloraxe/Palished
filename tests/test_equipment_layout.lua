@@ -16,6 +16,8 @@ local function near(a,b,what) assert(math.abs(a-b)<=EPS,(what or 'value')..': '.
 
 local writes,logs,jobs,notify,now={},{},{},{},0
 local nextId=0
+local clockNow,PREPASS=0,0.0042 -- seconds on the fake clock; each canvas prepass takes PREPASS
+os.clock=function() return clockNow end
 local function stubobj(name,t)
     t=t or {};nextId=nextId+1
     t.name=name;t.id=nextId;t.alive=true;t.flags=t.flags or 0
@@ -63,9 +65,14 @@ local function build(o)
     o=o or {}
     local A=o.anchor or 0
     local win=stubobj('window',{flags=o.flags,prepared=false})
-    -- before its Construct the screen has no Slate widgets: the prepass then measures nothing (built=false)
-    function win:ForceLayoutPrepass() if self.built~=false then self.prepared=true end end
+    -- only the equipment canvas is prepared: the whole screen's prepass is a cost the layout does not need
+    function win:ForceLayoutPrepass() error('the whole screen was prepared',2) end
     win.Canvas_EquipmentSlots=stubobj('canvas',{window=win})
+    -- before its Construct the screen has no Slate widgets: the prepass then measures nothing (built=false)
+    function win.Canvas_EquipmentSlots:ForceLayoutPrepass()
+        clockNow=clockNow+PREPASS
+        if win.built~=false then win.prepared=true end
+    end
     win.Canvas_EquipmentSlots.Slot=slot('canvas','/Script/UMG.CanvasPanelSlot',{size={X=800,Y=H},pos={X=0,Y=0},
         anchors={Minimum={X=0,Y=0},Maximum={X=0,Y=0}},align={X=0,Y=0}})
     local parts={window=win}
@@ -156,7 +163,7 @@ local function load(existing,ammo)
     return env
 end
 
-local FULL='Equipment columns aligned; Sphere Module follows Accessory bottom.'
+local FULL='Equipment columns aligned; Sphere Module follows Accessory bottom (prepass 4.2 ms).'
 local LEFT='Left equipment column aligned.'
 local function logTexts() local t={} for _,l in ipairs(logs) do t[#t+1]=l:gsub('^%[[^%]]*%] ',''):gsub('\n$','') end return t end
 local function expectLog(text)
@@ -242,11 +249,11 @@ do
     expectQuiet()
 end
 
--- 3. the layout is prepared before sizes are read
+-- 3. the equipment canvas (not the whole screen) is prepared before sizes are read
 do
     local win,p=build{}
     run(win)
-    assert(win.prepared,'ForceLayoutPrepass not called')
+    assert(win.prepared,'the canvas was not prepared')
     expectTop(p.Head.section.Slot,120,0,'Head')
 end
 
@@ -372,7 +379,7 @@ do
         for i=2,6 do near(tops[i].pos.X,7,'x kept') end
         -- the left column is the same as without the ammo slot
         expectTop(p.Accessory_01.section.Slot,393.98999,A,'Accessory');expectTop(p.Food_00.section.Slot,611.98999,A,'Food')
-        expectLog('Equipment columns aligned; ammo slot follows Food bottom.')
+        expectLog('Equipment columns aligned; ammo slot follows Food bottom (prepass 4.2 ms).')
         local nw,nl=#writes,#logs
         env.advance(3000);assert(#writes==nw and #logs==nl,'second pass wrote or logged')
         assert(built==2,'the ammo module is asked at each pass (it builds once itself)')
@@ -416,7 +423,7 @@ do
         if i>1 then expectTop(p[n].section.Slot,120+(i-1)*(80+gap),0,'late six boxes '..n) end
     end
     near(topOf(p.Ammo.section.Slot)+80,foodBottom,'late: ammo box ends where Food ends')
-    expectLog('Equipment columns aligned; ammo slot follows Food bottom.')
+    expectLog('Equipment columns aligned; ammo slot follows Food bottom (prepass 4.2 ms).')
     local nw,nl=#writes,#logs
     env.advance(3000);assert(#writes==nw and #logs==nl,'nothing more after the late pass')
 end

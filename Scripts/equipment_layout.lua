@@ -4,6 +4,7 @@ local CLASS = "WBP_InventoryEquipment_C"
 local PATH = "/Game/Pal/Blueprint/UI/UserInterface/MainMenu/InventoryEquipment/WBP_InventoryEquipment." .. CLASS
 local Palished = require("palished")
 local valid, live, log = Palished.valid, Palished.live, Palished.log
+local clock = os.clock
 
 local function groupOf(item)
     if not valid(item) then return end
@@ -47,7 +48,10 @@ local function stack(window, slots, ammo)
     local canvas = window.Canvas_EquipmentSlots
     if not valid(canvas) or not valid(canvas.Slot) then return false, false end
     local height, frames = canvas.Slot:GetSize().Y, {}
-    window:ForceLayoutPrepass()
+    -- Only this canvas is measured below, so only it is prepared (the whole screen's prepass costs more).
+    local started = clock()
+    canvas:ForceLayoutPrepass()
+    local prepass = clock() - started
     for i, contentSlot in ipairs(slots) do
         frames[i] = frame(contentSlot, height)
         if not frames[i] then return false, false end
@@ -86,7 +90,7 @@ local function stack(window, slots, ammo)
         changed = place(right[i], previous.top + previous.contentHeight + spacing,
             right[1].anchor, height) or changed
     end
-    return changed, true
+    return changed, true, prepass
 end
 
 -- Returns true once both columns are placed; false while the right column cannot be measured yet.
@@ -106,10 +110,10 @@ local function align(window, ammo)
             changed = true
         end
     end
-    local stacked, rightReady = stack(window, {weapon, accessory, food}, extra)
+    local stacked, rightReady, prepass = stack(window, {weapon, accessory, food}, extra)
     if changed or stacked then
-        log(rightReady and (extra and "Equipment columns aligned; ammo slot follows Food bottom."
-            or "Equipment columns aligned; Sphere Module follows Accessory bottom.")
+        log(rightReady and string.format("Equipment columns aligned; %s (prepass %.1f ms).",
+            extra and "ammo slot follows Food bottom" or "Sphere Module follows Accessory bottom", prepass * 1000)
             or "Left equipment column aligned.")
     end
     return rightReady
