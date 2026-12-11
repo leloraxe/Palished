@@ -121,9 +121,11 @@ end
 
 -- A title in the style of the Common panel's (its font, colour and slot padding), or in the game's text class when the
 -- panel has none to copy.
+local textClass -- the game's text class, loaded once, only when the Common panel has no title to copy
 function M.title(page, box, name, s)
     local header = child(commonOf(page), "BP_PalTextBlock_C_1")
-    local class = valid(header) and header:GetClass() or LoadAsset(TEXT)
+    if not valid(header) and not valid(textClass) then textClass = LoadAsset(TEXT) end
+    local class = valid(header) and header:GetClass() or textClass
     local t = StaticConstructObject(class, page.WidgetTree, FName(name))
     assert(valid(t), "Could not make a title")
     local slot = box:AddChildToVerticalBox(t)
