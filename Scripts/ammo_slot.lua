@@ -14,6 +14,7 @@ local CLASS = "WBP_InventoryEquipment_C"
 local CLICKED = "/Game/Pal/Blueprint/UI/Thumbnails/Item/Base/WBP_PalItemSlotButtonBase.WBP_PalItemSlotButtonBase_C:OnClicked_Internal"
 local LIST = "/Game/Pal/Blueprint/UI/Inventory/WBP_PalPlayerInventoryScrollList.WBP_PalPlayerInventoryScrollList_C"
 local EQUIP = "/Game/Pal/Blueprint/UI/Thumbnails/Item/Base/WBP_PalItemSlotButtonBase.WBP_PalItemSlotButtonBase_C:TryEquipSlot"
+local BUTTON = "/Game/Pal/Blueprint/UI/Thumbnails/Item/Base/WBP_PalItemSlotButtonBase.WBP_PalItemSlotButtonBase_C"
 local CHANGED = "/Script/Pal.PalPlayerInventoryData:OnUpdateInventoryContainer"
 local TEXTS = "/Game/Pal/DataTable/Text/DT_UI_Common_Text_Common.DT_UI_Common_Text_Common"
 local KEY = "COMMON_ITEMTYPE_A_Ammo" -- the game's word for ammo ("Ammo" in English), the item type's own name
@@ -438,9 +439,16 @@ end
 
 -- screen: whether an equipment screen exists, so that the game's widget classes are loaded; a function missing before
 -- that is only not loaded yet, and is looked for again when a screen opens.
-local function installHooks(screen)
+-- only: when given, the classes whose object was just made (their packages are loaded); a function of another class
+-- may not be loaded yet, and each try costs a lookup of about 17 ms (JEU.md), here in the frame of a screen opening.
+local function installHooks(screen, only)
     local function hook(path, fn)
         if hooked[path] then return end
+        if only then
+            local mine = false
+            for _, class in ipairs(only) do mine = mine or path:sub(1, #class + 1) == class .. ":" end
+            if not mine then return end
+        end
         if not valid(StaticFindObject(path)) then
             if screen then once("Ammo slot: no function " .. path .. " to hook; that part is off")
             else once("Ammo slot: " .. path .. " is not loaded yet, will look again when the equipment screen opens") end
@@ -460,13 +468,17 @@ local function installHooks(screen)
         local button = context:get()
         later(0, function() guarded(snap, button) end)
     end)
+    -- Drawn in the frame the game fills the screen (PK, 2026-12-10: Palished's parts "load up" where the vanilla
+    -- renders instantly): a hook on a Blueprint function runs after its body, so the list's buttons and the screen's
+    -- slots are there. The later passes stay, for a list or a slot the game fills after its Setup.
     hook(LIST .. ":Setup", function(context) -- any screen's inventory list is (re)built
         local list = context:get()
-        later(0, function() guarded(hideList, list) end)
+        guarded(hideList, list)
         later(100, function() guarded(hideList, list) end)
     end)
     hook(INVENTORY .. ":Setup", function(context) -- the screen binds its slots and builds its list at each opening
         local window = context:get()
+        M.build(window)
         later(100, function() M.build(window) end)
         later(600, function() M.build(window) end)
     end)
@@ -496,13 +508,16 @@ end
 return function(timer, shared)
     later, link = timer, shared
     RegisterLoadMapPreHook(function() windows, byButton, lists = {}, {}, {} end) -- handles of the world being left (JEU.md)
+    -- The class exists once its first object does: the hooks go in at the notice, before that object's first Setup.
     NotifyOnNewObject(INVENTORY, function(window)
+        pcall(installHooks, true)
         -- The notice can come before the widget tree is built (see equipment_layout.lua).
         later(100, function() guarded(installHooks, true); M.build(window) end)
         later(600, function() M.build(window) end)
     end)
     -- A chest opened before the inventory: its list is made before any equipment screen, so it puts the hooks in too.
     NotifyOnNewObject(LIST, function(list)
+        pcall(installHooks, true, {LIST, BUTTON}) -- the list and its slot buttons; the equipment screen's 100 ms later
         later(100, function() guarded(installHooks, true); guarded(hideList, list) end)
     end)
     -- A mod loaded in the middle of a game finds the screen that already exists, one second after load (see main.lua).

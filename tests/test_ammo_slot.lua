@@ -710,5 +710,33 @@ do
     advance(1); check(boxesIn(w) == 1, "the load pass draws on the existing screen")
 end
 
+-- 18. drawn in the frame the game fills the screen (PK, 2026-12-10: "load up" against the vanilla's instant): the hooks
+--     go in at the creation notice; the list's Setup hides the ammo button and the screen's Setup draws the section,
+--     in the call itself, no timer run
+do
+    local M = load(); local w = screen(); windows[#windows + 1] = w
+    notify(w)
+    check(hooks[INVENTORY .. ":Setup"] and hooks[LIST .. ":Setup"] and hooks[CLICKED], "hooks put in at the creation notice")
+    hooks[LIST .. ":Setup"]({get = function() return w.WBP_PalPlayerInventoryScrollList end}) -- inside the screen's Setup
+    check(w.gridButtons[0].vis == 1, "ammo button hidden in the list's own Setup")
+    hooks[INVENTORY .. ":Setup"]({get = function() return w end})
+    check(boxesIn(w) == 1 and M.button(w), "section drawn in the screen's own Setup")
+    advance(3000)
+    check(boxesIn(w) == 1 and logged("section built") == 1, "the later passes find it made")
+    -- a chest's list, the first list of the session: hooked at its notice, hidden in its Setup
+    load(); local chest = screen()
+    notifyList(chest.WBP_PalPlayerInventoryScrollList)
+    hooks[LIST .. ":Setup"]({get = function() return chest.WBP_PalPlayerInventoryScrollList end})
+    check(chest.gridButtons[0].vis == 1, "hidden in the chest list's own Setup")
+    -- a chest before any inventory: the equipment screen's function, not loaded yet, is not looked up at the list's
+    -- notice (about 17 ms each in the game), nor said to be off
+    load({missing = {[INVENTORY .. ":Setup"] = true}}); local c4 = screen()
+    local finder, finds = StaticFindObject, 0
+    StaticFindObject = function(path) if path == INVENTORY .. ":Setup" then finds = finds + 1 end return finder(path) end
+    notifyList(c4.WBP_PalPlayerInventoryScrollList)
+    check(finds == 0 and hooks[LIST .. ":Setup"] and logged("that part is off") == 0, "only the list's own hooks at its notice")
+    StaticFindObject = finder
+end
+
 print = realprint
 print("test_ammo_slot: " .. checks .. " checks passed")
