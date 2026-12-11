@@ -251,8 +251,8 @@ local function box(window, money, lines, column, line, span, tex, white, shown, 
     local r = {widget=copy, shown=shown, coin=coin, picture=picture, white=white, dressed=tex ~= nil or picture == nil}
     current[#current + 1] = r
     local place, slot = money.Slot, money:GetParent():AddChildToCanvas(copy)
-    local at, size, align = place:GetPosition(), place:GetSize(), place:GetAlignment()
-    local right, top = at.X + (1 - align.X) * size.X, at.Y - align.Y * size.Y -- the money's right edge and top
+    local _, top, right = Palished.edges(place) -- the money's right edge and top
+    local align = place:GetAlignment()
     local width = span * CELL + (span - 1) * GAP
     local left = right - WIDTH + column * (CELL + GAP)
     local y = top - (lines - line) * (ROW + GAP)
