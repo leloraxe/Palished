@@ -9,6 +9,9 @@
 -- Writes: the section's widgets, the grid button's visibility. Never an item, a slot or a container.
 -- A click is a call of the game's own InventoryModel:SelectItemSlot, as the equipment screen's food slots make it
 -- (OnClickedFoodSlot); that part, and the grid button's hiding, are only proved against a fake engine.
+local Palished = require("palished")
+local valid, live, child, Visibility = Palished.valid, Palished.live, Palished.child, Palished.Visibility
+local log, once = Palished.logger()
 local INVENTORY = "/Game/Pal/Blueprint/UI/UserInterface/MainMenu/InventoryEquipment/WBP_InventoryEquipment.WBP_InventoryEquipment_C"
 local CLASS = "WBP_InventoryEquipment_C"
 local CLICKED = "/Game/Pal/Blueprint/UI/Thumbnails/Item/Base/WBP_PalItemSlotButtonBase.WBP_PalItemSlotButtonBase_C:OnClicked_Internal"
@@ -25,17 +28,15 @@ local VERTICAL, HORIZONTAL, SIZEBOX = "/Script/UMG.VerticalBox", "/Script/UMG.Ho
 local IMAGE, SPACER = "/Script/UMG.Image", "/Script/UMG.Spacer"
 local PANEL, USER, WRAP, CANVAS = "/Script/UMG.PanelWidget", "/Script/UMG.UserWidget", "/Script/UMG.WrapBox", "/Script/UMG.CanvasPanelSlot"
 local BOX, ROW, SIZE = "VerticalBox_PalishedAmmo", "HorizontalBox_PalishedAmmo", "SizeBox_PalishedAmmo"
-local COLLAPSED = 1 -- ESlateVisibility
 local WALK = 3000 -- widgets looked at, at most, in one walk of the inventory list
 
 local M = {}
 local later, link
 local windows, byButton = {}, {} -- the screens we built: window address -> entry, button address -> entry
-local hooked, said, failure = {}, {}, nil
+local hooked, failure = {}, nil
 local caption -- the title's text, given once by the game
 local built -- called with the screen when a section is made on it (the layout re-aligns then)
 
-local function valid(o) return o and o:IsValid() end
 -- A handle kept from an earlier moment is asked whether it is still its object before anything else is called on it.
 -- The game destroys the widgets of a closed screen and gives their memory to other objects; IsValid then says yes
 -- again for the old handle (JEU.md). PK's game, 9 Dec 2026: a kept list had become an object with no IsVisible, and
@@ -46,14 +47,6 @@ local function still(object, class)
     if not (class and valid(object)) then return false end
     local ok, now = pcall(classOf, object)
     return ok and now == class
-end
-local function log(s) print("[Palished] " .. tostring(s) .. "\n") end
-local function once(s) if not said[s] then said[s] = true; log(s) end end
-local function child(panel, name)
-    for i = 0, panel:GetChildrenCount() - 1 do
-        local c = panel:GetChildAt(i)
-        if valid(c) and c:GetFName():ToString() == name then return c end
-    end
 end
 -- The widget of `item`'s ancestors that sits in a canvas (the section of the screen it belongs to).
 local function section(item)
@@ -226,7 +219,7 @@ local function collapse(list, address)
                 node = parent
             end
             if not boxed then node = button end
-            if node:GetVisibility() ~= COLLAPSED then node:SetVisibility(COLLAPSED) end
+            if node:GetVisibility() ~= Visibility.Collapsed then node:SetVisibility(Visibility.Collapsed) end
             hidden = hidden + 1
         end
     end
@@ -259,7 +252,7 @@ end
 -- the ammo slot is its own slot to the player (PK, 6 Dec 2026: "i shouldnt be seeing the munitions when they are in my
 -- slot when i open any chest"), so it is taken out of each of them too.
 local function hideList(list)
-    if failure or not valid(list) or list:HasAnyFlags(0x10) then return end
+    if failure or not live(list) then return end
     local record = link.current(list)
     local index = record and record.ammoSlot
     if not index then return end
@@ -327,7 +320,7 @@ end
 -- Draws the section on this equipment screen when the record says so; the screen's tree decides whether it exists
 -- already, so that it is made once whoever asks. Returns the section's slot button, or nil.
 local function build(window)
-    if failure or not valid(window) or window:HasAnyFlags(0x10) then return end
+    if failure or not live(window) then return end
     local canvas, modifier = window.Canvas_EquipmentSlots, window.WBP_ItemSlotButton_Modifier
     if not valid(canvas) or not valid(modifier) then return end
     local record = link.opening(window)
