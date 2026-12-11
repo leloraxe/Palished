@@ -26,11 +26,12 @@ local function frame(contentSlot, canvasHeight)
     local anchors, alignment = slot:GetAnchors(), slot:GetAlignment()
     -- Stretched sections need different sizing rules; preserve that layout.
     if anchors.Minimum.Y ~= anchors.Maximum.Y then return end
+    local _, edgeTop = Palished.edges(slot) -- from the anchor point
     return {slot=slot, x=position.X, y=position.Y, height=size.Y,
         contentHeight=section:GetDesiredSize().Y,
         anchor=anchors.Minimum.Y, left=anchors.Minimum.X, right=anchors.Maximum.X,
         align=alignment.Y,
-        top=position.Y + anchors.Minimum.Y * canvasHeight - alignment.Y * size.Y}
+        top=edgeTop + anchors.Minimum.Y * canvasHeight}
 end
 
 local function place(current, top, anchor, canvasHeight)
