@@ -1,111 +1,149 @@
--- The shared "Mod Settings" tab of the game's Settings, Game Settings: contract version 1.
--- Written 2026-12-11 for PK's mods. The tab bar of Game Settings holds only a few tabs (Common, Keyboard, Controller Pad), so
--- a tab for each mod does not fit. PK (2026-12-11): one tab, "Mod Settings", where each installed mod of his adds a section;
--- no separate mod to install (a dependency): every mod carries this same file and works alone, and together they share the
--- tab. The sections, each opening with the mod's name and version, are the list of installed mods.
+-- The shared "Mod Settings" menu of the game's Settings window: contract version 2.
+-- Written 2026-12-11 for PK's mods. PK's decision (his words): "just make a new here setting, and put the tabs of each mods on
+-- top. We will have a second row, because i will have around 8 to 10 mods. And it will cleanly install itself underneath the
+-- first row, at 4 tabs only." So: a new entry "Mod Settings" in the LEFT column of the Settings window (WBP_OptionSettings),
+-- directly under Controls. Its page has one tab for each installed mod of his, named for the mod, sorted by name; the first 5
+-- tabs make row 1, the next 4 row 2, each centred under a gap of row 1. A click on a tab (or Q/E) shows that mod's panel alone:
+-- the mod's yellow note line ("<Name> <version>: <note>"), then its titles and rows. At most 9 mods have a tab (a 10th has
+-- none and the log says so once). This replaces contract 1 (one "Mod Settings" tab inside Game Settings with every section
+-- stacked in it), which never left PK's own game; PK rejected it as disorganised.
 --
--- COPY THIS FILE UNCHANGED into each mod. Change it only by bumping the contract version above with a change that every
--- copy already out there can live with; then copy it to all the mods. Self-contained on purpose: it uses the loader's
--- globals only (StaticFindObject, StaticConstructObject, FName, FText, LoadAsset, print), never require.
+-- COPY THIS FILE UNCHANGED into each mod. Change it only by bumping the contract version above, with a change every copy
+-- out there can live with; then copy it to all the mods. Self-contained on purpose: loader globals only (StaticFindObject,
+-- StaticConstructObject, FName, FText, print), never require, no timer, no RegisterHook of its own: the mod registers the
+-- hooks this file lists (M.hooks()) with its own bounded RegisterHook helper and gives the file the timing (below).
 --
 -- Why it works with several copies: the loader gives each mod its own Lua state, so two copies never call each other and
--- share nothing but the game's objects. Every hook callback and game-thread timer runs on the game thread one after
--- another, never together, so "find it, else make it" inside one callback is atomic between mods. So all shared truth
--- lives in the game's widgets and arrays, found by name or by index; a copy keeps in its own memory only the tab bar it
--- last saw. Every copy does the same work, so any live copy can look after the shared tab, whichever mod made it.
---   * the panel: a VerticalBox named "VerticalBox_ModSettings", a child of the Common panel's parent canvas, with the
---     Common panel's layout, collapsed until the game shows it. Made by whichever copy comes first.
---   * a section: a VerticalBox named "ModSettings_<Key>" in the panel (Key = the mod's name with letters and digits only,
---     "Pak of Two" is "PakofTwo"), added after the sections there: in the order the mods arrive, never moved. (Review,
---     2026-12-11: putting a section in name order took the later ones out of the panel and back, and a widget added back
---     to the tree runs the game's Construct again, which sets each row's label to the class's default text.) It opens with
---     a copy of the Common panel's yellow tips box reading "<Name> <version>: <note>"; the mod adds its titles and rows
---     below it. The mod's name and version make the list of the installed mods.
---   * the tab button, labelled "Mod Settings": a clone of the game's last tab, placed after it, before the E key icon.
---     Made by the first copy whose tabs step finds it missing; after that every copy finds it by its Index in the tab
---     row (a button of the game's tab class, Index = the panel's index, in none of the game's tab lists) and looks after
---     it the same way: no copy owns it, so a mod whose own code stopped (an error in its guard) does not take the tab
---     with it, as long as its tabs step still runs.
+-- share nothing but the game's objects. Hook callbacks and game-thread timers run on the game thread one after another, never
+-- together, so "find it, else make it" inside one callback is atomic between mods. All shared truth lives in the game's
+-- widgets, found by name or by the game's own fixed lists; a copy keeps in its own memory only the Settings window it last
+-- saw (for the hooks, which give an object of the window or of its parts). No mod owns anything: whichever copy comes first
+-- makes the left button, the page, the rows of tabs; the others find them. A widget removed from the tree and added back runs
+-- the game's Construct again (a row resets its label), so a page, a panel or a row is NEVER moved; tab buttons have no
+-- Construct override and may be moved.
+--   * the left button: a clone of the game's Controls button (class WBP_OptionSettings_MenuButton_C), last child of the
+--     window's left column (the parent of WBP_OptionSettings_MenuButton_Key), with its slot padding. A Blueprint clone cannot
+--     be given a name, so it is found as: of that class, in that column, none of the five the window holds as variables
+--     (Graphic, Sound, Game, Other, Key). The game's official "Mod Management" button lives in another box and is not touched.
+--   * the page: a plain VerticalBox named "ModSettingsPage", added with the window's WBP_PalCommonScrollList:AddWidget beside
+--     the game's five pages (the window has no menu index: it finds the shown page by IsVisible on its five page variables,
+--     so this file shows and hides its page itself, with visibility 4 / 1, as the game does).
+--   * a mod's panel: a VerticalBox "ModPanel_<Key>" in the page (Key = the mod's name with letters and digits only, "Pak of Two"
+--     is "PakofTwo"), added in order of arrival, never moved, collapsed unless its tab is the one shown. Its first child is a
+--     collapsed text "ModPanel_<Key>_Name" that holds the mod's name (the tabs read the list of mods from it); then the yellow
+--     tips box, copied from Game Settings' Common panel; the mod adds its titles and rows below.
+--   * the tabs: ONE row of 5 inside the bar's HorizontalBox_0 (a HorizontalBox "ModSettingsTabRow1" between the game's tabs
+--     and the E key icon, collapsed except on our page; so a tab button of a mod of the old kind in that bar can never be taken
+--     for ours) and a second one, "ModSettingsTabRow2", in the bar's root canvas under it, shifted half a tab to the right.
+--     Buttons are clones of the game's tab class, never moved. The window's SetupTabs knows only its 3 designer tabs, so our
+--     page does not use ActiveTabs: the shown tab is the bar's own Current (an int, shared by all copies) and a tab button
+--     is lit with SetTabActive. While our page shows, the game's 3 tabs and every tab-class button of an old-style mod in
+--     that bar are collapsed (they show themselves again at the next SetupTabs), the Q/E icons stay.
+--   * the bar's VerticalBoxSlot grows from 0.08 to 0.14 while row 2 has tabs (else the page covers row 2); 0.08 again when a
+--     game page shows (SetupTabs) or our page is left.
+--   * Restore to Default does nothing on our page (the game's SetDefaultAction acts only for its own pages): its guide
+--     (BP_PalTextBlock_Default, WBP_PalKeyGuideIcon_Default) is hidden here, as the game's Other page does, and given back when
+--     a game page shows.
 --
--- What a mod calls (each raises on a failure of the game's objects; call them in a guard of their own, so an error in the
--- mod's rows does not stop the shared tab, and an error here does not turn off the mod's section):
---   local ModsTab = require("mods_tab")            -- or dofile; the contract is ModsTab.CONTRACT
---   ModsTab.section(page, name, version, note)     -- page: the Game Settings page (WBP_Control_Settings), once its Construct
---       has run (at least 100 ms after its creation is announced). Returns the section, true when new; the section and false
---       when the page has it already; nil when the page is not ready (try again later). False means a build of yours (or of
---       a mod with the same key) made it already: leave it alone, it holds the yellow box and perhaps rows; do not add
---       rows again. Keys must differ between PK's mods ("Pak of Two" and "PakOfTwo" are one section).
---   ModsTab.title(page, section, widgetName, text)  -- a title in the style of the Common panel's, added to the section.
---       widgetName must be unique on the page: begin it with your Key.
---   ModsTab.ready(page, section, firstButton)      -- once your rows exist: firstButton is your first row's Button. Puts the
---       panel into the page's VerticalBoxs (and the button into FirstRows) when it is not there yet; the first mod to be
---       ready gives the focus row (the focus row is the first row of the panel). Returns false when the page is not ready.
---       Call section, title, your rows and ready in ONE game-thread callback: a section left without rows between two
---       callbacks lets another mod's ready() point the focus row at a section that is not first on screen.
---   ModsTab.shown(page)                            -- true while the panel is the one on screen (for "Restore to Default":
---       each mod's own hook resets its own rows only when this is true).
---   ModsTab.tabs(tab, again)                       -- in your post-hook of WBP_OptionSettings_Tab:SetupTabs, tab = the
---       hooked object. Shows or hides the button, makes it when no copy has. Returns "later" when the bar holds fewer
---       tabs than the panel's index (a panel before ours has not got its button yet, a mod of the old kind whose hook
---       comes after ours): call it once more about 100 ms later, with the same tab and again = true. Not shown after that:
---       said once in the log.
---   ModsTab.click(button)                          -- in your hook of the tab button's click (the game's
---       WBP_OptionSettings_TabButton ... CommonButtonBaseClicked); button = the hooked object. Every copy answers for our
---       button, but only while the panel is not shown, and the game's SwitchTabTo shows it at once, so one click
---       switches once whatever the number of copies.
---   ModsTab.forget()                               -- in your RegisterLoadMapPreHook: the handles of the world left.
--- Your own apply, "Restore to Default" and "changed" hooks stay yours, for your own rows only.
+-- What a mod calls. Each raises on a failure of the game's objects; call them in a guard of their own, so an error in the
+-- mod's rows does not stop the shared menu, and an error here does not turn off the mod's panel. Never call them from a hook
+-- callback that loads or hooks (JEU.md: no LoadAsset, no RegisterHook inside a Blueprint hook); a timer is the place.
+--   local ModsTab = require("mods_tab")            -- or dofile; the contract is ModsTab.CONTRACT == 2
+--   ModsTab.window(owner)                    -- owner: the Settings window (WBP_OptionSettings_C). In a timer about 100 ms
+--       after its creation is announced (NotifyOnNewObject on the class), and again 100 ms after any call of its
+--       ResetInnerSettingWidgets if that hook fires (unproven). Finds or makes the left button, the page and the shared widgets;
+--       true when they are there, nil when the window is not built yet (try again later; said once in the log).
+--   ModsTab.section(owner, name, version, note)  -- the mod's panel. Returns the panel and true when new; the panel and false
+--       when it is there already (a build of yours, or of a mod with the same key: leave it alone, do not add rows again); nil
+--       when the window is not ready. Keys must differ between PK's mods ("Pak of Two" and "PakOfTwo" are one panel).
+--   ModsTab.title(owner, panel, widgetName, text) -- a title in the style of Game Settings' Common titles, added to the panel.
+--       widgetName must be unique in the window: begin it with your Key.
+--   ModsTab.ready(owner, panel)              -- once your rows exist: the mod's tab appears (the list of mods is sorted again).
+--       Call section, title, your rows and ready in ONE game-thread callback.
+--   ModsTab.changed(owner)                   -- a row of yours changed: marks the window's GameSettings page changed, so the
+--       game asks "apply?" when the window closes. Your own apply stays yours: save in your post-hook of
+--       WBP_Control_Settings:ApplySettings (the game calls it on its pages when the player confirms), found through the window
+--       (owner.GameSettings is that page); nothing is asked when the player declines.
+--   ModsTab.shown(owner)                     -- true while our page is the one on screen.
+--   ModsTab.hooks()                          -- the list {{path = ..., fn = function(context) end}, ...} the mod registers once
+--       each, with its own bounded RegisterHook helper (a hook whose class is not loaded yet throws: try again later, a few
+--       times). The callbacks are made once, guard themselves and say an error once. They are: the left button's click and its
+--       Construct (the label), the five game left buttons' clicks (the page is left), the tab bar's SetupTabs, the tab button's
+--       click, the window's NextTab and PreTab (Q/E) and BackAction (gamepad B). All are post-hooks (a RegisterHook with one
+--       callback is a post-hook on this loader, JEU.md). Q/E: every copy answers, the first one in the frame steps (the frame's
+--       real time is written in a hidden text of the page), the others find that done.
+--   ModsTab.forget()                         -- in your RegisterLoadMapPreHook: the window of the world left is forgotten.
 --
--- Living beside a tab of the old kind (a mod that makes a tab of its own at the end of the bar, without this file):
---   * Pak of Two as published: it waits 2 s after the page appears, adds its panel when the bar holds as many buttons as
---     there are panels, and its button one moment after SetupTabs. So it comes after "Mod Settings" and keeps working.
---   * Palished 1.4.0-beta as published (tag v1.4.0-beta): it adds its panel about 100 ms after the page appears and its
---     button inside its SetupTabs hook, which refuses unless the bar holds exactly as many buttons as its panel's index.
---     Two cases, which depend on timer order and hook order, none under a copy's control. Its panel before ours: our tabs
---     step may run first, count < index, "later" and the second call 100 ms after find the bar complete; it works. Ours
---     before its panel: its exact check fails and ITS tab is lost for that window, and nothing on the new side can change
---     that. It ends when Palished is updated; PK should update Palished before shipping another mod with this file.
---   * A panel of the old kind that stands before ours and never gets a button leaves our button not shown, as does an old
---     panel whose button arrives after the second call above. Said once in the log, with the counts.
-local CONTRACT = 1
+-- Living beside others:
+--   * Mods of the old kind (a tab of their own in Game Settings, as the published Pak of Two "Pak of Two" tab, or Palished
+--     1.4.0-beta's) keep working there as today: this file never touches Game Settings' tabs or panels except to read the
+--     Common panel's styles, and it hides their tab buttons only while our page shows (they put themselves back at each
+--     SetupTabs). Both UIs exist until every mod has moved.
+--   * Contract 1 (never shipped; in PK's own game only): its copies add a "Mod Settings" tab to Game Settings with their own
+--     names ("VerticalBox_ModSettings", "ModSettings_<Key>"); this file's names differ ("ModSettingsPage", "ModPanel_<Key>"), so
+--     the two do not meet. Replace every copy.
+--   * At most 9 tabs: 5 in row 1, 4 in row 2. A 10th mod (sorted by name, case ignored) gets none.
+-- Unproven in the game (each step is guarded and says once, with the numbers, what failed): that the clone of the left button
+-- keeps its label after its Construct (the Construct hook sets it again); that RegisterHook fires on ResetInnerSettingWidgets;
+-- that WBP_PalCommonScrollList:AddWidget takes a plain VerticalBox (else AddChild on the pages' parent); that the clone is
+-- reached by Down from Controls; that 'Set Tab Action' is callable from Lua and Q/E then step once; that a HorizontalBox
+-- in the bar's canvas shows and is clickable; the width of the tabs (computed from the viewport, 280 at most) and of the key
+-- icon; that a Create'd widget is accepted in a box of the window; gamepad B on our left button (the game's BackAction ignores
+-- it: our hook moves the focus to Controls, so a second B closes the window; one more press than the game's own pages).
+local CONTRACT = 2
 local ROOT = "/Game/Pal/Blueprint/UI/UserInterface/MainMenu/Option/"
+local WINDOW = ROOT .. "WBP_OptionSettings.WBP_OptionSettings_C"
+local MENU = ROOT .. "WBP_OptionSettings_MenuButton.WBP_OptionSettings_MenuButton_C"
+local TAB = ROOT .. "WBP_OptionSettings_Tab.WBP_OptionSettings_Tab_C"
+local TAB_BUTTON = ROOT .. "WBP_OptionSettings_TabButton.WBP_OptionSettings_TabButton_C"
 local TEXT = "/Game/Pal/Blueprint/UI/PalTextBlock/BP_PalTextBlock.BP_PalTextBlock_C"
 local WIDGETS = "/Script/UMG.Default__WidgetBlueprintLibrary"
+local LAYOUT = "/Script/UMG.Default__WidgetLayoutLibrary"
+local STATICS = "/Script/Engine.Default__GameplayStatics"
 local UTILITY = "/Script/Pal.Default__PalUtility"
-local VERTICAL, IMAGE, OVERLAY = "/Script/UMG.VerticalBox", "/Script/UMG.Image", "/Script/UMG.Overlay"
-local PANEL, SECTION, LABEL = "VerticalBox_ModSettings", "ModSettings_", "Mod Settings"
+local VERTICAL, HORIZONTAL = "/Script/UMG.VerticalBox", "/Script/UMG.HorizontalBox"
+local IMAGE, OVERLAY, TEXTBLOCK = "/Script/UMG.Image", "/Script/UMG.Overlay", "/Script/UMG.TextBlock"
+local PAGE, PANEL, NAMED, STAMP = "ModSettingsPage", "ModPanel_", "_Name", "ModSettingsStamp"
+local ROW1, ROW2 = "ModSettingsTabRow1", "ModSettingsTabRow2"
+local LABEL = "Mod Settings"
 local COLLAPSED, SELF_HIT_TEST_INVISIBLE = 1, 4 -- ESlateVisibility
+local AUTOMATIC, FILL = 0, 1 -- ESlateSizeRule
+local PER_ROW, ROWS = 5, 2
+local MAX = PER_ROW + 4 -- tabs in all: row 2 holds one fewer than row 1, each under a gap
+local TAB_H, GAP, ICON_PAD, LEFT, TOP = 36, 1, 20, 24, 16 -- the game's tab height, gap, icon padding, bar offsets
+local BAR, BAR_TALL = 0.08, 0.14 -- the bar's VerticalBoxSlot size value, alone and with a second row
+local SETTINGS_LEFT, SETTINGS_RIGHT, TAB_W, TAB_MIN = 520, 40, 280, 120
+local PAGES = {"GraphicSettings", "AudioSettings", "GameSettings", "OtherSettings", "KeySettings"}
+local DESIGNER = {"WBP_OptionSettings_MenuButton_Graphic", "WBP_OptionSettings_MenuButton_Sound", "WBP_OptionSettings_MenuButton_Game",
+    "WBP_OptionSettings_MenuButton_Other", "WBP_OptionSettings_MenuButton_Key"}
+local GAME_CLICKS = { -- the window's own functions for its five left buttons
+    "BndEvt__WBP_OptionSettings_WBP_OptionSettings_MenuButton_Graphic_K2Node_ComponentBoundEvent_0_OnClicked__DelegateSignature",
+    "BndEvt__WBP_OptionSettings_WBP_OptionSettings_MenuButton_Sound_K2Node_ComponentBoundEvent_1_OnClicked__DelegateSignature",
+    "BndEvt__WBP_OptionSettings_WBP_OptionSettings_MenuButton_Control_K2Node_ComponentBoundEvent_2_OnClicked__DelegateSignature",
+    "BndEvt__WBP_OptionSettings_WBP_OptionSettings_MenuButton_Other_K2Node_ComponentBoundEvent_3_OnClicked__DelegateSignature",
+    "BndEvt__WBP_OptionSettings_WBP_OptionSettings_MenuButton_Key_K2Node_ComponentBoundEvent_4_OnClicked__DelegateSignature"}
+local MENU_CLICK = "BndEvt__WBP_OptionSettings_MenuButton_WBP_PalInvisibleButton_K2Node_ComponentBoundEvent_2_CommonButtonBaseClicked__DelegateSignature"
+local TAB_CLICK = "BndEvt__WBP_OptionSettings_TabButton_WBP_PalCommonButton_K2Node_ComponentBoundEvent_0_CommonButtonBaseClicked__DelegateSignature"
 
-local M = {CONTRACT = CONTRACT, LABEL = LABEL}
-local seen -- {tab, owner}: the tab bar and the Settings window of the last SetupTabs this copy saw (for a click)
+local M = {CONTRACT = CONTRACT, LABEL = LABEL, MAX = MAX}
+local seen -- the Settings window of the last window() this copy ran (the hooks give a part of it, not the window)
 local said = {}
 local function once(s) if not said[s] then said[s] = true; print("[Mod Settings] " .. s .. "\n") end end
 
-local function valid(o) return o ~= nil and o:IsValid() end
+local function valid(o) return o and o:IsValid() or false end
 local function same(a, b) return valid(a) and valid(b) and a:GetAddress() == b:GetAddress() end
+local function nameOf(w) return w:GetFName():ToString() end
 local function child(panel, name)
     for i = 0, panel:GetChildrenCount() - 1 do
         local c = panel:GetChildAt(i)
-        if valid(c) and c:GetFName():ToString() == name then return c end
+        if valid(c) and nameOf(c) == name then return c end
     end
 end
-local function indexOf(panel, widget)
-    for i = 0, panel:GetChildrenCount() - 1 do
-        if same(panel:GetChildAt(i), widget) then return i end
-    end
-end
--- The 0-based index of a widget in one of the game's arrays (TArray, 1-based here).
-local function find(array, widget)
-    for i = 1, #array do
-        if same(array[i], widget) then return i - 1 end
-    end
-end
--- Adds to one of the game's arrays; checks that the element is really there. Returns the 0-based index the game uses.
-local function append(array, value)
-    local n = #array
-    local grew = pcall(function() array[n + 1] = value end)
-    assert(grew and #array == n + 1 and same(array[n + 1], value), "could not add to the game's list")
-    return n
+-- A step that may fail without the rest going down: said once, with its name and what the game answered.
+local function step(name, fn)
+    local ok, err = pcall(fn)
+    if not ok then once("step '" .. name .. "' failed: " .. tostring(err)) end
+    return ok
 end
 -- A box slot's look as plain values: the widget's slot is gone once it is removed from its box.
 local function look(w)
@@ -121,33 +159,56 @@ local function dress(slot, from, withSize)
     slot:SetVerticalAlignment(from.VerticalAlignment)
     if withSize then slot:SetSize(from.Size) end
 end
--- The game's minimum font size (Settings, Common: 0, 12, 16 or 18); 0 when it cannot be read.
-local function minFontSize(context)
-    local ok, size = pcall(function()
-        return StaticFindObject(UTILITY):GetOptionSubsystem(context):GetUISettings().MinFontSize
-    end)
-    return ok and type(size) == "number" and size or 0
-end
--- The page's Construct has run: its panels and first rows are filled, one first row for each panel.
-local function pageReady(page) return #page.VerticalBoxs >= 2 and #page.FirstRows == #page.VerticalBoxs end
-local function commonOf(page)
-    local common = page.VerticalBox_Common
-    assert(valid(common), "No Common panel on the Game Settings page")
-    return common
-end
-local function panelOf(page)
-    local root = commonOf(page):GetParent()
-    return valid(root) and child(root, PANEL) or nil, root
-end
+local function pc(context) return StaticFindObject(UTILITY):GetLocalPlayerController(context) end
 
--- A title in the style of the Common panel's (its font, colour and slot padding), or in the game's text class when the
--- panel has none to copy.
+-- The window's parts this file works with, found through the game's own variables (a widget of a Blueprint that is not a
+-- variable has no name on the window). nil and the reason when something is not there yet.
+local function parts(owner)
+    if not valid(owner) then return nil, "no window" end
+    local key, game, tab, list, canvas = owner.WBP_OptionSettings_MenuButton_Key, owner.GameSettings, owner.WBP_OptionSettings_Tab,
+        owner.WBP_PalCommonScrollList, owner.CanvasPanel_Settings
+    if not (valid(key) and valid(game) and valid(tab) and valid(list) and valid(canvas)) then return nil, "the window's variables are not there" end
+    local menu, scroll = key:GetParent(), game:GetParent()
+    if not (valid(menu) and valid(scroll)) then return nil, "the game's pages are not placed" end
+    local first = tab.Tabs[1]
+    local row = valid(first) and first:GetParent()
+    local root = valid(row) and row:GetParent()
+    if not valid(root) then return nil, "the tab bar is not set up" end
+    local h = {owner = owner, key = key, game = game, tab = tab, list = list, canvas = canvas, menu = menu, scroll = scroll,
+        row = row, root = root, tabClass = first:GetClass()}
+    for _, c in ipairs({scroll, scroll:GetParent()}) do
+        local p = valid(c) and child(c, PAGE)
+        if p then h.page = p; break end
+    end
+    return h
+end
+-- Our left button: of the Controls button's class, in its column, none of the window's five.
+local function buttonOf(h)
+    local class = h.key:GetClass()
+    for i = 0, h.menu:GetChildrenCount() - 1 do
+        local c = h.menu:GetChildAt(i)
+        if valid(c) and same(c:GetClass(), class) then
+            local theirs = false
+            for _, v in ipairs(DESIGNER) do if same(c, h.owner[v]) then theirs = true end end
+            if not theirs then return c end
+        end
+    end
+end
+local function label(button)
+    if valid(button) and valid(button.BP_PalTextBlock_Name) then button.BP_PalTextBlock_Name:SetText(FText(LABEL)) end
+end
+local function shown(h) return valid(h.page) and h.page:IsVisible() end
+
+-- A title in the style of Game Settings' Common titles (its font, colour and slot padding), or in the game's text class when
+-- that panel has none to copy.
 local textClass -- the game's text class, loaded once, only when the Common panel has no title to copy
-function M.title(page, box, name, s)
-    local header = child(commonOf(page), "BP_PalTextBlock_C_1")
+function M.title(owner, box, name, s)
+    local common = owner.GameSettings.VerticalBox_Common
+    assert(valid(common), "No Common panel on the Game Settings page")
+    local header = child(common, "BP_PalTextBlock_C_1")
     if not valid(header) and not valid(textClass) then textClass = LoadAsset(TEXT) end
     local class = valid(header) and header:GetClass() or textClass
-    local t = StaticConstructObject(class, page.WidgetTree, FName(name))
+    local t = StaticConstructObject(class, owner.WidgetTree, FName(name))
     assert(valid(t), "Could not make a title")
     local slot = box:AddChildToVerticalBox(t)
     if valid(header) then
@@ -159,26 +220,28 @@ function M.title(page, box, name, s)
     return t
 end
 
--- The yellow tips box of the Common panel, copied into the section with the heading as its text: its background, icon and
--- text, with their slots; the font is raised to the game's minimum font size. Returns false when it cannot be copied.
-local function tipsBox(page, box, key, heading)
-    local tips = child(commonOf(page), "Overlay_Language_Tips")
+-- The yellow tips box of the Common panel, copied into the panel with the heading as its text: its background, icon and text,
+-- with their slots; the font is raised to the game's minimum font size. Returns false when it cannot be copied.
+local function tipsBox(owner, box, key, heading)
+    local tips = child(owner.GameSettings.VerticalBox_Common, "Overlay_Language_Tips")
     if not valid(tips) then return false end
-    local tree = page.WidgetTree
-    local least = minFontSize(page)
+    local tree = owner.WidgetTree
+    local least = 0
+    local ok, size = pcall(function() return StaticFindObject(UTILITY):GetOptionSubsystem(owner):GetUISettings().MinFontSize end)
+    if ok and type(size) == "number" then least = size end
     return pcall(function()
-        local overlay = StaticConstructObject(StaticFindObject(OVERLAY), tree, FName(SECTION .. key .. "_Tips"))
+        local overlay = StaticConstructObject(StaticFindObject(OVERLAY), tree, FName(PANEL .. key .. "_Tips"))
         local slot = box:AddChildToVerticalBox(overlay)
         slot:SetPadding(tips.Slot.Padding)
         for i = 0, tips:GetChildrenCount() - 1 do
             local c = tips:GetChildAt(i)
             local copy
             if c:IsA(IMAGE) then
-                copy = StaticConstructObject(StaticFindObject(IMAGE), tree, FName(SECTION .. key .. "_TipsImage" .. i))
+                copy = StaticConstructObject(StaticFindObject(IMAGE), tree, FName(PANEL .. key .. "_TipsImage" .. i))
                 copy:SetBrush(c.Brush)
                 copy:SetColorAndOpacity(c.ColorAndOpacity)
             else
-                copy = StaticConstructObject(c:GetClass(), tree, FName(SECTION .. key .. "_TipsText" .. i))
+                copy = StaticConstructObject(c:GetClass(), tree, FName(PANEL .. key .. "_TipsText" .. i))
                 copy:SetFont(c.Font)
                 if copy.Font.Size < least then copy.Font.Size = least; copy:SetFont(copy.Font) end
                 copy:SetColorAndOpacity(c.ColorAndOpacity)
@@ -191,152 +254,377 @@ local function tipsBox(page, box, key, heading)
     end)
 end
 
--- A mod's section of the panel: made when missing (and the panel with it). See the head of the file.
-function M.section(page, name, version, note)
-    local key = name:gsub("[^%w]", "")
-    assert(key ~= "", "A mod's name needs a letter or a digit")
-    if not pageReady(page) then return nil end -- its Construct has not run yet: not touched
-    local common = commonOf(page)
-    local panel, root = panelOf(page)
-    if not panel then
-        local tree = page.WidgetTree
-        panel = StaticConstructObject(StaticFindObject(VERTICAL), tree, FName(PANEL))
-        assert(valid(panel), "Could not make the Mod Settings panel")
-        local slot, place = root:AddChildToCanvas(panel), common.Slot
-        slot:SetLayout(place:GetLayout()) -- anchors, offsets and alignment, as the Common panel's
-        slot:SetAutoSize(place:GetAutoSize())
-        slot:SetZOrder(place:GetZOrder())
-        panel:SetVisibility(COLLAPSED)
+-- The mods with a panel in the page: {panel, key, name}, sorted by name (case ignored), the key breaking a tie.
+local function mods(h)
+    local list = {}
+    for i = 0, h.page:GetChildrenCount() - 1 do
+        local c = h.page:GetChildAt(i)
+        local key = valid(c) and nameOf(c):match("^" .. PANEL .. "(%w+)$")
+        if key then
+            local n = child(c, PANEL .. key .. NAMED)
+            list[#list + 1] = {panel = c, key = key, name = valid(n) and n:GetText():ToString() or key}
+        end
     end
-    local name_ = SECTION .. key
-    local have = child(panel, name_)
-    if have then return have, false end
-    local box = StaticConstructObject(StaticFindObject(VERTICAL), page.WidgetTree, FName(name_))
-    assert(valid(box), "Could not make a Mod Settings section")
-    -- after the sections there, never moved: a widget added back to the tree has its Construct run again, which resets its
-    -- rows' labels (see the head of the file)
-    panel:AddChildToVerticalBox(box)
-    local heading = name
-    if version and version ~= "" then heading = heading .. " " .. version end
-    if note and note ~= "" then heading = heading .. ": " .. note end
-    if not tipsBox(page, box, key, heading) then M.title(page, box, SECTION .. key .. "_Title", heading) end
-    return box, true
+    table.sort(list, function(a, b)
+        local x, y = a.name:lower(), b.name:lower()
+        if x ~= y then return x < y end
+        return a.key < b.key
+    end)
+    return list
 end
 
--- The mod's rows exist: the panel goes into the page's lists when it is not there yet, with the first row of the first mod
--- to be ready as the focus row.
-function M.ready(page, section, first)
-    local panel = panelOf(page)
-    assert(valid(panel) and valid(section) and same(section:GetParent(), panel), "The section is not in the Mod Settings panel")
-    if find(page.VerticalBoxs, panel) then return true end
-    if not pageReady(page) then return false end
-    append(page.VerticalBoxs, panel)
-    append(page.FirstRows, first)
-    return true
+-- The two rows of tab buttons, made when missing. Row 1 sits in the bar's HorizontalBox_0 before the E key icon (the icon
+-- is the last child there: it is taken out and put back, as contract 1 did for its button; a key icon's Construct runs
+-- again); row 2 in the bar's root canvas.
+local function rowOne(h)
+    local have = child(h.row, ROW1)
+    if have then return have end
+    local box = StaticConstructObject(StaticFindObject(HORIZONTAL), h.owner.WidgetTree, FName(ROW1))
+    assert(valid(box), "Could not make the first row of tabs")
+    local n = h.row:GetChildrenCount()
+    local last = n > 0 and h.row:GetChildAt(n - 1)
+    local moved
+    if valid(last) and not same(last:GetClass(), h.tabClass) then
+        moved = look(last)
+        assert(h.row:RemoveChildAt(n - 1), "Could not make room for the tabs")
+    end
+    h.row:AddChildToHorizontalBox(box):SetSize({Value = 1, SizeRule = AUTOMATIC})
+    box:SetVisibility(COLLAPSED)
+    if moved then dress(h.row:AddChildToHorizontalBox(moved.w), moved, true) end
+    return box
+end
+local function rowTwo(h)
+    local have = child(h.root, ROW2)
+    if have then return have end
+    local box = StaticConstructObject(StaticFindObject(HORIZONTAL), h.owner.WidgetTree, FName(ROW2))
+    assert(valid(box), "Could not make the second row of tabs")
+    h.root:AddChildToCanvas(box):SetAutoSize(true)
+    box:SetVisibility(COLLAPSED)
+    return box
+end
+-- Our tab buttons in tab order (row 1, then row 2), made up to n.
+local function buttons(h, n)
+    local out, rows = {}, {child(h.row, ROW1), child(h.root, ROW2)}
+    for r = 1, ROWS do
+        local box = rows[r]
+        for i = 0, valid(box) and box:GetChildrenCount() - 1 or -1 do out[#out + 1] = box:GetChildAt(i) end
+    end
+    for i = #out + 1, n do
+        local box = i <= PER_ROW and rowOne(h) or rowTwo(h)
+        local b = StaticFindObject(WIDGETS):Create(h.owner, h.tabClass, pc(h.owner))
+        assert(valid(b), "Could not make a tab")
+        box:AddChildToHorizontalBox(b)
+        b:SetVisibility(SELF_HIT_TEST_INVISIBLE)
+        b:SetTabActive(false)
+        out[#out + 1] = b
+    end
+    return out
 end
 
--- The panel is the one on screen.
-function M.shown(page)
-    local panel = panelOf(page)
-    return valid(panel) and panel:IsVisible() or false
+-- The width of one tab: what fits 5 in the width of the settings area, 280 at most (the game's own). The numbers behind it
+-- go to the log once, so a first look in the game settles the guesses.
+local function icon(h)
+    local ok, w = pcall(function() return h.row:GetChildAt(0):GetDesiredSize().X end)
+    return ok and type(w) == "number" and w > 0 and w or 36
+end
+local function fit(h, list)
+    local ok, x, scale = pcall(function()
+        local lib = StaticFindObject(LAYOUT)
+        return lib:GetViewportSize(h.owner).X, lib:GetViewportScale(h.owner)
+    end)
+    local avail = 1920 - SETTINGS_LEFT - SETTINGS_RIGHT -- the game's reference width, when the viewport cannot be read
+    if ok and type(x) == "number" and type(scale) == "number" and scale > 0 then avail = x / scale - SETTINGS_LEFT - SETTINGS_RIGHT end
+    local ic = icon(h)
+    local w = math.floor((avail - LEFT - 2 * (ic + ICON_PAD) - (PER_ROW - 1) * GAP) / PER_ROW)
+    w = math.max(TAB_MIN, math.min(TAB_W, w))
+    local failed
+    for _, b in ipairs(list) do
+        if not pcall(function() b.WidgetTree.RootWidget:GetChildAt(0).Slot:SetSize({X = w, Y = TAB_H}) end) then failed = true end
+    end
+    for r = 1, ROWS do
+        local box = r == 1 and child(h.row, ROW1) or child(h.root, ROW2)
+        if valid(box) then
+            for i = 0, box:GetChildrenCount() - 1 do
+                box:GetChildAt(i).Slot:SetPadding({Left = 0, Top = 0, Right = i < box:GetChildrenCount() - 1 and GAP or 0, Bottom = 0})
+            end
+        end
+    end
+    local two = child(h.root, ROW2)
+    if valid(two) then
+        two.Slot:SetPosition({X = LEFT + ic + ICON_PAD + (w + GAP) / 2, Y = TOP + TAB_H + 8})
+    end
+    once(string.format("tabs: viewport %s, scale %s, area %d, key icon %d, tab width %d, %d tabs%s", ok and tostring(x) or "?",
+        ok and tostring(scale) or "?", avail, ic, w, #list, failed and "; the width of a button could not be set" or ""))
 end
 
-local function pageOf(tab)
-    -- the tab bar's owner is the Settings window, whose Game Settings page is GameSettings
-    local owner = tab:GetOuter()
-    owner = valid(owner) and owner:GetOuter()
-    local page = valid(owner) and owner.GameSettings
-    return owner, valid(page) and page or nil
+-- The bar's slot grows while row 2 has tabs.
+local function barSize(h, tall)
+    h.tab.Slot:SetSize({Value = tall and BAR_TALL or BAR, SizeRule = FILL})
 end
--- The button's neighbour before it in the tab row: the game's last tab, which has the gap while ours follows it.
-local function before(row, button)
-    local at = indexOf(row, button)
-    local b = at and at > 0 and row:GetChildAt(at - 1)
-    return valid(b) and b or nil
+
+-- The tabs and the panels in step with the list of mods; a tab shown is lit, its panel the only one visible.
+local function choose(h, list, at)
+    h.tab.Current = at
+    local buttons_ = buttons(h, 0)
+    for i, b in ipairs(buttons_) do b:SetTabActive(i - 1 == at) end
+    for i, m in ipairs(list) do m.panel:SetVisibility(i - 1 == at and SELF_HIT_TEST_INVISIBLE or COLLAPSED) end
 end
--- The button goes out of the bar: hidden, and the tab before it as the game has it, with no gap (our button's own slot
--- holds the padding it was made with, the game's last tab's).
-local function hide(button)
-    button:SetVisibility(COLLAPSED)
-    local row = button:GetParent()
-    local b = valid(row) and before(row, button)
-    if b then b.Slot:SetPadding(look(button).Padding) end
-end
-local function listed(array, widget) return find(array, widget) ~= nil end
--- Our button, made earlier by any copy: in the tab row, of the game's tab class, with the panel's index, in neither of
--- the game's lists (the tabs of this menu, all its tabs). The game's tab button keeps its label where this file cannot read
--- it with certainty, so the index and the lists say which it is.
-local function existing(tab, index)
-    local first = tab.ActiveTabs[1]
-    if not valid(first) then return end
-    local row, class = first:GetParent(), first:GetClass()
-    local ok, all = pcall(function() return tab.Tabs end) -- every tab of the game's bar, shown or not
-    if not ok then all = nil end
-    for i = 0, row:GetChildrenCount() - 1 do
-        local c = row:GetChildAt(i)
-        if valid(c) and same(c:GetClass(), class) and c.Index == index and not listed(tab.ActiveTabs, c)
-            and not (all and listed(all, c)) then
-            return c
+-- The first row of a panel (one of the mod's own, found by its Button), for the focus.
+local function firstButton(w)
+    local ok, b = pcall(function() return w.Button end)
+    if ok and valid(b) then return b end
+    local n = 0
+    if pcall(function() n = w:GetChildrenCount() end) then
+        for i = 0, n - 1 do
+            local found = firstButton(w:GetChildAt(i))
+            if found then return found end
         end
     end
 end
--- The button, made as the game's: a clone of its last tab, after it, before what follows it (the E key icon).
-local function make(tab, last)
-    local row = last:GetParent()
-    local button = StaticFindObject(WIDGETS):Create(tab, last:GetClass(), StaticFindObject(UTILITY):GetLocalPlayerController(tab))
-    assert(valid(button), "Could not make the Mod Settings tab")
-    local after, moved = indexOf(row, last), {}
-    for i = row:GetChildrenCount() - 1, after + 1, -1 do -- a HorizontalBox has no insert
-        table.insert(moved, 1, look(row:GetChildAt(i)))
-        assert(row:RemoveChildAt(i), "Could not make room for the Mod Settings tab")
-    end
-    dress(row:AddChildToHorizontalBox(button), look(last), true)
-    for _, m in ipairs(moved) do dress(row:AddChildToHorizontalBox(m.w), m, true) end
-    return button
+local function focus(list, at)
+    local m = list[at + 1]
+    local b = m and firstButton(m.panel)
+    if b then pcall(function() b:SetFocus() end) end
 end
 
--- After the game set up the tabs of a menu (the hook runs in every copy, one after another; whichever comes first with
--- the bar complete does the work, the others find it done).
-function M.tabs(tab, again)
-    if not valid(tab) then return end
-    local owner, page = pageOf(tab)
-    if not page then return end
-    if valid(owner) then seen = {tab = tab, owner = owner} end
-    local panel = panelOf(page)
-    local index = valid(panel) and find(page.VerticalBoxs, panel)
-    if not index then return end -- no panel yet: no button either
-    if not page:IsVisible() then -- not the Game Settings menu: the button goes out of the bar
-        local button = existing(tab, index)
-        if button then hide(button) end
-        return
+-- Brings the tabs up to date with the mods: made, named, sized; and when the page is on screen, shown.
+local function sync(h)
+    local list = mods(h)
+    local n = math.min(#list, MAX)
+    if #list > MAX then
+        local names = {}
+        for i = MAX + 1, #list do names[#names + 1] = list[i].name end
+        once("more than " .. MAX .. " mods: no tab for " .. table.concat(names, ", "))
     end
-    local count = #tab.ActiveTabs
-    if count > index then return end -- the place is taken: our button, put there by the copy whose hook came first
-    if count < index then
-        if again then once("Mod Settings tab: the game has " .. count .. " tabs and the panel is number " .. index .. "; tab not shown") end
-        return not again and "later" or nil
+    local tabs = buttons(h, n)
+    for i = 1, n do tabs[i]:SetName(FText(list[i].name), i - 1) end
+    step("tab size", function() fit(h, tabs) end)
+    if shown(h) then
+        local at = math.max(0, math.min(h.tab.Current, n - 1))
+        for _, c in ipairs({child(h.row, ROW1), n > PER_ROW and child(h.root, ROW2) or nil}) do
+            if valid(c) then c:SetVisibility(SELF_HIT_TEST_INVISIBLE) end
+        end
+        step("bar size", function() barSize(h, n > PER_ROW) end)
+        choose(h, list, at)
     end
-    local last = tab.ActiveTabs[count]
-    local button = existing(tab, index) or make(tab, last)
-    -- the game's tabs keep a gap between them (their slots' padding); its last one has none, before the E icon:
-    -- while ours follows it, it takes the gap of the first
-    last.Slot:SetPadding(look(tab.ActiveTabs[1]).Padding)
-    button:SetName(FText(LABEL), index)
-    button:SetVisibility(SELF_HIT_TEST_INVISIBLE)
-    button:SetTabActive(false)
-    append(tab.ActiveTabs, button)
+    return list, n
 end
 
--- A click on the tab: what the game does for its own (the Settings window's SwitchTabTo), unless the panel is shown
--- already: the copy whose hook came first switched, so one click switches once.
-function M.click(button)
-    if not (valid(button) and seen and valid(seen.tab) and valid(seen.owner)) then return end
-    local _, page = pageOf(seen.tab)
-    local panel = page and panelOf(page)
-    local index = valid(panel) and find(page.VerticalBoxs, panel)
-    if not index or button.Index ~= index or not same(seen.tab.ActiveTabs[index + 1], button) then return end
-    if M.shown(page) then return end
-    seen.owner:SwitchTabTo(index)
+-- The page, the left button and the shared widgets; each found, else made.
+function M.window(owner)
+    local h, why = parts(owner)
+    if not h then once("the Settings window is not built yet (" .. tostring(why) .. ")"); return nil end
+    seen = owner
+    if not buttonOf(h) then
+        local b = StaticFindObject(WIDGETS):Create(owner, h.key:GetClass(), pc(owner))
+        assert(valid(b), "Could not make the Mod Settings button")
+        h.menu:AddChildToVerticalBox(b):SetPadding(look(h.key).Padding)
+        label(b)
+    end
+    if not h.page then
+        local page = StaticConstructObject(StaticFindObject(VERTICAL), owner.WidgetTree, FName(PAGE))
+        assert(valid(page), "Could not make the Mod Settings page")
+        local added = pcall(function() h.list:AddWidget(page) end) and valid(page:GetParent())
+        if not added then added = pcall(function() h.scroll:AddChild(page) end) and valid(page:GetParent()) end
+        assert(added, "Could not add the Mod Settings page to the window")
+        page:SetVisibility(COLLAPSED)
+        local stamp = StaticConstructObject(StaticFindObject(TEXTBLOCK), owner.WidgetTree, FName(STAMP))
+        page:AddChildToVerticalBox(stamp)
+        stamp:SetVisibility(COLLAPSED)
+        once("page added to " .. nameOf(page:GetParent()) .. ", beside the game's pages in " .. nameOf(h.scroll))
+    end
+    return true
+end
+
+-- A mod's panel of the page: made when missing, with its name, then its yellow note line. See the head of the file.
+function M.section(owner, name, version, note)
+    local key = name:gsub("[^%w]", "")
+    assert(key ~= "", "A mod's name needs a letter or a digit")
+    if not M.window(owner) then return nil end
+    local h = parts(owner)
+    local model = h.game
+    if not (#model.VerticalBoxs >= 2 and valid(model.VerticalBox_Common)) then return nil end -- its Construct has not run yet
+    local have = child(h.page, PANEL .. key)
+    if have then return have, false end
+    local box = StaticConstructObject(StaticFindObject(VERTICAL), owner.WidgetTree, FName(PANEL .. key))
+    assert(valid(box), "Could not make a Mod Settings panel")
+    h.page:AddChildToVerticalBox(box) -- after the others, never moved (a widget added back runs the game's Construct again)
+    box:SetVisibility(COLLAPSED)
+    local n = StaticConstructObject(StaticFindObject(TEXTBLOCK), owner.WidgetTree, FName(PANEL .. key .. NAMED))
+    assert(valid(n), "Could not make the mod's name")
+    box:AddChildToVerticalBox(n)
+    n:SetText(FText(name))
+    n:SetVisibility(COLLAPSED)
+    local heading = name
+    if version and version ~= "" then heading = heading .. " " .. version end
+    if note and note ~= "" then heading = heading .. ": " .. note end
+    if not tipsBox(owner, box, key, heading) then M.title(owner, box, PANEL .. key .. "_Title", heading) end
+    return box, true
+end
+
+-- The mod's rows exist: its tab appears.
+function M.ready(owner, panel)
+    local h = parts(owner)
+    assert(h and h.page and valid(panel) and same(panel:GetParent(), h.page), "The panel is not in the Mod Settings page")
+    sync(h)
+    return true
+end
+
+function M.changed(owner)
+    if valid(owner) and valid(owner.GameSettings) then owner.GameSettings.SomethingChanged = true end
+end
+function M.shown(owner)
+    local h = parts(owner)
+    return h ~= nil and shown(h)
+end
+
+local function tabAction(owner, on)
+    step("Set Tab Action", function() owner["Set Tab Action"](owner, on) end)
+end
+
+-- Our left button was clicked: what the game does for its own, done by hand (the window knows no menu index).
+local function show(h)
+    local owner = h.owner
+    step("ResetScroll", function() owner:ResetScroll() end)
+    step("label", function() label(buttonOf(h)) end)
+    for _, name in ipairs(PAGES) do
+        local p = owner[name]
+        if valid(p) then p:SetVisibility(COLLAPSED) end
+    end
+    h.canvas:SetVisibility(SELF_HIT_TEST_INVISIBLE)
+    h.page:SetVisibility(SELF_HIT_TEST_INVISIBLE)
+    h.tab:SetVisibility(SELF_HIT_TEST_INVISIBLE)
+    step("restore guide", function()
+        owner.BP_PalTextBlock_Default:SetVisibility(COLLAPSED)
+        owner.WBP_PalKeyGuideIcon_Default:SetVisibility(COLLAPSED)
+    end)
+    -- the game's tabs and the old-style mods' tabs go; the key icons stay
+    step("other tabs", function()
+        for i = 0, h.row:GetChildrenCount() - 1 do
+            local c = h.row:GetChildAt(i)
+            if valid(c) and same(c:GetClass(), h.tabClass) then c:SetVisibility(COLLAPSED) end
+        end
+    end)
+    h.tab.Current = 0
+    local list = sync(h)
+    -- sync lights the tab and shows the panel only when the page is shown, which it is now
+    step("focus", function()
+        local b = buttonOf(h)
+        owner.LastFocus = b.WBP_PalInvisibleButton
+        focus(list, 0)
+    end)
+    tabAction(owner, false) -- true twice registers Q/E twice
+    tabAction(owner, true)
+end
+
+-- A game left button was clicked (or the game set up its tabs for a page of its own): our page goes, and what it changed.
+local function leave(h)
+    if valid(h.page) then h.page:SetVisibility(COLLAPSED) end
+    for _, name in ipairs({ROW1, ROW2}) do
+        local box = child(name == ROW1 and h.row or h.root, name)
+        if valid(box) then box:SetVisibility(COLLAPSED) end
+    end
+    step("bar size", function() barSize(h, false) end)
+    step("restore guide", function()
+        h.owner.BP_PalTextBlock_Default:SetVisibility(SELF_HIT_TEST_INVISIBLE)
+        h.owner.WBP_PalKeyGuideIcon_Default:SetVisibility(SELF_HIT_TEST_INVISIBLE)
+    end)
+end
+
+local function frame(owner) -- constant inside one frame, different from one key press to the next
+    local ok, t = pcall(function() return StaticFindObject(STATICS):GetRealTimeSeconds(owner) end)
+    return string.format("%.5f", ok and type(t) == "number" and t or os.clock())
+end
+
+local function current()
+    local h = seen and parts(seen)
+    return h
+end
+
+-- Hook callbacks, one for each place the game calls. Each copy answers, the first one in does the work, the others find it
+-- done (visibility, Current and the stamp are the shared truth).
+local function onMenuClick(button)
+    local h = current()
+    if not (h and h.page and valid(button)) then return end
+    local ours = buttonOf(h)
+    if not same(ours, button) or shown(h) or h.owner.Switching == true then return end
+    show(h)
+end
+local function onConstruct(button)
+    local h = current()
+    if h and same(buttonOf(h), button) then label(button) end
+end
+local function onLeave(owner)
+    local h = parts(owner)
+    if h and shown(h) then
+        tabAction(owner, false) -- the game's own page registers Q/E again if it wants them
+        leave(h)
+    end
+end
+local function onSetup(tab)
+    local h = current()
+    if not (h and same(h.tab, tab)) then return end
+    if shown(h) then h.page:SetVisibility(COLLAPSED) end
+    leave(h)
+end
+local function onTabClick(button)
+    local h = current()
+    if not (h and h.page and shown(h) and valid(button)) then return end
+    local parent = button:GetParent()
+    local pn = valid(parent) and nameOf(parent)
+    if pn ~= ROW1 and pn ~= ROW2 then return end -- the game's, or an old-style mod's
+    local list = mods(h)
+    local at = button.Index
+    if type(at) ~= "number" or at < 0 or at >= math.min(#list, MAX) then return end
+    local panel = list[at + 1].panel
+    if h.tab.Current == at and panel:IsVisible() then return end -- another copy switched
+    choose(h, list, at)
+end
+local function onKey(owner, forward)
+    local h = parts(owner)
+    if not (h and h.page and shown(h)) then return end
+    local stamp = child(h.page, STAMP)
+    local now = frame(owner)
+    if valid(stamp) then
+        if stamp:GetText():ToString() == now then return end -- another copy took this press
+        stamp:SetText(FText(now))
+    end
+    local list = mods(h)
+    local n = math.min(#list, MAX)
+    local at = math.max(0, math.min(n - 1, h.tab.Current + (forward and 1 or -1)))
+    if at ~= h.tab.Current then choose(h, list, at); focus(list, at) end
+end
+local function onBack(owner)
+    local h = parts(owner)
+    if not (h and h.page and shown(h)) then return end
+    local b = buttonOf(h)
+    if valid(b) and b.IsFocusing == true then -- the game's BackAction names only its five buttons: Controls takes the focus
+        step("back", function() h.key.WBP_PalInvisibleButton:SetFocus() end)
+    end
+end
+
+-- The hooks to register, once each (the list and its callbacks are made once: a RegisterHook that fails leaves the loader a
+-- reference to its callback).
+local list
+local function guarded(name, fn)
+    return function(context)
+        local ok, err = pcall(function() fn(context:get()) end)
+        if not ok then once("ERROR " .. name .. ": " .. tostring(err)) end
+    end
+end
+function M.hooks()
+    if list then return list end
+    list = {
+        {path = MENU .. ":" .. MENU_CLICK, fn = guarded("menu click", onMenuClick)},
+        {path = MENU .. ":Construct", fn = guarded("menu button", onConstruct)},
+        {path = TAB .. ":SetupTabs", fn = guarded("tabs", onSetup)},
+        {path = TAB_BUTTON .. ":" .. TAB_CLICK, fn = guarded("tab click", onTabClick)},
+        {path = WINDOW .. ":NextTab", fn = guarded("next tab", function(o) onKey(o, true) end)},
+        {path = WINDOW .. ":PreTab", fn = guarded("previous tab", function(o) onKey(o, false) end)},
+        {path = WINDOW .. ":BackAction", fn = guarded("back", onBack)},
+    }
+    for _, fn in ipairs(GAME_CLICKS) do list[#list + 1] = {path = WINDOW .. ":" .. fn, fn = guarded("left button", onLeave)} end
+    return list
 end
 
 -- A map loads: the handles of the world left (JEU.md) are forgotten.
