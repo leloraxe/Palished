@@ -45,9 +45,21 @@
 --     (BP_PalTextBlock_Default, WBP_PalKeyGuideIcon_Default) is hidden here, as the game's Other page does, and given back when
 --     a game page shows.
 --
--- What a mod calls. Each raises on a failure of the game's objects; call them in a guard of their own, so an error in the
--- mod's rows does not stop the shared menu, and an error here does not turn off the mod's panel. Never call them from a hook
--- callback that loads or hooks (JEU.md: no LoadAsset, no RegisterHook inside a Blueprint hook); a timer is the place.
+-- What a mod calls. Each raises on a failure of the game's objects. Wire them so that an error here does not turn off the mod
+-- and an error in the mod does not stop the shared menu: ModsTab.window and ModsTab.hooks() in a guard of their own (Palished:
+-- its "shared" guard), section, title, ready and your rows in the mod's build guard (an error in section or ready is then the
+-- mod's panel off until the game restarts: wrap them apart if that matters to you). Never call them from a hook callback that
+-- loads or hooks (JEU.md: no LoadAsset, no RegisterHook inside a Blueprint hook); a timer is the place.
+-- Three rules for a mod's own code in the page:
+--   * Every widget you construct goes through ModsTab.make(owner, class, name) (not StaticConstructObject), and the name
+--     begins with your Key ("PalishedPicture2", "PakofTwoRow3"): all mods build in the window's one WidgetTree, where a name is
+--     unique. (make adds "_g<number>" when an older widget of the name is still there; nameOf here reads it off again.)
+--   * Never trust your own record of "I built this window" by the window's address: closed widgets' memory goes to new objects
+--     (PALISHED.md). Keep the record only if your panel is valid and ModsTab.section(...) answers the same panel with created
+--     false; a section made again (created true) means the window was built anew: build your rows again, drop the old record.
+--     Reset your records when NotifyOnNewObject announces a new window, and on a map load.
+--   * The ExecuteUbergraph hook of ListContentSwitch / ListContentLR fires on HOVER too, not only on a change (Pak of Two's
+--     options.lua notes it): remember each row's shown value and call ModsTab.changed only when it really moved.
 --   local ModsTab = require("mods_tab")            -- or dofile; the contract is ModsTab.CONTRACT == 2
 --   ModsTab.window(owner)                    -- owner: the Settings window (WBP_OptionSettings_C). In a timer about 100 ms
 --       after its creation is announced (NotifyOnNewObject on the class), and again 100 ms after any call of its
@@ -67,11 +79,14 @@
 --   ModsTab.shown(owner)                     -- true while our page is the one on screen.
 --   ModsTab.hooks()                          -- the list {{path = ..., fn = function(context) end}, ...} the mod registers once
 --       each, with its own bounded RegisterHook helper (a hook whose class is not loaded yet throws: try again later, a few
---       times). The callbacks are made once, guard themselves and say an error once. They are: the left button's click and its
---       Construct (the label), the five game left buttons' clicks (the page is left), the tab bar's SetupTabs, the tab button's
---       click, the window's NextTab and PreTab (Q/E) and BackAction (gamepad B). All are post-hooks (a RegisterHook with one
---       callback is a post-hook on this loader, JEU.md). Q/E: every copy answers, the first one in the frame steps (the frame's
---       real time is written in a hidden text of the page), the others find that done.
+--       times; from a timer). The callbacks are made once, guard themselves and say an error once. They are: the left button's
+--       click, hover and Construct (the label), the five game left buttons' clicks (the page is left), the tab bar's
+--       SetupTabs, the tab button's click, the window's NextTab and PreTab (Q/E) and BackAction (gamepad B). All are
+--       post-hooks (a RegisterHook with one callback is a post-hook on this loader, JEU.md). Q/E: every copy answers, the first
+--       one in the frame steps (the game's frame counter is written in a hidden text of the page), the others find that done.
+--       NOT in the list: the window's ResetInnerSettingWidgets (the game builds its pages again, after clearing the scroll
+--       list): each mod registers it itself, and again 100 ms after a call runs window() and its build (check your panel's
+--       parent, see the rules above), or the mod's panel is lost with the old page. Whether that hook fires is unproven.
 --   ModsTab.forget()                         -- in your RegisterLoadMapPreHook: the window of the world left is forgotten.
 --
 -- Living beside others:
@@ -85,11 +100,14 @@
 --   * At most 9 tabs: 5 in row 1, 4 in row 2. A 10th mod (sorted by name, case ignored) gets none.
 -- Unproven in the game (each step is guarded and says once, with the numbers, what failed): that the clone of the left button
 -- keeps its label after its Construct (the Construct hook sets it again); that RegisterHook fires on ResetInnerSettingWidgets;
--- that WBP_PalCommonScrollList:AddWidget takes a plain VerticalBox (else AddChild on the pages' parent); that the clone is
--- reached by Down from Controls; that 'Set Tab Action' is callable from Lua and Q/E then step once; that a HorizontalBox
+-- that WBP_PalCommonScrollList:AddWidget takes a plain VerticalBox (else, or when it wraps the page, AddChild on the pages'
+-- parent); that the clone is reached by Down from Controls; that 'Set Tab Action' is callable from Lua and Q/E then step once;
+-- that GetFrameCount, GetCurrentInputType (CommonInputSubsystem) and IsAnimationPlaying are callable from Lua (each failing
+-- one is said once, with what the game answered); whether a Settings window is ever reused (the log says so, once); that a HorizontalBox
 -- in the bar's canvas shows and is clickable; the width of the tabs (computed from the viewport, 280 at most) and of the key
 -- icon; that a Create'd widget is accepted in a box of the window; gamepad B on our left button (the game's BackAction ignores
--- it: our hook moves the focus to Controls, so a second B closes the window; one more press than the game's own pages).
+-- it: our hook moves the focus to Controls, so a second B closes the window; one more press than the game's own pages; only
+-- for a gamepad, and not when the focus reached our button in that very press: B from a row lands on Mod Settings).
 local CONTRACT = 2
 local ROOT = "/Game/Pal/Blueprint/UI/UserInterface/MainMenu/Option/"
 local WINDOW = ROOT .. "WBP_OptionSettings.WBP_OptionSettings_C"
@@ -100,6 +118,9 @@ local TEXT = "/Game/Pal/Blueprint/UI/PalTextBlock/BP_PalTextBlock.BP_PalTextBloc
 local WIDGETS = "/Script/UMG.Default__WidgetBlueprintLibrary"
 local LAYOUT = "/Script/UMG.Default__WidgetLayoutLibrary"
 local STATICS = "/Script/Engine.Default__GameplayStatics"
+local KISMET = "/Script/Engine.Default__KismetSystemLibrary"
+local SUBSYSTEMS = "/Script/Engine.Default__SubsystemBlueprintLibrary"
+local COMMON_INPUT = "/Script/CommonInput.CommonInputSubsystem"
 local UTILITY = "/Script/Pal.Default__PalUtility"
 local VERTICAL, HORIZONTAL = "/Script/UMG.VerticalBox", "/Script/UMG.HorizontalBox"
 local IMAGE, OVERLAY, TEXTBLOCK = "/Script/UMG.Image", "/Script/UMG.Overlay", "/Script/UMG.TextBlock"
@@ -122,6 +143,7 @@ local GAME_CLICKS = { -- the window's own functions for its five left buttons
     "BndEvt__WBP_OptionSettings_WBP_OptionSettings_MenuButton_Control_K2Node_ComponentBoundEvent_2_OnClicked__DelegateSignature",
     "BndEvt__WBP_OptionSettings_WBP_OptionSettings_MenuButton_Other_K2Node_ComponentBoundEvent_3_OnClicked__DelegateSignature",
     "BndEvt__WBP_OptionSettings_WBP_OptionSettings_MenuButton_Key_K2Node_ComponentBoundEvent_4_OnClicked__DelegateSignature"}
+local MENU_HOVER = "BndEvt__WBP_OptionSettings_MenuButton_WBP_PalInvisibleButton_K2Node_ComponentBoundEvent_0_CommonButtonBaseClicked__DelegateSignature" -- OnButtonBaseHovered
 local MENU_CLICK = "BndEvt__WBP_OptionSettings_MenuButton_WBP_PalInvisibleButton_K2Node_ComponentBoundEvent_2_CommonButtonBaseClicked__DelegateSignature"
 local TAB_CLICK = "BndEvt__WBP_OptionSettings_TabButton_WBP_PalCommonButton_K2Node_ComponentBoundEvent_0_CommonButtonBaseClicked__DelegateSignature"
 
@@ -132,7 +154,25 @@ local function once(s) if not said[s] then said[s] = true; print("[Mod Settings]
 
 local function valid(o) return o and o:IsValid() or false end
 local function same(a, b) return valid(a) and valid(b) and a:GetAddress() == b:GetAddress() end
-local function nameOf(w) return w:GetFName():ToString() end
+-- A widget's name without the "_g<number>" that make() adds when an older widget of the name is still in the tree.
+local function nameOf(w) return (w:GetFName():ToString():gsub("_g%d+$", "")) end
+-- A widget made in the window's tree. A widget of the same name left there by an earlier build of the window (the window
+-- reused: unproven) would be destroyed and rebuilt in place by the engine, which asserts when it is mid-GC; so a name that is
+-- taken gets a "_g<number>" (nameOf reads it off again). The lookup is by path in the tree; if it fails, the plain name is used.
+local function make(owner, class, name)
+    local made = name
+    for i = 1, 50 do
+        local ok, taken = pcall(function()
+            local full = owner.WidgetTree:GetFullName()
+            return valid(StaticFindObject((full:match("^%S+%s+(.+)$") or full) .. "." .. made))
+        end)
+        if not (ok and taken) then break end
+        made = name .. "_g" .. i
+        once("a widget named " .. name .. " is left in the window's tree (the window is reused): made again as " .. made)
+    end
+    return StaticConstructObject(class, owner.WidgetTree, FName(made))
+end
+M.make = function(owner, class, name) return make(owner, class, name) end
 local function child(panel, name)
     for i = 0, panel:GetChildrenCount() - 1 do
         local c = panel:GetChildAt(i)
@@ -208,7 +248,7 @@ function M.title(owner, box, name, s)
     local header = child(common, "BP_PalTextBlock_C_1")
     if not valid(header) and not valid(textClass) then textClass = LoadAsset(TEXT) end
     local class = valid(header) and header:GetClass() or textClass
-    local t = StaticConstructObject(class, owner.WidgetTree, FName(name))
+    local t = make(owner, class, name)
     assert(valid(t), "Could not make a title")
     local slot = box:AddChildToVerticalBox(t)
     if valid(header) then
@@ -230,18 +270,18 @@ local function tipsBox(owner, box, key, heading)
     local ok, size = pcall(function() return StaticFindObject(UTILITY):GetOptionSubsystem(owner):GetUISettings().MinFontSize end)
     if ok and type(size) == "number" then least = size end
     return pcall(function()
-        local overlay = StaticConstructObject(StaticFindObject(OVERLAY), tree, FName(PANEL .. key .. "_Tips"))
+        local overlay = make(owner, StaticFindObject(OVERLAY), PANEL .. key .. "_Tips")
         local slot = box:AddChildToVerticalBox(overlay)
         slot:SetPadding(tips.Slot.Padding)
         for i = 0, tips:GetChildrenCount() - 1 do
             local c = tips:GetChildAt(i)
             local copy
             if c:IsA(IMAGE) then
-                copy = StaticConstructObject(StaticFindObject(IMAGE), tree, FName(PANEL .. key .. "_TipsImage" .. i))
+                copy = make(owner, StaticFindObject(IMAGE), PANEL .. key .. "_TipsImage" .. i)
                 copy:SetBrush(c.Brush)
                 copy:SetColorAndOpacity(c.ColorAndOpacity)
             else
-                copy = StaticConstructObject(c:GetClass(), tree, FName(PANEL .. key .. "_TipsText" .. i))
+                copy = make(owner, c:GetClass(), PANEL .. key .. "_TipsText" .. i)
                 copy:SetFont(c.Font)
                 if copy.Font.Size < least then copy.Font.Size = least; copy:SetFont(copy.Font) end
                 copy:SetColorAndOpacity(c.ColorAndOpacity)
@@ -279,7 +319,7 @@ end
 local function rowOne(h)
     local have = child(h.row, ROW1)
     if have then return have end
-    local box = StaticConstructObject(StaticFindObject(HORIZONTAL), h.owner.WidgetTree, FName(ROW1))
+    local box = make(h.owner, StaticFindObject(HORIZONTAL), ROW1)
     assert(valid(box), "Could not make the first row of tabs")
     local n = h.row:GetChildrenCount()
     local last = n > 0 and h.row:GetChildAt(n - 1)
@@ -296,7 +336,7 @@ end
 local function rowTwo(h)
     local have = child(h.root, ROW2)
     if have then return have end
-    local box = StaticConstructObject(StaticFindObject(HORIZONTAL), h.owner.WidgetTree, FName(ROW2))
+    local box = make(h.owner, StaticFindObject(HORIZONTAL), ROW2)
     assert(valid(box), "Could not make the second row of tabs")
     h.root:AddChildToCanvas(box):SetAutoSize(true)
     box:SetVisibility(COLLAPSED)
@@ -353,7 +393,8 @@ local function fit(h, list)
     if valid(two) then
         two.Slot:SetPosition({X = LEFT + ic + ICON_PAD + (w + GAP) / 2, Y = TOP + TAB_H + 8})
     end
-    once(string.format("tabs: viewport %s, scale %s, area %d, key icon %d, tab width %d, %d tabs%s", ok and tostring(x) or "?",
+    -- area and key icon are rarely whole numbers on a real screen: %d would raise on them in Lua 5.4
+    once(string.format("tabs: viewport %s, scale %s, area %.1f, key icon %.1f, tab width %d, %d tabs%s", ok and tostring(x) or "?",
         ok and tostring(scale) or "?", avail, ic, w, #list, failed and "; the width of a button could not be set" or ""))
 end
 
@@ -397,7 +438,9 @@ local function sync(h)
         once("more than " .. MAX .. " mods: no tab for " .. table.concat(names, ", "))
     end
     local tabs = buttons(h, n)
-    for i = 1, n do tabs[i]:SetName(FText(list[i].name), i - 1) end
+    for i = 1, n do tabs[i]:SetName(FText(list[i].name), i - 1); tabs[i]:SetVisibility(SELF_HIT_TEST_INVISIBLE) end
+    -- a tab left from a page that is gone (the window built again) has no panel: it goes
+    for i = n + 1, #tabs do tabs[i]:SetVisibility(COLLAPSED) end
     step("tab size", function() fit(h, tabs) end)
     if shown(h) then
         local at = math.max(0, math.min(h.tab.Current, n - 1))
@@ -415,20 +458,28 @@ function M.window(owner)
     local h, why = parts(owner)
     if not h then once("the Settings window is not built yet (" .. tostring(why) .. ")"); return nil end
     seen = owner
-    if not buttonOf(h) then
+    local had = buttonOf(h)
+    if not had then
         local b = StaticFindObject(WIDGETS):Create(owner, h.key:GetClass(), pc(owner))
         assert(valid(b), "Could not make the Mod Settings button")
         h.menu:AddChildToVerticalBox(b):SetPadding(look(h.key).Padding)
         label(b)
     end
     if not h.page then
-        local page = StaticConstructObject(StaticFindObject(VERTICAL), owner.WidgetTree, FName(PAGE))
+        local page = make(owner, StaticFindObject(VERTICAL), PAGE)
         assert(valid(page), "Could not make the Mod Settings page")
-        local added = pcall(function() h.list:AddWidget(page) end) and valid(page:GetParent())
-        if not added then added = pcall(function() h.scroll:AddChild(page) end) and valid(page:GetParent()) end
-        assert(added, "Could not add the Mod Settings page to the window")
+        if had then once("the Settings window is reused: our left button was there, the page was not; the page is made again") end
+        pcall(function() h.list:AddWidget(page) end)
+        -- parts() looks for the page in the game's pages' parent or its parent: if AddWidget put the page elsewhere (a wrapper
+        -- of its own), take it out again (it is still empty: no Construct runs for rows) and add it where the others will look
+        local where = valid(page) and page:GetParent()
+        if valid(where) and not (same(where, h.scroll) or same(where, h.scroll:GetParent())) then
+            if pcall(function() page:RemoveFromParent() end) and not valid(page:GetParent()) then where = nil end
+        end
+        if not valid(where) then pcall(function() h.scroll:AddChild(page) end) end
+        assert(valid(page:GetParent()), "Could not add the Mod Settings page to the window")
         page:SetVisibility(COLLAPSED)
-        local stamp = StaticConstructObject(StaticFindObject(TEXTBLOCK), owner.WidgetTree, FName(STAMP))
+        local stamp = make(owner, StaticFindObject(TEXTBLOCK), STAMP)
         page:AddChildToVerticalBox(stamp)
         stamp:SetVisibility(COLLAPSED)
         once("page added to " .. nameOf(page:GetParent()) .. ", beside the game's pages in " .. nameOf(h.scroll))
@@ -446,11 +497,11 @@ function M.section(owner, name, version, note)
     if not (#model.VerticalBoxs >= 2 and valid(model.VerticalBox_Common)) then return nil end -- its Construct has not run yet
     local have = child(h.page, PANEL .. key)
     if have then return have, false end
-    local box = StaticConstructObject(StaticFindObject(VERTICAL), owner.WidgetTree, FName(PANEL .. key))
+    local box = make(owner, StaticFindObject(VERTICAL), PANEL .. key)
     assert(valid(box), "Could not make a Mod Settings panel")
     h.page:AddChildToVerticalBox(box) -- after the others, never moved (a widget added back runs the game's Construct again)
     box:SetVisibility(COLLAPSED)
-    local n = StaticConstructObject(StaticFindObject(TEXTBLOCK), owner.WidgetTree, FName(PANEL .. key .. NAMED))
+    local n = make(owner, StaticFindObject(TEXTBLOCK), PANEL .. key .. NAMED)
     assert(valid(n), "Could not make the mod's name")
     box:AddChildToVerticalBox(n)
     n:SetText(FText(name))
@@ -513,13 +564,19 @@ local function show(h)
         owner.LastFocus = b.WBP_PalInvisibleButton
         focus(list, 0)
     end)
-    tabAction(owner, false) -- true twice registers Q/E twice
+    tabAction(owner, false) -- the game's own Finished events call true twice in places too; false first keeps one registration
     tabAction(owner, true)
 end
 
 -- A game left button was clicked (or the game set up its tabs for a page of its own): our page goes, and what it changed.
 local function leave(h)
     if valid(h.page) then h.page:SetVisibility(COLLAPSED) end
+    -- the bar's Current goes back inside the game's tabs: on Controls without SetupTabs (Steam Deck) the game's SwitchTabTo(0)
+    -- reads ActiveTabs[Current] with no bounds check, and ours can be 8
+    step("tab index", function()
+        h.tab.Current = 0
+        for _, b in ipairs(buttons(h, 0)) do b:SetTabActive(false) end
+    end)
     for _, name in ipairs({ROW1, ROW2}) do
         local box = child(name == ROW1 and h.row or h.root, name)
         if valid(box) then box:SetVisibility(COLLAPSED) end
@@ -531,9 +588,16 @@ local function leave(h)
     end)
 end
 
-local function frame(owner) -- constant inside one frame, different from one key press to the next
-    local ok, t = pcall(function() return StaticFindObject(STATICS):GetRealTimeSeconds(owner) end)
-    return string.format("%.5f", ok and type(t) == "number" and t or os.clock())
+-- A stamp of the frame: the same for every copy's hook inside one frame, different from one key press to the next. The game's
+-- frame counter first (it needs no world), then the real time; both failing, nil (said once) and the copies cannot tell a
+-- press already taken. Never the CPU clock: it differs between two copies of one frame.
+local function frame(owner)
+    local ok, t = pcall(function() return StaticFindObject(KISMET):GetFrameCount() end)
+    if ok and type(t) == "number" then return "f" .. tostring(t) end
+    once("GetFrameCount is not usable (" .. tostring(t) .. "): the real time of the frame stamps a key press instead")
+    ok, t = pcall(function() return StaticFindObject(STATICS):GetRealTimeSeconds(owner) end)
+    if ok and type(t) == "number" then return string.format("t%.5f", t) end
+    once("GetRealTimeSeconds is not usable either (" .. tostring(t) .. "): with several mods, one press of Q or E may step more than once")
 end
 
 local function current()
@@ -543,12 +607,26 @@ end
 
 -- Hook callbacks, one for each place the game calls. Each copy answers, the first one in does the work, the others find it
 -- done (visibility, Current and the stamp are the shared truth).
+-- The window plays a 0.33 s fade when it shows its first page, with Switching still false: no click of ours inside it.
+local function fading(owner)
+    local ok, playing = pcall(function() return owner:IsAnimationPlaying(owner.Anm_List_OutToIn) end)
+    return ok and playing == true
+end
 local function onMenuClick(button)
     local h = current()
     if not (h and h.page and valid(button)) then return end
-    local ours = buttonOf(h)
-    if not same(ours, button) or shown(h) or h.owner.Switching == true then return end
+    if not same(buttonOf(h), button) then return end
+    if shown(h) then -- the game's pages give their first row the focus again on a click of their button: so do we
+        step("focus", function() focus(mods(h), h.tab.Current) end)
+        return
+    end
+    if h.owner.Switching == true or fading(h.owner) then return end
     show(h)
+end
+local hoverAt -- the frame in which our left button was last hovered or focused (this copy's memory only)
+local function onHover(button)
+    local h = current()
+    if h and same(buttonOf(h), button) then hoverAt = frame(h.owner) end
 end
 local function onConstruct(button)
     local h = current()
@@ -585,7 +663,7 @@ local function onKey(owner, forward)
     if not (h and h.page and shown(h)) then return end
     local stamp = child(h.page, STAMP)
     local now = frame(owner)
-    if valid(stamp) then
+    if valid(stamp) and now ~= nil then
         if stamp:GetText():ToString() == now then return end -- another copy took this press
         stamp:SetText(FText(now))
     end
@@ -594,13 +672,27 @@ local function onKey(owner, forward)
     local at = math.max(0, math.min(n - 1, h.tab.Current + (forward and 1 or -1)))
     if at ~= h.tab.Current then choose(h, list, at); focus(list, at) end
 end
+-- Gamepad B: the game's BackAction names only its five buttons for "focus is on the left column: close"; with focus on ours
+-- it does nothing. So after it, if our button had the focus before this press, Controls takes it (a second B closes the
+-- window: one more press than on the game's own pages). Not when the focus came to our button in this very press (the game
+-- runs LastFocus.SetFocus() from a row: it must stay on Mod Settings), and only for a gamepad, as the game tests it.
+local function gamepad(owner)
+    local ok, kind = pcall(function()
+        local subsystem = StaticFindObject(SUBSYSTEMS):GetLocalPlayerSubsystem(owner, StaticFindObject(COMMON_INPUT))
+        return subsystem:GetCurrentInputType()
+    end)
+    if not ok then once("the input type is not readable (" .. tostring(kind) .. "): B on our button is treated as a gamepad's") end
+    return not ok or kind == 1
+end
 local function onBack(owner)
     local h = parts(owner)
     if not (h and h.page and shown(h)) then return end
     local b = buttonOf(h)
-    if valid(b) and b.IsFocusing == true then -- the game's BackAction names only its five buttons: Controls takes the focus
-        step("back", function() h.key.WBP_PalInvisibleButton:SetFocus() end)
-    end
+    if not (valid(b) and b.IsFocusing == true) then return end
+    local now = frame(owner)
+    if now ~= nil and hoverAt == now then return end
+    if not gamepad(owner) then return end
+    step("back", function() h.key.WBP_PalInvisibleButton:SetFocus() end)
 end
 
 -- The hooks to register, once each (the list and its callbacks are made once: a RegisterHook that fails leaves the loader a
@@ -617,6 +709,7 @@ function M.hooks()
     list = {
         {path = MENU .. ":" .. MENU_CLICK, fn = guarded("menu click", onMenuClick)},
         {path = MENU .. ":Construct", fn = guarded("menu button", onConstruct)},
+        {path = MENU .. ":" .. MENU_HOVER, fn = guarded("menu hover", onHover)},
         {path = TAB .. ":SetupTabs", fn = guarded("tabs", onSetup)},
         {path = TAB_BUTTON .. ":" .. TAB_CLICK, fn = guarded("tab click", onTabClick)},
         {path = WINDOW .. ":NextTab", fn = guarded("next tab", function(o) onKey(o, true) end)},
@@ -628,6 +721,6 @@ function M.hooks()
 end
 
 -- A map loads: the handles of the world left (JEU.md) are forgotten.
-function M.forget() seen = nil end
+function M.forget() seen = nil; hoverAt = nil end
 
 return M

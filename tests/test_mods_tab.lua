@@ -15,6 +15,7 @@ local MENU=OPT..'WBP_OptionSettings_MenuButton.WBP_OptionSettings_MenuButton_C'
 local TAB=OPT..'WBP_OptionSettings_Tab.WBP_OptionSettings_Tab_C'
 local TAB_BUTTON=OPT..'WBP_OptionSettings_TabButton.WBP_OptionSettings_TabButton_C'
 local MENU_CLICK=MENU..':BndEvt__WBP_OptionSettings_MenuButton_WBP_PalInvisibleButton_K2Node_ComponentBoundEvent_2_CommonButtonBaseClicked__DelegateSignature'
+local MENU_HOVER=MENU..':BndEvt__WBP_OptionSettings_MenuButton_WBP_PalInvisibleButton_K2Node_ComponentBoundEvent_0_CommonButtonBaseClicked__DelegateSignature'
 local TAB_CLICK=TAB_BUTTON..':BndEvt__WBP_OptionSettings_TabButton_WBP_PalCommonButton_K2Node_ComponentBoundEvent_0_CommonButtonBaseClicked__DelegateSignature'
 local LEFT={graphic={'Graphic',0},sound={'Sound',1},game={'Control',2},other={'Other',3},key={'Key',4}}
 local function leftPath(which) return WINDOW..':BndEvt__WBP_OptionSettings_WBP_OptionSettings_MenuButton_'..LEFT[which][1]..'_K2Node_ComponentBoundEvent_'..LEFT[which][2]..'_OnClicked__DelegateSignature' end
@@ -60,6 +61,7 @@ local function panel(name) local p=obj({name=name,children={}})
     function p:AddChildToOverlay(w) return add(w,'overlay') end
     function p:GetChildrenCount() return #self.children end
     function p:GetChildAt(i) return self.children[i+1] end
+    function p:RemoveFromParent() local par=self.parent;if not par then return end for i,c in ipairs(par.children) do if c==self then table.remove(par.children,i);break end end self.parent=nil end
     function p:RemoveChildAt(i) local w=table.remove(self.children,i+1);if w then w.parent=nil;E.removed[#E.removed+1]=w end return w~=nil end
     return p end
 local function text(name) local t=obj({name=name,Font={Size=18},ColorAndOpacity={R=1}})
@@ -100,6 +102,9 @@ local NAMES3={'Common','Keyboard','Controller Pad'}
 local function newWindow(opts)
     opts=opts or {}
     local w=obj({name='WBP_OptionSettings_C_1',Switching=false,qe=0,switches=0});local tree=obj({name='WidgetTree',outer=w});w.WidgetTree=tree
+    E.windows=(E.windows or 0)+1;local serial=E.windows;function tree:GetFullName() return 'WidgetTree /Transient.WBP_OptionSettings_C_'..serial..'.WidgetTree' end
+    if opts.address then w.address=opts.address end
+    w.Anm_List_OutToIn=obj({name='Anm_List_OutToIn'});function w:IsAnimationPlaying(a) return E.fading==true and a==self.Anm_List_OutToIn end
     local col=panel('VerticalBox_0');w.column=col
     w.leftButtons={}
     for which,k in pairs({graphic='Graphic',sound='Sound',game='Game',other='Other',key='Key'}) do w.leftButtons[which]=menuButton('WBP_OptionSettings_MenuButton_'..k) end
@@ -135,7 +140,8 @@ local function newWindow(opts)
     -- the five pages, added to the scroll list, collapsed
     local scroll=panel('ScrollBox_0');w.scroll=scroll
     local list=obj({name='WBP_PalCommonScrollList'});w.WBP_PalCommonScrollList=list
-    function list:AddWidget(x) if E.addWidgetFails then error('AddWidget refused a plain VerticalBox') end scroll:AddChildToVerticalBox(x) end
+    function list:AddWidget(x) if E.addWidgetFails then error('AddWidget refused a plain VerticalBox') end
+        if E.wrapAdd then local wrap=panel('Wrapper');scroll:AddChildToVerticalBox(wrap);wrap:AddChildToVerticalBox(x) else scroll:AddChildToVerticalBox(x) end end
     local game=panel('WBP_Control_Settings_C_1');game.SomethingChanged=false;game.Current=0;game.flags=opts.flags
     game.WidgetTree=obj({name='WidgetTree',outer=game})
     local base=panel('CanvasPanel_175');game.base=base
@@ -197,6 +203,7 @@ local function newWindow(opts)
     function w:PreTab() if self.GameSettings:IsVisible() or self.KeySettings:IsVisible() then self.tab:SwitchTab(false);if self.GameSettings:IsVisible() then self.GameSettings:SwitchTab(false) end end fire(WINDOW..':PreTab',self) end
     function w:press(forward) E.frame=E.frame+1;for _=1,self.qe do if forward then self:NextTab() else self:PreTab() end end end -- one press, once for each registration
     function w:back() fire(WINDOW..':BackAction',self) end
+    function w:hover(b) b.IsFocusing=true;fire(MENU_HOVER,b) end
     w.afterIcons={left,right}
     return w
 end
@@ -204,19 +211,22 @@ end
 -- the loader's globals and the game's objects; fresh for each test
 local function world(opts)
     opts=opts or {};n=0
-    E={logs={},hooks={},afterSetup={},tabActions={},removed={},scrolls=0,keyCalls=0,frame=100,iconW=opts.iconW or 40,vpw=opts.vpw or 1920,scale=opts.scale or 1,created=0,tipsSize=opts.tipsSize,minFont=opts.minFont}
+    E={named={},inputType=0,logs={},hooks={},afterSetup={},tabActions={},removed={},scrolls=0,keyCalls=0,frame=100,iconW=opts.iconW or 40,vpw=opts.vpw or 1920,scale=opts.scale or 1,created=0,wrapAdd=opts.wrapAdd,tipsSize=opts.tipsSize,minFont=opts.minFont}
     E.buttonClass=obj({name='WBP_OptionSettings_TabButton_C'});E.menuClass=obj({name='WBP_OptionSettings_MenuButton_C'});E.menuSClass=obj({name='WBP_OptionSettings_MenuButton_S_C'})
     E.iconClass=obj({name='WBP_PalKeyGuideIcon_C'});E.textClass=obj({name='BP_PalTextBlock_C'});E.rowClass=obj({name='ListContent_C'})
     E.vertical=obj({name='VerticalBox'});E.horizontal=obj({name='HorizontalBox'});E.imageClass=obj({name='Image'});E.overlayClass=obj({name='Overlay'});E.textblock=obj({name='TextBlock'})
     FName=function(s) return s end;FText=function(s) return s end
     print=function(s) E.logs[#E.logs+1]=tostring(s):gsub('\n$','') end
     E.pc=obj({})
-    local widgets,utility,layout,statics,rendering=obj({}),obj({}),obj({}),obj({}),obj({})
+    local widgets,utility,layout,statics,rendering,kismet,subsystems=obj({}),obj({}),obj({}),obj({}),obj({}),obj({}),obj({})
+    E.commonInput=obj({name='CommonInputSubsystem'})
+    function kismet:GetFrameCount() if E.noFrameCount then error('no GetFrameCount') end return E.frame end
+    function subsystems:GetLocalPlayerSubsystem(c,class) assert(c.alive and class==E.commonInput,'the common input subsystem');if E.noInput then error('no subsystem') end return {GetCurrentInputType=function() return E.inputType end} end
     function utility:GetLocalPlayerController(c) assert(c.alive);return E.pc end
     function utility:GetOptionSubsystem(c) assert(c.alive);return {GetUISettings=function() return {MinFontSize=E.minFont or 0} end} end
     function layout:GetViewportSize(c) assert(c.alive);if E.noViewport then error('no viewport') end return {X=E.vpw,Y=1080} end
     function layout:GetViewportScale(c) return E.scale end
-    function statics:GetRealTimeSeconds(c) assert(c.alive);return E.frame/10 end
+    function statics:GetRealTimeSeconds(c) assert(c.alive);if E.noRealTime then error('no real time') end return E.frame/10 end
     function rendering:ImportFileAsTexture2D(c,file) assert(c.alive);E.imports=E.imports or {};E.imports[#E.imports+1]=file;if opts.refuse then return nil end return obj({name=file:match('([%w%-]+)%.png$')}) end
     function widgets:Create(owner,class,pc)
         assert(owner.alive and pc==E.pc,'made for the local player');E.created=E.created+1
@@ -230,6 +240,10 @@ local function world(opts)
         if p=='/Script/Pal.Default__PalUtility' then return utility end
         if p=='/Script/UMG.Default__WidgetLayoutLibrary' then return layout end
         if p=='/Script/Engine.Default__GameplayStatics' then return statics end
+        if p=='/Script/Engine.Default__KismetSystemLibrary' then return kismet end
+        if p=='/Script/Engine.Default__SubsystemBlueprintLibrary' then return subsystems end
+        if p=='/Script/CommonInput.CommonInputSubsystem' then return E.commonInput end
+        if p:find('^/Transient%.') then return E.named[p] end -- an object of a window's tree, by path; nil when none
         if p=='/Script/Engine.Default__KismetRenderingLibrary' then return rendering end
         if p=='/Script/UMG.VerticalBox' then return E.vertical end
         if p=='/Script/UMG.HorizontalBox' then return E.horizontal end
@@ -246,9 +260,14 @@ local function world(opts)
     end
     StaticConstructObject=function(class,outer,name)
         assert(outer.alive)
-        if class==E.vertical or class==E.overlayClass or class==E.horizontal then return panel(name) end
-        if class==E.imageClass then return image(name) end
-        assert(class==E.textClass or class==E.textblock,'a text');return text(name)
+        local full=outer.GetFullName and outer:GetFullName():match('^%S+%s+(.+)$');local path=full and full..'.'..name
+        assert(not (path and E.named[path]),'a name taken in the window\'s tree is never constructed again (the engine would rebuild the old widget in place): '..tostring(path))
+        local o
+        if class==E.vertical or class==E.overlayClass or class==E.horizontal then o=panel(name)
+        elseif class==E.imageClass then o=image(name)
+        else assert(class==E.textClass or class==E.textblock,'a text');o=text(name) end
+        if path then E.named[path]=o end
+        return o
     end
     return E
 end
@@ -340,7 +359,8 @@ for _,case in ipairs({{{{1,'Palished'},{2,'Pak of Two'},{3,'Growing Grounds'}},f
     assert(r.visibility==4 and panelsShown(w)=='ModPanel_GrowingGrounds' and w.tab.Current==0 and r.children[1].active and lit(w)==1,'first tab lit, its panel alone')
     assert(E.tabActions[before+1]==false and E.tabActions[before+2]==true and #E.tabActions==before+2 and w.qe==1,'Set Tab Action false then true, once')
     assert(w.LastFocus==btn.WBP_PalInvisibleButton and E.focused==firsts['Growing Grounds'].Button and E.scrolls==1,'focus on the first row; last focus is our button')
-    w:clickMenu(btn);assert(#E.tabActions==before+2 and E.scrolls==1,'a second click, the page being shown: nothing more')
+    E.focused=nil;w:clickMenu(btn);assert(#E.tabActions==before+2 and E.scrolls==1,'a second click, the page being shown: nothing more')
+    assert(E.focused==firsts['Growing Grounds'].Button,'...but the first row of the shown tab takes the focus again, as on the game\'s pages')
     -- a click on a tab: switches once whatever the number of copies; never the window's own SwitchTabTo
     local writes=w.tab.writes
     w:clickTab(r.children[2]);assert(w.tab.Current==1 and panelsShown(w)=='ModPanel_PakofTwo' and lit(w)==1 and r.children[2].active,'second tab')
@@ -367,7 +387,9 @@ do
     E.afterSetup[1]=function(t) old:SetVisibility(w.GameSettings:IsVisible() and 4 or 1) end
     w:clickMenu(ours(w));assert(old.visibility==1 and #row1(w).children==2 and row1(w).visibility==4,'old-style tab collapsed on our page, not ours')
     assert(w.tab.Slot.Size.Value==0.08)
+    w:clickTab(row1(w).children[2]);assert(w.tab.Current==1 and lit(w)==1)
     w:clickMenu(w.leftButtons.game)
+    assert(w.tab.Current==0 and lit(w)==0,'the bar\'s Current is back inside the game\'s tabs (Controls without SetupTabs reads ActiveTabs[Current]), none of ours lit')
     assert(page(w).visibility==1 and row1(w).visibility==1 and w.BP_PalTextBlock_Default.visibility==4 and w.qe==0 and w.Switching==true,'at the click: page gone, guide back, Q/E off')
     w:finish()
     assert(w.GameSettings:IsVisible() and not page(w):IsVisible() and w.Switching==false and w.qe==1,'the game\'s page')
@@ -385,6 +407,9 @@ do
     w:clickMenu(w.leftButtons.sound);assert(w.Switching==true)
     local k=#E.tabActions;w:clickMenu(ours(w));assert(not page(w):IsVisible() and #E.tabActions==k,'Switching: ignored')
     w:finish();assert(w.AudioSettings:IsVisible())
+    -- the fade of the window's first page: Switching is still false, and our click is ignored all the same
+    E.fading=true;k=#E.tabActions;w:clickMenu(ours(w));assert(not page(w):IsVisible() and #E.tabActions==k,'fading: ignored')
+    E.fading=false;w:clickMenu(ours(w));assert(page(w):IsVisible(),'then answered')
 end
 
 -- 3. Ten mods: nine tabs, five in row 1 and four in row 2, each centred under a gap; the tenth has none and the log says so
@@ -418,7 +443,9 @@ end
 --    numbers go to the log; an unreadable viewport gives the 16:9 width and says so
 do
     local w=setup(1,{scale=1920/1728});mod(E.copies[1],w,'Palished');assert(row1(w).children[1]:width()==204 and row2(w)==nil)
-    assert(logged('tabs: viewport 1920, scale 1.1111111111111, area 1168, key icon 40, tab width 204, 1 tabs')==1 or logged('tab width 204')==1,'numbers logged')
+    assert(logged('tabs: viewport 1920, scale 1.1111111111111, area 1168.0, key icon 40.0, tab width 204, 1 tabs')==1 or logged('tab width 204')==1,'numbers logged')
+    -- a scale that is not a whole fraction of the screen: the numbers still go to the log (a %d would raise on them)
+    w=setup(1,{vpw=1960,scale=0.9388});mod(E.copies[1],w,'Palished');assert(row1(w).children[1]:width()==275 and logged("step 'tab size' failed")==0 and logged('area 1527.8')==1 and logged('tab width 275')==1,'non-integral area logged')
     w=setup(1,{vpw=700});mod(E.copies[1],w,'Palished');assert(row1(w).children[1]:width()==120,'the least')
     w=setup(1,{vpw=4000});mod(E.copies[1],w,'Palished');assert(row1(w).children[1]:width()==280,'the most')
     w=setup(1);E.noViewport=true;mod(E.copies[1],w,'Palished');assert(row1(w).children[1]:width()==242 and logged('viewport ?')==1,'unreadable: the reference width, said')
@@ -465,7 +492,15 @@ do
     w['Set Tab Action']=nil
     w:clickMenu(btn);assert(page(w):IsVisible() and logged("step 'Set Tab Action' failed")>=1,'the page shows without Q/E; said')
     E.focused=nil;w:back();assert(E.focused==nil,'focus on a row: B is the game\'s')
-    btn.IsFocusing=true;w:back();assert(E.focused==w.leftButtons.key.WBP_PalInvisibleButton,'focus on our button: B moves it to Controls')
+    -- gamepad B with focus already on our button (hovered in an earlier frame): Controls takes it
+    E.inputType=1;E.frame=E.frame+1;w:hover(btn);E.frame=E.frame+1;w:back();assert(E.focused==w.leftButtons.key.WBP_PalInvisibleButton,'focus on our button: B moves it to Controls')
+    -- B from a row: the game's LastFocus.SetFocus() brings the focus to our button in this very press; it stays there
+    E.focused=nil;E.frame=E.frame+1;w:hover(btn);w:back();assert(E.focused==nil,'the focus came in this press: it stays on Mod Settings')
+    -- mouse or keyboard (Esc with the mouse resting on our button): the game's own close flow, nothing of ours
+    E.inputType=0;E.frame=E.frame+1;w:hover(btn);E.frame=E.frame+1;w:back();assert(E.focused==nil,'not a gamepad: left alone')
+    -- the input type unreadable: treated as a gamepad's (else B would never close), said once for each copy
+    E.noInput=true;w:back();assert(E.focused==w.leftButtons.key.WBP_PalInvisibleButton and logged('the input type is not readable')>=1 and logged('the input type is not readable')<=2,'unreadable: acts, said')
+    E.noInput=false;E.inputType=1
     -- an error in a hook is said once and stops nothing
     fire(MENU_CLICK,{IsValid=function() error('boom') end});fire(MENU_CLICK,{IsValid=function() error('boom') end})
     assert(logged('ERROR menu click')>=1 and logged('ERROR menu click')<=2,'said (once for each copy)')
@@ -476,9 +511,51 @@ do
     world();local w=newWindow();E.addWidgetFails=true;local c=assert(dofile(SRC))
     assert(c.window(w) and count(w.scroll,'ModSettingsPage')==1 and logged('page added to ScrollBox_0')==1,'fallback')
     assert(c.window(w) and count(w.scroll,'ModSettingsPage')==1,'found, not made again')
-    local list=c.hooks();assert(list==c.hooks() and #list==12,'one list of twelve hooks')
+    local list=c.hooks();assert(list==c.hooks() and #list==13,'one list of thirteen hooks')
     local seen={};for _,h in ipairs(list) do assert(not seen[h.path] and type(h.fn)=='function','each path once');seen[h.path]=true end
-    assert(seen[leftPath('game')] and seen[leftPath('key')] and seen[WINDOW..':NextTab'] and seen[WINDOW..':PreTab'] and seen[TAB..':SetupTabs'] and seen[MENU_CLICK] and seen[TAB_CLICK],'the paths')
+    assert(seen[leftPath('game')] and seen[leftPath('key')] and seen[WINDOW..':NextTab'] and seen[WINDOW..':PreTab'] and seen[TAB..':SetupTabs'] and seen[MENU_CLICK] and seen[MENU_HOVER] and seen[TAB_CLICK],'the paths')
+end
+
+-- 9. The stamp of a key press never comes from the CPU clock: the frame counter, else the real time (one step for a press with
+--    three copies either way); both unusable: said, and no pretence
+do
+    for _,case in ipairs({{},{noFrameCount=true}}) do
+        local w=setup(3);for k,v in pairs(case) do E[k]=v end
+        for _,nm in ipairs({'A','B','C'}) do mod(E.copies[1],w,nm) end;open(w);w:clickMenu(ours(w))
+        w:press(true);assert(w.tab.Current==1,'E: one step for three copies');w:press(true);assert(w.tab.Current==2);w:press(false);assert(w.tab.Current==1,'Q: one step')
+        assert(logged('GetFrameCount is not usable')==(case.noFrameCount and 3 or 0),'the fallback to the real time is said, once for each copy')
+    end
+    local w=setup(2);E.noFrameCount=true;E.noRealTime=true
+    for _,nm in ipairs({'A','B','C'}) do mod(E.copies[1],w,nm) end;open(w);w:clickMenu(ours(w))
+    w:press(true);assert(w.tab.Current>=1,'without a stamp the key still works')
+    assert(logged('GetRealTimeSeconds is not usable either')==2,'said, once for each copy')
+end
+
+-- 10. Where the page goes and what a rebuilt window does
+do
+    -- AddWidget wraps what it adds: the page is taken out of the wrapper and put where the game's pages' parent is, so every copy
+    -- finds it there; one page only
+    local w=setup(2,{wrapAdd=true});mod(E.copies[1],w,'Palished');mod(E.copies[2],w,'Pak of Two')
+    local k=0;walk(w.scroll,function(c) if c.name=='ModSettingsPage' then k=k+1 end end)
+    assert(k==1 and page(w).parent==w.GameSettings.parent and labels(row1(w))=='Pak of Two,Palished','a wrapped AddWidget: the page in the game pages\' parent, once')
+    open(w);w:clickMenu(ours(w));assert(page(w):IsVisible() and panelsShown(w)=='ModPanel_PakofTwo')
+    -- the game builds its pages again (the window reused): the old page is gone from the scroll list but its widgets keep their
+    -- names; the new page and panels get fresh names (never built in place), the stale tab goes, the panel of a mod that builds
+    -- again is back; one left button
+    w=setup(2);mod(E.copies[1],w,'Palished');mod(E.copies[2],w,'Pak of Two');open(w);w:clickMenu(ours(w))
+    local old=page(w);for _,c in ipairs(w.scroll.children) do c.parent=nil end;w.scroll.children={}
+    for _,x in ipairs({w.GraphicSettings,w.AudioSettings,w.GameSettings,w.OtherSettings,w.KeySettings}) do w.WBP_PalCommonScrollList:AddWidget(x);x:SetVisibility(1) end
+    for _,c in ipairs(E.copies) do assert(c.window(w)) end
+    local new;for _,c in ipairs(w.scroll.children) do if c.name:find('^ModSettingsPage') then new=c end end
+    assert(new and new~=old and new.name=='ModSettingsPage_g1' and #w.column.children==6,'a new page under a fresh name, one left button')
+    assert(logged('the Settings window is reused')>=1 and logged('a widget named ModSettingsPage is left')>=1,'the reuse is said')
+    local box,made=E.copies[1].section(w,'Palished','1',nil);assert(made==true and box.parent==new and box.name=='ModPanel_Palished_g1','Palished built again, under a fresh name')
+    box:AddChildToVerticalBox(row('x'));assert(E.copies[1].ready(w,box))
+    assert(row1(w).children[1].label=='Palished','the first tab is Palished')
+    assert(row1(w).children[2].visibility==1,'the tab of the mod not yet built again has no panel: collapsed')
+    assert(not new:IsVisible());w:clickLeft('game');w:finish();w:clickMenu(ours(w));assert(new:IsVisible() and row1(w).children[2].visibility==1 and box:IsVisible() and w.tab.Current==0)
+    -- ModsTab.make: a name taken gets a fresh one
+    local a=E.copies[1].make(w,E.vertical,'Same');local b=E.copies[1].make(w,E.vertical,'Same');assert(a.name=='Same' and b.name=='Same_g1')
 end
 
 io.stdout:write('PASS: Mod Settings menu: two and three independent copies in both orders give one left button under Controls, one page, one panel for each mod'..
