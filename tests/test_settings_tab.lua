@@ -1,9 +1,9 @@
--- Behavioral harness: the Palished tab in Settings, Game Settings, driven through the real settings_tab.lua and
--- config_file.lua on a fake engine that does what the game's Blueprints do (read in the game's files, 2026-12-03):
+-- Behavioral harness: Palished's section of the shared Mod Settings tab in Settings, Game Settings, driven through the real
+-- settings_tab.lua, mods_tab.lua and config_file.lua on a fake engine that does what the game's Blueprints do (read in the game's files, 2026-12-03):
 -- SetupTabs rebuilds the tab bar's ActiveTabs for a menu; the Settings window's SwitchTabTo(i) moves the tab bar and the
 -- Game Settings page (SwitchPanel: VerticalBoxs[i] shown, the others collapsed); Q/E move both by one, never past the
--- ends. Our panel and button go at the end of the page's and the tab bar's lists, at the same index, and the game's own
--- switching shows and hides them. Values come from config.lua and go back to it when the game applies.
+-- ends. The shared panel and button go at the end of the page's and the tab bar's lists, at the same index, and the game's
+-- own switching shows and hides them. How several mods share them is tests/test_mods_tab.lua's. Values come from config.lua and go back to it when the game applies.
 local root=arg[1] or './'
 package.path=root..'Scripts/?.lua;'..package.path -- palished.lua, which config_file.lua and settings_tab.lua share
 local SRC=assert(io.open(root..'Scripts/settings_tab.lua')):read('a')
@@ -44,7 +44,7 @@ local function obj(t) t=t or {};n=n+1;t.address=t.address or n;t.alive=true
 local function array(items)
     local data={};for i,v in ipairs(items or {}) do data[i]=v end
     return setmetatable({},{__len=function() return #data end,__index=function(_,i) return data[i] end,
-        __newindex=function(_,i,v) if E.fixed or i~=#data+1 then error('array index out of range') end data[i]=v end,
+        __newindex=function(_,i,v) if E.fixed or i<1 or i>#data+1 then error('array index out of range') end data[i]=v end,
         __pairs=function() return next,data,nil end})
 end
 local function slot(kind) local s=obj({kind=kind,Padding={Left=0,Top=0,Right=0,Bottom=0},Size={Value=1,SizeRule=0},HorizontalAlignment=0,VerticalAlignment=0})
@@ -192,7 +192,7 @@ local function load(opts)
     NotifyOnNewObject=function(p,fn) assert(p==PAGE);E.notify=fn end
     RegisterLoadMapPreHook=function(fn) E.mapHook=fn end
     E.shared={collectionCount=opts.mode or 'all'};E.turnedOn={}
-    package.loaded.config_file=nil
+    package.loaded.config_file=nil;package.loaded.mods_tab=nil -- each load of the mod is a fresh Lua state
     package.preload.config_file=function() return assert(_G.load(CONFIG,'@'..dir..'/Scripts/config_file.lua'))() end
     local later=function(ms,fn) E.jobs[#E.jobs+1]={ms=ms,fn=fn} end
     assert(_G.load(SRC,'@'..dir..'/Scripts/settings_tab.lua'))()(later,E.shared,function(m) E.turnedOn[#E.turnedOn+1]=m end)
@@ -200,7 +200,8 @@ local function load(opts)
 end
 local function run(ms) local jobs=E.jobs;E.jobs={} for _,j in ipairs(jobs) do if j.ms==ms then j.fn() else E.jobs[#E.jobs+1]=j end end end
 local function logged(t) local c=0 for _,l in ipairs(E.logs) do if l:find(t,1,true) then c=c+1 end end return c end
-local function ours(page) for _,c in ipairs(page.base.children) do if c.name=='VerticalBox_Palished' then return c end end end
+local function panelOf(page) for _,c in ipairs(page.base.children) do if c.name=='VerticalBox_ModSettings' then return c end end end
+local function ours(page) local p=panelOf(page);if not p then return end for _,c in ipairs(p.children) do if c.name=='ModSettings_Palished' then return c end end end
 local function walk(box,fn) for _,c in ipairs(box.children or {}) do fn(c);if c.children then walk(c,fn) end end end
 local function rowsOf(box) local r={};walk(box,function(c) if c.name=='row' then r[#r+1]=c end end);return r end
 local function byLabel(box,start) for _,r in ipairs(rowsOf(box)) do if r.BP_PalTextBlock_Name.text:sub(1,#start)==start then return r end end end
@@ -209,18 +210,18 @@ local function titles(box) local t={} for _,c in ipairs(box.children) do if c.na
 local function names(bar) local t={} for _,c in ipairs(bar.children) do t[#t+1]=c.name end return table.concat(t,',') end
 local KEYS={'repairKeys','holdRepair','durabilityBar','unarmedTile','equipmentLayout','ammoSlot','hardwoodForWood','craftRing','craftTime','compassSupplyDrops','compassBosses','bedCount','collectionCount'}
 
--- 1. The page made: our panel, collapsed, like the Common one, with its title, note and twelve rows filled from config.lua;
---    at the end of the page's panels and first rows
+-- 1. The page made: the shared panel, collapsed, like the Common one, with our section: its note and thirteen rows filled from
+--    config.lua; the panel at the end of the page's panels and first rows
 do
     put((SHIPPED:gsub('craftRing = true,','craftRing = false,'):gsub('collectionCount = "all",','collectionCount = "compact",')))
-    load();assert(logged('[Palished] Loaded: a Palished tab in Settings, Game Settings')==1,'load line')
+    load();assert(logged('[Palished] Loaded: a Palished section in the Mod Settings tab of Settings, Game Settings')==1,'load line')
     local window,tab,page=settings();E.notify(page);run(100)
-    local box=ours(page);assert(box and box.visibility==1,'our panel, collapsed')
-    assert(box.Slot.anchors.Maximum.X==1 and box.Slot.offsets.Right==0 and box.Slot.auto==false,'placed like the Common panel')
+    local box,panel=ours(page),panelOf(page);assert(box and panel.visibility==1 and box.parent==panel,'our section in the shared panel, collapsed')
+    assert(panel.Slot.anchors.Maximum.X==1 and panel.Slot.offsets.Right==0 and panel.Slot.auto==false,'placed like the Common panel')
     -- the note in a copy of the yellow tips box: background, text, icon, with their slots
-    local tips=box.children[1];assert(tips.name=='PalishedTips' and tips.Slot.Padding.Left==30 and #tips.children==3,'the tips box')
+    local tips=box.children[1];assert(tips.name=='ModSettings_Palished_Tips' and tips.Slot.Padding.Left==30 and #tips.children==3,'the tips box')
     assert(tips.children[1].brush.id=='Image_52' and tips.children[3].brush.id=='Image_105' and tips.children[3].Slot.HorizontalAlignment==1,'its background and icon')
-    local note=tips.children[2];assert(note.text:find('next time Palworld starts',1,true) and note.font==14 and note.color.yellow and note.Slot.Padding.Left==40,'its text')
+    local note=tips.children[2];assert(note.text=='Palished 1.4.0-beta: changes apply the next time Palworld starts; the effigy display changes at once.' and note.font==14 and note.color.yellow and note.Slot.Padding.Left==40,'its text')
     assert(titles(box)=='Repair bench,HUD,Workbenches,Inventory,Compass and map,Base,Building','sections in order')
     local hud=named(box,'PalishedSection2');assert(hud.font==18 and hud.Slot.Padding.Top==6,'titles in the Common titles\' style')
     local pic=named(box,'PalishedPicture2');assert(pic.texture.name=='settings-hud','HUD picture')
@@ -241,25 +242,25 @@ do
     assert(ring.WBP_OptionSettings_ListContentSwitch.CurrentIsOn==false and time.WBP_OptionSettings_ListContentSwitch.CurrentIsOn==true,'switches from config.lua')
     assert(eff.selections[2]=='Compact' and eff.WBP_OptionSettings_ListContentLR.Current==1,'the effigy display: Compact')
     local ep=named(box,'PalishedPicture4');assert(ep.texture.name=='settings-effigies-compact' and ep.visibility==4,'its picture: Compact')
-    assert(#page.VerticalBoxs==4 and page.VerticalBoxs[4]==box,'our panel last in the page\'s panels')
+    assert(#page.VerticalBoxs==4 and page.VerticalBoxs[4]==panel,'the shared panel last in the page\'s panels')
     assert(#page.FirstRows==4 and page.FirstRows[4]==rows[1].Button,'our first row last in the first rows')
     -- 300 ms later the values again, unless something changed
     ring:SetSwitcher(true);run(300);assert(ring.WBP_OptionSettings_ListContentSwitch.CurrentIsOn==false,'settled from config.lua')
-    E.window,E.tab,E.page,E.rows,E.box=window,tab,page,rows,box
+    E.window,E.tab,E.page,E.rows,E.box=window,tab,page,rows,panel
 end
 
--- 2. Game Settings: our button after the game's three, before the E key icon; Controls: hidden; back: reused
+-- 2. Game Settings: the shared button after the game's three, before the E key icon; Controls: hidden; back: reused
 do
     local window,tab,page,box=E.window,E.tab,E.page,E.box
     window:openGame()
     assert(names(tab.bar)=='WBP_PalKeyGuideIcon_Left,WBP_OptionSettings_TabButton,WBP_OptionSettings_TabButton_1,WBP_OptionSettings_TabButton_2,ours,WBP_PalKeyGuideIcon_Right','order')
     local b=tab.bar.children[5]
-    assert(b.label=='Palished' and b.Index==3 and b.visibility==4 and b.active==false,'named, index 3, shown, inactive')
+    assert(b.label=='Mod Settings' and b.Index==3 and b.visibility==4 and b.active==false,'named, index 3, shown, inactive')
     assert(b.Slot.Padding.Right==0 and tab.bar.children[6].Slot.Padding.Left==20,'slots kept')
     assert(tab.bar.children[4].Slot.Padding.Right==1,'Controller Pad gets the gap the other tabs keep')
     assert(#tab.ActiveTabs==4 and tab.ActiveTabs[4]==b,'last of the active tabs')
     assert(box.visibility==1 and page.boxes[1].visibility==4,'Common shown')
-    window:openControls();assert(b.visibility==1 and #tab.ActiveTabs==3,'Controls: our tab hidden, not in the list')
+    window:openControls();assert(b.visibility==1 and #tab.ActiveTabs==3,'Controls: the tab hidden, not in the list')
     assert(tab.bar.children[4].Slot.Padding.Right==0,'Controller Pad as the game has it')
     local made=E.created;window:openGame();assert(E.created==made and tab.bar.children[5]==b and #tab.ActiveTabs==4,'back in Game Settings: the same button')
     assert(tab.bar.children[4].Slot.Padding.Right==1,'the gap again')
@@ -297,7 +298,7 @@ do
     local t=get();assert(t:find('    craftTime = false,',1,true) and t:find('    craftRing = true,',1,true) and t:find('collectionCount = "off",',1,true),'written')
     assert(t:find('settingsTab = true,',1,true) and t:find('-- the Palished tab',1,true),'other lines kept')
     assert(E.shared.collectionCount=='off' and E.turnedOn[1]=='off','the effigy display follows at once')
-    assert(logged('Palished tab: config.lua saved; off: craftTime, collectionCount; effigies off')==1,'saved line')
+    assert(logged('Palished section: config.lua saved; off: craftTime, collectionCount; effigies off')==1,'saved line')
     -- applying again without a change writes nothing
     put(t..'-- marker\n');E.hooks[APPLY]({get=function() return page end});assert(get():find('-- marker',1,true) and logged('config.lua saved')==1,'no change: no write')
     -- Restore to Default on a game panel leaves ours alone
@@ -309,7 +310,7 @@ do
     assert(ep.texture.name=='settings-effigies-all' and ep.texture.alive and #E.imports>=imported,'live texture')
 end
 
--- 5. Another console's page (two panels, two tabs): our tab is the third, at the same index
+-- 5. Another console's page (two panels, two tabs): the shared tab is the third, at the same index
 do
     put(SHIPPED);load()
     local window,tab,page=settings({xbox=true});E.notify(page);run(100);window:openGame()
@@ -323,21 +324,20 @@ do
     assert(not ours(page),'not yet')
     page.VerticalBoxs=array(page.boxes);page.FirstRows=array(page.firsts);run(500);assert(ours(page),'made on the second try')
     load();window,tab,page=settings({notReady=true});E.notify(page);run(100);run(500)
-    assert(not ours(page) and logged('Palished tab: the Game Settings page was not ready')==1,'said once')
+    assert(not ours(page) and logged('Palished section: the Game Settings page was not ready')==1,'said once')
     load();window,tab,page=settings({noHeader=true});E.notify(page);run(100)
     assert(ours(page) and E.textLoads==1,'the text class loaded')
     load();window,tab,page=settings({flags=0x10});E.notify(page);run(100);assert(not ours(page),'class default left alone')
 end
 
--- 7. Lists that disagree: no button, said once; the game refusing to grow its list: one error, the menu left as it is
+-- 7. Fewer tabs than the panel's index says: no button, said once; the game refusing to grow its list: one error, the menu left as it is
 do
     load();local window,tab,page=settings();E.notify(page);run(100)
-    page.VerticalBoxs=array({page.boxes[1],page.boxes[2]}) -- as if the game had fewer panels than our index says
-    tab.Tabs=array({tab.Tabs[1],tab.Tabs[2]})
+    tab.Tabs=array({tab.Tabs[1],tab.Tabs[2]}) -- as if the game had fewer tabs than our index says
     window:openGame();assert(#tab.ActiveTabs==2 and names(tab.bar):find('ours')==nil,'no button')
-    assert(logged('Palished tab: the game has 2 tabs and 3 panels here; tab not shown')==1,'said')
+    window:openGame();assert(logged('Mod Settings tab: the game has 2 tabs and the panel is number 3; tab not shown')==1,'said once')
     load();E.fixed=true;window,tab,page=settings();E.notify(page);run(100)
-    assert(logged('ERROR Palished tab, off until the game restarts: ')==1 and logged('could not add to the game\'s list')==1,'one error')
+    assert(logged('ERROR Palished section, off until the game restarts: ')==1 and logged('could not add to the game\'s list')==1,'one error')
     E.fixed=false;window:openGame();assert(#tab.ActiveTabs==3 and names(tab.bar):find('ours')==nil,'the game\'s three tabs only')
     assert(#page.VerticalBoxs==3,'the game\'s panels untouched')
 end
@@ -357,17 +357,37 @@ do
     load({minFont=12,tipsSize=16});window,tab,page=settings();E.notify(page);run(100)
     assert(ours(page).children[1].children[2].font==16,'already larger: kept')
     load();window,tab,page=settings({noTips=true});E.notify(page);run(100)
-    assert(named(ours(page),'PalishedNote').text:find('next time',1,true),'plain note')
+    assert(named(ours(page),'ModSettings_Palished_Title').text:find('Palished 1.4.0-beta: changes apply the next time',1,true),'plain note')
     os.remove(dir..'/Pictures/settings-compass.png')
     load();window,tab,page=settings();E.notify(page);run(100)
-    assert(named(ours(page),'PalishedPicture5').visibility==1 and logged('Palished tab: picture not found')==1,'missing picture collapsed, said')
+    assert(named(ours(page),'PalishedPicture5').visibility==1 and logged('Palished section: picture not found')==1,'missing picture collapsed, said')
     -- a picture the engine refuses: collapsed too, and said once
     os.remove(dir..'/Pictures/settings-hud.png')
     local file=assert(io.open(dir..'/Pictures/settings-hud.png','w'));file:write('x');file:close()
     load({refuse=true});window,tab,page=settings();E.notify(page);run(100)
-    assert(named(ours(page),'PalishedPicture5').visibility==1 and logged('Palished tab: the engine refused')>=1,'refused picture collapsed, said')
-    local refused=logged('Palished tab: the engine refused '..dir..'/Pictures/settings-hud.png')
+    assert(named(ours(page),'PalishedPicture5').visibility==1 and logged('Palished section: the engine refused')>=1,'refused picture collapsed, said')
+    local refused=logged('Palished section: the engine refused '..dir..'/Pictures/settings-hud.png')
     assert(refused==1,'each refused picture said once')
+end
+
+-- 10. Another mod's section (its own copy of mods_tab.lua) already in the panel: ours goes after it by name, the focus row stays
+--     with the first section, one button; the other mod coming after ours and before it by name takes the focus row
+do
+    put(SHIPPED);load();local window,tab,page=settings()
+    local other=dofile(root..'Scripts/mods_tab.lua') -- the copy of another mod: its own upvalues
+    local function mod(copy,name,page)
+        local box=copy.section(page,name,'0.9','a note');assert(box)
+        local r=obj({name='row'});r.Button=obj({name='Button'});box:AddChildToVerticalBox(r);assert(copy.ready(page,box,r.Button));return r
+    end
+    local pak=mod(other,'Pak of Two',page);E.notify(page);run(100)
+    local panel=panelOf(page);assert(#page.VerticalBoxs==4 and page.VerticalBoxs[4]==panel,'one panel')
+    assert(panel.children[1].name=='ModSettings_PakofTwo' and panel.children[2].name=='ModSettings_Palished','Pak of Two, then Palished')
+    assert(page.FirstRows[4]==pak.Button,'the focus row stays with the first section')
+    window:openGame()
+    local ours=0;for _,c in ipairs(tab.bar.children) do if c.name=='ours' then ours=ours+1 end end
+    assert(ours==1 and #tab.ActiveTabs==4,'one button')
+    local aardvark=mod(other,'Aardvark Mod',page);assert(page.FirstRows[4]==aardvark.Button and panel.children[1].name=='ModSettings_AardvarkMod','a section before: the focus row moves')
+    local rep=named(panel,'PalishedSection1');assert(rep.parent.name=='ModSettings_Palished','Palished\'s title in its section')
 end
 
 -- the page's functions never come: each path tried 6 times at most over any number of pages, none once hooked
@@ -382,7 +402,7 @@ do
 end
 
 os.execute('rm -rf "'..dir..'"')
-io.stdout:write('PASS: Palished tab: panel like Common at the end of the page\'s panels and first rows, rows from config.lua and settled;'
-    ..' button after the game\'s tabs in Game Settings only, reused; click, Q and E through the game\'s own switching;'
-    ..' a change marks the page; Restore to Default on our panel only; Apply writes config.lua (only on a change) and the'
-    ..' effigy display follows at once; other consoles; page not ready; lists that disagree; a list that will not grow; map load.\n')
+io.stdout:write('PASS: Palished section: in the shared Mod Settings panel like Common, at the end of the page\'s panels and first rows, rows from config.lua and settled;'
+    ..' the shared button after the game\'s tabs in Game Settings only, reused; click, Q and E through the game\'s own switching;'
+    ..' a change marks the page; Restore to Default on the shown panel only; Apply writes config.lua (only on a change) and the'
+    ..' effigy display follows at once; other consoles; page not ready; too few tabs; a list that will not grow; map load; another mod\'s section beside ours.\n')

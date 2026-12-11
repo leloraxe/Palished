@@ -1,38 +1,39 @@
--- A "Palished" tab in the game's Settings, Game Settings, after Common, Keyboard and Controller Pad, laid out as the
--- Common tab: the note in the game's yellow tips box, then a section per part of the game, each with the game's title,
--- a picture where the words are not enough (as the game's Aim section), and one row of the game's own kind
--- (WBP_OptionSettings_ListContent) per feature, ON/OFF, or All/Compact/Off for the effigy display, whose picture
--- follows the choice. Pictures: Pictures/settings-*.png beside the scripts, PK's in-game captures.
+-- Palished's section of the shared "Mod Settings" tab in the game's Settings, Game Settings (Scripts/mods_tab.lua, the
+-- contract version 1: one tab for all PK's mods, each adding its section; PK, 2026-12-11). The section is laid out as the
+-- Common tab: its note in the game's yellow tips box ("Palished <version>: ..."), then a part of the game after another,
+-- each with the game's title, a picture where the words are not enough (as the game's Aim section), and one row of the
+-- game's own kind (WBP_OptionSettings_ListContent) per feature, ON/OFF, or All/Compact/Off for the effigy display, whose
+-- picture follows the choice. Pictures: Pictures/settings-*.png beside the scripts, PK's in-game captures.
 -- How the game does it (WBP_OptionSettings, WBP_OptionSettings_Tab, WBP_Control_Settings, read in the game's files on
 -- 2026-12-03): the Game Settings page (WBP_Control_Settings) keeps its panels in VerticalBoxs and the row that takes the
 -- focus in FirstRows, and SwitchPanel(i) shows VerticalBoxs[i]; the tab bar (WBP_OptionSettings_Tab) keeps its buttons in
--- ActiveTabs, rebuilt by SetupTabs for each menu; a click on a tab and Q/E reach both by index. So our panel goes at the
--- end of VerticalBoxs and FirstRows, and our button at the end of ActiveTabs, at the same index: the game switches to
--- it, away from it and back on its own. Only our button's click is ours to pass on (the game binds its three).
+-- ActiveTabs, rebuilt by SetupTabs for each menu; a click on a tab and Q/E reach both by index. mods_tab.lua puts the
+-- shared panel at the end of VerticalBoxs and FirstRows and the button at the end of ActiveTabs, at the same index; this
+-- file builds Palished's section in it, passes on the game's SetupTabs and the click of the button to mods_tab.lua, and
+-- keeps what is Palished's alone: its rows' values and its apply, "Restore to Default" and "changed" hooks.
 -- Values: config.lua, read when the page is made, written when the game applies its settings (after its own "apply?"
 -- question); a change marks the page changed, as the game's rows do. The effigy display changes at the next opening of
--- the inventory; the other features at the next start of Palworld, as the panel says.
+-- the inventory; the other features at the next start of Palworld, as the section says.
 local Config = require("config_file")
 local Palished = require("palished")
+local ModsTab = require("mods_tab")
 local valid, live, child, Visibility = Palished.valid, Palished.live, Palished.child, Palished.Visibility
-local copySlot = Palished.copySlot
 local log, once = Palished.logger()
 local ROOT = "/Game/Pal/Blueprint/UI/UserInterface/MainMenu/Option/"
 local PAGE = ROOT .. "WBP_Control_Settings.WBP_Control_Settings_C"
 local TAB = ROOT .. "WBP_OptionSettings_Tab.WBP_OptionSettings_Tab_C"
 local BUTTON = ROOT .. "WBP_OptionSettings_TabButton.WBP_OptionSettings_TabButton_C"
 local ROW = ROOT .. "WBP_OptionSettings_ListContent.WBP_OptionSettings_ListContent_C"
-local TEXT = "/Game/Pal/Blueprint/UI/PalTextBlock/BP_PalTextBlock.BP_PalTextBlock_C"
 local CLICK = BUTTON .. ":BndEvt__WBP_OptionSettings_TabButton_WBP_PalCommonButton_K2Node_ComponentBoundEvent_0_CommonButtonBaseClicked__DelegateSignature"
 local CHANGES = {ROOT .. "WBP_OptionSettings_ListContentSwitch.WBP_OptionSettings_ListContentSwitch_C:ExecuteUbergraph_WBP_OptionSettings_ListContentSwitch",
     ROOT .. "WBP_OptionSettings_ListContentLR.WBP_OptionSettings_ListContentLR_C:ExecuteUbergraph_WBP_OptionSettings_ListContentLR"}
 local WIDGETS = "/Script/UMG.Default__WidgetBlueprintLibrary"
 local UTILITY = "/Script/Pal.Default__PalUtility"
 local NAME = "Palished"
-local VERTICAL, IMAGE, OVERLAY = "/Script/UMG.VerticalBox", "/Script/UMG.Image", "/Script/UMG.Overlay"
+local VERTICAL, IMAGE = "/Script/UMG.VerticalBox", "/Script/UMG.Image"
 local HORIZONTAL = "/Script/UMG.HorizontalBox"
 local FILL, TOP = 1, 1 -- ESlateSizeRule Fill, EVerticalAlignment Top
-local NOTE = "Palished: changes apply the next time Palworld starts; the effigy display changes at once."
+local NOTE = "changes apply the next time Palworld starts; the effigy display changes at once."
 local LABELS = {
     repairKeys = "Repair keys: R and Ctrl+R at the repair bench",
     holdRepair = "Hold the repair key to keep repairing a structure",
@@ -62,39 +63,22 @@ local SECTIONS = {
 }
 local CENTER = 2 -- EHorizontalAlignment
 
-local pages = {} -- page address -> {page, box, rows = {name -> row}, index}
-local buttons = {} -- our button's address -> {button, tab}
+local pages = {} -- page address -> {page, box = Palished's section, rows = {name -> row}, byKey}
 local hooked, failure = {}, nil
 local settings, onEffigies, later
 local function guard(fn)
     local ok, err = pcall(fn)
     if not ok and failure ~= tostring(err) then
         failure = tostring(err)
-        log("ERROR Palished tab, off until the game restarts: " .. failure)
+        log("ERROR Palished section, off until the game restarts: " .. failure)
     end
 end
-local function indexOf(panel, widget)
-    local address = widget:GetAddress()
-    for i = 0, panel:GetChildrenCount() - 1 do
-        local c = panel:GetChildAt(i)
-        if valid(c) and c:GetAddress() == address then return i end
-    end
-end
--- Adds to one of the game's arrays (TArray, 1-based here); checks that the element is really there.
-local function append(array, value)
-    local n = #array
-    local grew = pcall(function() array[n + 1] = value end)
-    assert(grew and #array == n + 1 and valid(array[n + 1]) and array[n + 1]:GetAddress() == value:GetAddress(),
-        "could not add to the game's list")
-    return n -- the 0-based index the game uses
-end
-
 -- A picture of Pictures/, imported for this page; nil (said once) when absent or refused.
 local function import(context, name)
     local file = Palished.modFile("Pictures", name .. ".png")
     local tex, why = Palished.importPng(context, file)
     if tex then return tex end
-    once(why == "absent" and "Palished tab: picture not found: " .. tostring(file) or "Palished tab: the engine refused " .. file)
+    once(why == "absent" and "Palished section: picture not found: " .. tostring(file) or "Palished section: the engine refused " .. file)
 end
 
 -- The effigy picture for the display chosen in its row; imported again if the engine let the texture go (JEU.md).
@@ -134,70 +118,24 @@ local function fill(p, values)
     effigies(p)
 end
 
--- Our panel on a Game Settings page: a box like the Common one; the note in the Common panel's tips box; then each
--- section: its title in the Common titles' style, its picture, its rows.
+-- Our section in the Mod Settings panel of a Game Settings page: the note in the Common panel's tips box (mods_tab.lua
+-- makes it, with the name and version); then each part of the game: its title in the Common titles' style, its picture,
+-- its rows. False while the page's Construct has not run.
 local function build(page)
     if pages[page:GetAddress()] then return true end
     local common = page.VerticalBox_Common
     assert(valid(common), "No Common panel on the Game Settings page")
-    if #page.VerticalBoxs < 2 or #page.FirstRows ~= #page.VerticalBoxs then return false end -- its Construct has not run yet
-    local root = common:GetParent()
+    local box, created = ModsTab.section(page, NAME, Palished.VERSION, NOTE)
+    if not box then return false end -- its Construct has not run yet
+    if not created then once("Palished section: already on this page, left as it is"); return true end
     local tree = page.WidgetTree
     local widgets = StaticFindObject(WIDGETS)
     local pc = StaticFindObject(UTILITY):GetLocalPlayerController(page)
-    local box = StaticConstructObject(StaticFindObject(VERTICAL), tree, FName("VerticalBox_Palished"))
-    assert(valid(box), "Could not make the Palished panel")
-    local slot, place = root:AddChildToCanvas(box), common.Slot
-    slot:SetLayout(place:GetLayout()) -- anchors, offsets and alignment
-    slot:SetAutoSize(place:GetAutoSize())
-    slot:SetZOrder(place:GetZOrder())
-    box:SetVisibility(Visibility.Collapsed)
-    local least = Palished.minFontSize(page)
-    local header = child(common, "BP_PalTextBlock_C_1")
-    local textClass = valid(header) and header:GetClass() or LoadAsset(TEXT)
-    local function line(name, s)
-        local t = StaticConstructObject(textClass, tree, FName(name))
-        assert(valid(t), "Could not make a Palished title")
-        local s2 = box:AddChildToVerticalBox(t)
-        if valid(header) then
-            t:SetFont(header.Font)
-            t:SetColorAndOpacity(header.ColorAndOpacity)
-            s2:SetPadding(header.Slot.Padding)
-        end
-        t:SetText(FText(s))
-        return t
-    end
-    -- the note, in a copy of the Common panel's yellow tips box (its background, icon and text); else a plain line
-    local tips = child(common, "Overlay_Language_Tips")
-    local made = valid(tips) and pcall(function()
-        local overlay = StaticConstructObject(StaticFindObject(OVERLAY), tree, FName("PalishedTips"))
-        local s4 = box:AddChildToVerticalBox(overlay)
-        s4:SetPadding(tips.Slot.Padding)
-        for i = 0, tips:GetChildrenCount() - 1 do
-            local c = tips:GetChildAt(i)
-            local copy
-            if c:IsA(IMAGE) then
-                copy = StaticConstructObject(StaticFindObject(IMAGE), tree, FName("PalishedTipsImage" .. i))
-                copy:SetBrush(c.Brush)
-                copy:SetColorAndOpacity(c.ColorAndOpacity)
-            else
-                copy = StaticConstructObject(c:GetClass(), tree, FName("PalishedTipsText"))
-                copy:SetFont(c.Font)
-                if copy.Font.Size < least then copy.Font.Size = least; copy:SetFont(copy.Font) end
-                copy:SetColorAndOpacity(c.ColorAndOpacity)
-                copy:SetText(FText(NOTE))
-            end
-            local s5 = overlay:AddChildToOverlay(copy)
-            copySlot(c.Slot, s5)
-            copy:SetVisibility(c:GetVisibility())
-        end
-    end)
-    if not made then line("PalishedNote", NOTE) end
     local p = {page = page, box = box, rows = {}, byKey = {}}
     local sample = child(common, "WBP_OptionSettings_Common_HideCraftExpLog")
     local rowClass = LoadAsset(ROW)
     for si, section in ipairs(SECTIONS) do
-        line("PalishedSection" .. si, section[1])
+        ModsTab.title(page, box, "PalishedSection" .. si, section[1])
         local holder = box -- where the section's rows go
         if section.picture then
             local image = StaticConstructObject(StaticFindObject(IMAGE), tree, FName("PalishedPicture" .. si))
@@ -237,96 +175,28 @@ local function build(page)
         end
     end
     fill(p, Config.read())
-    -- at the end of the page's panels and first rows: the index our tab button will carry
-    p.index = append(page.VerticalBoxs, box)
-    append(page.FirstRows, p.rows[1].row.Button)
+    -- the panel into the page's lists (or the focus row to our first row, when ours is the first section)
+    assert(ModsTab.ready(page, box, p.rows[1].row.Button), "could not add the Mod Settings panel to the page")
     pages[page:GetAddress()] = p
     -- once the rows have been built on screen, the values again (as Beryl settles its own rows)
     later(300, function() guard(function()
         if valid(page) and not page.SomethingChanged and pages[page:GetAddress()] == p then fill(p, Config.read()) end
     end) end)
-    log("Palished tab: panel ready on Game Settings, " .. #p.rows .. " rows")
+    log("Palished section: ready in the Mod Settings tab, " .. #p.rows .. " rows")
     return true
 end
 
-local function pageOf(tab)
-    -- the tab bar's owner is the Settings window, whose Game Settings page is GameSettings
-    local owner = tab:GetOuter()
-    owner = valid(owner) and owner:GetOuter()
-    local page = valid(owner) and owner.GameSettings
-    return owner, valid(page) and pages[page:GetAddress()]
-end
-
--- After the game set up the tabs of a menu: in Game Settings, our button after its own.
+-- After the game set up the tabs of a menu: the shared tab's button, made or kept by mods_tab.lua.
 local function tabs(context)
     guard(function()
         if failure then return end
-        local tab = context:get()
-        if not valid(tab) then return end
-        local owner, p = pageOf(tab)
-        local mine
-        for _, b in pairs(buttons) do
-            if valid(b.tab) and valid(b.button) and b.tab:GetAddress() == tab:GetAddress() then mine = b end
-        end
-        local game = p and valid(p.page) and p.page:IsVisible()
-        if not game then
-            if mine then
-                mine.button:SetVisibility(Visibility.Collapsed)
-                if valid(mine.last) then mine.last.Slot:SetPadding(mine.alone) end -- the game's last tab as the game has it
-            end
-            return
-        end
-        if #tab.ActiveTabs ~= p.index then
-            once("Palished tab: the game has " .. #tab.ActiveTabs .. " tabs and " .. p.index .. " panels here; tab not shown")
-            return
-        end
-        if not mine then
-            local last = tab.ActiveTabs[#tab.ActiveTabs]
-            local row = last:GetParent()
-            local button = StaticFindObject(WIDGETS):Create(tab, last:GetClass(), StaticFindObject(UTILITY):GetLocalPlayerController(tab))
-            assert(valid(button), "Could not make the Palished tab")
-            -- after the game's last tab, before what follows it (the E key icon)
-            local after, moved = indexOf(row, last), {}
-            local function look(w) -- a HorizontalBox slot's settings, as plain values
-                local s = w.Slot
-                local p, z = s.Padding, s.Size
-                return {w = w, Padding = {Left = p.Left, Top = p.Top, Right = p.Right, Bottom = p.Bottom},
-                    Size = {Value = z.Value, SizeRule = z.SizeRule},
-                    HorizontalAlignment = s.HorizontalAlignment, VerticalAlignment = s.VerticalAlignment}
-            end
-            for i = row:GetChildrenCount() - 1, after + 1, -1 do
-                table.insert(moved, 1, look(row:GetChildAt(i)))
-                assert(row:RemoveChildAt(i), "Could not make room for the Palished tab")
-            end
-            local function put(w, from)
-                copySlot(from, row:AddChildToHorizontalBox(w), true)
-            end
-            local mould = look(last)
-            put(button, mould)
-            for _, m in ipairs(moved) do put(m.w, m) end
-            -- the game's tabs keep a gap between them (their slots' padding); its last one has none, before the E icon:
-            -- while ours follows it, it takes the gap of the first
-            mine = {button = button, tab = tab, last = last, alone = mould.Padding,
-                between = look(tab.ActiveTabs[1]).Padding}
-            buttons[button:GetAddress()] = mine
-        end
-        if valid(mine.last) then mine.last.Slot:SetPadding(mine.between) end
-        mine.owner = owner
-        mine.button:SetName(FText(NAME), p.index)
-        mine.button:SetVisibility(Visibility.SelfHitTestInvisible)
-        mine.button:SetTabActive(false)
-        append(tab.ActiveTabs, mine.button)
+        ModsTab.tabs(context:get())
     end)
 end
 
--- A click on our tab: what the game does for its own (the Settings window's SwitchTabTo).
+-- A click on the shared tab: mods_tab.lua answers only for the button this copy made.
 local function click(context)
-    guard(function()
-        local b = context:get()
-        local mine = valid(b) and buttons[b:GetAddress()]
-        if not mine or not valid(mine.owner) then return end
-        mine.owner:SwitchTabTo(b.Index)
-    end)
+    guard(function() ModsTab.click(context:get()) end)
 end
 
 -- One of our rows changed: the page has something to apply, as the game's own rows say.
@@ -362,7 +232,7 @@ local function apply(context)
         for _, name in ipairs(Config.NAMES) do if saved[name] ~= values[name] then same = false end end
         if same then return end -- the game applied something else
         local ok, err = Config.save(values)
-        if not ok then log("Palished tab: config.lua not saved (" .. tostring(err) .. ")"); return end
+        if not ok then log("Palished section: config.lua not saved (" .. tostring(err) .. ")"); return end
         local before = settings.collectionCount
         settings.collectionCount = values.collectionCount
         if before ~= values.collectionCount and onEffigies then onEffigies(values.collectionCount) end
@@ -370,17 +240,18 @@ local function apply(context)
         for _, name in ipairs(Config.NAMES) do
             if values[name] == false or values[name] == "off" then off[#off + 1] = name end
         end
-        log("Palished tab: config.lua saved; " .. (#off == 0 and "every feature on" or "off: " .. table.concat(off, ", "))
+        log("Palished section: config.lua saved; " .. (#off == 0 and "every feature on" or "off: " .. table.concat(off, ", "))
             .. "; effigies " .. values.collectionCount)
     end)
 end
 
--- "Restore to Default" while our panel shows: our rows back to on and All (the game resets only the panel shown).
+-- "Restore to Default" while the Mod Settings panel shows: our rows back to on and All (the game resets only the panel
+-- shown; each mod resets its own rows).
 local function default(context)
     guard(function()
         local page = context:get()
         local p = valid(page) and pages[page:GetAddress()]
-        if not p or not valid(p.box) or not p.box:IsVisible() then return end
+        if not p or not ModsTab.shown(page) then return end
         local values = {}
         for _, name in ipairs(Config.NAMES) do values[name] = Config.default(name) end
         fill(p, values)
@@ -408,16 +279,16 @@ local function adopt(page, again)
         hook(PAGE .. ":SetDefault", default)
         for _, path in ipairs(CHANGES) do hook(path, changed) end
         if not build(page) then
-            if again then later(500, function() adopt(page, false) end) else once("Palished tab: the Game Settings page was not ready") end
+            if again then later(500, function() adopt(page, false) end) else once("Palished section: the Game Settings page was not ready") end
         end
     end)
 end
 
 return function(timer, shared, effigies)
     later, settings, onEffigies = timer, shared, effigies
-    RegisterLoadMapPreHook(function() pages, buttons = {}, {} end) -- handles of the world being left (JEU.md)
+    RegisterLoadMapPreHook(function() pages = {}; ModsTab.forget() end) -- handles of the world being left (JEU.md)
     NotifyOnNewObject(PAGE, function(page)
         later(100, function() adopt(page, true) end) -- after its Construct filled VerticalBoxs and FirstRows
     end)
-    log("Loaded: a Palished tab in Settings, Game Settings")
+    log("Loaded: a Palished section in the Mod Settings tab of Settings, Game Settings")
 end
