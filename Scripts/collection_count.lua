@@ -324,13 +324,11 @@ local function cycle(window, r, coin, items)
             return
         end
         local t = clock() - since
-        if t >= HOLD + 2 * FADE then
-            paint(1); since, swapped, t = clock(), false, 0
-        elseif t >= HOLD + FADE then
-            if not swapped then step(); swapped = true end
-            paint((t - HOLD - FADE) / FADE)
-        elseif t >= HOLD then
-            paint(1 - (t - HOLD) / FADE)
+        if t >= HOLD then -- the opacity falls to 0 at the swap, HOLD + FADE, then rises back to 1
+            local over = t >= HOLD + 2 * FADE
+            if not over and t >= HOLD + FADE and not swapped then step(); swapped = true end
+            paint(math.min(1, math.abs(t - HOLD - FADE) / FADE))
+            if over then since, swapped, t = clock(), false, 0 end
         end
         after(sleep(t))
     end
