@@ -42,10 +42,15 @@ local function load(opts)
     opts=opts or {}
     E={jobs={},logs={},writes=0,white=obj({name='white'}),loaded=opts.loaded~=false,dark={},asked=0}
     FName=function(s) return {ToString=function() return s end} end
-    local database=obj({})
-    function database:GetNocturnal(name) E.asked=E.asked+1;return E.dark[name:ToString()]==true end
+    E.used={}
+    function E.database(tag) -- the character database of one world; E.used counts what each was asked
+        local database=obj({})
+        function database:GetNocturnal(name) E.asked=E.asked+1;E.used[tag]=(E.used[tag] or 0)+1;return E.dark[name:ToString()]==true end
+        E.current=database
+    end
+    E.database('first')
     local utility=obj({})
-    function utility:GetDatabaseCharacterParameter(context) assert(context.alive);return database end
+    function utility:GetDatabaseCharacterParameter(context) assert(context.alive);return E.current end
     print=function(s) E.logs[#E.logs+1]=tostring(s):gsub('\n$','') end
     package.preload.UEHelpers=function() return {GetKismetTextLibrary=function() return {Conv_StringToText=function(_,s) return s end} end} end
     package.loaded.UEHelpers=nil
@@ -54,6 +59,7 @@ local function load(opts)
         if path==UTILITY then return utility end
         assert(path==WHITE,'unexpected find '..path);return E.white
     end
+    RegisterLoadMapPreHook=function(fn) assert(not E.mapHook,'one map hook');E.mapHook=fn end
     NotifyOnNewObject=function(path,fn) assert(path==PATH);E.notify=fn end
     RegisterHook=function(path,fn) assert(path==HOOK and not E.hook,'one hook');E.hook=fn end
     local later=function(ms,fn) E.jobs[#E.jobs+1]=fn end
@@ -108,6 +114,21 @@ do
     assert(logged('ERROR bed count: ')==1,'one error line')
 end
 
+-- 5. a map load: the white material and the character database of the world being left are forgotten, though they
+-- still answer IsValid true (JEU.md); the next world's are asked for again
+do
+    load();run();assert(E.mapHook,'the map-load reset is registered')
+    E.dark.Night1=true;E.dark.Night2=true
+    local oldWhite=E.white
+    local p=panel(2,3);call(p,{pal('A',false),pal('B',false),pal('Night1',false)},2)
+    assert(p.Text_BedNum.material==oldWhite and E.used.first==3,'the first world\'s objects are used')
+    E.mapHook()
+    E.white=obj({name='white of the next world'});E.database('second')
+    p=panel(2,3);call(p,{pal('A',false),pal('B',false),pal('Night2',false)},2)
+    assert(p.Text_BedNum.material==E.white and p.Text_BedNum.material~=oldWhite,'the old world\'s white material was used')
+    assert(E.used.second==1 and E.used.first==3,'the old world\'s database was asked after the map load')
+end
+
 print=realprint
 print('PASS: beds over the Pals that sleep (Insomnia and Dark species left out); red and warning only while still short;'
-    ..' untouched without such a Pal; each kind logged and its species asked once; hook waits for the class; one error line.')
+    ..' untouched without such a Pal; each kind logged and its species asked once; hook waits for the class; one error line; material and database forgotten at a map load.')

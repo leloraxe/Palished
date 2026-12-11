@@ -167,6 +167,13 @@ local function guard(fn)
     end
 end
 
+-- Every panel goes back to the game and the loop stops, as when no panel is left.
+local function forget()
+    panels, count = {}, 0
+    if handle ~= nil then CancelDelayedAction(handle) end
+    running, handle = false, nil
+end
+
 local tick = guard(function()
     local t = os.time()
     for address, panel in pairs(panels) do
@@ -310,6 +317,7 @@ local rewritten = guard(function(context)
 end)
 
 return function(later)
+    RegisterLoadMapPreHook(forget) -- the panels of the world being left (JEU.md)
     local function hook()
         -- Blueprint functions exist only after their package has loaded.
         for path, fn in pairs({[PROGRESS] = sample, [COUNT] = rewritten}) do

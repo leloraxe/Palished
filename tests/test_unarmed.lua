@@ -40,6 +40,8 @@ ExecuteInGameThreadWithDelay=function(ms,fn)jobs[#jobs+1]=fn;delays[#jobs]=ms en
 FindAllOf=function()scans=scans+1;return found end
 StaticFindObject=function()return obj('function')end
 RegisterHook=function(_,fn)hook=fn end
+local mapHook
+RegisterLoadMapPreHook=function(fn)assert(not mapHook,'one map hook');mapHook=fn end
 -- a menu that exists when the mod loads, and a class default object beside it
 local cdo=obj('default menu',{})
 function cdo:HasAnyFlags()return true end
@@ -102,4 +104,35 @@ assert(U.update(hud),'unowned template must not replace the active player menu')
 hook({get=function()return menu end})
 assert(U.update(hud))
 hud.alive=false;U.clear() -- destroyed widget cleanup must not touch its fields
+-- A map load forgets the menu and what was painted, though the old world's objects still answer IsValid true (JEU.md):
+-- they are not touched, and the next world's menu works.
+do
+    assert(mapHook,'the map-load reset is registered')
+    local function world(tag)
+        local ic={Brush={ResourceObject=invisible},visible=true}
+        function ic:IsVisible()return self.visible end
+        function ic:SetBrushFromTexture(t)self.Brush.ResourceObject=t;writes=writes+1 end
+        function ic:SetVisibility(v)self.visible=v~=1;writes=writes+1 end
+        local lb={value=''}
+        function lb:GetText()return text(self.value)end
+        function lb:SetText(t)self.value=t:ToString();writes=writes+1 end
+        local h=obj('hud '..tag,{Icon_Weapon=ic,Text_WeaponName=lb,isRiding=false,
+            Canvas_WeaponInfo={IsVisible=function()return true end}})
+        function h:GetOwningPlayer()return owner end
+        local m=obj('menu '..tag,{NonWeaponWidget=source,CachedSelectedWeaponListWidget=source})
+        function m:GetOwningPlayer()return owner end
+        function m:GetOwningPlayerPawn()return pawn end
+        return h,m,ic,lb
+    end
+    local old,oldMenu,oldIcon,oldLabel=world('old')
+    notify(oldMenu);jobs[#jobs]()
+    assert(U.update(old) and oldLabel.value=='Mains nues' and oldIcon.visible)
+    mapHook()
+    local new,newMenu,newIcon,newLabel=world('new')
+    local before=writes
+    assert(not U.update(new) and writes==before and newLabel.value=='','the old menu painted the next world\'s HUD')
+    assert(not U.update(old) and oldIcon.visible and oldLabel.value=='Mains nues' and writes==before,'the old HUD was touched')
+    notify(newMenu);jobs[#jobs]()
+    assert(U.update(new) and newLabel.value=='Mains nues' and newIcon.Brush.ResourceObject==fist,'the next world\'s menu draws the fist')
+end
 print('PASS: native fist/localized label, explicit selection, riding/sphere exclusion, real-weapon ownership, lifecycle and no repeated writes/scans')

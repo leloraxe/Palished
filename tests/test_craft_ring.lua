@@ -130,6 +130,8 @@ function RegisterHook(path,fn)
     assert(path==HOOK and W.loaded and type(fn)=='function','bad hook');assert(not W.hook,'hooked twice')
     W.hook=fn
 end
+function RegisterLoadMapPreHook(fn) assert(type(fn)=='function');W.mapHooks[#W.mapHooks+1]=fn end
+local function loadMap() assert(#W.mapHooks==1,'the module registers its map-load reset');W.mapHooks[1]() end
 function NotifyOnNewObject(path,fn) assert(path==PATH and type(fn)=='function' and not W.notify);W.notify=fn end
 function print(...)
     local line=tostring((...))
@@ -148,7 +150,7 @@ local function count(needle) local n=0;for _,l in ipairs(W.logs) do if l:find(ne
 local function boot(opts)
     opts=opts or {}
     W={now=0,frame=opts.frame or 16,speed=opts.speed or 2,jobs={},events={},id=0,benches={},logs={},
-        loops=0,cancels=0,delays=0,reads=0,thread='game',loaded=opts.loaded or false}
+        loops=0,cancels=0,delays=0,reads=0,mapHooks={},thread='game',loaded=opts.loaded or false}
     package.loaded.craft_ring=nil
     if not opts.vanilla then
         local init=require('craft_ring')
@@ -484,4 +486,24 @@ do
     setRate(good,0.4);advance(IDLE)
     assert(good.store.CurrentValue==f32(0.4) and good.writes>writes and #W.jobs==0)
 end
-realprint('PASS: craft ring glides between the game\'s samples at any frame rate, a dedicated server\'s uneven pace, never ahead, one turn per item, cancelled orders, fluid rings left alone, eight rings at most, dead objects, idle cost zero, one hook, errors said once.')
+-- 10. a map load: the old world's rings are forgotten and the loop stops, though their objects still answer IsValid true
+-- (JEU.md); the next world's ring, at an address the old one had, is followed again
+do
+    ready()
+    local old=newBench(100)
+    work(old,100,EVERY,{0.1,0.2}) -- no sample is left to come: the old world sends none
+    advance(1500)
+    assert(old.writes>0 and loopsAlive()==1,'the old ring is followed')
+    loadMap()
+    assert(loopsAlive()==0 and #W.jobs==0,'the loop must stop at the map load')
+    local writes=old.writes
+    advance(IDLE)
+    assert(old.writes==writes,'the old world\'s ring was written after the map load')
+    local new=newBench(200,{shown=0.5})
+    setRate(new,0.6);advance(16)
+    assert(new.writes>0 and loopsAlive()==1 and new.history[#new.history].v<f32(0.6),'the new world\'s ring must be followed')
+    advance(IDLE);assert(new.store.CurrentValue==f32(0.6) and #W.jobs==0 and count('ERROR')==0)
+    assert(old.writes==writes,'the loop of the next world wrote on the old ring')
+end
+
+realprint('PASS: craft ring glides between the game\'s samples at any frame rate, a dedicated server\'s uneven pace, never ahead, one turn per item, cancelled orders, fluid rings left alone, eight rings at most, dead objects, idle cost zero, one hook, errors said once, rings forgotten at a map load.')

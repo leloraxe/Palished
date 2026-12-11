@@ -52,6 +52,7 @@ local function adopt(candidate)
     if valid(candidate) and not candidate:HasAnyFlags(0x30)
         and valid(candidate:GetOwningPlayer()) then menu=candidate end
 end
+RegisterLoadMapPreHook(function() menu,painted=nil,nil end) -- handles of the world being left (JEU.md)
 -- U.changed: set by durability.lua, which draws the tile; called after the game's SelectWeapon, which has just picked
 -- the row (the fist's or a weapon's), so the tile follows in the same frame.
 local function installHook()

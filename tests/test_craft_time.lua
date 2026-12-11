@@ -184,6 +184,8 @@ function RegisterHook(path,fn)
     assert((path==PROGRESS or path==COUNT) and W.loaded and type(fn)=='function','bad hook');assert(not W.hooks[path],'hooked twice')
     W.hooks[path]=fn
 end
+function RegisterLoadMapPreHook(fn) assert(type(fn)=='function');W.mapHooks[#W.mapHooks+1]=fn end
+local function loadMap() assert(#W.mapHooks>=1,'the module registers its map-load reset');for _,fn in ipairs(W.mapHooks) do fn() end end
 function NotifyOnNewObject(path,fn) assert(path==INDICATOR and type(fn)=='function' and not W.notify);W.notify=fn end
 local realtime=os.time
 os.time=function(...) assert(select('#',...)==0);return 1795300000+W.now//1000 end
@@ -206,7 +208,7 @@ end
 -- opts.loaded: the two Blueprint packages are already loaded at mod load; opts.phase: where in a second the game starts
 local function boot(opts)
     opts=opts or {}
-    W={now=opts.phase or 0,frame=opts.frame or 16,jobs={},events={},id=0,benches={},logs={},hooks={},
+    W={now=opts.phase or 0,frame=opts.frame or 16,jobs={},events={},id=0,benches={},logs={},hooks={},mapHooks={},
         loops=0,cancels=0,delays=0,loaded=opts.loaded or false}
     package.loaded.craft_time=nil
     local init=require('craft_time')
@@ -712,6 +714,25 @@ do
     assert(seconds(b) and near(b,W.now-1000,W.now,0.15)>0 and count('ERROR')==0,'and show their own')
 end
 
+-- 16. a map load: the old world's panels are forgotten and the loop stops, though their objects still answer IsValid true
+-- (JEU.md); the next world's panel, at an address the old one had, is followed again
+do
+    ready()
+    local old=newBench(100,{queue=9,turn=30})
+    advance(9000)
+    assert(seconds(old)==240 and loopsAlive()==1,'the old panel is followed')
+    old.working=false -- the old world sends nothing more
+    loadMap()
+    assert(loopsAlive()==0 and #W.jobs==0,'the loop must stop at the map load')
+    local writes=old.writes
+    advance(14000)
+    assert(old.writes==writes,'the old world\'s panel was written after the map load')
+    local new=newBench(200,{queue=9,turn=30})
+    advance(9000)
+    assert(old.writes==writes,'the loop of the next world wrote on the old panel')
+    assert(seconds(new) and near(new,W.now-1000,W.now,0.15)>0 and loopsAlive()==1 and count('ERROR')==0,'the new panel is followed')
+end
+
 os.time=realtime
 io.write('PASS: craft time: a clock from the game\'s own pace, ticking every second, solo and at a dedicated server\'s uneven pace; '
-    ..'without that pace, measured words that hold still; the game\'s text kept; jumps, pauses, endings, reloads and failures; no timer left behind\n')
+    ..'without that pace, measured words that hold still; the game\'s text kept; jumps, pauses, endings, reloads and failures; no timer left behind; panels forgotten at a map load\n')

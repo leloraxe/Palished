@@ -140,7 +140,7 @@ end
 local function boot(existing)
     nextId=0
     W={now=0,jobs={},seq=0,thread='game',logs={},writes=0,notify={},huds={},allHuds={},menus={},
-        constructed={},hooks={},owner=nil,
+        constructed={},hooks={},mapHooks={},owner=nil,
         counts={ExecuteInGameThreadWithDelay=0,LoopInGameThreadWithDelay=0}}
     W.owner=new(Widget,'owner');W.invisible=new(Widget,'native invisible')
     local function sched(ms,fn,kind,every)
@@ -194,6 +194,7 @@ local function boot(existing)
         return {table.unpack(list)}
     end
     function RegisterHook(path,fn) W.hooks[path]=fn end
+    function RegisterLoadMapPreHook(fn) assert(type(fn)=='function');W.mapHooks[#W.mapHooks+1]=fn end
     function FName(s) return {name=s} end
     function FText(s) return text(s) end
     local classes={['/Script/UMG.ProgressBar']=new(Widget,'ProgressBarClass',{make=function(n,o)return new(Bar,n,{outer=o,percent=0,Font=nil})end}),
@@ -262,6 +263,7 @@ local function count(list,needle)
     for _,l in ipairs(list) do if l:find(needle,1,true) then n=n+1 end end
     return n
 end
+local function loadMap() assert(#W.mapHooks>=1,'the modules register their map-load reset');for _,fn in ipairs(W.mapHooks) do fn() end end
 -- one HUD announced, adopted, with a healthy tool
 local function start(cur,max)
     boot()
@@ -628,5 +630,33 @@ do
     end
 end
 
+-- 17. a map load: the HUD, its widgets and the weapon menu of the world being left are forgotten, never written nor
+-- removed, though they still answer IsValid true (JEU.md); the next world's HUD is adopted as any other
+do
+    local hud,weapon=start(80,100)
+    local bar,label=ours(hud)
+    loadMap()
+    local writes,made=W.writes,#W.constructed
+    weapon.ownWeaponDynamicData.cur=20;W.advance(2000)
+    assert(W.writes==writes and #W.constructed==made,'the old HUD was used after the map load')
+    assert(bar.percent==0.8 and label.text=='80 %','the old bar was written')
+    local hud2=newHud();equip(hud2,newWeapon(50,100));W.advance(100);announce(PATH,hud2);W.advance(700)
+    expectShown(hud2,50,CYAN,'next world')
+    assert(not bar.removed and not label.removed and #W.constructed==made+2,'the old widgets were removed or made again')
+    -- the fist drawn by the weapon menu: the old menu paints nothing in the next world, the old HUD is not cleaned
+    boot()
+    local old=newHud();local menu,source,fist=newMenu()
+    announce(PATH,old);announce(MENU,menu);W.advance(700)
+    menu.LastSelectedWeaponActor=nil;menu.CachedSelectedWeaponListWidget=source;W.advance(250)
+    assert(old.Icon_Weapon.Brush.ResourceObject==fist and old.Icon_Weapon.visibility==3,'fist drawn before the map load')
+    loadMap();writes=W.writes
+    local new=newHud();announce(PATH,new);W.advance(2000)
+    assert(new.Icon_Weapon.Brush.ResourceObject~=fist,'the old menu painted the next world\'s HUD')
+    assert(old.Icon_Weapon.Brush.ResourceObject==fist and old.Icon_Weapon.visibility==3 and not ours(old).removed,'the old HUD was cleaned')
+    local menu2,source2,fist2=newMenu();announce(MENU,menu2);W.advance(100)
+    menu2.LastSelectedWeaponActor=nil;menu2.CachedSelectedWeaponListWidget=source2;W.advance(250)
+    assert(new.Icon_Weapon.Brush.ResourceObject==fist2 and new.Icon_Weapon.visibility==3,'the next world\'s menu draws the fist')
+end
+
 print=realprint
-print('PASS: drawn in the game own Update Weapon and SelectWeapon calls; the minimum font size (up to 12); no work without a HUD; announced and scanned adoption; default objects refused; widgets once per HUD inside Canvas_WeaponInfo; ratios, colours, text and clamping; no writes on an unchanged tick, everything redrawn after any hide; NaN/zero maximum; riding, hidden tile/icon, invalid weapon/data; unarmed priority; second HUD cleanup; error logged once and recovery; library fetched once.')
+print('PASS: drawn in the game own Update Weapon and SelectWeapon calls; the minimum font size (up to 12); no work without a HUD; announced and scanned adoption; default objects refused; widgets once per HUD inside Canvas_WeaponInfo; ratios, colours, text and clamping; no writes on an unchanged tick, everything redrawn after any hide; NaN/zero maximum; riding, hidden tile/icon, invalid weapon/data; unarmed priority; second HUD cleanup; error logged once and recovery; library fetched once; HUD, widgets and menu forgotten at a map load.')

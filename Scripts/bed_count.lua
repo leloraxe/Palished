@@ -78,6 +78,7 @@ local function after(context, slots, _, beds)
 end
 
 return function(later)
+    RegisterLoadMapPreHook(function() white, database = nil, nil end) -- handles of the world being left (JEU.md)
     local function hook()
         -- Blueprint functions exist only after their package has loaded.
         if hooked or not valid(StaticFindObject(HOOK)) then return end

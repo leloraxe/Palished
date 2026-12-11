@@ -70,6 +70,13 @@ local function guard(fn)
     end
 end
 
+-- Every ring goes back to the game and the loop stops, as when no ring is left.
+local function forget()
+    rings, count = {}, 0
+    if handle ~= nil then CancelDelayedAction(handle) end
+    running, handle = false, nil
+end
+
 local tick = guard(function()
     now = now + 1
     for address, ring in pairs(rings) do
@@ -126,6 +133,7 @@ local sample = guard(function(context, rate)
 end)
 
 return function(later)
+    RegisterLoadMapPreHook(forget) -- the gauges of the world being left (JEU.md)
     local function hook()
         -- Blueprint functions exist only after their package has loaded.
         if hooked or not valid(StaticFindObject(HOOK)) then return end
