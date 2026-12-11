@@ -51,6 +51,9 @@ local EFFIGIES = {
     {"RainbowPassiveRate", "T_itemicon_Relic_11", 4},
 }
 local MIMOG = {"MoveSpeed", "T_itemicon_Relic_12", nil, kind = 12} -- none in the world
+-- The pictures of the grid's twelve items after the notes and Lifmunk, in the order of the boxes: Mimog, then the other kinds.
+local ORDER = {MIMOG[2]}
+for i = 2, #EFFIGIES do ORDER[#ORDER + 1] = EFFIGIES[i][2] end
 local NOTES = 64 -- one for each row of the game's note list (DT_NoteMasterDataTable), all placed in the world
 -- A game update that places more leaves these numbers behind.
 
@@ -415,8 +418,13 @@ local function prepare(window)
         if not ok then unread = tostring(err) end
     end
     if valid(window) then notePicture(window) end
-    for _, e in ipairs(EFFIGIES) do effigyPicture(e[2]) end
-    effigyPicture(MIMOG[2])
+    if mode == "all" then
+        for _, e in ipairs(EFFIGIES) do effigyPicture(e[2]) end
+        effigyPicture(MIMOG[2])
+    else -- compact shows Lifmunk and one kind at a time: the cycle's step loads each next one
+        effigyPicture(EFFIGIES[1][2])
+        effigyPicture(ORDER[turn] or ORDER[1])
+    end
 end
 local function timedPrepare(window)
     local t = clock()
@@ -463,16 +471,18 @@ local function show(window, since)
     local tr = clock()
     local notePic, found = notePicture(window), {}
     local t2 = clock()
-    for i, e in ipairs(EFFIGIES) do found[i] = effigyPicture(e[2]) end
-    local mimogPicture = effigyPicture(MIMOG[2])
+    for i, e in ipairs(EFFIGIES) do
+        if i == 1 or mode == "all" then found[i] = effigyPicture(e[2]) end
+    end
+    local mimogPicture = mode == "all" and effigyPicture(MIMOG[2])
     local t3 = clock()
     local lines = LINES[mode]
     -- top line: the notes, then Lifmunk over the two other thirds
     box(window, money, lines, 0, 0, 1, notePic, false, notes .. "/" .. NOTES, NOTE)
     box(window, money, lines, 1, 0, COLUMNS - 1, found[1], true, effigies[1] .. "/" .. EFFIGIES[1][3], EFFIGIES[1][2])
     -- Mimog, then the other kinds in the game's order
-    local items = {{picture=MIMOG[2], text=mimog and tostring(mimog) or "?"}}
-    for i = 2, #EFFIGIES do items[#items + 1] = {picture=EFFIGIES[i][2], text=effigies[i] .. "/" .. EFFIGIES[i][3]} end
+    local items = {{picture=ORDER[1], text=mimog and tostring(mimog) or "?"}}
+    for i = 2, #EFFIGIES do items[#items + 1] = {picture=ORDER[i], text=effigies[i] .. "/" .. EFFIGIES[i][3]} end
     if mode == "compact" then -- one box under the top line, the whole width, from kind to kind
         local r, coin = box(window, money, lines, 0, 1, COLUMNS, nil, true, items[1].text)
         cycle(window, r, coin, items)

@@ -412,11 +412,13 @@ do
     assert(c.Text_Money.text=='5' and c.coin.tex==E.textures[picture(12)] and c.coin.color.G==1 and c.coin.visibility==4,'Mimog first: 4 kept + 1 spent')
     assert(c.visibility==4 and not E.hooks[CLICK],'as the money, no click hook')
     assert(logged('Collection (compact): effigies 3/407')==1,'result line names the display')
+    assert(E.loads==2,'compact prepares only Lifmunk\'s picture and the first kind\'s, not all thirteen')
     -- held 3 s, then 0.25 s out, the next kind, 0.25 s in: asleep through the hold, looking every 50 ms in the fade
     assert(waiting(3000)==1 and waiting(50)==0,'one timer, asleep through the hold')
     E.t=3.0;run(3000);assert(c.coin.opacity==1 and c.Text_Money.text=='5' and waiting(50)==1,'the fade starts at the end of the hold')
     E.t=3.1;run(50);assert(c.coin.opacity<1 and c.coin.opacity>0 and c.Text_Money.opacity==c.coin.opacity,'fading out')
     E.t=3.3;run(50);assert(c.Text_Money.text=='2/30' and c.coin.tex==E.textures[picture(1)] and c.coin.opacity<1,'the next kind, fading in')
+    assert(E.loads==3,'the next kind\'s picture loaded by the cycle\'s step, on a timer')
     E.t=3.6;run(50);assert(c.coin.opacity==1 and c.Text_Money.text=='2/30','shown')
     -- the game writes the money in it: its current count comes back
     c.Text_Money.text='67118';E.hooks[AUTO]({get=function() return c end});assert(c.Text_Money.text=='2/30','current count back')
