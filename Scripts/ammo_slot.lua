@@ -242,10 +242,18 @@ local function collapse(list, address)
     return hidden, #found, budget.n
 end
 
+-- Lists seen in this world, by address: the container update's pass hides the button again in each of them.
+local lists = {}
+
 local function hideGrid(entry, slot)
     local list = entry.window.WBP_PalPlayerInventoryScrollList
     local state = "no inventory list"
     if valid(list) then
+        -- A list set up before the section existed was not entered by its own Setup; it is from now on, so that a
+        -- container update hides its button again.
+        local key = list:GetAddress()
+        local seen = lists[key]
+        if not seen or not still(list, seen.class) then lists[key] = {list = list, class = classOf(list)} end
         local hidden, found, looked = collapse(list, slot:GetAddress())
         state = hidden > 0 and ("hidden (" .. hidden .. " of " .. found .. " list buttons)")
             or ("not in the list yet (" .. found .. " list buttons, " .. looked .. " widgets looked at)")
@@ -258,8 +266,7 @@ end
 
 -- Every other screen that lists the player's inventory (a chest, a workbench, a Pal's...) uses the same list widget:
 -- the ammo slot is its own slot to the player (PK, 6 Dec 2026: "i shouldnt be seeing the munitions when they are in my
--- slot when i open any chest"), so it is taken out of each of them too. Lists seen in this world, by address.
-local lists = {}
+-- slot when i open any chest"), so it is taken out of each of them too.
 local function hideList(list)
     if failure or not valid(list) or list:HasAnyFlags(0x10) then return end
     local record = link.current(list)
@@ -269,7 +276,9 @@ local function hideList(list)
     if not slot then return end
     local key = list:GetAddress()
     local seen = lists[key]
-    if not seen or seen.list ~= list then seen = {list = list, class = classOf(list)}; lists[key] = seen end
+    -- The same address and class is the same list, whatever handle the call brought: the entry (and what it said) stays.
+    if not seen or not still(list, seen.class) then seen = {class = classOf(list)}; lists[key] = seen end
+    seen.list = list
     local hidden, found = collapse(list, slot:GetAddress())
     local state = hidden > 0 and "hidden" or ("not in it (" .. found .. " list buttons)")
     if seen.state ~= state then
@@ -280,8 +289,10 @@ local function hideList(list)
     end
 end
 
--- Bind again when the slot object changed, and hide the grid's button again (the list is built anew at each opening).
-local function refresh(entry)
+-- Bind again when the slot object changed. The grid's button is walked for only when the slot is another one or the
+-- section is new (`walk`): the list's own Setup hook and its passes hide the button at each opening (hideList), a walk
+-- of the whole list at every build was most of the opening's cost.
+local function refresh(entry, walk)
     local window = entry.window
     if not valid(window) or not valid(entry.button) then return end
     local slot = commonSlot(window, entry.index)
@@ -290,8 +301,9 @@ local function refresh(entry)
     if not valid(target) or target:GetAddress() ~= slot:GetAddress() then
         entry.button:Setup(slot)
         log("Ammo slot: button bound to Common slot " .. entry.index)
+        walk = true
     end
-    hideGrid(entry, slot)
+    if walk then hideGrid(entry, slot) end
 end
 
 local function describe(slot)
@@ -348,7 +360,8 @@ local function build(window)
         register(key, entry)
     end
     entry.index = index
-    refresh(entry)
+    -- A new section hides the button once, for a list set up before it existed (its own Setup found no record then).
+    refresh(entry, fresh)
     if fresh and built then built(window) end
     return button
 end
@@ -470,8 +483,8 @@ local function makeSpecs()
     -- slots are there. The later passes stay, for a list or a slot the game fills after its Setup.
     spec(LIST .. ":Setup", function(context) -- any screen's inventory list is (re)built
         local list = context:get()
-        guarded(hideList, list)
-        later(100, function() guarded(hideList, list) end)
+        guarded(hideList, list) -- the list's buttons are made inside its own Setup, so they are found here
+        later(100, function() guarded(hideList, list) end) -- the one late pass, for what the game fills after
     end)
     spec(INVENTORY .. ":Setup", function(context) -- the screen binds its slots and builds its list at each opening
         local window = context:get()
@@ -543,7 +556,13 @@ return function(timer, shared)
     -- A chest opened before the inventory: its list is made before any equipment screen, so it puts the hooks in too.
     NotifyOnNewObject(LIST, function(list)
         pcall(installHooks, true, {LIST, BUTTON}) -- the list and its slot buttons; the equipment screen's 100 ms later
-        later(100, function() guarded(installHooks, true, {LIST, BUTTON}); guarded(hideList, list) end)
+        -- With the hook in, the list's own Setup (still to come) hides the button and has its late pass; only a list whose
+        -- hook could not go in yet is hidden here.
+        local covered = hooked[LIST .. ":Setup"]
+        later(100, function()
+            guarded(installHooks, true, {LIST, BUTTON})
+            if not covered then guarded(hideList, list) end
+        end)
     end)
     -- A mod loaded in the middle of a game finds the screen that already exists, one second after load (see main.lua).
     later(1000, function()

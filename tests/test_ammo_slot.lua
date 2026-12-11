@@ -196,6 +196,12 @@ local function screen(o)
     end
     -- the inventory list: scroll list -> overlay -> block -> content -> wrap box -> buttons, and a second block (Essential)
     local list = new("Block", "WBP_PalPlayerInventoryScrollList")
+    -- A walk of the list asks the list itself once whether it is a slot button (MyItemSlotWidget): that is counted.
+    w.walks = 0
+    setmetatable(list, {__index = function(t, k)
+        if k == "MyItemSlotWidget" then w.walks = w.walks + 1 end
+        return Widget.__index(t, k)
+    end})
     list.WidgetTree = new("Tree", "tree list")
     local overlay = new("Overlay", "Overlay_list"); list.WidgetTree.RootWidget = overlay
     local block = new("Block", "WBP_PalItemListBlock_C_0"); overlay:AddChild(block)
@@ -396,8 +402,12 @@ end
 -- 4. the list is made anew (the grid's button is visible again): the Setup hook and a container update hide it again
 do
     local M = load(); local w = screen(); open(M, w)
+    local function setup() -- the game's order: the screen's own list is set up inside the screen's Setup, then ours runs
+        hooks[LIST .. ":Setup"]({get = function() return w.WBP_PalPlayerInventoryScrollList end})
+        hooks[INVENTORY .. ":Setup"]({get = function() return w end})
+    end
     w.gridButtons[0].vis = 0
-    hooks[INVENTORY .. ":Setup"]({get = function() return w end}); advance(100)
+    setup(); advance(100)
     check(w.gridButtons[0].vis == 1, "hidden again after the screen's Setup")
     check(logged("in the inventory grid") == 1, "the same state is not said twice")
     w.gridButtons[0].vis = 0
@@ -406,11 +416,12 @@ do
     local reads = utility.reads
     hooks[CHANGED]({}); hooks[CHANGED]({}); advance(200)
     check(w.gridButtons[0].vis == 1, "hidden again after a container update")
-    check(utility.reads == reads + 1, "one refresh for two updates, not two")
+    -- a pass reads the Common container for the screen (refresh) and for its list (hideList)
+    check(utility.reads == reads + 2, "one pass for two updates, not two")
     hooks[CHANGED]({}); advance(200)
-    check(utility.reads == reads + 2, "and the next update is refreshed again ")
+    check(utility.reads == reads + 4, "and the next update is refreshed again ")
     -- a screen that is not on show is left alone by container updates
-    w.gridButtons[0].vis = 0; w.vis = 1
+    w.gridButtons[0].vis = 0; w.vis = 1; w.WBP_PalPlayerInventoryScrollList.vis = 1 -- its list is not on show either
     hooks[CHANGED]({}); advance(200)
     check(w.gridButtons[0].vis == 0, "a hidden screen is not refreshed")
 end
@@ -669,8 +680,16 @@ do
     local M3 = load({missing = {[LIST .. ":Setup"] = true}}); local c3 = screen(); advance(1000)
     check(hooks[LIST .. ":Setup"] == nil, "not hooked while the class is not loaded")
     missing[LIST .. ":Setup"] = nil
-    notifyList(c3.WBP_PalPlayerInventoryScrollList); advance(100)
-    check(hooks[LIST .. ":Setup"] ~= nil and c3.gridButtons[0].vis == 1, "a chest list made first: hooked and hidden")
+    notifyList(c3.WBP_PalPlayerInventoryScrollList)
+    check(hooks[LIST .. ":Setup"] ~= nil and c3.gridButtons[0].vis == 0, "a chest list made first: hooked at its notice")
+    hooks[LIST .. ":Setup"]({get = function() return c3.WBP_PalPlayerInventoryScrollList end}); advance(100)
+    check(c3.gridButtons[0].vis == 1 and c3.walks == 2, "and hidden by its own Setup and one late pass, the notice adds no walk: " .. c3.walks)
+    -- the hook could not go in at the notice (the class was not loaded): the notice's own pass hides the button
+    local M4 = load({missing = {[LIST .. ":Setup"] = true}}); local c5 = screen(); advance(1000)
+    notifyList(c5.WBP_PalPlayerInventoryScrollList)
+    check(hooks[LIST .. ":Setup"] == nil and c5.gridButtons[0].vis == 0, "no hook at the notice")
+    missing[LIST .. ":Setup"] = nil; advance(100)
+    check(hooks[LIST .. ":Setup"] ~= nil and c5.gridButtons[0].vis == 1, "a list whose hook came late: hooked and hidden at the notice's pass")
     -- no record: nothing hidden
     local M2, link2 = load({record = false}); local c2 = screen(); advance(1000)
     hooks[LIST .. ":Setup"]({get = function() return c2.WBP_PalPlayerInventoryScrollList end}); advance(200)
@@ -715,11 +734,64 @@ do
     -- an equipment screen of ours is now another object: not refreshed, not taken for the visible screen of a right-click
     local M = load(); local w = screen(); open(M, w)
     local w2 = screen({id = 2}); open(M, w2)
+    local wlist = w.WBP_PalPlayerInventoryScrollList -- the screen's list goes with it
     reuse(w, {IsVisible = function() return true end})
+    reuse(wlist, {IsVisible = function() return true end})
+    w.walks = 0 -- the fake list's own counter, not a call on the screen
     change()
     check(#w.asked == 0, "nothing is called on an object that is no longer the equipment screen: " .. table.concat(w.asked, ", "))
     local ok, err = pcall(function() hooks[EQUIP]({get = function() return w2.gridButtons[5] end}); advance(10) end)
     check(ok and #w.asked == 0 and logged("ERROR") == 0, "a right-click looks for the visible screen without calling it: " .. tostring(err) .. " " .. table.concat(w.asked, ", "))
+end
+
+-- 19. the walks of the inventory list: one opening of the equipment screen, as the game and the layout make it, walks the
+--     list 3 times (the list's own Setup, the section just made, the list's late pass); a chest 2 (its Setup, its late
+--     pass); a container update once per list. A refresh of a section that exists walks nothing.
+do
+    local M = load(); local w = screen(); windows[#windows + 1] = w
+    notify(w); notifyList(w.WBP_PalPlayerInventoryScrollList)
+    hooks[LIST .. ":Setup"]({get = function() return w.WBP_PalPlayerInventoryScrollList end})
+    hooks[INVENTORY .. ":Setup"]({get = function() return w end})
+    -- the layout's Construct and Setup hooks, then its passes at 100 and 600 ms, each ask for the section
+    M.build(w); M.build(w)
+    advance(100); M.build(w); advance(500); M.build(w); advance(3000)
+    check(w.gridButtons[0].vis == 1 and w.gridButtons[1].vis == 0, "slot 0 hidden, the others not")
+    check(w.walks == 3, "walks of the list in one opening of the equipment screen: " .. w.walks)
+    w.walks = 0; M.build(w); M.build(w)
+    check(w.walks == 0, "build on a section that exists walks nothing: " .. w.walks)
+    hooks[CHANGED]({}); advance(200)
+    check(w.walks == 1, "a container update walks each list once: " .. w.walks)
+    -- a chest
+    local chest = screen({id = 2}); local list = chest.WBP_PalPlayerInventoryScrollList
+    notifyList(list)
+    hooks[LIST .. ":Setup"]({get = function() return list end}); advance(3000)
+    check(chest.gridButtons[0].vis == 1 and chest.walks == 2, "walks of the list in one chest opening: " .. chest.walks)
+    -- a list set up before the section existed (the record came later): the section's making hides its button
+    local M2, link2 = load(); link2.record = nil
+    local w2 = screen(); windows[#windows + 1] = w2; notify(w2)
+    hooks[LIST .. ":Setup"]({get = function() return w2.WBP_PalPlayerInventoryScrollList end})
+    hooks[INVENTORY .. ":Setup"]({get = function() return w2 end}); advance(1000)
+    check(w2.gridButtons[0].vis == 0 and boxesIn(w2) == 0, "no record: nothing hidden, nothing drawn")
+    link2.record = {version = {0, 2, 0}, ammoSlot = 0}
+    M2.build(w2)
+    check(boxesIn(w2) == 1 and w2.gridButtons[0].vis == 1, "the section made later hides the button of the list set up before it")
+    -- and a container update hides it again when the game shows it (the list never had its own entry)
+    w2.gridButtons[0].vis = 0
+    hooks[CHANGED]({}); advance(200)
+    check(w2.gridButtons[0].vis == 1, "a container update hides again the button of that list")
+end
+
+-- 19b. a list met again through another handle to the same object: the same entry, one line (the module compares
+--      addresses, as everywhere else), and an address given to an object of another class starts a new entry
+do
+    local M = load(); local chest = screen(); local list = chest.WBP_PalPlayerInventoryScrollList
+    advance(1000)
+    local function again() return setmetatable({}, {__index = list}) end -- same object, a new handle
+    for _ = 1, 3 do hooks[LIST .. ":Setup"]({get = again}); advance(200) end
+    check(logged("Ammo slot: Common slot 0 in an inventory list of") == 1, "three handles to one list: said once, not three times")
+    chest.gridButtons[0].vis = 0
+    hooks[CHANGED]({}); advance(200)
+    check(chest.gridButtons[0].vis == 1 and logged("Ammo slot: Common slot 0 in an inventory list of") == 1, "still one entry after a container update")
 end
 
 -- 14. a screen that exists when the mod loads is found by the load pass
