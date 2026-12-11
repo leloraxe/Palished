@@ -129,7 +129,7 @@ local function load(opts)
         local m=moneyRow('WBP_MainMenu_Money_C_'..(#E.created+1));E.created[#E.created+1]=m;return m
     end
     local rendering=obj({})
-    function rendering:ImportFileAsTexture2D(context,file) assert(context.alive);assert(not E.inHook,'nothing imported inside the game\'s call');E.imports[#E.imports+1]=file;E.noteTex=obj({name='note'});return E.noteTex end
+    function rendering:ImportFileAsTexture2D(context,file) assert(context.alive);assert(not E.inHook,'nothing imported inside the game\'s call');E.imports[#E.imports+1]=file;if E.refuse then return nil end E.noteTex=obj({name='note'});return E.noteTex end
     local operation=obj({})
     function operation:GetCurrentStatusRankByRelicTypeForLocalPlayer(context,kind) assert(context.alive);return E.ranks[kind] or 0 end
     -- the game's rank table (build 25246127): Lifmunk 1,2,3,4,5,6,7,9...; Mimog 1, then 3
@@ -336,6 +336,16 @@ do
     assert(b[at(5)].coin.visibility==nil and b[at(5)].coin.tex,'the others keep theirs')
     local v=window();E.notify(v);run(100)
     assert(logged('Collection: picture not found')==1 and logged('collection-note.png not found')==1,'each said once')
+end
+
+-- 8b. A picture the engine refuses: the notes' box shows the count alone, said once
+do
+    load();E.record=record({},{});E.refuse=true
+    local w=window();E.notify(w);run(100)
+    local b=boxes(w);assert(#b==14,'every box made')
+    assert(b[1].coin.visibility==1 and b[1].coin.tex==nil and #E.imports==1,'notes refused: count alone')
+    local v=window();E.notify(v);run(100)
+    assert(logged('Collection: the engine refused')==1,'said once')
 end
 
 -- 9. Mimog's count unavailable: its box shows ?, said once; the rest as usual
