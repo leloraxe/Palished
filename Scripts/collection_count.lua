@@ -422,6 +422,7 @@ local function prepare(window)
         for _, e in ipairs(EFFIGIES) do effigyPicture(e[2]) end
         effigyPicture(MIMOG[2])
     else -- compact shows Lifmunk and one kind at a time: the cycle's step loads each next one
+        -- (after a switch to "all" in the settings, the first opening dresses the other boxes on the next tick, as after a free)
         effigyPicture(EFFIGIES[1][2])
         effigyPicture(ORDER[turn] or ORDER[1])
     end
