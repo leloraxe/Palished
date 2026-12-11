@@ -63,8 +63,9 @@ local CELL = (WIDTH - (COLUMNS - 1) * GAP) / COLUMNS
 local ICON, FONT = 25, 14 -- the money's are 30 and 16: "30/30" then fits beside its picture in a third
 -- The game's minimum font size (Settings, Common: 0, 12, 16 or 18) raises the counts up to FONT_MOST, past which
 -- "30/30" no longer fits beside its picture (as the game's own texts stop at a size of their own: the money at 17);
--- above FONT the count moves RIGHT_MORE units nearer the box's right edge. Read at each opening of the inventory.
-local FONT_MOST, RIGHT_MORE = 16, -4 -- the money row puts its count 10 from the right edge
+-- above FONT the count's X is COUNT_X, 4 from the box's right edge, 6 nearer than the money row's -10. Read at each
+-- opening of the inventory.
+local FONT_MOST, COUNT_X = 16, -4
 -- The stats box (Canvas_StatusPoint) as the game places it, and how far it moves up. Its last row ends
 -- about 296 down; the Enhance Stats button hangs under its bottom edge, its "Use points" hint up to 32 above it. Up 40,
 -- the box's edge is 4 above the bottom of the buff timers under the gauge (36 above its place in the game), and its
@@ -265,7 +266,7 @@ local function box(window, money, lines, column, line, span, tex, white, shown, 
     local text = copy.Text_Money
     text.Font.Size = font
     text:SetFont(text.Font)
-    if font > FONT then text.Slot:SetPosition({X=RIGHT_MORE, Y=0}) end
+    if font > FONT then text.Slot:SetPosition({X=COUNT_X, Y=0}) end
     text:SetText(FText(shown))
     coin.Slot:SetSize({X=ICON, Y=ICON})
     if not tex then
