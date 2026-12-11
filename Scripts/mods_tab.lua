@@ -11,41 +11,62 @@
 -- Why it works with several copies: the loader gives each mod its own Lua state, so two copies never call each other and
 -- share nothing but the game's objects. Every hook callback and game-thread timer runs on the game thread one after
 -- another, never together, so "find it, else make it" inside one callback is atomic between mods. So all shared truth
--- lives in the game's widgets and arrays, found by name or by index; a copy keeps in its own memory only what it made.
+-- lives in the game's widgets and arrays, found by name or by index; a copy keeps in its own memory only the tab bar it
+-- last saw. Every copy does the same work, so any live copy can look after the shared tab, whichever mod made it.
 --   * the panel: a VerticalBox named "VerticalBox_ModSettings", a child of the Common panel's parent canvas, with the
 --     Common panel's layout, collapsed until the game shows it. Made by whichever copy comes first.
 --   * a section: a VerticalBox named "ModSettings_<Key>" in the panel (Key = the mod's name with letters and digits only,
---     "Pak of Two" is "PakofTwo"), in the order of the keys, case ignored (the key is what the widget carries, so every
---     copy sorts the same way). It opens with a copy of the Common panel's yellow tips box reading
---     "<Name> <version>: <note>"; the mod adds its titles and rows below it.
+--     "Pak of Two" is "PakofTwo"), added after the sections there: in the order the mods arrive, never moved. (Review,
+--     2026-12-11: putting a section in name order took the later ones out of the panel and back, and a widget added back
+--     to the tree runs the game's Construct again, which sets each row's label to the class's default text.) It opens with
+--     a copy of the Common panel's yellow tips box reading "<Name> <version>: <note>"; the mod adds its titles and rows
+--     below it. The mod's name and version make the list of the installed mods.
 --   * the tab button, labelled "Mod Settings": a clone of the game's last tab, placed after it, before the E key icon.
---     Made by the first copy that finds it missing; that copy (the maker) keeps it for the life of the Settings window.
+--     Made by the first copy whose tabs step finds it missing; after that every copy finds it by its Index in the tab
+--     row (a button of the game's tab class, Index = the panel's index, in none of the game's tab lists) and looks after
+--     it the same way: no copy owns it, so a mod whose own code stopped (an error in its guard) does not take the tab
+--     with it, as long as its tabs step still runs.
 --
--- What a mod calls (all inside its own guard: they raise on a failure of the game's objects):
+-- What a mod calls (each raises on a failure of the game's objects; call them in a guard of their own, so an error in the
+-- mod's rows does not stop the shared tab, and an error here does not turn off the mod's section):
 --   local ModsTab = require("mods_tab")            -- or dofile; the contract is ModsTab.CONTRACT
 --   ModsTab.section(page, name, version, note)     -- page: the Game Settings page (WBP_Control_Settings), once its Construct
 --       has run (at least 100 ms after its creation is announced). Returns the section, true when new; the section and false
---       when the page has it already (a mod then builds nothing again); nil when the page is not ready (try again later).
+--       when the page has it already; nil when the page is not ready (try again later). False means a build of yours (or of
+--       a mod with the same key) made it already: leave it alone, it holds the yellow box and perhaps rows; do not add
+--       rows again. Keys must differ between PK's mods ("Pak of Two" and "PakOfTwo" are one section).
 --   ModsTab.title(page, section, widgetName, text)  -- a title in the style of the Common panel's, added to the section.
 --       widgetName must be unique on the page: begin it with your Key.
 --   ModsTab.ready(page, section, firstButton)      -- once your rows exist: firstButton is your first row's Button. Puts the
---       panel into the page's VerticalBoxs (and the button into FirstRows) when it is not there yet; when it is and your
---       section is now the first of the panel, the focus row becomes yours (the focus row is the first row of the first
---       section). Returns false when the page is not ready.
+--       panel into the page's VerticalBoxs (and the button into FirstRows) when it is not there yet; the first mod to be
+--       ready gives the focus row (the focus row is the first row of the panel). Returns false when the page is not ready.
+--       Call section, title, your rows and ready in ONE game-thread callback: a section left without rows between two
+--       callbacks lets another mod's ready() point the focus row at a section that is not first on screen.
 --   ModsTab.shown(page)                            -- true while the panel is the one on screen (for "Restore to Default":
 --       each mod's own hook resets its own rows only when this is true).
---   ModsTab.tabs(tab)                              -- in your post-hook of WBP_OptionSettings_Tab:SetupTabs, tab = the
---       hooked object. Shows or hides the button, makes it when no copy has.
+--   ModsTab.tabs(tab, again)                       -- in your post-hook of WBP_OptionSettings_Tab:SetupTabs, tab = the
+--       hooked object. Shows or hides the button, makes it when no copy has. Returns "later" when the bar holds fewer
+--       tabs than the panel's index (a panel before ours has not got its button yet, a mod of the old kind whose hook
+--       comes after ours): call it once more about 100 ms later, with the same tab and again = true. Not shown after that:
+--       said once in the log.
 --   ModsTab.click(button)                          -- in your hook of the tab button's click (the game's
---       WBP_OptionSettings_TabButton ... CommonButtonBaseClicked); button = the hooked object. Only the maker answers, so a
---       click switches once.
+--       WBP_OptionSettings_TabButton ... CommonButtonBaseClicked); button = the hooked object. Every copy answers for our
+--       button, but only while the panel is not shown, and the game's SwitchTabTo shows it at once, so one click
+--       switches once whatever the number of copies.
 --   ModsTab.forget()                               -- in your RegisterLoadMapPreHook: the handles of the world left.
 -- Your own apply, "Restore to Default" and "changed" hooks stay yours, for your own rows only.
 --
--- Living beside a tab of the old kind (a mod that makes a tab of its own at the end of the bar, as Pak of Two did): the
--- panel and the button go at the end where they are found. An old-style mod adds its panel after the tab count equals
--- the panel count and its button when the bar holds as many buttons as its panel's index, so it comes after "Mod
--- Settings" and keeps working. If an old-style panel stands before ours without a button, our button is not shown (said once).
+-- Living beside a tab of the old kind (a mod that makes a tab of its own at the end of the bar, without this file):
+--   * Pak of Two as published: it waits 2 s after the page appears, adds its panel when the bar holds as many buttons as
+--     there are panels, and its button one moment after SetupTabs. So it comes after "Mod Settings" and keeps working.
+--   * Palished 1.4.0-beta as published (tag v1.4.0-beta): it adds its panel about 100 ms after the page appears and its
+--     button inside its SetupTabs hook, which refuses unless the bar holds exactly as many buttons as its panel's index.
+--     Two cases, which depend on timer order and hook order, none under a copy's control. Its panel before ours: our tabs
+--     step may run first, count < index, "later" and the second call 100 ms after find the bar complete; it works. Ours
+--     before its panel: its exact check fails and ITS tab is lost for that window, and nothing on the new side can change
+--     that. It ends when Palished is updated; PK should update Palished before shipping another mod with this file.
+--   * A panel of the old kind that stands before ours and never gets a button leaves our button not shown, as does an old
+--     panel whose button arrives after the second call above. Said once in the log, with the counts.
 local CONTRACT = 1
 local ROOT = "/Game/Pal/Blueprint/UI/UserInterface/MainMenu/Option/"
 local TEXT = "/Game/Pal/Blueprint/UI/PalTextBlock/BP_PalTextBlock.BP_PalTextBlock_C"
@@ -56,7 +77,7 @@ local PANEL, SECTION, LABEL = "VerticalBox_ModSettings", "ModSettings_", "Mod Se
 local COLLAPSED, SELF_HIT_TEST_INVISIBLE = 1, 4 -- ESlateVisibility
 
 local M = {CONTRACT = CONTRACT, LABEL = LABEL}
-local made = {} -- the button's address -> {button, tab, last, alone, between, owner}: only the buttons this copy made
+local seen -- {tab, owner}: the tab bar and the Settings window of the last SetupTabs this copy saw (for a click)
 local said = {}
 local function once(s) if not said[s] then said[s] = true; print("[Mod Settings] " .. s .. "\n") end end
 
@@ -192,20 +213,9 @@ function M.section(page, name, version, note)
     if have then return have, false end
     local box = StaticConstructObject(StaticFindObject(VERTICAL), page.WidgetTree, FName(name_))
     assert(valid(box), "Could not make a Mod Settings section")
-    -- among the sections there, in the order of the keys: the later ones come out and go back after ours, with their look
-    local at, lower = panel:GetChildrenCount(), key:lower()
-    for i = 0, at - 1 do
-        local c = panel:GetChildAt(i)
-        local k = valid(c) and c:GetFName():ToString()
-        if k and k:sub(1, #SECTION) == SECTION and k:sub(#SECTION + 1):lower() > lower then at = i; break end
-    end
-    local moved = {}
-    for i = panel:GetChildrenCount() - 1, at, -1 do
-        table.insert(moved, 1, look(panel:GetChildAt(i)))
-        assert(panel:RemoveChildAt(i), "Could not make room for a Mod Settings section")
-    end
+    -- after the sections there, never moved: a widget added back to the tree has its Construct run again, which resets its
+    -- rows' labels (see the head of the file)
     panel:AddChildToVerticalBox(box)
-    for _, m in ipairs(moved) do dress(panel:AddChildToVerticalBox(m.w), m, true) end
     local heading = name
     if version and version ~= "" then heading = heading .. " " .. version end
     if note and note ~= "" then heading = heading .. ": " .. note end
@@ -213,21 +223,15 @@ function M.section(page, name, version, note)
     return box, true
 end
 
--- The mod's rows exist: the panel goes into the page's lists, or the focus row changes hands.
+-- The mod's rows exist: the panel goes into the page's lists when it is not there yet, with the first row of the first mod
+-- to be ready as the focus row.
 function M.ready(page, section, first)
     local panel = panelOf(page)
     assert(valid(panel) and valid(section) and same(section:GetParent(), panel), "The section is not in the Mod Settings panel")
-    local i = find(page.VerticalBoxs, panel)
-    if not i then
-        if not pageReady(page) then return false end
-        append(page.VerticalBoxs, panel)
-        append(page.FirstRows, first)
-        return true
-    end
-    if same(panel:GetChildAt(0), section) then -- the focus row is the first row of the first section
-        page.FirstRows[i + 1] = first
-        assert(same(page.FirstRows[i + 1], first), "could not change the game's first row")
-    end
+    if find(page.VerticalBoxs, panel) then return true end
+    if not pageReady(page) then return false end
+    append(page.VerticalBoxs, panel)
+    append(page.FirstRows, first)
     return true
 end
 
@@ -244,22 +248,28 @@ local function pageOf(tab)
     local page = valid(owner) and owner.GameSettings
     return owner, valid(page) and page or nil
 end
-local function madeOn(tab)
-    for _, b in pairs(made) do
-        if valid(b.tab) and valid(b.button) and same(b.tab, tab) then return b end
-    end
+-- The button's neighbour before it in the tab row: the game's last tab, which has the gap while ours follows it.
+local function before(row, button)
+    local at = indexOf(row, button)
+    local b = at and at > 0 and row:GetChildAt(at - 1)
+    return valid(b) and b or nil
 end
-local function hide(mine)
-    mine.button:SetVisibility(COLLAPSED)
-    if valid(mine.last) then mine.last.Slot:SetPadding(mine.alone) end -- the game's last tab as the game has it
+-- The button goes out of the bar: hidden, and the tab before it as the game has it, with no gap (our button's own slot
+-- holds the padding it was made with, the game's last tab's).
+local function hide(button)
+    button:SetVisibility(COLLAPSED)
+    local row = button:GetParent()
+    local b = valid(row) and before(row, button)
+    if b then b.Slot:SetPadding(look(button).Padding) end
 end
 local function listed(array, widget) return find(array, widget) ~= nil end
--- A button of ours that a copy made earlier: in the tab row, of the game's tab class, with the panel's index, in neither
--- of the game's lists (the tabs of this menu, all its tabs). The game's tab button keeps its label where this file
--- cannot read it with certainty, so the index and the lists say which it is.
-local function existing(tab, last, index)
-    local row = last:GetParent()
-    local class = last:GetClass()
+-- Our button, made earlier by any copy: in the tab row, of the game's tab class, with the panel's index, in neither of
+-- the game's lists (the tabs of this menu, all its tabs). The game's tab button keeps its label where this file cannot read
+-- it with certainty, so the index and the lists say which it is.
+local function existing(tab, index)
+    local first = tab.ActiveTabs[1]
+    if not valid(first) then return end
+    local row, class = first:GetParent(), first:GetClass()
     local ok, all = pcall(function() return tab.Tabs end) -- every tab of the game's bar, shown or not
     if not ok then all = nil end
     for i = 0, row:GetChildrenCount() - 1 do
@@ -280,54 +290,56 @@ local function make(tab, last)
         table.insert(moved, 1, look(row:GetChildAt(i)))
         assert(row:RemoveChildAt(i), "Could not make room for the Mod Settings tab")
     end
-    local mould = look(last)
-    dress(row:AddChildToHorizontalBox(button), mould, true)
+    dress(row:AddChildToHorizontalBox(button), look(last), true)
     for _, m in ipairs(moved) do dress(row:AddChildToHorizontalBox(m.w), m, true) end
-    -- the game's tabs keep a gap between them (their slots' padding); its last one has none, before the E icon:
-    -- while ours follows it, it takes the gap of the first
-    local mine = {button = button, tab = tab, last = last, alone = mould.Padding, between = look(tab.ActiveTabs[1]).Padding}
-    made[button:GetAddress()] = mine
-    return mine
+    return button
 end
 
--- After the game set up the tabs of a menu (the hook runs in every copy, one after another).
-function M.tabs(tab)
+-- After the game set up the tabs of a menu (the hook runs in every copy, one after another; whichever comes first with
+-- the bar complete does the work, the others find it done).
+function M.tabs(tab, again)
     if not valid(tab) then return end
     local owner, page = pageOf(tab)
-    local panel = page and panelOf(page)
+    if not page then return end
+    if valid(owner) then seen = {tab = tab, owner = owner} end
+    local panel = panelOf(page)
     local index = valid(panel) and find(page.VerticalBoxs, panel)
-    local mine = madeOn(tab)
-    if not (index and page:IsVisible()) then -- not the Game Settings menu: the maker takes its button out of the bar
-        if mine then hide(mine) end
+    if not index then return end -- no panel yet: no button either
+    if not page:IsVisible() then -- not the Game Settings menu: the button goes out of the bar
+        local button = existing(tab, index)
+        if button then hide(button) end
         return
     end
     local count = #tab.ActiveTabs
     if count > index then return end -- the place is taken: our button, put there by the copy whose hook came first
     if count < index then
-        once("Mod Settings tab: the game has " .. count .. " tabs and the panel is number " .. index .. "; tab not shown")
-        return
+        if again then once("Mod Settings tab: the game has " .. count .. " tabs and the panel is number " .. index .. "; tab not shown") end
+        return not again and "later" or nil
     end
     local last = tab.ActiveTabs[count]
-    if not mine then
-        if existing(tab, last, index) then return end -- another copy made it: it manages it
-        mine = make(tab, last)
-    end
-    if valid(mine.last) then mine.last.Slot:SetPadding(mine.between) end
-    mine.owner = owner
-    mine.button:SetName(FText(LABEL), index)
-    mine.button:SetVisibility(SELF_HIT_TEST_INVISIBLE)
-    mine.button:SetTabActive(false)
-    append(tab.ActiveTabs, mine.button)
+    local button = existing(tab, index) or make(tab, last)
+    -- the game's tabs keep a gap between them (their slots' padding); its last one has none, before the E icon:
+    -- while ours follows it, it takes the gap of the first
+    last.Slot:SetPadding(look(tab.ActiveTabs[1]).Padding)
+    button:SetName(FText(LABEL), index)
+    button:SetVisibility(SELF_HIT_TEST_INVISIBLE)
+    button:SetTabActive(false)
+    append(tab.ActiveTabs, button)
 end
 
--- A click on the tab: what the game does for its own (the Settings window's SwitchTabTo), from the maker only.
+-- A click on the tab: what the game does for its own (the Settings window's SwitchTabTo), unless the panel is shown
+-- already: the copy whose hook came first switched, so one click switches once.
 function M.click(button)
-    local mine = valid(button) and made[button:GetAddress()]
-    if not mine or not valid(mine.button) or not valid(mine.owner) then return end
-    mine.owner:SwitchTabTo(button.Index)
+    if not (valid(button) and seen and valid(seen.tab) and valid(seen.owner)) then return end
+    local _, page = pageOf(seen.tab)
+    local panel = page and panelOf(page)
+    local index = valid(panel) and find(page.VerticalBoxs, panel)
+    if not index or button.Index ~= index or not same(seen.tab.ActiveTabs[index + 1], button) then return end
+    if M.shown(page) then return end
+    seen.owner:SwitchTabTo(index)
 end
 
 -- A map loads: the handles of the world left (JEU.md) are forgotten.
-function M.forget() made = {} end
+function M.forget() seen = nil end
 
 return M

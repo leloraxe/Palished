@@ -37,7 +37,9 @@ local function slot(kind) local s=obj({kind=kind,Padding={Left=0,Top=0,Right=0,B
     function s:SetHorizontalAlignment(v) self.HorizontalAlignment=v end;function s:SetVerticalAlignment(v) self.VerticalAlignment=v end
     return s end
 local function panel(name) local p=obj({name=name,children={}})
-    local function add(w,kind) p.children[#p.children+1]=w;w.parent=p;w.Slot=slot(kind);return w.Slot end
+    -- a widget put (back) into the tree has its Construct run, and its children's: the game's rows reset their label there
+    local function construct(w) if w.Construct then w:Construct() end for _,c in ipairs(w.children or {}) do construct(c) end end
+    local function add(w,kind) p.children[#p.children+1]=w;w.parent=p;w.Slot=slot(kind);construct(w);return w.Slot end
     function p:AddChildToCanvas(w) return add(w,'canvas') end
     function p:AddChildToVerticalBox(w) return add(w,'vertical') end
     function p:AddChildToHorizontalBox(w) return add(w,'horizontal') end
@@ -55,7 +57,9 @@ local function image(name) local i=obj({name=name,kind='/Script/UMG.Image',Brush
     function i:SetColorAndOpacity(c) self.color=c end
     return i end
 local function row(name)
-    local r=obj({name='row',label=name});r.Button=obj({name='Button'});return r end
+    local r=obj({name='row',label=name});r.Button=obj({name='Button'})
+    function r:Construct() self.label='default' end -- WBP_OptionSettings_ListContent: SetMsgId(the class's default)
+    return r end
 local function button(name) local b=obj({name=name,class=E.buttonClass})
     function b:SetName(t,i) self.label=t;self.Index=i end
     function b:SetTabActive(a) self.active=a end
@@ -79,6 +83,7 @@ local function settings(opts)
         self.ActiveTabs=array(active);self.ActiveTabs[1]:SetTabActive(true);self.Current=0
         for _,hook in ipairs(E.setupHooks) do hook({get=function() return self end}) end
         for _,later in ipairs(E.afterSetup) do later(self) end -- what an old-style mod does one moment after
+        local due=E.timers;E.timers={};for _,fn in ipairs(due) do fn() end -- the mods' second tries, 100 ms later
     end
     function tab:SwitchTabTo(i) if i~=self.Current then self.ActiveTabs[self.Current+1]:SetTabActive(false);self.Current=i;self.ActiveTabs[i+1]:SetTabActive(true) end end
     function tab:SwitchTab(nx) local c=self.Current
@@ -115,7 +120,7 @@ end
 -- the fake game's objects and the loader's globals; then the copies of the file, one for each fake mod
 local function load(names)
     n=0
-    E={logs={},setupHooks={},afterSetup={},clickHooks={},created=0,copies={}}
+    E={logs={},setupHooks={},afterSetup={},clickHooks={},timers={},created=0,copies={}}
     E.buttonClass=obj({name='WBP_OptionSettings_TabButton_C'});E.textClass=obj({name='BP_PalTextBlock_C'})
     E.vertical=obj({name='VerticalBox'});E.imageClass=obj({name='Image'});E.overlayClass=obj({name='Overlay'})
     FName=function(s) return s end;FText=function(s) return s end
@@ -146,7 +151,9 @@ local function load(names)
     for i,mod in ipairs(names) do
         local copy=assert(dofile(SRC));assert(copy.CONTRACT==1,'contract version 1')
         E.copies[i]=copy
-        E.setupHooks[i]=function(c) copy.tabs(c:get()) end -- the hook of the mod's own: a guard of its own around it
+        E.setupHooks[i]=function(c) -- the hook of the mod's own: a guard of its own around it, and a second try when asked
+            local t=c:get();if copy.tabs(t)=='later' then E.timers[#E.timers+1]=function() copy.tabs(t,true) end end
+        end
         E.clickHooks[i]=function(b) copy.click(b) end
     end
     return E
@@ -159,6 +166,7 @@ local function count(parent,name) local k=0 for _,c in ipairs(parent.children) d
 local function panelOf(page) return named(page.base,'VerticalBox_ModSettings') end
 local function order(p) local t={} for _,c in ipairs(p.children) do t[#t+1]=c.name end return table.concat(t,',') end
 local function click(b) for _,h in ipairs(E.clickHooks) do h(b) end end
+local function labelsKept() for _,r in ipairs(E.rows or {}) do assert(r.label==r.want,'a row\'s label is still its own: '..tostring(r.label)..' for '..r.want) end end
 
 -- a fake mod: its section built as a mod does, with a title and two rows; true when built
 local MODS={Palished={'Palished','1.4.0-beta','changes apply at the next start.'},['Pak of Two']={'Pak of Two','0.9','your own display choices.'},
@@ -171,10 +179,12 @@ local function build(copy,page,key)
     copy.title(page,box,key:gsub('%W','')..'Title','Title of '..key)
     local r1,r2=row(key..' one'),row(key..' two')
     box:AddChildToVerticalBox(r1);box:AddChildToVerticalBox(r2)
+    r1.label=key..' one';r2.label=key..' two';r1.want,r2.want=r1.label,r2.label -- set once, after the add, as Palished does
+    E.rows=E.rows or {};E.rows[#E.rows+1]=r1;E.rows[#E.rows+1]=r2
     assert(copy.ready(page,box,r1.Button),'ready');return box,true,r1
 end
 
--- 1. Both orders of building (and of the hooks): one panel, one button, sections by name, the focus row of the first
+-- 1. Both orders of building (and of the hooks): one panel, one button, sections in arrival order, the focus row of the first
 for _,case in ipairs({{{'Palished','Pak of Two','Growing Grounds'},false},{{'Growing Grounds','Pak of Two','Palished'},false},
         {{'Palished','Growing Grounds','Pak of Two'},true},{{'Pak of Two','Palished','Growing Grounds'},true}}) do
     local build_order,reversed=case[1],case[2]
@@ -191,9 +201,10 @@ for _,case in ipairs({{{'Palished','Pak of Two','Growing Grounds'},false},{{'Gro
         assert(#page.VerticalBoxs==4 and page.VerticalBoxs[4]==p and #page.FirstRows==4,'one entry, at the end')
     end
     local p=panelOf(page)
-    assert(order(p)=='ModSettings_GrowingGrounds,ModSettings_PakofTwo,ModSettings_Palished','sections sorted by name: '..order(p))
+    local want={};for _,k in ipairs(build_order) do want[#want+1]='ModSettings_'..k:gsub('%W','') end
+    assert(order(p)==table.concat(want,','),'sections in arrival order, none moved: '..order(p));labelsKept()
     assert(p.Slot.anchors.Maximum.X==1 and p.Slot.offsets.Right==0 and p.Slot.auto==false and p.Slot.z==0,'placed like the Common panel')
-    assert(page.FirstRows[4]==firsts['Growing Grounds'].Button,'the focus row is the first row of the first section')
+    assert(page.FirstRows[4]==firsts[build_order[1]].Button,'the focus row is the first row of the first section')
     -- each section opens with the yellow tips box: "<Name> <version>: <note>"
     local tips=named(p,'ModSettings_Palished_Tips');assert(tips and tips.parent.name=='ModSettings_Palished' and tips.parent.children[1]==tips,'tips box first')
     assert(tips.Slot.Padding.Left==30 and #tips.children==3 and tips.children[1].brush.id=='Image_52' and tips.children[3].Slot.HorizontalAlignment==1,'its background and icon')
@@ -227,26 +238,27 @@ for _,case in ipairs({{{'Palished','Pak of Two','Growing Grounds'},false},{{'Gro
     window:key(false);assert(not E.copies[1].shown(page),'not shown any more')
 end
 
--- 2. Only the maker answers a click: the copy that made the button is the one that switches
+-- 2. Any copy answers a click, but the panel is switched to once: the copy whose hook comes first switches, the other finds
+--    the panel shown
 do
     load({'one','two'})
     local window,tab,page=settings();build(E.copies[1],page,'Palished');build(E.copies[2],page,'Pak of Two')
     window:openGame();local b=tab.bar.children[5]
-    local calls=0
-    local owner=window;local real=owner.SwitchTabTo;function owner:SwitchTabTo(i) calls=calls+1;return real(self,i) end
-    E.copies[2].click(b);assert(calls==0,'the copy that did not make it does not answer')
-    E.copies[1].click(b);assert(calls==1 and tab.Current==3,'the maker answers')
+    E.copies[2].click(b);assert(window.switches==1 and tab.Current==3,'the copy that did not make it answers')
+    E.copies[1].click(b);assert(window.switches==1,'the panel is shown: the maker has nothing to do')
+    E.copies[1].click(tab.ActiveTabs[1]);assert(window.switches==1,'not our button')
+    window:key(false);E.copies[1].click(b);assert(window.switches==2 and tab.Current==3,'a second click, later: answered again')
 end
 
--- 3. Hook order against build order: a copy whose hook comes first finds the button another made and leaves it to its maker
+-- 3. Hook order against build order: a copy whose hook comes first finds the button another made, once, and looks after it
 do
     load({'one','two'})
     local window,tab,page=settings();build(E.copies[1],page,'Palished');build(E.copies[2],page,'Pak of Two')
     window:openGame();assert(E.created==1,'made once')
     E.setupHooks={E.setupHooks[2],E.setupHooks[1]} -- the other copy's hook first from now on
     window:openControls();window:openGame()
-    assert(E.created==1 and #tab.bar.children==6 and #tab.ActiveTabs==4 and tab.ActiveTabs[4]==tab.bar.children[5] and tab.bar.children[5].visibility==4,'the maker managed it, once')
-    click(tab.bar.children[5]);assert(window.switches==1,'the copy that found it does not answer its click: '..window.switches)
+    assert(E.created==1 and #tab.bar.children==6 and #tab.ActiveTabs==4 and tab.ActiveTabs[4]==tab.bar.children[5] and tab.bar.children[5].visibility==4,'managed once')
+    click(tab.bar.children[5]);assert(window.switches==1,'one click, one switch: '..window.switches)
     -- a new window (the player closed the Settings and opened it again): made once more, by whichever hook comes first
     local w2,t2,p2=settings();build(E.copies[1],p2,'Palished');build(E.copies[2],p2,'Pak of Two')
     w2:openGame();assert(E.created==2 and #t2.bar.children==6 and #t2.ActiveTabs==4,'one button for the new window')
@@ -320,14 +332,16 @@ do
     assert(not pcall(E.copies[1].section,p4,'---','1',nil),'no key')
 end
 
--- 7. The focus row follows the first section: a section put before it takes it, one put after it never does
+-- 7. The focus row is the first mod's, whatever the names; a section added later is not put before it, nothing moves
 do
     load({'one','two','three','four'})
     local window,tab,page=settings()
-    local _,_,a=build(E.copies[1],page,'Palished');assert(page.FirstRows[4]==a.Button,'the first mod\'s')
+    local a_box,_,a=build(E.copies[1],page,'Palished');assert(page.FirstRows[4]==a.Button,'the first mod\'s')
     local _,_,z=build(E.copies[4],page,'Zeta Mod');assert(page.FirstRows[4]==a.Button and #page.FirstRows==4,'after it: not the focus row')
-    local _,_,c=build(E.copies[3],page,'Pak of Two');assert(page.FirstRows[4]==c.Button and #page.FirstRows==4 and #page.VerticalBoxs==4,'before it: the focus row moves')
-    assert(order(panelOf(page))=='ModSettings_PakofTwo,ModSettings_Palished,ModSettings_ZetaMod','in order')
+    local _,_,c=build(E.copies[3],page,'Pak of Two');assert(page.FirstRows[4]==a.Button and #page.FirstRows==4 and #page.VerticalBoxs==4,'a name before it: still not')
+    local p=panelOf(page)
+    assert(order(p)=='ModSettings_Palished,ModSettings_ZetaMod,ModSettings_PakofTwo','arrival order: '..order(p))
+    assert(p.children[1]==a_box and a_box.alive,'the first section stays where it was');labelsKept()
 end
 
 -- 8. A map loads: this copy forgets its handles; the new world gets its own button
@@ -337,11 +351,62 @@ do
     window:openGame();local b=tab.bar.children[5]
     for _,c in ipairs(E.copies) do c.forget() end
     click(b);assert(window.switches==0,'forgotten: the click is not answered')
-    window:openControls();assert(b.visibility==4,'forgotten: nothing hides it (the world is left)')
     page.alive=false;tab.alive=false;window.alive=false
     local w2,t2,p2=settings();build(E.copies[2],p2,'Pak of Two');build(E.copies[1],p2,'Palished')
     w2:openGame();assert(E.created==2 and #t2.bar.children==6 and t2.bar.children[5].label=='Mod Settings' and #t2.ActiveTabs==4,'the new world\'s tab')
     click(t2.bar.children[5]);assert(w2.switches==1 and t2.Current==3,'its click, answered once')
+end
+
+-- 10. A mod of the old kind that adds its panel and its button inside its SetupTabs hook, with an exact count check (Palished
+--     1.4.0-beta as published), beside the new copy, in both hook orders. Its panel is before ours: our hook may run before its
+--     own, find the bar one short, and try again 100 ms later.
+local function oldStyle(page,old)
+    return function(c)
+        local t=c:get()
+        local idx;for k=1,#page.VerticalBoxs do if page.VerticalBoxs[k]==old.panel then idx=k-1 end end
+        if not idx then return end
+        if not page:IsVisible() then if old.button then old.button:SetVisibility(1) end return end
+        if #t.ActiveTabs~=idx then old.refused=(old.refused or 0)+1 return end
+        if not old.button then
+            local last=t.ActiveTabs[#t.ActiveTabs];local bar=last:GetParent()
+            local b=button('oldpalished');local right=table.remove(bar.children,#bar.children);right.parent=nil
+            bar:AddChildToHorizontalBox(b);bar:AddChildToHorizontalBox(right);old.button=b
+        end
+        old.button:SetName('Palished',idx);old.button:SetVisibility(4);t.ActiveTabs[#t.ActiveTabs+1]=old.button
+    end
+end
+for _,newFirst in ipairs({true,false}) do
+    load({'one'})
+    local window,tab,page=settings()
+    local old={panel=panel('VerticalBox_OldPalished')};page.base:AddChildToCanvas(old.panel)
+    page.VerticalBoxs[4]=old.panel;page.FirstRows[4]=obj({name='oldfirst'}) -- its panel arrived first: index 3
+    build(E.copies[1],page,'Pak of Two');assert(#page.VerticalBoxs==5,'ours at index 4')
+    local hook=E.setupHooks[1];local oldHook=oldStyle(page,old)
+    E.setupHooks=newFirst and {hook,oldHook} or {oldHook,hook}
+    window:openGame()
+    local ours=tab.ActiveTabs[5]
+    assert(#tab.ActiveTabs==5 and old.button and tab.ActiveTabs[4]==old.button and old.button.Index==3,'the old tab at 3, newFirst='..tostring(newFirst))
+    assert(ours and ours.label=='Mod Settings' and ours.Index==4 and ours.visibility==4 and E.created==1,'ours at 4, newFirst='..tostring(newFirst))
+    window:openControls();window:openGame();window:openGame()
+    assert(#tab.ActiveTabs==5 and tab.ActiveTabs[5]==ours and tab.ActiveTabs[4]==old.button and E.created==1 and count(tab.bar,'ours')==1,'kept through other menus')
+    window:key(true);window:key(true);window:key(true);window:key(true);assert(tab.Current==4 and page.Current==4,'E reaches the panels through the old tab')
+    click(ours);assert(tab.Current==4 and page.Current==4 and panelOf(page).visibility==4,'our click lands on our panel')
+end
+
+-- 11. The copy that made the button stops (an error in its guard, its tabs step and click no longer called): another copy
+--     still hides, shows and fits the button, and answers its click; nothing is orphaned
+do
+    load({'one','two'})
+    local window,tab,page=settings();build(E.copies[1],page,'Palished');build(E.copies[2],page,'Pak of Two')
+    window:openGame();local b=tab.bar.children[5];assert(E.created==1 and #tab.ActiveTabs==4,'made by the first copy')
+    E.setupHooks={E.setupHooks[2]};E.clickHooks={E.clickHooks[2]} -- the first copy's steps are gone
+    window:openControls()
+    assert(b.visibility==1 and tab.bar.children[4].Slot.Padding.Right==0,'hidden on Controls, the game\'s last tab as the game has it')
+    window:openGame()
+    assert(E.created==1 and #tab.bar.children==6 and #tab.ActiveTabs==4 and tab.ActiveTabs[4]==b and b.visibility==4 and b.Index==3,'back: the same button, in the list')
+    assert(tab.bar.children[4].Slot.Padding.Right==1,'the gap again')
+    click(b);assert(window.switches==1 and tab.Current==3 and page.Current==3,'the click is answered')
+    window:key(false);assert(tab.Current==2,'Q reaches Controller Pad and E comes back');window:key(true);assert(tab.Current==3 and page.Current==3,'E: the panel')
 end
 
 -- 9. The game refusing to grow its list: an error raised to the mod's guard, nothing half done in the lists
@@ -352,6 +417,6 @@ do
     assert(#page.VerticalBoxs==3,'the game\'s panels untouched')
 end
 
-io.stdout:write('PASS: Mod Settings tab: two and three independent copies in both orders give one panel and one button; sections by name'..
+io.stdout:write('PASS: Mod Settings tab: two and three independent copies in both orders give one panel and one button; sections in arrival order'..
     ' with their tips box; the focus row of the first section; the tab kept at its index through repeated SetupTabs and other menus;'..
-    ' an old-style tab after ours; a panel before ours without a button; a click switches once; a page not ready left alone; map load.\n')
+    ' an old-style tab after ours; a panel before ours without a button; an old-style tab with a synchronous hook in both orders; the button kept by another copy when its maker stops; a click switches once; a page not ready left alone; map load.\n')

@@ -186,17 +186,28 @@ local function build(page)
     return true
 end
 
--- After the game set up the tabs of a menu: the shared tab's button, made or kept by mods_tab.lua.
+-- The shared tab's button belongs to every mod that has the file, not to Palished's section: an error in Palished's own
+-- hooks (`failure`) must not stop it, and an error in it must not turn the section off. So it has a guard of its own,
+-- which logs and sets nothing.
+local function shared(fn)
+    local ok, err = pcall(fn)
+    if not ok then once("ERROR Mod Settings tab: " .. tostring(err)) end
+end
+
+-- After the game set up the tabs of a menu: the shared tab's button, made or kept by mods_tab.lua. When a panel before
+-- ours has not got its button yet, one more try 100 ms later (the contract).
 local function tabs(context)
-    guard(function()
-        if failure then return end
-        ModsTab.tabs(context:get())
+    shared(function()
+        local tab = context:get()
+        if ModsTab.tabs(tab) == "later" then
+            later(100, function() shared(function() ModsTab.tabs(tab, true) end) end)
+        end
     end)
 end
 
--- A click on the shared tab: mods_tab.lua answers only for the button this copy made.
+-- A click on the shared tab: mods_tab.lua answers for its button, once whatever the number of mods.
 local function click(context)
-    guard(function() ModsTab.click(context:get()) end)
+    shared(function() ModsTab.click(context:get()) end)
 end
 
 -- One of our rows changed: the page has something to apply, as the game's own rows say.
@@ -271,10 +282,13 @@ end
 
 -- Built when the page exists; the hooks once their classes are loaded (the Settings window opens first).
 local function adopt(page, again)
-    if failure or not live(page) then return end
-    guard(function()
+    if not live(page) then return end
+    shared(function() -- the shared tab does not depend on our section being healthy
         hook(TAB .. ":SetupTabs", tabs)
         hook(CLICK, click)
+    end)
+    if failure then return end
+    guard(function()
         hook(PAGE .. ":ApplySettings", apply)
         hook(PAGE .. ":SetDefault", default)
         for _, path in ipairs(CHANGES) do hook(path, changed) end

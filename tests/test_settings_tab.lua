@@ -335,11 +335,28 @@ do
     load();local window,tab,page=settings();E.notify(page);run(100)
     tab.Tabs=array({tab.Tabs[1],tab.Tabs[2]}) -- as if the game had fewer tabs than our index says
     window:openGame();assert(#tab.ActiveTabs==2 and names(tab.bar):find('ours')==nil,'no button')
-    window:openGame();assert(logged('Mod Settings tab: the game has 2 tabs and the panel is number 3; tab not shown')==1,'said once')
+    assert(logged('Mod Settings tab: the game has 2 tabs')==0,'not said before the second try');run(100) -- the second try, 100 ms later
+    window:openGame();run(100);assert(logged('Mod Settings tab: the game has 2 tabs and the panel is number 3; tab not shown')==1,'said once')
     load();E.fixed=true;window,tab,page=settings();E.notify(page);run(100)
     assert(logged('ERROR Palished section, off until the game restarts: ')==1 and logged('could not add to the game\'s list')==1,'one error')
     E.fixed=false;window:openGame();assert(#tab.ActiveTabs==3 and names(tab.bar):find('ours')==nil,'the game\'s three tabs only')
     assert(#page.VerticalBoxs==3,'the game\'s panels untouched')
+end
+
+-- 7b. An error in Palished's own hooks (its failure flag) must not take the shared tab with it: the button, made by this
+--     copy, is still hidden, shown, put in the tab list and answered; and an error of the shared tab does not turn the section off
+do
+    load();local window,tab,page=settings();E.notify(page);run(100)
+    window:openGame();local b=tab.bar.children[5];assert(b.label=='Mod Settings' and #tab.ActiveTabs==4,'made')
+    E.hooks[APPLY]({get=function() error('a row the engine let go') end})
+    assert(logged('ERROR Palished section, off until the game restarts: ')==1,'the failure is set')
+    window:openControls();assert(b.visibility==1 and #tab.ActiveTabs==3 and tab.bar.children[4].Slot.Padding.Right==0,'Controls: hidden, padding given back')
+    window:openGame();assert(#tab.ActiveTabs==4 and tab.ActiveTabs[4]==b and b.visibility==4 and tab.bar.children[4].Slot.Padding.Right==1,'back: in the list, shown, the gap')
+    E.hooks[CLICK]({get=function() return b end});assert(tab.Current==3 and page.Current==3,'the click is answered')
+    -- an error inside the shared tab: said once, and not a failure of the section
+    local logs=#E.logs;E.hooks[SETUP]({get=function() error('boom') end});E.hooks[SETUP]({get=function() error('boom') end})
+    assert(logged('ERROR Mod Settings tab: ')==1 and logged('ERROR Palished section, off until the game restarts: ')==1,'its own line, once')
+    E.hooks[CLICK]({get=function() error('boom2') end});assert(logged('ERROR Mod Settings tab: ')==2,'a click error likewise')
 end
 
 -- 8. A map loads: pages and buttons of the world left are forgotten; the new world's page gets its own
@@ -370,8 +387,8 @@ do
     assert(refused==1,'each refused picture said once')
 end
 
--- 10. Another mod's section (its own copy of mods_tab.lua) already in the panel: ours goes after it by name, the focus row stays
---     with the first section, one button; the other mod coming after ours and before it by name takes the focus row
+-- 10. Another mod's section (its own copy of mods_tab.lua) already in the panel: ours goes after it (the order of arrival), the
+--     focus row stays with the first section, one button; a mod coming after ours moves nothing, whatever its name
 do
     put(SHIPPED);load();local window,tab,page=settings()
     local other=dofile(root..'Scripts/mods_tab.lua') -- the copy of another mod: its own upvalues
@@ -381,12 +398,13 @@ do
     end
     local pak=mod(other,'Pak of Two',page);E.notify(page);run(100)
     local panel=panelOf(page);assert(#page.VerticalBoxs==4 and page.VerticalBoxs[4]==panel,'one panel')
-    assert(panel.children[1].name=='ModSettings_PakofTwo' and panel.children[2].name=='ModSettings_Palished','Pak of Two, then Palished')
+    assert(panel.children[1].name=='ModSettings_PakofTwo' and panel.children[2].name=='ModSettings_Palished','Pak of Two, then Palished (arrival)')
     assert(page.FirstRows[4]==pak.Button,'the focus row stays with the first section')
     window:openGame()
     local ours=0;for _,c in ipairs(tab.bar.children) do if c.name=='ours' then ours=ours+1 end end
     assert(ours==1 and #tab.ActiveTabs==4,'one button')
-    local aardvark=mod(other,'Aardvark Mod',page);assert(page.FirstRows[4]==aardvark.Button and panel.children[1].name=='ModSettings_AardvarkMod','a section before: the focus row moves')
+    local first=panel.children[1];mod(other,'Aardvark Mod',page)
+    assert(page.FirstRows[4]==pak.Button and panel.children[1]==first and panel.children[3].name=='ModSettings_AardvarkMod','a later section goes last, nothing moves')
     local rep=named(panel,'PalishedSection1');assert(rep.parent.name=='ModSettings_Palished','Palished\'s title in its section')
 end
 
@@ -405,4 +423,4 @@ os.execute('rm -rf "'..dir..'"')
 io.stdout:write('PASS: Palished section: in the shared Mod Settings panel like Common, at the end of the page\'s panels and first rows, rows from config.lua and settled;'
     ..' the shared button after the game\'s tabs in Game Settings only, reused; click, Q and E through the game\'s own switching;'
     ..' a change marks the page; Restore to Default on the shown panel only; Apply writes config.lua (only on a change) and the'
-    ..' effigy display follows at once; other consoles; page not ready; too few tabs; a list that will not grow; map load; another mod\'s section beside ours.\n')
+    ..' effigy display follows at once; other consoles; page not ready; too few tabs; a list that will not grow; a failure of Palished leaves the shared tab working; map load; another mod\'s section beside ours.\n')
