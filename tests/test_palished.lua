@@ -95,6 +95,17 @@ end
 check(P.child(panel{"a", "gone", "b"}, "b") ~= nil, "child found by name")
 check(P.child(panel{"a", "gone"}, "gone") == nil and P.child(panel{}, "a") == nil, "child absent or destroyed")
 
+-- a canvas slot's edges, from its position, size and alignment (the dumped weapon icon and money row)
+local function slotAt(x, y, w, h, ax, ay)
+    return {GetPosition = function() return {X = x, Y = y} end, GetSize = function() return {X = w, Y = h} end,
+        GetAlignment = function() return {X = ax, Y = ay} end}
+end
+local function edges(...) local l, t, r, b = P.edges(slotAt(...)); return {l, t, r, b} end
+local function same4(got, want) for i = 1, 4 do if got[i] ~= want[i] then return false end end return true end
+check(same4(edges(10, 20, 60, 40, 0, 0), {10, 20, 70, 60}), "alignment 0,0: the position is the top left")
+check(same4(edges(10, 20, 60, 40, 0, 0.5), {10, 0, 70, 40}), "the weapon icon: alignment 0,0.5, bottom at position + half the height")
+check(same4(edges(780, 415, 240, 32, 1, 1), {540, 383, 780, 415}), "the money row: alignment 1,1, the position is the bottom right")
+
 -- the minimum font size
 local size, UTIL = 16, {}
 function StaticFindObject(path)
