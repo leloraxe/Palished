@@ -8,6 +8,8 @@ local settings = require("settings") -- durabilityBar, unarmedTile
 local CLASS = "WBP_Ingame_PlayerGauge_Separated_C"
 local PATH = "/Game/Pal/Blueprint/UI/UserInterface/InGame/PlayerGauge/WBP_Ingame_PlayerGauge_Separated.WBP_Ingame_PlayerGauge_Separated_C"
 local RED, BLUE = {R=1,G=0.12,B=0.08,A=1}, {R=0.35,G=0.85,B=1,A=1}
+-- The bar sits GAP from the icon's right and bottom edges, and the percentage GAP above the bar.
+local GAP, BAR_HEIGHT = 2, 3
 -- ratio, color and last are what the widgets show, nil when that is not known (after a hide, a remove or an error);
 -- shown is false while hidden, nil before the first write.
 local state = {hud=nil, bar=nil, text=nil, last=nil, ratio=nil, color=nil, shown=nil, error=nil}
@@ -32,7 +34,9 @@ local function create(hud)
     remove()
     assert(valid(hud.WidgetTree) and valid(hud.Canvas_WeaponInfo),"HUD tree unavailable")
     local iconSlot=hud.Icon_Weapon.Slot
-    local pos,size,anchors=iconSlot:GetPosition(),iconSlot:GetSize(),iconSlot:GetAnchors()
+    local size,anchors=iconSlot:GetSize(),iconSlot:GetAnchors()
+    local _,_,right,bottom=Palished.edges(iconSlot)
+    right,bottom=right-GAP,bottom-GAP
     local bar=StaticConstructObject(StaticFindObject("/Script/UMG.ProgressBar"),hud.WidgetTree,FName("PalishedDurabilityBar"))
     local text=StaticConstructObject(StaticFindObject("/Script/UMG.TextBlock"),hud.WidgetTree,FName("PalishedDurabilityText"))
     assert(valid(bar) and valid(text),"Could not construct durability widgets")
@@ -41,12 +45,12 @@ local function create(hud)
     bar.BorderPadding={X=0,Y=0}
     local bs=hud.Canvas_WeaponInfo:AddChildToCanvas(bar)
     bs:SetAnchors(anchors);bs:SetAlignment({X=1,Y=0})
-    bs:SetPosition({X=pos.X+size.X-2,Y=pos.Y+size.Y*0.5-5});bs:SetSize({X=size.X*0.50,Y=3});bs:SetZOrder(20)
+    bs:SetPosition({X=right,Y=bottom-BAR_HEIGHT});bs:SetSize({X=size.X*0.50,Y=BAR_HEIGHT})
     bar:SetPercent(0)
     local ts=hud.Canvas_WeaponInfo:AddChildToCanvas(text)
     ts:SetAnchors(anchors);ts:SetAlignment({X=1,Y=1})
     local font=math.min(math.max(9,Palished.minFontSize(hud)),12)
-    ts:SetPosition({X=pos.X+size.X-2,Y=pos.Y+size.Y*0.5-7});ts:SetSize({X=46*font/9,Y=14*font/9});ts:SetZOrder(21)
+    ts:SetPosition({X=right,Y=bottom-BAR_HEIGHT-GAP});ts:SetSize({X=46*font/9,Y=14*font/9})
     text:SetFont(hud.Text_WeaponName.Font)
     text.Font.Size=font;text.Font.FontMaterial=nil;text:SetFont(text.Font);text:SetJustification(2)
     text:SetShadowColorAndOpacity({R=0,G=0,B=0,A=1});text:SetShadowOffset({X=1,Y=1})

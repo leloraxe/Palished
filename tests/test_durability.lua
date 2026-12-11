@@ -47,6 +47,7 @@ function Slot:IsValid() return true end
 function Slot:GetPosition() return copy(self.pos) end
 function Slot:GetSize() return copy(self.size) end
 function Slot:GetAnchors() return copy(self.anchors) end
+function Slot:GetAlignment() return copy(self.align) end
 function Slot:SetPosition(v) onGame() vec(v);W.writes=W.writes+1;self.pos=copy(v) end
 function Slot:SetSize(v) onGame() vec(v);W.writes=W.writes+1;self.size=copy(v) end
 function Slot:SetAlignment(v) onGame() vec(v);W.writes=W.writes+1;self.align=copy(v) end
@@ -105,6 +106,7 @@ local function newHud(opts)
     hud.ProgressBar_CoolProgress={WidgetStyle={fill='cool'}}
     local canvas=hud.Canvas_WeaponInfo
     hud.Icon_Weapon.Slot=newSlot(canvas,{X=10,Y=20},{X=60,Y=40},{Minimum={X=1,Y=0.5},Maximum={X=1,Y=0.5}})
+    hud.Icon_Weapon.Slot.align={X=0,Y=0.5} -- as the dump has it (CanvasPanelSlot_9 of Canvas_WeaponInfo)
     hud.Icon_Weapon.parent=canvas
     canvas.children={hud.Icon_Weapon,hud.Text_WeaponName}
     W.allHuds[n]=hud
@@ -358,12 +360,14 @@ do
     assert(bar.WidgetStyle==hud.ProgressBar_CoolProgress.WidgetStyle,'native bar style')
     same(bar.BorderPadding,{X=0,Y=0})
     local a=bar.Slot.anchors;assert(a.Minimum.X==1 and a.Minimum.Y==0.5 and a.Maximum.X==1 and a.Maximum.Y==0.5)
-    same(bar.Slot.align,{X=1,Y=0});same(bar.Slot.pos,{X=68,Y=35});same(bar.Slot.size,{X=30,Y=3});assert(bar.Slot.z==20)
+    same(bar.Slot.align,{X=1,Y=0});same(bar.Slot.pos,{X=68,Y=35});same(bar.Slot.size,{X=30,Y=3})
     a=label.Slot.anchors;assert(a.Minimum.X==1 and a.Maximum.Y==0.5)
-    same(label.Slot.align,{X=1,Y=1});same(label.Slot.pos,{X=68,Y=33});same(label.Slot.size,{X=46,Y=14});assert(label.Slot.z==21)
+    same(label.Slot.align,{X=1,Y=1});same(label.Slot.pos,{X=68,Y=33});same(label.Slot.size,{X=46,Y=14})
     assert(label.Font.Size==9 and label.Font.FontMaterial==nil,'small font without material')
     assert(hud.Text_WeaponName.Font.Size==18 and hud.Text_WeaponName.Font.FontMaterial=='native material','native name font untouched')
     assert(label.justification==2)
+    local kids=hud.Canvas_WeaponInfo.children;assert(kids[#kids-1]==bar and kids[#kids]==label and bar.Slot.z==nil and label.Slot.z==nil,
+        'drawn over the tile by coming last, the percentage over the bar, with no z-order of ours')
     same(label.shadow,{R=0,G=0,B=0,A=1});same(label.shadowOffset,{X=1,Y=1})
     assert(count(W.logs,'Widgets created inside weapon tile')==1)
     -- announced again, many ticks: still one pair
