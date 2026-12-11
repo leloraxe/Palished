@@ -330,15 +330,9 @@ return function(later)
                 hooked[path] = pcall(RegisterHook, path, fn) or nil
             end
         end
+        return hooked[PROGRESS] and hooked[COUNT]
     end
-    NotifyOnNewObject(INDICATOR, function()
-        -- The class exists once its first object does: the hooks go in now (the indicator holds a craft panel in its own tree: both classes are loaded), before that object's first call, so that
-        -- the first panel of a session is drawn in the game's frame too (PK, 2026-12-10: "load up" against the
-        -- vanilla's instant). Tried only until hooked (RegisterHook looks up the /Game path: about 17 ms, JEU.md).
-        pcall(hook)
-        if not (hooked[PROGRESS] and hooked[COUNT]) then later(100, hook) end
-    end)
-    -- A mod loaded in the middle of a game finds the functions already there (one second after load: see main.lua).
-    later(1000, hook)
+    -- The indicator holds a craft panel in its own tree: both classes are loaded once its first object is.
+    Palished.watch(INDICATOR, later, hook)
     log("Loaded: craft time; reads the game's own progress and pace and writes one text only")
 end

@@ -61,6 +61,26 @@ timers[1].fn(); timers[2].fn()
 check(ran == 2 and #printed == 1 and printed[1] == "[Palished] ERROR late\n", "a timer callback runs guarded")
 ExecuteInGameThreadWithDelay = nil
 
+-- the creation watch: one try at the notice, a repeat 100 ms later only when not hooked, one try a second after load
+local noticed, delayed, tried = {}, {}, 0
+function NotifyOnNewObject(path, fn) noticed[#noticed + 1] = {path = path, fn = fn} end
+local function pass(ms, fn) delayed[#delayed + 1] = {ms = ms, fn = fn} end
+local answer = false
+P.watch("/Game/X.X_C", pass, function() tried = tried + 1; return answer end)
+check(#noticed == 1 and noticed[1].path == "/Game/X.X_C" and tried == 0, "one notice on the class, no try before it")
+check(#delayed == 1 and delayed[1].ms == 1000, "one try a second after load")
+noticed[1].fn()
+check(tried == 1 and #delayed == 2 and delayed[2].ms == 100, "not hooked at the notice: tried again 100 ms later")
+answer = true
+noticed[1].fn()
+check(tried == 2 and #delayed == 2, "hooked at the notice: no repeat")
+answer = false
+local boom = true
+P.watch("/Game/Y.Y_C", pass, function() if boom then error("no", 0) end end)
+noticed[2].fn()
+check(#delayed == 4 and delayed[4].ms == 100, "a try that throws is repeated, not thrown into the game")
+NotifyOnNewObject = nil
+
 -- child
 local function panel(names)
     local p = object()

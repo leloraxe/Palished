@@ -1,6 +1,7 @@
 -- What every Palished module would otherwise copy: validity, the log, object flags, the numbers of ESlateVisibility,
--- the game's minimum font size, the mod's folder and the import of a picture, and the guarded game-thread timer.
--- Plain helpers only: no hook of its own, and nothing kept from a world. Each module keeps its own failure guard, its caches and what it forgets at a map load.
+-- the game's minimum font size, the mod's folder, the import of a picture, the guarded game-thread timer and
+-- the creation watch of a hooked class. Plain helpers only: no hook of its own, and nothing kept from a world. Each
+-- module keeps its own failure guard, its caches and what it forgets at a map load.
 local RENDERING = "/Script/Engine.Default__KismetRenderingLibrary"
 local UTILITY = "/Script/Pal.Default__PalUtility"
 local M = {}
@@ -31,6 +32,19 @@ end
 -- A game-thread timer whose callback is guarded by safe.
 function M.later(ms, fn)
     ExecuteInGameThreadWithDelay(ms, function() M.safe(fn) end)
+end
+
+-- The hooks of a Blueprint class, put in as soon as the game makes its first object. `install` tries them, bounded by the
+-- module's own gate, and returns true once every one is in. The class exists once its first object does: the hooks go in
+-- at that notice, before the object's first call, so that the first panel of a session is drawn in the game's frame too
+-- (PK, 2026-12-10: "load up" against the vanilla's instant). A try that left a hook out is repeated 100 ms later. A mod
+-- loaded in the middle of a game finds the class already there: one more try a second after load (see main.lua).
+function M.watch(path, later, install)
+    NotifyOnNewObject(path, function()
+        local ok, hooked = pcall(install)
+        if not (ok and hooked) then later(100, install) end
+    end)
+    later(1000, install)
 end
 
 -- A child of a panel, by name (a widget that is not a variable of its screen).

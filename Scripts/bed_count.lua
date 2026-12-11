@@ -84,18 +84,11 @@ return function(later)
         -- RegisterHook looks the function up itself (a Blueprint function exists only after its package has loaded) and
         -- throws when it is missing, so one lookup of the /Game path (about 17 ms, JEU.md), not two. A try that fails
         -- leaves the loader a reference to the callback, hence a few tries only.
-        if hooked or tries >= 6 then return end
+        if hooked or tries >= 6 then return hooked end
         tries = tries + 1
         hooked = pcall(RegisterHook, HOOK, after)
+        return hooked
     end
-    NotifyOnNewObject(PATH, function()
-        -- The class exists once its first object does: the hook goes in now, before that object's first call, so that
-        -- the first panel of a session is drawn in the game's frame too (PK, 2026-12-10: "load up" against the
-        -- vanilla's instant). Tried only until hooked (RegisterHook looks up the /Game path: about 17 ms, JEU.md).
-        pcall(hook)
-        if not hooked then later(100, hook) end
-    end)
-    -- A mod loaded in the middle of a game finds the function already there (one second after load: see main.lua).
-    later(1000, hook)
+    Palished.watch(PATH, later, hook)
     log("Loaded: base bed count leaves out the Pals that never sleep (Insomnia, Dark Pals)")
 end
