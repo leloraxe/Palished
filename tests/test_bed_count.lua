@@ -101,7 +101,9 @@ end
 -- 4. the panel's class not loaded yet: hooked when it appears; an error is logged once and never thrown
 do
     load({loaded=false});run();assert(not E.hook,'no hook before the class')
-    E.loaded=true;E.notify();run();assert(E.hook,'hooked once the panel exists')
+    -- hooked at the panel's creation notice, before its first "Set Pal Slots" (PK, 2026-12-10: "load up" against the
+    -- vanilla's instant): the first panel of a session is drawn in the game's frame too
+    E.loaded=true;E.notify();assert(E.hook,'hook put in at the creation notice')
     local bad=obj({});call(bad,{pal('A',true)},0);call(bad,{pal('A',true)},0)
     assert(logged('ERROR bed count: ')==1,'one error line')
 end

@@ -204,9 +204,10 @@ do
     local bench=newBench(100)
     setRate(bench,0.5);advance(3000)
     assert(bench.writes==0 and W.loops==0,'without the hook the mod does nothing')
-    -- the package loads with the first craft info; every creation notice before the hook asks for it again
-    W.loaded=true;W.notify(bench.info);W.notify(bench.info)
-    advance(96);assert(not W.hook,'hooked before the 100 ms');advance(16);assert(W.hook,'hook missing 100 ms after the first craft info')
+    -- the package loads with the first craft info: hooked at its creation notice, before its first call, so that the
+    -- first ring of a session is drawn in the game's frame too (PK, 2026-12-10: "load up" against the vanilla's instant)
+    W.loaded=true;W.notify(bench.info)
+    assert(W.hook and #W.jobs==0,'hook put in at the first craft info\'s creation notice, no timer')
     local delays=W.delays
     for _=1,50 do W.notify(bench.info) end
     assert(W.delays==delays and #W.jobs==0,'once hooked, a creation notice costs no timer')

@@ -281,9 +281,12 @@ local api = {
     end,
 }
 
-local function installHooks()
+-- class: when given, only the hooks of that class, whose object was just made (its package is loaded); a function of a
+-- class not loaded yet would cost a lookup of about 17 ms at each try (JEU.md), in the frame of the screen opening.
+local function installHooks(class)
     local function hook(path, fn, ...)
         if hooked[path] then return end
+        if class and path:sub(1, #class + 1) ~= class .. ":" then return end
         if not valid(StaticFindObject(path)) then
             once("Hardwood: " .. path .. " is not loaded yet, will look again when its screen opens")
             return
@@ -310,11 +313,18 @@ return function(timer, shared)
         told = fresh()
         for _, part in ipairs(parts) do part.forget() end
     end)
-    NotifyOnNewObject(MENU, function() later(100, function() guarded(installHooks) end) end)
+    -- The hooks of a class go in at its object's creation notice, before that object's first call, so that the first
+    -- screen of a session is drawn in the game's frame too (PK, 2026-12-10: "load up" against the vanilla's instant);
+    -- the others 100 ms later, as before.
+    NotifyOnNewObject(MENU, function()
+        guarded(installHooks, MENU)
+        later(100, function() guarded(installHooks) end)
+    end)
     for _, part in ipairs(parts) do
         for _, class in ipairs(part.classes) do
             NotifyOnNewObject(class, function(object)
                 if class == part.screen and valid(object) then told.screen = object end
+                guarded(installHooks, class)
                 later(100, function() guarded(installHooks) end)
             end)
         end

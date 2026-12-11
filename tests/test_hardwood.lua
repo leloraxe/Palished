@@ -85,8 +85,15 @@ notices[MENU](object({})); run(100) -- each new menu looks again
 -- the native functions are hooked as soon as they exist, the menu's when its class has loaded
 check(hooks[PRESS] and hooks[REQUEST] and not hooks[ENOUGH], "native functions hooked, menu function not yet")
 loaded[ENOUGH] = true
-notices[MENU](object({})); run(100)
-check(hooks[ENOUGH], "the menu's IsEnoughMaterials hooked once its class is there")
+-- at a menu's creation notice: the menu's own hook at once, before its first call (PK, 2026-12-10: "load up" against
+-- the vanilla's instant), and no lookup of another class's function (about 17 ms each in the game, JEU.md)
+local finder, finds = StaticFindObject, {}
+StaticFindObject = function(path) finds[#finds + 1] = path; return finder(path) end
+notices[MENU](object({}))
+check(hooks[ENOUGH], "the menu's IsEnoughMaterials hooked at its creation notice")
+for _, path in ipairs(finds) do check(path:sub(1, #MENU + 1) == MENU .. ":", "looked up at the notice: " .. path) end
+StaticFindObject = finder
+run(100)
 check(type(hooks[ENOUGH].first) == "function" and type(hooks[ENOUGH].second) == "function", "callback first, empty one second (the call shape proved on 5 Dec)")
 check(type(hooks[PRESS].first) == "function" and type(hooks[PRESS].second) == "function", "the build key: a callback before and one after")
 check(logged("hooked " .. ENOUGH) == 1, "hook line")

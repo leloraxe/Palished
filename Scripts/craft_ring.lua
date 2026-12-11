@@ -133,6 +133,10 @@ return function(later)
         hooked = true
     end
     NotifyOnNewObject(PATH, function()
+        -- The class exists once its first object does: the hook goes in now, before that object's first call, so that
+        -- the first panel of a session is drawn in the game's frame too (PK, 2026-12-10: "load up" against the
+        -- vanilla's instant). Looked up only until hooked (StaticFindObject on a /Game path: about 17 ms, JEU.md).
+        pcall(hook)
         if not hooked then later(100, hook) end
     end)
     -- A mod loaded in the middle of a game finds the function already there (one second after load: see main.lua).
