@@ -1,5 +1,5 @@
 -- What every Palished module would otherwise copy: validity, the log, object flags, the numbers of ESlateVisibility,
--- a canvas slot's edges, the game's minimum font size, the mod's folder, the import of a picture, the guarded
+-- a canvas slot's edges, the copy of a box slot's look, the game's minimum font size, the mod's folder, the import of a picture, the guarded
 -- game-thread timer and the creation watch of a hooked class. Plain helpers only: no hook of its own, and nothing kept from a world. Each
 -- module keeps its own failure guard, its caches and what it forgets at a map load.
 local RENDERING = "/Script/Engine.Default__KismetRenderingLibrary"
@@ -61,6 +61,15 @@ end
 function M.edges(slot)
     local at, size, align = slot:GetPosition(), slot:GetSize(), slot:GetAlignment()
     return at.X - align.X * size.X, at.Y - align.Y * size.Y, at.X + (1 - align.X) * size.X, at.Y + (1 - align.Y) * size.Y
+end
+
+-- The look of a box or overlay slot given to another: padding and alignment, and the size rule when `withSize` (an
+-- overlay slot has no Size, so the caller says). `from` is a slot, or a table that holds those four fields.
+function M.copySlot(from, to, withSize)
+    to:SetPadding(from.Padding)
+    to:SetHorizontalAlignment(from.HorizontalAlignment)
+    to:SetVerticalAlignment(from.VerticalAlignment)
+    if withSize then to:SetSize(from.Size) end
 end
 
 -- The game's minimum font size (Settings, Common: 0, 12, 16 or 18); 0 when it cannot be read. `context` is any

@@ -11,6 +11,7 @@
 -- (OnClickedFoodSlot); that part, and the grid button's hiding, are only proved against a fake engine.
 local Palished = require("palished")
 local valid, live, child, Visibility = Palished.valid, Palished.live, Palished.child, Palished.Visibility
+local copySlot = Palished.copySlot
 local log, once = Palished.logger()
 local INVENTORY = "/Game/Pal/Blueprint/UI/UserInterface/MainMenu/InventoryEquipment/WBP_InventoryEquipment.WBP_InventoryEquipment_C"
 local CLASS = "WBP_InventoryEquipment_C"
@@ -125,10 +126,7 @@ local function titleRow(window, tree, from)
         end
         assert(valid(copy), "Could not make an ammo title part")
         local s, o = row:AddChildToHorizontalBox(copy), c.Slot
-        s:SetPadding(o.Padding)
-        s:SetHorizontalAlignment(o.HorizontalAlignment)
-        s:SetVerticalAlignment(o.VerticalAlignment)
-        s:SetSize(o.Size)
+        copySlot(o, s, true)
         copy:SetVisibility(c:GetVisibility())
     end
     return row
@@ -162,17 +160,13 @@ local function make(window, modifier)
     local head, frame = source:GetChildAt(0), source:GetChildAt(1)
     local row = titleRow(window, tree, head)
     local rs = box:AddChildToVerticalBox(row)
-    rs:SetPadding(head.Slot.Padding)
-    rs:SetHorizontalAlignment(head.Slot.HorizontalAlignment)
-    rs:SetVerticalAlignment(head.Slot.VerticalAlignment)
+    copySlot(head.Slot, rs)
     local holder = StaticConstructObject(StaticFindObject(SIZEBOX), tree, FName(SIZE))
     assert(valid(holder), "Could not make the ammo slot's size box")
     if frame.WidthOverride and frame.WidthOverride > 0 then holder:SetWidthOverride(frame.WidthOverride) end
     if frame.HeightOverride and frame.HeightOverride > 0 then holder:SetHeightOverride(frame.HeightOverride) end
     local hs = box:AddChildToVerticalBox(holder)
-    hs:SetPadding(frame.Slot.Padding)
-    hs:SetHorizontalAlignment(frame.Slot.HorizontalAlignment)
-    hs:SetVerticalAlignment(frame.Slot.VerticalAlignment)
+    copySlot(frame.Slot, hs)
     local utility = StaticFindObject(UTILITY)
     local button = StaticFindObject(WIDGETS):Create(window, modifier:GetClass(), utility:GetLocalPlayerController(window))
     assert(valid(button), "Could not make the ammo slot button")
@@ -180,11 +174,7 @@ local function make(window, modifier)
     -- drop on a button without it does not finish (PK, 6 Dec 2026: "i have to click again to deposit it").
     button.IsEnableDragDrop = modifier.IsEnableDragDrop == true
     local bs, o = holder:AddChild(button), modifier.Slot
-    if valid(o) and bs then
-        bs:SetPadding(o.Padding)
-        bs:SetHorizontalAlignment(o.HorizontalAlignment)
-        bs:SetVerticalAlignment(o.VerticalAlignment)
-    end
+    if valid(o) and bs then copySlot(o, bs) end
     return box, button
 end
 

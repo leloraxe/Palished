@@ -15,6 +15,7 @@
 local Config = require("config_file")
 local Palished = require("palished")
 local valid, live, child, Visibility = Palished.valid, Palished.live, Palished.child, Palished.Visibility
+local copySlot = Palished.copySlot
 local log, once = Palished.logger()
 local ROOT = "/Game/Pal/Blueprint/UI/UserInterface/MainMenu/Option/"
 local PAGE = ROOT .. "WBP_Control_Settings.WBP_Control_Settings_C"
@@ -189,9 +190,7 @@ local function build(page)
                 copy:SetText(FText(NOTE))
             end
             local s5 = overlay:AddChildToOverlay(copy)
-            s5:SetPadding(c.Slot.Padding)
-            s5:SetHorizontalAlignment(c.Slot.HorizontalAlignment)
-            s5:SetVerticalAlignment(c.Slot.VerticalAlignment)
+            copySlot(c.Slot, s5)
             copy:SetVisibility(c:GetVisibility())
         end
     end)
@@ -293,25 +292,24 @@ local function tabs(context)
             local function look(w) -- a HorizontalBox slot's settings, as plain values
                 local s = w.Slot
                 local p, z = s.Padding, s.Size
-                return {w = w, padding = {Left = p.Left, Top = p.Top, Right = p.Right, Bottom = p.Bottom},
-                    size = {Value = z.Value, SizeRule = z.SizeRule}, h = s.HorizontalAlignment, v = s.VerticalAlignment}
+                return {w = w, Padding = {Left = p.Left, Top = p.Top, Right = p.Right, Bottom = p.Bottom},
+                    Size = {Value = z.Value, SizeRule = z.SizeRule},
+                    HorizontalAlignment = s.HorizontalAlignment, VerticalAlignment = s.VerticalAlignment}
             end
             for i = row:GetChildrenCount() - 1, after + 1, -1 do
                 table.insert(moved, 1, look(row:GetChildAt(i)))
                 assert(row:RemoveChildAt(i), "Could not make room for the Palished tab")
             end
             local function put(w, from)
-                local s = row:AddChildToHorizontalBox(w)
-                s:SetPadding(from.padding); s:SetSize(from.size)
-                s:SetHorizontalAlignment(from.h); s:SetVerticalAlignment(from.v)
+                copySlot(from, row:AddChildToHorizontalBox(w), true)
             end
             local mould = look(last)
             put(button, mould)
             for _, m in ipairs(moved) do put(m.w, m) end
             -- the game's tabs keep a gap between them (their slots' padding); its last one has none, before the E icon:
             -- while ours follows it, it takes the gap of the first
-            mine = {button = button, tab = tab, last = last, alone = mould.padding,
-                between = look(tab.ActiveTabs[1]).padding}
+            mine = {button = button, tab = tab, last = last, alone = mould.Padding,
+                between = look(tab.ActiveTabs[1]).Padding}
             buttons[button:GetAddress()] = mine
         end
         if valid(mine.last) then mine.last.Slot:SetPadding(mine.between) end

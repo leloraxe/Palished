@@ -146,5 +146,22 @@ lib = nil
 t, why = P.importPng("ctx", file); check(t == nil and why == "refused", "no rendering library")
 os.remove(file)
 
+-- a box slot's look given to another: Size only when asked (an overlay slot has none), from a slot or a plain table
+local function boxSlot()
+    local s = {calls = {}}
+    for _, f in ipairs({"Padding", "HorizontalAlignment", "VerticalAlignment", "Size"}) do
+        s["Set" .. f] = function(self, v) self.calls[#self.calls + 1] = f; self[f] = v end
+    end
+    return s
+end
+local look = {Padding = {Left = 1, Top = 2, Right = 3, Bottom = 4}, HorizontalAlignment = 2, VerticalAlignment = 3, Size = {Value = 1, SizeRule = 1}}
+local to = boxSlot()
+P.copySlot(look, to)
+check(table.concat(to.calls, ",") == "Padding,HorizontalAlignment,VerticalAlignment" and to.Padding == look.Padding
+    and to.HorizontalAlignment == 2 and to.VerticalAlignment == 3 and to.Size == nil, "copySlot: padding and alignment, no size")
+to = boxSlot()
+P.copySlot(look, to, true)
+check(table.concat(to.calls, ",") == "Padding,HorizontalAlignment,VerticalAlignment,Size" and to.Size == look.Size, "copySlot: the size too when asked")
+
 print = realprint
 print("test_palished: " .. checks .. " checks passed")
