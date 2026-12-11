@@ -53,27 +53,34 @@ local function labelWindow(window)
     -- BP_PalTextBlock_C_44: the label inside the Repair All button's own widget tree.
     suffix(findLabel(all.WidgetTree.RootWidget, "BP_PalTextBlock_C_44"), " [Ctrl+R]")
 end
+-- The labels are written in the frame the game fills the window (PK, 2026-12-10: Palished's parts "load up" where the
+-- vanilla renders instantly). A hook on a Blueprint function runs after its body. OnSetup runs Setup, which sets up
+-- the panel and its buttons, at each opening; Construct runs once the window's widgets are built, after the buttons'
+-- texts are synced. Whichever comes last writes the label before the first frame; both write only a missing suffix.
+-- The passes 100 and 600 ms later stay, to put back a label the game wrote again after them.
+-- Looked for by path only until hooked: StaticFindObject on a /Game path costs about 17 ms in this game (JEU.md), and
+-- this now runs in the window's opening frame. The loader keeps a Blueprint function's hooks by its name, so a hook
+-- outlives a reload of the class.
 local function installHooks()
     -- Blueprint functions exist only after their package has loaded.
-    for _, name in ipairs({"OnSetup", "Setup"}) do
+    for _, name in ipairs({"OnSetup", "Setup", "Construct"}) do
         local path = PATH .. ":" .. name
-        local fn = StaticFindObject(path)
-        if valid(fn) then
-            local id = tostring(fn:GetAddress())
-            if not hooked[id] then
-                RegisterHook(path, function(context)
-                    local window = context:get()
-                    seen = true
-                    later(100, function() labelWindow(window) end)
-                end)
-                hooked[id] = true
-            end
+        if not hooked[path] and valid(StaticFindObject(path)) then
+            RegisterHook(path, function(context)
+                local window = context:get()
+                seen = true
+                safe(function() labelWindow(window) end)
+                later(100, function() labelWindow(window) end)
+            end)
+            hooked[path] = true
         end
     end
 end
 if settings.repairKeys then
     NotifyOnNewObject(PATH, function(window)
         seen = true
+        -- The class exists once its first window does: the hooks go in now, before that window's first call.
+        safe(installHooks)
         later(100, function() installHooks(); labelWindow(window) end)
         later(600, function() labelWindow(window) end)
     end)

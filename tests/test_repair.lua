@@ -174,6 +174,28 @@ windows={idle,live};notifications[PATH](live);notifications[PATH](idle);press('s
 assert(live.hits.single==1 and live.hits.all==1 and idle.hits.single==0 and idle.hits.all==0,'with two windows alive the active one is used')
 idle.valid=false;windows={live};press('single');press('all')
 assert(live.hits.single==2 and live.hits.all==2,'the last announced window died: the older living one still answers')
+-- the labels are in the frame the game fills the window: its creation notice puts the hooks in at once, and the
+-- game's own calls write them, with no timer run. The game's order (WBP_RepairEquipment's bytecode): OnSetup runs
+-- Setup in its body, so Setup's hook runs first, then OnSetup's; Construct comes once the widgets are built, after
+-- the buttons' texts were synced from their own property (a text written before may come back without its suffix).
+windows={};reload() -- the window comes before the load pass, as at the first opening of a bench in a session
+local w5=makeWindow();windows={w5}
+local text5=w5.WBP_IngameMenu_Repair.WBP_IngameMenu_RepairButton.Text_Main
+local all5=w5.WBP_IngameMenu_Repair.WBP_IngameMenu_RepairAllButton.WidgetTree.RootWidget.children[1]
+local t5=time;notifications[PATH](w5)
+for _,name in ipairs({'OnSetup','Setup','Construct'})do assert(hooks[PATH..':'..name],'hook on '..name..' not put in at the creation notice')end
+local function call(name)hooks[PATH..':'..name]({get=function()return w5 end})end
+call('Setup');assert(text5.text=='Repair [R]' and all5.text=='Repair All [Ctrl+R]','labels not written in the Setup hook')
+call('OnSetup');assert(text5.text=='Repair [R]','OnSetup wrote the suffix twice')
+text5.text='Repair';all5.text='Repair All' -- the widgets' sync when the window is built
+call('Construct');assert(text5.text=='Repair [R]' and all5.text=='Repair All [Ctrl+R]','labels not written again in the Construct hook')
+assert(time==t5,'a timer ran')
+assert(both(w5),'the keys act on the window opened by its own calls')
+-- the next opening looks nothing up by path (about 17 ms each in the game, now in the opening frame)
+local finder,finds=StaticFindObject,0
+StaticFindObject=function(path)if path:find('^/Game/')then finds=finds+1 end return finder(path)end
+notifications[PATH](makeWindow());assert(finds==0,'hooks looked up again at a later opening: '..finds)
+StaticFindObject=finder
 -- the Repair All label is found at any depth of that button's own tree, and no search is made for text blocks
 local deep=allText;for i=1,20 do local p=obj('panel'..i);p.children={deep};deep=p end
 all.WidgetTree.RootWidget.children={deep};singleText.text='Repair';allText.text='Repair All';windows={w};reload();advance(1000)
