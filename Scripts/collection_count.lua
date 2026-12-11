@@ -65,13 +65,13 @@ local ICON, FONT = 25, 14 -- the money's are 30 and 16: "30/30" then fits beside
 -- "30/30" no longer fits beside its picture (as the game's own texts stop at a size of their own: the money at 17);
 -- above FONT the count moves RIGHT_MORE units nearer the box's right edge. Read at each opening of the inventory.
 local FONT_MOST, RIGHT_MORE = 16, -4 -- the money row puts its count 10 from the right edge
--- The stats box (Canvas_StatusPoint) as the game places it, and how far it moves up and shrinks. Its last row ends
+-- The stats box (Canvas_StatusPoint) as the game places it, and how far it moves up. Its last row ends
 -- about 296 down; the Enhance Stats button hangs under its bottom edge, its "Use points" hint up to 32 above it. Up 40,
 -- the box's edge is 4 above the bottom of the buff timers under the gauge (36 above its place in the game), and its
 -- title, which starts 8 down, stays clear of them.
-local STATS_TOP, STATS_HEIGHT, RAISE, SHRINK = 288, 380, 40, 40
--- The Confirm and Cancel buttons sit under the last stat row, PANEL below it (CanvasPanel_62 in the stats' list):
--- moved up as much as the box shrinks, Cancel keeps the place of Enhance Stats, as in the game.
+local STATS_TOP, STATS_HEIGHT, RAISE = 288, 380, 40
+-- The Confirm and Cancel buttons sit under the last stat row, PANEL below it (CanvasPanel_62 in the stats' list). The
+-- box loses exactly that padding (the padding goes to 0), so Cancel keeps the place of Enhance Stats, as in the game.
 local PANEL = 40
 local WHITE = {R=1, G=1, B=1, A=1}
 -- The compact box: each kind HOLD seconds, then FADE out and FADE in; the fade is looked at every TICK ms.
@@ -353,13 +353,13 @@ local function room(window, money, mode)
     local pad = panel and panel.Slot
     if not valid(slot) or not valid(pad) then return false end
     local at, size, gap = slot:GetPosition(), slot:GetSize(), pad.Padding.Top
-    local moved = at.Y == STATS_TOP - RAISE and size.Y == STATS_HEIGHT - SHRINK and gap == PANEL - SHRINK
+    local moved = at.Y == STATS_TOP - RAISE and size.Y == STATS_HEIGHT - PANEL and gap == 0
     if not moved and (at.Y ~= STATS_TOP or size.Y ~= STATS_HEIGHT or gap ~= PANEL) then return false end
     if not moved then
         slot:SetPosition({X=at.X, Y=at.Y - RAISE})
-        slot:SetSize({X=size.X, Y=size.Y - SHRINK})
+        slot:SetSize({X=size.X, Y=size.Y - PANEL})
         local p = pad.Padding
-        pad:SetPadding({Left=p.Left, Top=PANEL - SHRINK, Right=p.Right, Bottom=p.Bottom})
+        pad:SetPadding({Left=p.Left, Top=0, Right=p.Right, Bottom=p.Bottom})
     end
     if wide.X ~= WIDTH then money.Slot:SetSize({X=WIDTH, Y=wide.Y}) end
     return true
