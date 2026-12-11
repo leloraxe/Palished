@@ -217,15 +217,20 @@ local function adopt(o)
     guarded()
 end
 
--- The icons are put in the frame the compass sets itself up (PK, 2026-12-10: Palished's parts "load up" where the
--- vanilla renders instantly). The compass's Setup binds its own markers and starts the 1 s timer whose GetVisibleIcons
--- shows them (WBP_Ingame_Compass bytecode); a hook on a Blueprint function runs after its body, so ours are in its
--- CustomMarkerMap before that first showing, and come up with the game's own.
+-- The icons are put as the compass sets itself up (PK, 2026-12-10: Palished's parts "load up" where the vanilla
+-- renders instantly). The compass's Setup binds its own markers and starts the 1 s timer whose GetVisibleIcons shows
+-- them (WBP_Ingame_Compass bytecode). Ours are made on the tick after that Setup, not inside it: making them loads
+-- pictures (LoadAsset), and PK's game froze on 10 Dec 2026 with a load inside the inventory's Setup (collection_count.lua).
+-- A tick later they are still in its CustomMarkerMap a second before that first showing, and come up with the game's own.
 local SETUP = COMPASS .. ":Setup"
 local hooked = false
+local defer -- main.lua's game-thread timer
 local function opened(context)
-    local ok, err = pcall(adopt, context:get())
-    if not ok then log("ERROR compass bosses: " .. tostring(err)) end
+    local o = context:get()
+    defer(0, function()
+        local ok, err = pcall(adopt, o)
+        if not ok then log("ERROR compass bosses: " .. tostring(err)) end
+    end)
 end
 local function installHook()
     -- RegisterHook looks the function up itself and refuses one whose package is not loaded yet: one lookup of the
@@ -234,6 +239,7 @@ local function installHook()
 end
 
 return function(later)
+    defer = later
     RegisterLoadMapPreHook(function()
         kept, image = {}, nil -- handles of the world being left (JEU.md)
     end)

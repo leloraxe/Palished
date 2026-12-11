@@ -127,7 +127,7 @@ local function load(opts)
         local m=moneyRow('WBP_MainMenu_Money_C_'..(#E.created+1));E.created[#E.created+1]=m;return m
     end
     local rendering=obj({})
-    function rendering:ImportFileAsTexture2D(context,file) assert(context.alive);E.imports[#E.imports+1]=file;return obj({name='note'}) end
+    function rendering:ImportFileAsTexture2D(context,file) assert(context.alive);assert(not E.inHook,'nothing imported inside the game\'s call');E.imports[#E.imports+1]=file;E.noteTex=obj({name='note'});return E.noteTex end
     local operation=obj({})
     function operation:GetCurrentStatusRankByRelicTypeForLocalPlayer(context,kind) assert(context.alive);return E.ranks[kind] or 0 end
     -- the game's rank table (build 25246127): Lifmunk 1,2,3,4,5,6,7,9...; Mimog 1, then 3
@@ -151,6 +151,7 @@ local function load(opts)
         error('unexpected find '..path)
     end
     LoadAsset=function(path)
+        assert(not E.inHook,'nothing loaded inside the game\'s call: '..path)
         if path==RANKS then E.rankTable=ranks;return ranks end
         assert(path:find('/Game/Others/InventoryItemIcon/Texture/T_itemicon_Relic',1,true),'only effigy pictures and the rank table loaded')
         E.loads=E.loads+1
@@ -161,6 +162,9 @@ local function load(opts)
     NotifyOnNewObject=function(path,fn) assert(path==INVENTORY);E.notify=fn end
     RegisterLoadMapPreHook=function(fn) assert(not E.mapHook,'one map hook');E.mapHook=fn end
     RegisterHook=function(path,fn)
+        assert(not E.inHook,'no hook put in inside the game\'s call: '..path)
+        -- the loader refuses a function whose package is not loaded (no UFunction with the specified name)
+        if (path==UPDATE or path==AUTO) and not E.moneyLoaded then error('no UFunction '..path) end
         assert((path==UPDATE or path==AUTO or path==TOGGLE or path==CLICK or path==INVENTORY..':Construct' or path==INVENTORY..':Setup')
             and not E.hooks[path],'one hook each')
         E.hooks[path]=fn
@@ -260,10 +264,12 @@ do
     load();E.record=record({},{true})
     local a=window();E.notify(a);run(100);run(600);assert(#boxes(a)==14 and E.loads==13,'first window, pictures loaded')
     local b=window();E.notify(b);run(100);run(600);assert(#boxes(b)==14 and #E.created==28,'second window, its own grid')
-    assert(E.loads==13 and #E.imports==2,'pictures kept; the notes\' imported again')
+    assert(E.loads==13 and #E.imports==1,'pictures kept, the notes\' too while the engine keeps it')
+    E.noteTex.alive=false;local c=window();E.notify(c);run(100);run(600)
+    assert(#E.imports==2 and #boxes(c)==14,'the notes\' imported again once the engine let it go')
     assert(E.finds==0,'pictures never looked up by path (27 ms each in the game)')
     assert(E.tableReads==1,'the rank table read once')
-    assert(logged('Collection: built in')==2 and logged('with 13 loaded again, boxes')==1 and logged('with 0 loaded again, boxes')==1,'timing line, pictures loaded again counted')
+    assert(logged('Collection: built in')==3 and logged('with 13 pictures loaded again')==1 and logged('with 0 pictures loaded again')==2,'timing line, pictures loaded again counted')
     assert(boxes(b)[1].Text_Money.text=='1/64' and boxes(b)[2].Text_Money.text=='0/155' and boxes(b)[3].Text_Money.text=='0','counts')
     -- a picture collected since: loaded again
     E.textures[picture(3)].alive=false
@@ -440,29 +446,46 @@ do
     end
 end
 
--- 15. Drawn in the frame the game fills the screen (PK, 2026-12-10: "load up" against the vanilla's instant): the hooks
--- go in at the creation notice, the screen's own Construct or Setup draws the boxes, in either order, with no timer
+-- 15. Drawn in the frame the game fills the screen (PK, 2026-12-10: "load up" against the vanilla's instant), with
+-- nothing loaded, imported or hooked inside the game's call (PK, 2026-12-10: the game froze at the first opening, its
+-- thread spinning in the inventory's Setup while our hook loaded): the timer passes prepare, the hook only uses.
+local function call(name,w) E.inHook=true;E.hooks[INVENTORY..':'..name]({get=function() return w end});E.inHook=false end
 do
+    -- the first screen of a session, before any timer pass: the call leaves it to the next tick, which draws it all
+    load();E.record=record({CapturePower={true}},{true})
+    local w=window();E.notify(w)
+    assert(E.hooks[INVENTORY..':Construct'] and E.hooks[INVENTORY..':Setup'],'hooks put in at the creation notice')
+    call('Setup',w);assert(#boxes(w)==0 and waiting(0)==1,'not prepared: nothing in the call, the next tick')
+    run(0);local b=boxes(w);assert(#b==14 and b[1].Text_Money.text=='1/64' and b[1].coin.tex==E.noteTex,'drawn on the next tick')
+    assert(E.hooks[UPDATE] and E.hooks[AUTO] and E.hooks[TOGGLE],'the money and Easy Bulk Storage hooks put in on that tick')
+    call('Construct',w);run(100);run(600);assert(#E.created==14,'the other call and the passes find them made')
+    -- prepared: the next screen is drawn in its own call, in either order, nothing loaded
     for _,order in ipairs({{'Construct','Setup'},{'Setup','Construct'}}) do
-        load();E.record=record({CapturePower={true}},{true})
-        local w=window();E.notify(w)
-        assert(E.hooks[INVENTORY..':Construct'] and E.hooks[INVENTORY..':Setup'],'hooks put in at the creation notice')
-        E.hooks[INVENTORY..':'..order[1]]({get=function() return w end})
-        local b=boxes(w);assert(#b==14 and b[1].Text_Money.text=='1/64' and b[2].Text_Money.text=='1/155','boxes in the '..order[1]..' call')
-        assert(w.Canvas_StatusPoint.Slot.position.Y==248 and w.WBP_MainMenu_Money.Slot.size.X==290,'stats moved and money stretched in the same call')
-        E.hooks[INVENTORY..':'..order[2]]({get=function() return w end})
-        run(100);run(600)
-        assert(#boxes(w)==14 and #E.created==14 and w.Canvas_StatusPoint.Slot.position.Y==248,'the other call and the passes find them made')
-        assert(logged('Collection: built in')==1 and logged('ms, 0 ms after the window was made')==1,'one grid, timed from the notice')
+        local loads,imports=E.loads,#E.imports
+        local v=window();E.notify(v);call(order[1],v)
+        local c=boxes(v);assert(#c==14 and c[1].Text_Money.text=='1/64' and c[2].Text_Money.text=='1/155','boxes in the '..order[1]..' call')
+        for _,x in ipairs(c) do assert(x.coin.tex and x.coin.visibility~=1,'pictures in the same call') end
+        assert(v.Canvas_StatusPoint.Slot.position.Y==248 and v.WBP_MainMenu_Money.Slot.size.X==290,'stats moved and money stretched in the same call')
+        assert(waiting(0)==0,'nothing left for the next tick')
+        call(order[2],v);run(100);run(600)
+        assert(#boxes(v)==14 and E.loads==loads and #E.imports==imports,'the other call and the passes find them made')
     end
+    assert(logged("; in the game's own call")==2 and logged('; on a timer pass')==1,'the timing line says where')
+    -- pictures the engine let go since: the counts in the call, the pictures on the next tick
+    E.textures[picture(3)].alive=false;E.noteTex.alive=false
+    local u=window();E.notify(u);call('Setup',u)
+    local c=boxes(u);assert(#c==14 and c[1].Text_Money.text=='1/64','counts in the call')
+    assert(c[1].coin.visibility==1 and c[at(4)].coin.visibility==1,'the two pictures let go: not yet')
+    assert(waiting(0)==1,'their loading on the next tick');run(0)
+    assert(c[1].coin.tex==E.noteTex and E.noteTex.alive and c[1].coin.visibility==4,'notes picture put on the next tick')
+    assert(c[at(4)].coin.tex==E.textures[picture(3)] and c[at(4)].coin.visibility==4 and c[at(4)].coin.color,'effigy picture put, in its own colours')
+    assert(#E.created==14*4,'no second grid')
     -- the record not there yet at the screen's calls: the 100 ms pass draws it
-    load();local w=window();E.notify(w);E.hooks[INVENTORY..':Setup']({get=function() return w end})
-    assert(#boxes(w)==0,'no record: nothing yet')
-    E.record=record({},{});run(100);assert(#boxes(w)==14,'drawn on the 100 ms pass')
+    load();local x=window();E.notify(x);run(100);E.record=nil
+    local y=window();E.notify(y);call('Setup',y);assert(#boxes(y)==0,'no record: nothing yet')
+    E.record=record({},{});run(100);assert(#boxes(y)==14,'drawn on the 100 ms pass')
     -- a screen whose notice was not seen (made before the mod loaded): its own call draws it all the same
-    load();E.record=record({},{})
-    E.notify(window());local u=window();E.hooks[INVENTORY..':Setup']({get=function() return u end})
-    assert(#boxes(u)==14,'any screen of the class')
+    local z=window();call('Setup',z);assert(#boxes(z)==14,'any screen of the class')
 end
 
 realprint=nil

@@ -87,7 +87,14 @@ local costs -- kind -> rank -> effigies that rank asks at the statue, read once 
 -- game, 350 ms for the thirteen at each opening (measured 2026-12-02). Forgotten when a map loads, since a handle from
 -- another world can pass IsValid (JEU.md).
 local pictures = {}
+local missing = {} -- effigy pictures the game would not give: path -> true, not asked again until a map loads
+local note -- the notes' picture: its texture, false when absent or refused, nil when not imported yet
 local operation
+-- Nothing is loaded, imported or hooked while a hook of the game's own call runs (inHook): PK's game froze at the first
+-- opening of the inventory on 10 Dec 2026, the game thread at 100 % in the inventory's Setup, the hook's drawing
+-- stopped after its RegisterHook calls and before its first LoadAsset was done (UE4SS.log). The timer passes prepare
+-- (prepare) what the hook then only uses; a picture the engine let go in between is put on the next tick (dress).
+local inHook = false
 local said = {} -- log lines already written once
 local loads = 0 -- effigy pictures the engine had let go and that were loaded again, for the timing line
 local clock = os.clock -- wall time in seconds in the game's runtime, for the timing line
@@ -113,18 +120,20 @@ end
 -- ones kept (PalPlayerRecordData:GetRelicPossessNumByType) plus the ones spent at the statue, which are what the
 -- kind's current rank cost (PalCharacterStatusOperation:GetCurrentStatusRankByRelicTypeForLocalPlayer, and each
 -- rank's RequiredRelicNum in DT_PlayerStatusRankMasterDataTable). Also the parts, for the log.
+local unread -- why the rank table could not be read, when it could not
+local function readCosts()
+    local ranks = asset(RANKS)
+    assert(ranks, "Unavailable: " .. RANKS)
+    local read = {}
+    ranks:ForEachRow(function(_, row)
+        local k = row.RelicType
+        read[k] = read[k] or {}
+        read[k][row.Rank] = row.RequiredRelicNum
+    end)
+    costs = read
+end
 local function obtained(context, record, kind)
-    if not costs then
-        local ranks = asset(RANKS)
-        assert(ranks, "Unavailable: " .. RANKS)
-        local read = {}
-        ranks:ForEachRow(function(_, row)
-            local k = row.RelicType
-            read[k] = read[k] or {}
-            read[k][row.Rank] = row.RequiredRelicNum
-        end)
-        costs = read
-    end
+    assert(costs, unread or "the rank table is not read yet")
     local kept = record:GetRelicPossessNumByType(kind)
     operation = valid(operation) and operation or StaticFindObject(OPERATION)
     local rank = operation:GetCurrentStatusRankByRelicTypeForLocalPlayer(context, kind)
@@ -204,16 +213,21 @@ local function effigyPicture(name)
     local path = PICTURES .. name .. "." .. name
     local tex = pictures[path]
     if valid(tex) then return tex end
+    if inHook or missing[path] then return end
     loads = loads + 1
     tex = LoadAsset(path)
     pictures[path] = valid(tex) and tex or nil
     if valid(tex) then return tex end
+    missing[path] = true
     once("Collection: picture not found, its box shows the count alone: " .. path)
 end
 
 -- The notes' picture, from the mod's folder (.../Palished/Icons), found from this script's own path; imported again
--- for each window, for the same reason. nil when absent or refused.
+-- once the engine let it go. nil when absent or refused.
 local function notePicture(context)
+    if valid(note) then return note end
+    if inHook or note == false then return end
+    note = false
     local source = debug.getinfo(1, "S").source:gsub("^@", "")
     local root, sep = source:match("^(.*)([/\\])[Ss]cripts[/\\][^/\\]+$")
     local file = root and root .. sep .. "Icons" .. sep .. "collection-note.png"
@@ -225,7 +239,7 @@ local function notePicture(context)
     f:close()
     local lib = StaticFindObject(RENDERING)
     local tex = valid(lib) and lib:ImportFileAsTexture2D(context, file)
-    if valid(tex) then return tex end
+    if valid(tex) then note = tex; return tex end
     once("Collection: the engine refused " .. file)
 end
 
@@ -239,13 +253,14 @@ end
 
 -- One box: column and line counted from the grid's top left, `span` columns wide. `white` shows the picture in its
 -- own colours instead of the coin's blue.
-local function box(window, money, lines, column, line, span, tex, white, shown)
+local NOTE = {} -- a box's picture is the notes' one
+local function box(window, money, lines, column, line, span, tex, white, shown, picture)
     local copy = widgets:Create(window, money:GetClass(), utility:GetLocalPlayerController(window))
     assert(valid(copy) and valid(copy.Text_Money), "Could not create a collection box")
     local inner = copy.Text_Money:GetParent()
     local coin = valid(inner) and child(inner, "IconMoney")
     assert(coin, "No coin in the money row")
-    local r = {widget=copy, shown=shown}
+    local r = {widget=copy, shown=shown, coin=coin, picture=picture, white=white, dressed=tex ~= nil or picture == nil}
     current[#current + 1] = r
     local place, slot = money.Slot, money:GetParent():AddChildToCanvas(copy)
     local at, size, align = place:GetPosition(), place:GetSize(), place:GetAlignment()
@@ -288,6 +303,7 @@ local function cycle(window, r, coin, items)
         r.shown = it.text
         text:SetText(FText(it.text))
         local tex = effigyPicture(it.picture)
+        r.picture, r.dressed = it.picture, tex ~= nil
         if not tex then coin:SetVisibility(COLLAPSED); return end
         coin:SetBrushFromTexture(tex, false)
         coin:SetColorAndOpacity(WHITE)
@@ -362,6 +378,53 @@ local function above(window, money)
     end
 end
 
+-- The pictures a box drawn in the game's own call could not have (the engine had let them go): put on the next tick.
+local function dress(window)
+    for _, r in ipairs(current) do
+        if not r.dressed and valid(r.coin) then
+            local tex
+            if r.picture == NOTE then tex = notePicture(window) else tex = effigyPicture(r.picture) end
+            r.dressed = true
+            if tex then
+                r.coin:SetBrushFromTexture(tex, false)
+                if r.white then r.coin:SetColorAndOpacity(WHITE) end
+                r.coin:SetVisibility(SELF)
+            end
+        end
+    end
+end
+local function undressed()
+    for _, r in ipairs(current) do if not r.dressed then return true end end
+    return false
+end
+
+-- What the boxes need beyond the screen itself, made ready from the timer passes only (see inHook): the money row's
+-- and Easy Bulk Storage's hooks (the money class is loaded with the inventory's), the rank table, the pictures.
+local written = {}
+local spent = 0 -- the last preparing's time, for the timing line
+local function prepare(window)
+    local mode = settings.collectionCount
+    if failure or (mode ~= "all" and mode ~= "compact") then return end
+    for _, path in ipairs(WRITES) do written[path] = written[path] or pcall(RegisterHook, path, after) end
+    hooked = written[WRITES[1]] and written[WRITES[2]] or false
+    toggled = toggled or pcall(RegisterHook, TOGGLE, follow)
+    if costs == nil and not unread then
+        local ok, err = pcall(readCosts)
+        if not ok then unread = tostring(err) end
+    end
+    if valid(window) then notePicture(window) end
+    for _, e in ipairs(EFFIGIES) do effigyPicture(e[2]) end
+    effigyPicture(MIMOG[2])
+end
+local function timedPrepare(window)
+    local t = clock()
+    loads = 0
+    prepare(window)
+    spent = clock() - t
+end
+-- Whether a hook can draw now: the hooks and the rank table are there (a picture can follow on the next tick).
+local function prepared() return hooked and toggled and (costs ~= nil or unread ~= nil) end
+
 local function show(window, since)
     if failure or not valid(window) or window:HasAnyFlags(0x30) then return end -- not a class default or archetype
     local mode = settings.collectionCount
@@ -376,7 +439,10 @@ local function show(window, since)
     -- already done for this window (the 600 ms pass after the 100 ms one)
     local canvas = money:GetParent()
     if current.window == window:GetAddress() and valid(current[1] and current[1].widget)
-        and current[1].widget:GetParent():GetAddress() == canvas:GetAddress() then return end
+        and current[1].widget:GetParent():GetAddress() == canvas:GetAddress() then
+        if not inHook then dress(window) end
+        return
+    end
     local t0 = clock()
     local least = 0
     pcall(function() least = utility:GetOptionSubsystem(window):GetUISettings().MinFontSize end)
@@ -388,14 +454,6 @@ local function show(window, since)
         once("Collection: the stats box is not where this build of the game puts it; no room, nothing shown")
         return
     end
-    if not hooked and valid(StaticFindObject(WRITES[1])) and valid(StaticFindObject(WRITES[2])) then
-        for _, path in ipairs(WRITES) do RegisterHook(path, after) end
-        hooked = true
-    end
-    if not toggled and valid(StaticFindObject(TOGGLE)) then
-        RegisterHook(TOGGLE, follow)
-        toggled = true
-    end
     current = {window=window:GetAddress()}
     local sum, world, kinds = 0, 0, {}
     for i, e in ipairs(EFFIGIES) do
@@ -403,16 +461,15 @@ local function show(window, since)
         kinds[#kinds + 1] = e[1] .. " " .. effigies[i] .. "/" .. e[3]
     end
     local tr = clock()
-    loads = 0
-    local note, found = notePicture(window), {}
+    local notePic, found = notePicture(window), {}
     local t2 = clock()
     for i, e in ipairs(EFFIGIES) do found[i] = effigyPicture(e[2]) end
     local mimogPicture = effigyPicture(MIMOG[2])
     local t3 = clock()
     local lines = LINES[mode]
     -- top line: the notes, then Lifmunk over the two other thirds
-    box(window, money, lines, 0, 0, 1, note, false, notes .. "/" .. NOTES)
-    box(window, money, lines, 1, 0, COLUMNS - 1, found[1], true, effigies[1] .. "/" .. EFFIGIES[1][3])
+    box(window, money, lines, 0, 0, 1, notePic, false, notes .. "/" .. NOTES, NOTE)
+    box(window, money, lines, 1, 0, COLUMNS - 1, found[1], true, effigies[1] .. "/" .. EFFIGIES[1][3], EFFIGIES[1][2])
     -- Mimog, then the other kinds in the game's order
     local items = {{picture=MIMOG[2], text=mimog and tostring(mimog) or "?"}}
     for i = 2, #EFFIGIES do items[#items + 1] = {picture=EFFIGIES[i][2], text=effigies[i] .. "/" .. EFFIGIES[i][3]} end
@@ -423,7 +480,8 @@ local function show(window, since)
         local pictureOf = {[MIMOG[2]] = mimogPicture}
         for i = 2, #EFFIGIES do pictureOf[EFFIGIES[i][2]] = found[i] end
         for n, it in ipairs(items) do
-            box(window, money, lines, (n - 1) % COLUMNS, 1 + (n - 1) // COLUMNS, 1, pictureOf[it.picture], true, it.text)
+            box(window, money, lines, (n - 1) % COLUMNS, 1 + (n - 1) // COLUMNS, 1, pictureOf[it.picture], true, it.text,
+                it.picture)
         end
     end
     above(window, money)
@@ -433,13 +491,18 @@ local function show(window, since)
     if detail then log("Collection: " .. detail) end
     log("Collection: built in " .. ms(t4 - t0) .. " ms, " .. ms(t0 - since) .. " ms after the window was made"
         .. " (record " .. ms(t1 - t0) .. ", room " .. ms(tr - t1) .. ", notes picture " .. ms(t2 - tr)
-        .. ", effigy pictures " .. ms(t3 - t2) .. " with " .. loads .. " loaded again, boxes " .. ms(t4 - t3) .. ")")
+        .. ", effigy pictures " .. ms(t3 - t2) .. ", boxes " .. ms(t4 - t3) .. ")"
+        .. (inHook and "; in the game's own call" or "; on a timer pass, after preparing " .. ms(spent) .. " ms with "
+            .. loads .. " pictures loaded again"))
 end
 
 return function(timer, shared)
     later, settings = timer, shared or {collectionCount = "all"}
     local function guarded(window, since)
-        local ok, err = pcall(show, window, since)
+        local ok, err = pcall(function()
+            if not inHook then timedPrepare(window) end
+            show(window, since)
+        end)
         if not ok and failure ~= tostring(err) then
             failure = tostring(err)
             log("ERROR collection count, off until the game restarts: " .. failure)
@@ -454,7 +517,15 @@ return function(timer, shared)
     local function opened(context)
         local window = context:get()
         if not valid(window) then return end
-        guarded(window, born[window:GetAddress()] or clock())
+        local since = born[window:GetAddress()] or clock()
+        if not prepared() then -- not ready yet (no timer pass since the game started): the next tick, outside the call
+            later(0, function() guarded(window, since) end)
+            return
+        end
+        inHook = true
+        guarded(window, since)
+        inHook = false
+        if undressed() then later(0, function() guarded(window, since) end) end
     end
     local function installHooks()
         -- Blueprint functions exist only after their package has loaded.
@@ -467,7 +538,8 @@ return function(timer, shared)
         end
     end
     RegisterLoadMapPreHook(function()
-        pictures, current, operation, born = {}, {}, nil, {} -- handles of the world being left (JEU.md); stops the compact box
+        -- handles of the world being left (JEU.md); stops the compact box
+        pictures, missing, note, current, operation, born = {}, {}, nil, {}, nil, {}
     end)
     NotifyOnNewObject(INVENTORY, function(window)
         -- The class exists once its first screen does: the hooks go in now, before that screen's first call.

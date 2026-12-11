@@ -259,7 +259,7 @@ local function load(o)
             ["/Script/UMG.Image"] = "Image", ["/Script/UMG.Spacer"] = "Spacer"}
         if kinds[path] then return {kind = kinds[path], IsValid = function() return true end} end
         if path:find("DT_UI_Common_Text_Common", 1, true) then
-            if missing.table then return nil end
+            if missing.table or (o.lateTable and not o.loaded) then return nil end
             return {IsValid = function() return true end, FindRow = function(_, name)
                 -- the loader reads a Lua string here; anything else crashed PK's game (no Lua error to catch)
                 if type(name) ~= "string" then fatal[#fatal + 1] = "FindRow given a " .. type(name); return nil end
@@ -272,7 +272,11 @@ local function load(o)
         if missing[path] then return nil end
         if path == CLICKED or path == CHANGED or path == EQUIP or path == LIST .. ":Setup" or path == INVENTORY .. ":Setup" then return {IsValid = function() return true end} end
     end
-    function LoadAsset(path) return nil end
+    function LoadAsset(path)
+        assert(not o.inHook, "nothing loaded inside the game's call: " .. path)
+        if o.lateTable and path:find("DT_UI_Common_Text_Common", 1, true) then o.loaded = true; return StaticFindObject(path) end
+        return nil
+    end
     function StaticConstructObject(class, outer, name)
         assert(outer:IsValid() and name.s, "outer and name")
         local o2 = new(class.kind, name.s, {})
@@ -504,6 +508,15 @@ do
     check(title.text.text == "Ammo" and logged("Ammo slot: title from fallback 'Ammo'") == 1, "fallback title")
     M = load({missing = {table = true}}); w = screen(); open(M, w)
     check(ammoBox(w).children[1].children[2].text.text == "Ammo", "fallback without the table")
+    -- the table not in memory at the screen's own Setup: nothing loaded in that call (PK, 2026-12-10: the game froze
+    -- on a load inside a Setup), "Ammo" there and not kept; the table loaded at a later build, the game's word then
+    local o = {lateTable = true, texts = {COMMON_ITEMTYPE_A_Ammo = "Munitions"}}
+    M = load(o); w = screen(); notify(w)
+    o.inHook = true; hooks[INVENTORY .. ":Setup"]({get = function() return w end}); o.inHook = false
+    check(ammoBox(w) and ammoBox(w).children[1].children[2].text.text == "Ammo" and not o.loaded, "Ammo in the call, nothing loaded")
+    check(logged("Ammo slot: title from") == 0 and logged("ERROR") == 0, "not kept, no error")
+    local v = screen(); open(M, v)
+    check(o.loaded and ammoBox(v).children[1].children[2].text.text == "Munitions", "the game's word at a later screen")
 end
 
 -- 10b. afterBuild: called once per section made, never for a section that exists

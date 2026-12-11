@@ -144,13 +144,18 @@ local function picture(kind, context)
     return tex
 end
 local box
+-- Inside the game's own call (a marker's SetupTexture or Setup) no asset is loaded: PK's game froze on 10 Dec 2026 with
+-- a load inside the inventory's Setup (collection_count.lua). The crate's own picture is a file the engine imports,
+-- which a SetupTexture did in PK's game that day; the game's box, its stand-in, waits for the marker's next pass.
+local inHook = false
 local function texture(kind, context)
     local tex = picture(kind, context)
     if tex or kind ~= "crate" then return tex end
     if not valid(box) then
         box = StaticFindObject(BOX)
-        if not valid(box) then box = LoadAsset(BOX) end
+        if not valid(box) and not inHook then box = LoadAsset(BOX) end
     end
+    if inHook and not valid(box) then return nil end
     assert(valid(box), "Box texture unavailable: " .. BOX)
     return box
 end
@@ -189,6 +194,7 @@ local fresh = {}
 local hooked = {}
 local function setUp(how)
     return function(context)
+        inHook = true
         local ok, err = pcall(function()
             local icon = context:get()
             local key = icon:GetAddress()
@@ -207,6 +213,7 @@ local function setUp(how)
                 end
             end
         end)
+        inHook = false
         if not ok then log("ERROR supply marker: " .. tostring(err)) end
     end
 end

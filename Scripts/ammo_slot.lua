@@ -87,13 +87,21 @@ local function commonSlot(window, index)
     if valid(slot) then return slot end
 end
 
--- The title: the game's own word for ammo from its text table; "Ammo" when it cannot be read. Said once.
+-- The screen's own Setup is running (its hook builds the section): nothing is loaded then. PK's game froze on 10 Dec
+-- 2026 with a load inside the inventory's Setup (collection_count.lua).
+local inHook = false
+
+-- The title: the game's own word for ammo from its text table; "Ammo" when it cannot be read. Said once. Inside the
+-- game's call with the table not in memory: "Ammo" for that screen, not kept, the table loaded at a later one.
 local function title()
     if caption then return caption.text end
-    local text, source
+    local text, source, away
     local ok, err = pcall(function()
         local table_ = StaticFindObject(TEXTS)
-        if not valid(table_) then table_ = LoadAsset(TEXTS) end
+        if not valid(table_) then
+            if inHook then away = true; return end
+            table_ = LoadAsset(TEXTS)
+        end
         -- FindRow takes a Lua string on this loader (as Reprisal calls it): given an FName it reads a null string
         -- and the game crashes, out of reach of pcall (PK's game, 6 Dec 2026, crash-1 of .local/ammo-slot-20261206).
         local row = valid(table_) and table_:FindRow(KEY)
@@ -101,6 +109,7 @@ local function title()
         local word = found and found:ToString()
         if type(word) == "string" and word ~= "" then text, source = FText(word), "the game's text " .. KEY .. " = '" .. word .. "'" end
     end)
+    if away then return FText("Ammo") end
     if not text then
         text = FText("Ammo")
         source = "fallback 'Ammo' (" .. (ok and KEY .. " not found in " .. TEXTS or tostring(err)) .. ")"
@@ -478,7 +487,9 @@ local function installHooks(screen, only)
     end)
     hook(INVENTORY .. ":Setup", function(context) -- the screen binds its slots and builds its list at each opening
         local window = context:get()
-        M.build(window)
+        inHook = true
+        M.build(window) -- guarded: never leaves inHook set
+        inHook = false
         later(100, function() M.build(window) end)
         later(600, function() M.build(window) end)
     end)

@@ -145,6 +145,7 @@ local function load(opts)
         assert(found[path],'unexpected find '..path);E.finds=(E.finds or 0)+1;return found[path] end
     E.found=found
     LoadAsset=function(path) -- the one in memory; the skull can be loaded again once collected (E.reload: the new texture)
+        assert(not E.inHook,'nothing loaded inside the game\'s call: '..path)
         E.gets=(E.gets or 0)+1
         if path==SKULL and E.reload then local t=E.reload;E.reload=nil;E.skull=t;found[SKULL]=t;E.loads=(E.loads or 0)+1;return t end
         assert(path:find('^/Game/'),'LoadAsset for game assets only: '..path)
@@ -161,6 +162,7 @@ local function load(opts)
     -- the loader looks the function up itself, and refuses one whose package is not loaded (E.unloaded)
     E.hooks={};E.registers=0
     RegisterHook=function(path,fn) E.registers=E.registers+1
+        assert(not E.inHook,'no hook put in inside the game\'s call')
         if E.unloaded then error('no UFunction with the specified name was found') end
         assert(path==COMPASS..':Setup' and not E.hooks[path],'one hook, on the compass\'s Setup');E.hooks[path]=fn end
     local later=function(ms,fn) E.jobs[#E.jobs+1]={t=E.now+ms,fn=fn,seq=#E.jobs} end
@@ -306,22 +308,24 @@ do
     assert(logged('Compass: randomizer not readable, the usual boss is shown')==1 and E.asks==2,'said once, asked per icon')
 end
 
--- 8. in the frame the compass sets itself up (PK, 2026-12-10: "load up" against the vanilla's instant): the hook goes
---    in at the compass's creation notice; its Setup puts the icons in the CustomMarkerMap, with no timer run, before
---    the compass's own first GetVisibleIcons, a second later; the 1 s pass then finds it adopted
+-- 8. as the compass sets itself up (PK, 2026-12-10: "load up" against the vanilla's instant): the hook goes in at the
+--    compass's creation notice; its Setup has the icons made on the next tick, nothing loaded inside the game's call
+--    (PK, 2026-12-10: the game froze on a load inside the inventory's Setup), so they are in the CustomMarkerMap
+--    before the compass's own first GetVisibleIcons, a second later; the 1 s pass then finds it adopted
 do
     load();E.unloaded=true;walk(0);advance(1000)
     assert(not E.hooks[COMPASS..':Setup'],'not loaded at the load pass: no hook yet')
     E.unloaded=nil;local c=compass();E.notify[COMPASS](c)
     assert(E.hooks[COMPASS..':Setup'],'hook put in at the creation notice')
-    E.hooks[COMPASS..':Setup']({get=function() return c end})
-    assert(#holders(c)==1 and count(c.CustomMarkerMap.entries)==1 and E.now==1000,'icon in the compass\'s map in its Setup')
+    E.inHook=true;E.hooks[COMPASS..':Setup']({get=function() return c end});E.inHook=false
+    assert(#holders(c)==0,'nothing made inside the game\'s call')
+    advance(0);assert(#holders(c)==1 and count(c.CustomMarkerMap.entries)==1 and E.now==1000,'icon in the compass\'s map on the next tick')
     local made=E.creates;advance(1500)
     assert(#holders(c)==1 and E.creates==made and logged('Compass: boss icon made for field_A_BOSS')==1,'the 1 s pass finds it adopted')
     local registers=E.registers;local d=compass();E.notify[COMPASS](d);advance(1500)
     assert(E.registers==registers,'hooked once')
     -- the hook asked about the class default: left alone
-    E.hooks[COMPASS..':Setup']({get=function() return compass(0x10) end});assert(logged('ERROR')==0,'class default left alone')
+    E.hooks[COMPASS..':Setup']({get=function() return compass(0x10) end});advance(0);assert(logged('ERROR')==0,'class default left alone')
 end
 
 print=realprint

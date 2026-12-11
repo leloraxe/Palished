@@ -116,7 +116,8 @@ local function load(opts)
         if opts.nobox then return nil end
         return E.box
     end
-    LoadAsset=function(path) assert(path==BOXPATH);E.loads=E.loads+1;return nil end
+    LoadAsset=function(path) assert(path==BOXPATH);assert(not E.inHook,'nothing loaded inside the game\'s call')
+        E.loads=E.loads+1;if opts.loadbox then return E.box end return nil end
     local later=function(ms,fn)
         assert(math.type(ms)=='integer' and ms>=0)
         E.jobs[#E.jobs+1]={t=E.now+ms,fn=fn,seq=#E.jobs}
@@ -438,6 +439,13 @@ do
     local late=marker(guid(7,0,0,0));announce(ICON,late);E.hooks[COMPASS_SETUP]({get=function() return late end})
     assert(isGame(late) and loggedLike("Compass: a supply marker's place could not be read at its setup")==1,'said')
     late['Target Location']=at(30000,30000);advance(200);assert(isRock(late),'painted by the marker pass')
+    -- the crate's own picture refused and the game's box not in memory, inside the game's call: nothing loaded there,
+    -- the box loaded and painted by the marker's next pass (PK, 2026-12-10: the game froze on a load in a Setup)
+    load({refuse=true,nobox=true,loadbox=true});announce(MODEL,obj({LocationId=guid(9,9,9,9)}))
+    local held=marker(guid(9,9,9,9));announce(ICON,held)
+    E.inHook=true;E.hooks[COMPASS_SETUP]({get=function() return held end});E.inHook=false
+    assert(isGame(held) and E.loads==0 and loggedLike('ERROR')==0,'not painted in the call, nothing loaded, no error')
+    advance(200);assert(held.Image_Icon.Brush.ResourceObject==E.box and E.loads==1,'the box on the next pass')
     -- the hooked functions not loaded at the first notice: hooked at a later one
     load();E.unloaded=true;local m1=marker(guid(8,0,0,0));announce(ICON,m1);assert(not E.hooks[COMPASS_SETUP],'refused')
     E.unloaded=nil;announce(ICON,marker(guid(8,1,0,0)));assert(E.hooks[COMPASS_SETUP],'hooked at the next notice')
