@@ -6,6 +6,7 @@
 -- Writing changes only the values of the lines it knows, keeping every comment where it was; a line missing from the
 -- file is added before the closing brace; a missing file is written whole. The new text goes to config.lua.new first,
 -- then takes config.lua's place.
+local Palished = require("palished")
 local M = {}
 -- the Palished tab's rows
 M.NAMES = {"repairKeys", "holdRepair", "durabilityBar", "unarmedTile", "equipmentLayout", "ammoSlot", "hardwoodForWood",
@@ -18,9 +19,8 @@ local DISPLAY = {all = true, compact = true, off = true}
 
 -- The mod's folder, from this script's own path (.../Palished/Scripts/config_file.lua).
 function M.path()
-    local source = debug.getinfo(1, "S").source:gsub("^@", "")
-    local root, sep = source:match("^(.*)([/\\])[Ss]cripts[/\\][^/\\]+$")
-    return root and root .. sep .. "config.lua"
+    local file = Palished.modFile("config.lua") -- a tail call would hide this script from the folder's search
+    return file
 end
 
 function M.default(name) return name == "collectionCount" and "all" or true end

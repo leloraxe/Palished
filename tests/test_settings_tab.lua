@@ -5,6 +5,7 @@
 -- ends. Our panel and button go at the end of the page's and the tab bar's lists, at the same index, and the game's own
 -- switching shows and hides them. Values come from config.lua and go back to it when the game applies.
 local root=arg[1] or './'
+package.path=root..'Scripts/?.lua;'..package.path -- palished.lua, which config_file.lua and settings_tab.lua share
 local SRC=assert(io.open(root..'Scripts/settings_tab.lua')):read('a')
 local CONFIG=assert(io.open(root..'Scripts/config_file.lua')):read('a')
 local OPT='/Game/Pal/Blueprint/UI/UserInterface/MainMenu/Option/'

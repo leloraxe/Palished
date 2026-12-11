@@ -4,6 +4,7 @@
 -- know, adds a missing line before the closing brace, writes a whole file when there is none, and the result reads
 -- back as written with the shipped config.lua. A hand-edited line without its comma is changed in place, and the file still reads.
 local root=arg[1] or './'
+package.path=root..'Scripts/?.lua;'..package.path -- palished.lua, which config_file.lua shares
 local SRC=assert(io.open(root..'Scripts/config_file.lua')):read('a')
 local dir=os.tmpname();os.remove(dir);assert(os.execute('mkdir -p "'..dir..'/Scripts"'))
 local function module() return assert(load(SRC,'@'..dir..'/Scripts/config_file.lua'))() end
