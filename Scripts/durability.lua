@@ -1,6 +1,8 @@
 -- Read-only equipped-tool durability, inside the existing weapon HUD tile; its timer also drives unarmed.update.
 local helpers = require("UEHelpers")
 local unarmed = require("unarmed")
+local Palished = require("palished")
+local valid, live, same, log, Visibility = Palished.valid, Palished.live, Palished.same, Palished.log, Palished.Visibility
 local settings = require("settings") -- durabilityBar, unarmedTile
 local CLASS = "WBP_Ingame_PlayerGauge_Separated_C"
 local PATH = "/Game/Pal/Blueprint/UI/UserInterface/InGame/PlayerGauge/WBP_Ingame_PlayerGauge_Separated.WBP_Ingame_PlayerGauge_Separated_C"
@@ -9,13 +11,11 @@ local RED, BLUE = {R=1,G=0.12,B=0.08,A=1}, {R=0.35,G=0.85,B=1,A=1}
 -- shown is false while hidden, nil before the first write.
 local state = {hud=nil, bar=nil, text=nil, last=nil, ratio=nil, color=nil, shown=nil, error=nil}
 local system -- the Kismet system library lives as long as the game: UEHelpers is asked once, the first time it is needed
-local function valid(x) return x and x:IsValid() end
-local function log(s) print("[Palished] "..tostring(s).."\n") end
 -- Every way of hiding forgets what was written, so the next good tick writes it all again.
 local function hide()
     if state.shown~=false then
-        if valid(state.bar) then state.bar:SetVisibility(1) end
-        if valid(state.text) then state.text:SetVisibility(1) end
+        if valid(state.bar) then state.bar:SetVisibility(Visibility.Collapsed) end
+        if valid(state.text) then state.text:SetVisibility(Visibility.Collapsed) end
     end
     state.shown=false;state.ratio=nil;state.color=nil;state.last=nil
 end
@@ -27,10 +27,6 @@ local function remove()
 end
 -- The game's minimum font size (Settings, Common: 0, 12, 16 or 18) raises the percentage, up to 12 in this small tile
 -- (as the game's own texts stop at a size of their own); read when the widgets are made, at each HUD.
-local function least(hud)
-    local ok,size=pcall(function() return StaticFindObject("/Script/Pal.Default__PalUtility"):GetOptionSubsystem(hud):GetUISettings().MinFontSize end)
-    return ok and type(size)=="number" and size or 0
-end
 local function create(hud)
     remove()
     assert(valid(hud.WidgetTree) and valid(hud.Canvas_WeaponInfo),"HUD tree unavailable")
@@ -48,12 +44,12 @@ local function create(hud)
     bar:SetPercent(0)
     local ts=hud.Canvas_WeaponInfo:AddChildToCanvas(text)
     ts:SetAnchors(anchors);ts:SetAlignment({X=1,Y=1})
-    local font=math.min(math.max(9,least(hud)),12)
+    local font=math.min(math.max(9,Palished.minFontSize(hud)),12)
     ts:SetPosition({X=pos.X+size.X-2,Y=pos.Y+size.Y*0.5-7});ts:SetSize({X=46*font/9,Y=14*font/9});ts:SetZOrder(21)
     text:SetFont(hud.Text_WeaponName.Font)
     text.Font.Size=font;text.Font.FontMaterial=nil;text:SetFont(text.Font);text:SetJustification(2)
     text:SetShadowColorAndOpacity({R=0,G=0,B=0,A=1});text:SetShadowOffset({X=1,Y=1})
-    bar:SetVisibility(3);text:SetVisibility(3);state.shown=true
+    bar:SetVisibility(Visibility.HitTestInvisible);text:SetVisibility(Visibility.HitTestInvisible);state.shown=true
     log("Widgets created inside weapon tile")
 end
 local function update()
@@ -83,7 +79,7 @@ local function update()
         state.text:SetText(helpers.GetKismetTextLibrary():Conv_StringToText(tostring(percent).." %"))
         state.last=percent
     end
-    if not state.shown then state.shown=true;state.bar:SetVisibility(3);state.text:SetVisibility(3) end
+    if not state.shown then state.shown=true;state.bar:SetVisibility(Visibility.HitTestInvisible);state.text:SetVisibility(Visibility.HitTestInvisible) end
 end
 local function guarded()
     local ok,err=pcall(update)
@@ -93,9 +89,9 @@ local function guarded()
     end
 end
 local function adopt(hud)
-    if not valid(hud) or hud:HasAnyFlags(0x30) then return end
+    if not live(hud) then return end
     if not hud:GetFullName():find("/Engine/Transient.",1,true) then return end
-    if valid(state.hud) and state.hud:GetAddress()==hud:GetAddress() then return end
+    if same(state.hud,hud) then return end
     remove();state.hud=hud;state.error=nil;guarded()
 end
 -- The bar changes in the frame the game changes the tile (PK, 2026-12-10: Palished's parts "load up" where the vanilla
@@ -108,7 +104,7 @@ local hooked=false
 local function follow(context)
     local hud=context:get()
     if not valid(hud) then return end
-    if valid(state.hud) and state.hud:GetAddress()==hud:GetAddress() then guarded() else adopt(hud) end
+    if same(state.hud,hud) then guarded() else adopt(hud) end
 end
 local tries=0
 local function installHook()

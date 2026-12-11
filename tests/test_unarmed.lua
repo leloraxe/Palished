@@ -1,4 +1,5 @@
 local root=assert(arg[1],'pass mod root with trailing slash')
+package.path=root..'Scripts/?.lua;'..package.path -- palished.lua, which unarmed.lua shares
 local notify,jobs,scans,hook,found=nil,{},0,nil,nil
 local delays={}
 local function obj(id,t)

@@ -1,19 +1,19 @@
 -- Reuse the native unarmed selection's texture and localized name.
 -- An absent weapon alone is not evidence of being unarmed (spheres, riding,
 -- loading and special actions can also leave the weapon tile empty).
+local Palished=require("palished")
+local valid,live,same,Visibility=Palished.valid,Palished.live,Palished.same,Palished.Visibility
 local U = {}
 local path='/Game/Pal/Blueprint/UI/UserInterface/InGame/PlayerGauge/WBP_Ingame_WeaponChange.WBP_Ingame_WeaponChange_C'
 local menu,painted
 local hooked=false
-local function valid(o) return o and o:IsValid() end
-local function same(a,b) return valid(a) and valid(b) and a:GetAddress()==b:GetAddress() end
 function U.clear()
     if not painted then return end
     local hud=painted.hud
     if valid(hud) then
         -- Native weapon/riding updates may already have replaced our content.
         if same(hud.Icon_Weapon.Brush.ResourceObject,painted.texture) then
-            hud.Icon_Weapon:SetVisibility(1)
+            hud.Icon_Weapon:SetVisibility(Visibility.Collapsed)
         end
         if hud.Text_WeaponName:GetText():ToString()==painted.name then
             hud.Text_WeaponName:SetText(FText(''))
@@ -40,7 +40,7 @@ function U.update(hud)
     if painted and not same(painted.hud,hud) then U.clear() end
     if not same(hud.Icon_Weapon.Brush.ResourceObject,texture) or not hud.Icon_Weapon:IsVisible() then
         hud.Icon_Weapon:SetBrushFromTexture(texture,false) -- preserve the HUD's own icon size/tint
-        hud.Icon_Weapon:SetVisibility(3)
+        hud.Icon_Weapon:SetVisibility(Visibility.HitTestInvisible)
     end
     if hud.Text_WeaponName:GetText():ToString()~=name:ToString() then
         hud.Text_WeaponName:SetText(name)
@@ -49,8 +49,7 @@ function U.update(hud)
     return true
 end
 local function adopt(candidate)
-    if valid(candidate) and not candidate:HasAnyFlags(0x30)
-        and valid(candidate:GetOwningPlayer()) then menu=candidate end
+    if live(candidate) and valid(candidate:GetOwningPlayer()) then menu=candidate end
 end
 RegisterLoadMapPreHook(function() menu,painted=nil,nil end) -- handles of the world being left (JEU.md)
 -- U.changed: set by durability.lua, which draws the tile; called after the game's SelectWeapon, which has just picked
