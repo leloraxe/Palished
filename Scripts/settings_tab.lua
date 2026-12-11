@@ -91,14 +91,13 @@ local function effigies(p)
     e.image:SetVisibility(Visibility.SelfHitTestInvisible)
 end
 
+-- A row's value as the control holds it now: the choice's index, or ON/OFF.
+local function value(row)
+    if row.choices then return row.row.WBP_OptionSettings_ListContentLR.Current end
+    return row.row.WBP_OptionSettings_ListContentSwitch.CurrentIsOn == true
+end
 local function choice(row, values)
-    local key, r = row.key, row.row
-    if row.choices then
-        local i = r.WBP_OptionSettings_ListContentLR.Current
-        values[key] = Config.DISPLAYS[i + 1] or "all"
-    else
-        values[key] = r.WBP_OptionSettings_ListContentSwitch.CurrentIsOn == true
-    end
+    if row.choices then values[row.key] = Config.DISPLAYS[value(row) + 1] or "all" else values[row.key] = value(row) end
 end
 local function fill(p, values)
     p.filling = true
@@ -113,6 +112,7 @@ local function fill(p, values)
         end
     end
     p.filling = false
+    for _, row in ipairs(p.rows) do row.shown = value(row) end -- what the controls show now: a hover is not a change
     effigies(p)
 end
 
@@ -120,12 +120,19 @@ end
 -- with the name and version); then each part of the game: its title in the Common titles' style, its picture, its rows. False
 -- while the window or the Game Settings page it copies from is not built yet.
 local function build(owner)
-    if pages[owner:GetAddress()] then return true end
+    -- Not "the window's address is in pages, so done": a closed window's memory goes to a new one (PALISHED.md), and the game
+    -- can build its pages again, clearing the scroll list. The record counts only while its panel is the one the page holds.
+    local address = owner:GetAddress()
+    local old = pages[address]
     local box, created = ModsTab.section(owner, NAME, Palished.VERSION, NOTE)
     if not box then return false end -- the window's Game Settings page has not run its Construct yet
-    if not created then once("Palished section: already on this page, left as it is"); return true end
+    if not created then
+        if old and valid(old.box) and old.box:GetAddress() == box:GetAddress() then return true end
+        pages[address] = nil
+        once("Palished section: already on this page, left as it is")
+        return true
+    end
     local common = owner.GameSettings.VerticalBox_Common
-    local tree = owner.WidgetTree
     local widgets = StaticFindObject(WIDGETS)
     local pc = StaticFindObject(UTILITY):GetLocalPlayerController(owner)
     local p = {owner = owner, box = box, rows = {}, byKey = {}}
@@ -135,11 +142,11 @@ local function build(owner)
         ModsTab.title(owner, box, "PalishedSection" .. si, section[1])
         local holder = box -- where the section's rows go
         if section.picture then
-            local image = StaticConstructObject(StaticFindObject(IMAGE), tree, FName("PalishedPicture" .. si))
+            local image = ModsTab.make(owner, StaticFindObject(IMAGE), "PalishedPicture" .. si)
             assert(valid(image), "Could not make a Palished picture")
             if section.beside then -- rows on the left, filling the width; the picture on the right, at the top
-                local side = StaticConstructObject(StaticFindObject(HORIZONTAL), tree, FName("PalishedSide" .. si))
-                local rows = StaticConstructObject(StaticFindObject(VERTICAL), tree, FName("PalishedRows" .. si))
+                local side = ModsTab.make(owner, StaticFindObject(HORIZONTAL), "PalishedSide" .. si)
+                local rows = ModsTab.make(owner, StaticFindObject(VERTICAL), "PalishedRows" .. si)
                 assert(valid(side) and valid(rows), "Could not make a Palished section")
                 box:AddChildToVerticalBox(side)
                 side:AddChildToHorizontalBox(rows):SetSize({SizeRule = FILL, Value = 1})
@@ -202,6 +209,10 @@ local function changed(context)
                 for _, row in ipairs(p.rows) do
                     local c = valid(row.row) and (row.choices and row.row.WBP_OptionSettings_ListContentLR or row.row.WBP_OptionSettings_ListContentSwitch)
                     if valid(c) and c:GetAddress() == address then
+                        -- the hook fires on hover too (Pak of Two's options.lua notes it): only a value that moved is a change
+                        local now = value(row)
+                        if now == row.shown then return end
+                        row.shown = now
                         shared(function() ModsTab.changed(p.owner) end)
                         if row.choices then effigies(p) end
                         return
@@ -241,11 +252,12 @@ end
 
 -- RegisterHook looks the function up itself and throws when it is missing: one lookup of a /Game path (about 17 ms,
 -- JEU.md), not two. A try that fails leaves the loader a reference to the callback, hence a few tries only.
-local tries = {}
+local tries, attempts = {}, 0
 local function hook(path, fn)
     if hooked[path] then return true end
     if (tries[path] or 0) >= 6 then return false end
     tries[path] = (tries[path] or 0) + 1
+    attempts = attempts + 1
     hooked[path] = pcall(RegisterHook, path, fn) or nil
     return hooked[path] == true
 end
@@ -261,8 +273,11 @@ end
 function adopt(owner, again)
     if not live(owner) then return end
     shared(function() -- the shared menu does not depend on our panel being healthy
+        local before, started = attempts, os.clock()
         for _, h in ipairs(ModsTab.hooks()) do hook(h.path, h.fn) end
         hook(WINDOW .. ":ResetInnerSettingWidgets", reset)
+        -- the cost of each mod's copy of the shared hooks, measured on PK's first look (JEU.md guesses 17 ms for each lookup)
+        if attempts > before then log(string.format("Palished section: %d hook tries in %.0f ms of CPU time", attempts - before, (os.clock() - started) * 1000)) end
         ModsTab.window(owner)
     end)
     if failure then return end
@@ -279,6 +294,7 @@ return function(timer, shared, effigies)
     later, settings, onEffigies = timer, shared, effigies
     RegisterLoadMapPreHook(function() pages = {}; ModsTab.forget() end) -- handles of the world being left (JEU.md)
     NotifyOnNewObject(WINDOW, function(owner)
+        pages = {} -- one Settings window at a time: a record is of a window that is gone, its address may be this one's
         later(100, function() adopt(owner, true) end) -- after the window ran its Construct and made its pages
     end)
     log("Loaded: a Palished tab in the Mod Settings menu of Settings (left column, under Controls)")
