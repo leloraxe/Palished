@@ -5,6 +5,7 @@
 -- moves up and shortens, its Confirm/Cancel panel moves up as much, the money is stretched to the grid's width. The
 -- game's UpdateMoney gives our boxes their count back and never touches the real money row. One grid per window.
 local root=arg[1] or './'
+package.path=root..'Scripts/?.lua;'..package.path -- palished.lua, which the module shares
 local SRC=assert(io.open(root..'Scripts/collection_count.lua')):read('a')
 local INVENTORY='/Game/Pal/Blueprint/UI/UserInterface/MainMenu/InventoryEquipment/WBP_InventoryEquipment.WBP_InventoryEquipment_C'
 local MONEY='/Game/Pal/Blueprint/UI/UserInterface/MainMenu/WBP_MainMenu_Money.WBP_MainMenu_Money_C'

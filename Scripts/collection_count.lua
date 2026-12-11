@@ -18,6 +18,9 @@
 -- the stats' Confirm and Cancel buttons (shown while spending points) move up with it. The money is stretched to the
 -- grid's width. The boxes hide and show with the money (Easy Bulk Storage hides it). Writes its boxes, those places,
 -- the money's width, and the depth of the screen's two hover boxes (see above()); the money's own content is left as it is.
+local Palished = require("palished")
+local valid, live, child, Visibility = Palished.valid, Palished.live, Palished.child, Palished.Visibility
+local log, once = Palished.logger()
 local INVENTORY = "/Game/Pal/Blueprint/UI/UserInterface/MainMenu/InventoryEquipment/WBP_InventoryEquipment.WBP_InventoryEquipment_C"
 local MONEY = "/Game/Pal/Blueprint/UI/UserInterface/MainMenu/WBP_MainMenu_Money.WBP_MainMenu_Money_C"
 -- The money row writes the money in its text by two ways: UpdateMoney (when built), and its own auto-generated function
@@ -27,7 +30,6 @@ local WRITES = {MONEY .. ":UpdateMoney", MONEY .. ":WBP_MainMenu_Money_AutoGenFu
 local TOGGLE = INVENTORY .. ":ToggleQuickStackPanel"
 local UTILITY = "/Script/Pal.Default__PalUtility"
 local WIDGETS = "/Script/UMG.Default__WidgetBlueprintLibrary"
-local RENDERING = "/Script/Engine.Default__KismetRenderingLibrary"
 local OPERATION = "/Script/Pal.Default__PalCharacterStatusOperation"
 local RANKS = "/Game/Pal/DataTable/Player/DT_PlayerStatusRankMasterDataTable.DT_PlayerStatusRankMasterDataTable"
 local PICTURES = "/Game/Others/InventoryItemIcon/Texture/"
@@ -71,7 +73,6 @@ local STATS_TOP, STATS_HEIGHT, RAISE, SHRINK = 288, 380, 40, 40
 -- The Confirm and Cancel buttons sit under the last stat row, PANEL below it (CanvasPanel_62 in the stats' list):
 -- moved up as much as the box shrinks, Cancel keeps the place of Enhance Stats, as in the game.
 local PANEL = 40
-local COLLAPSED, SELF = 1, 4 -- ESlateVisibility: Collapsed, SelfHitTestInvisible
 local WHITE = {R=1, G=1, B=1, A=1}
 -- The compact box: each kind HOLD seconds, then FADE out and FADE in; the fade is looked at every TICK ms.
 local HOLD, FADE, TICK, AWAY = 3.0, 0.25, 50, 500
@@ -95,11 +96,9 @@ local operation
 -- stopped after its RegisterHook calls and before its first LoadAsset was done (UE4SS.log). The timer passes prepare
 -- (prepare) what the hook then only uses; a picture the engine let go in between is put on the next tick (dress).
 local inHook = false
-local said = {} -- log lines already written once
 local loads = 0 -- effigy pictures the engine had let go and that were loaded again, for the timing line
 local clock = os.clock -- wall time in seconds in the game's runtime, for the timing line
 local function ms(seconds) return math.floor(seconds * 1000 + 0.5) end
-local function valid(o) return o and o:IsValid() end
 -- A handle kept from an earlier moment is asked whether it is still its object (same class) before it is used: a
 -- destroyed screen's widgets can be given to other objects while IsValid still says yes (JEU.md; still of ammo_slot.lua).
 local function still(object, class)
@@ -107,8 +106,6 @@ local function still(object, class)
     local ok, now = pcall(function() return object:GetClass():GetAddress() end)
     return ok and now == class
 end
-local function log(s) print("[Palished] " .. tostring(s) .. "\n") end
-local function once(s) if not said[s] then said[s] = true; log(s) end end
 local function asset(path)
     local o = StaticFindObject(path)
     if not valid(o) then o = LoadAsset(path) end
@@ -235,27 +232,11 @@ local function notePicture(context)
     if valid(note) then return note end
     if inHook or note == false then return end
     note = false
-    local source = debug.getinfo(1, "S").source:gsub("^@", "")
-    local root, sep = source:match("^(.*)([/\\])[Ss]cripts[/\\][^/\\]+$")
-    local file = root and root .. sep .. "Icons" .. sep .. "collection-note.png"
-    local f = file and io.open(file, "rb")
-    if not f then
-        once("Collection: collection-note.png not found next to the scripts (" .. tostring(file) .. ")")
-        return
-    end
-    f:close()
-    local lib = StaticFindObject(RENDERING)
-    local tex = valid(lib) and lib:ImportFileAsTexture2D(context, file)
-    if valid(tex) then note = tex; return tex end
-    once("Collection: the engine refused " .. file)
-end
-
--- A child of a panel, by name (the coin and the Confirm/Cancel panel are not variables of their widget).
-local function child(panel, name)
-    for i = 0, panel:GetChildrenCount() - 1 do
-        local c = panel:GetChildAt(i)
-        if valid(c) and c:GetFName():ToString() == name then return c end
-    end
+    local file = Palished.modFile("Icons", "collection-note.png")
+    local tex, why = Palished.importPng(context, file)
+    if tex then note = tex; return tex end
+    once(why == "absent" and "Collection: collection-note.png not found next to the scripts (" .. tostring(file) .. ")"
+        or "Collection: the engine refused " .. file)
 end
 
 -- One box: column and line counted from the grid's top left, `span` columns wide. `white` shows the picture in its
@@ -288,7 +269,7 @@ local function box(window, money, lines, column, line, span, tex, white, shown, 
     text:SetText(FText(shown))
     coin.Slot:SetSize({X=ICON, Y=ICON})
     if not tex then
-        coin:SetVisibility(COLLAPSED)
+        coin:SetVisibility(Visibility.Collapsed)
         return r, coin
     end
     coin:SetBrushFromTexture(tex, false)
@@ -318,10 +299,10 @@ local function cycle(window, r, coin, items)
         text:SetText(FText(it.text))
         local tex = effigyPicture(it.picture)
         r.picture, r.dressed = it.picture, tex ~= nil
-        if not tex then coin:SetVisibility(COLLAPSED); return end
+        if not tex then coin:SetVisibility(Visibility.Collapsed); return end
         coin:SetBrushFromTexture(tex, false)
         coin:SetColorAndOpacity(WHITE)
-        coin:SetVisibility(SELF)
+        coin:SetVisibility(Visibility.SelfHitTestInvisible)
     end
     local function step() turn = turn % #items + 1; put() end
     local since, swapped, away = clock(), false, false
@@ -410,7 +391,7 @@ local function dress(window)
             if tex then
                 r.coin:SetBrushFromTexture(tex, false)
                 if r.white then r.coin:SetColorAndOpacity(WHITE) end
-                r.coin:SetVisibility(SELF)
+                r.coin:SetVisibility(Visibility.SelfHitTestInvisible)
             end
         end
     end
@@ -448,7 +429,7 @@ end
 local function prepared() return hooked and toggled and (costs ~= nil or unread ~= nil) end
 
 local function show(window, since)
-    if failure or not valid(window) or window:HasAnyFlags(0x30) then return end -- not a class default or archetype
+    if failure or not live(window) then return end
     local mode = settings.collectionCount
     if mode ~= "all" and mode ~= "compact" then -- "off": the inventory as the game makes it
         current = {} -- an earlier window's boxes let go, and its compact box's timer with them
@@ -466,9 +447,7 @@ local function show(window, since)
         return
     end
     local t0 = clock()
-    local least = 0
-    pcall(function() least = utility:GetOptionSubsystem(window):GetUISettings().MinFontSize end)
-    font = math.min(math.max(FONT, type(least) == "number" and least or 0), FONT_MOST)
+    font = math.min(math.max(FONT, Palished.minFontSize(window)), FONT_MOST)
     local effigies, notes, mimog, detail = counts(window)
     if not effigies then return end
     local t1 = clock()
