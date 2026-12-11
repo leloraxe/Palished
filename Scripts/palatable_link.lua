@@ -6,6 +6,7 @@
 -- "no Palatable here": the callers stay vanilla. The game state is found once per world and kept until a map loads
 -- (JEU.md: a handle kept from another world can pass IsValid).
 local Wire = require("palatable_wire")
+local Palished = require("palished")
 local ENGINE = "/Script/Engine.Default__GameplayStatics"
 local UTILITY = "/Script/Pal.Default__PalUtility"
 local SCENE = "/Script/Engine.SceneComponent"
@@ -16,8 +17,7 @@ local world -- what this module knows of the world being played; a new table at 
 local started = false
 local clock = function() return os.clock() end
 local function fresh() return {said = {}} end
-local function valid(o) return o and o:IsValid() end
-local function log(s) print("[Palished] " .. tostring(s) .. "\n") end
+local valid, log = Palished.valid, Palished.log
 local function once(s) if not world.said[s] then world.said[s] = true; log(s) end end
 
 -- Somewhere in the game for the engine calls to start from.
