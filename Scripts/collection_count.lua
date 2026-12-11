@@ -73,7 +73,7 @@ local STATS_TOP, STATS_HEIGHT, RAISE, SHRINK = 288, 380, 40, 40
 local PANEL = 40
 local COLLAPSED, SELF = 1, 4 -- ESlateVisibility: Collapsed, SelfHitTestInvisible
 local WHITE = {R=1, G=1, B=1, A=1}
--- The compact box: each kind HOLD seconds, then FADE out and FADE in; the fade is looked at every TICK.
+-- The compact box: each kind HOLD seconds, then FADE out and FADE in; the fade is looked at every TICK ms.
 local HOLD, FADE, TICK, AWAY = 3.0, 0.25, 50, 500
 local turn = 1 -- the kind the compact box shows, kept from one opening to the next
 local later -- the game-thread timer of main.lua
@@ -100,6 +100,13 @@ local loads = 0 -- effigy pictures the engine had let go and that were loaded ag
 local clock = os.clock -- wall time in seconds in the game's runtime, for the timing line
 local function ms(seconds) return math.floor(seconds * 1000 + 0.5) end
 local function valid(o) return o and o:IsValid() end
+-- A handle kept from an earlier moment is asked whether it is still its object (same class) before it is used: a
+-- destroyed screen's widgets can be given to other objects while IsValid still says yes (JEU.md; still of ammo_slot.lua).
+local function still(object, class)
+    if not (class and valid(object)) then return false end
+    local ok, now = pcall(function() return object:GetClass():GetAddress() end)
+    return ok and now == class
+end
 local function log(s) print("[Palished] " .. tostring(s) .. "\n") end
 local function once(s) if not said[s] then said[s] = true; log(s) end end
 local function asset(path)
@@ -290,12 +297,17 @@ local function box(window, money, lines, column, line, span, tex, white, shown, 
 end
 
 -- The compact box: shows items[turn] (picture name and count) and cross-fades to the next one every HOLD seconds.
--- Stops with its window, or when another window has the boxes; while it is not on screen (inventory closed, Easy Bulk
--- Storage open) it only looks every AWAY ms whether it is back. It takes no click (PK, 2026-12-05: a hook on the
--- game's UserWidget:OnMouseButtonDown never reached it in game, and the box changing by itself is enough).
+-- It sleeps through the hold (one timer) and looks every TICK ms only while it fades. Stops with its window: the
+-- game destroys the inventory at each closing and gives the memory of its widgets to other objects, so the window
+-- is asked whether it is still that screen (its class kept beside its handle), and visible, before anything else
+-- is touched; the next opening starts a new cycle. Stops too when another window has the boxes. While the box is
+-- not on screen (Easy Bulk Storage open) it only looks every AWAY ms whether it is back. It takes no click (PK,
+-- 2026-12-05: a hook on the game's UserWidget:OnMouseButtonDown never reached it in game, and the box changing by
+-- itself is enough).
 local function cycle(window, r, coin, items)
     local token = {}
     current.cycle = token
+    local class = window:GetClass():GetAddress()
     local text = r.widget.Text_Money
     local function paint(alpha) coin:SetRenderOpacity(alpha); text:SetRenderOpacity(alpha) end
     local function put()
@@ -311,28 +323,34 @@ local function cycle(window, r, coin, items)
     end
     local function step() turn = turn % #items + 1; put() end
     local since, swapped = clock(), false
-    local function tick()
-        if current.cycle ~= token or not valid(window) or not valid(r.widget) or not valid(coin) then return end
+    local tick
+    local function after(delay) later(delay, function() guard(tick) end) end
+    -- Until the fade starts, the time left in the hold (rounded up, so the first look lands at HOLD, not before).
+    local function sleep(t) return t < HOLD and math.max(TICK, math.ceil((HOLD - t) * 1000 - 0.001)) or TICK end
+    tick = function()
+        if current.cycle ~= token then return end
+        if not still(window, class) or not window:IsVisible() then current.cycle = nil; return end -- closed
+        if not valid(r.widget) or not valid(coin) then return end
         if not r.widget:IsVisible() then
             since, swapped = clock(), false
             paint(1)
-            later(AWAY, function() guard(tick) end)
+            after(AWAY)
             return
         end
         local t = clock() - since
         if t >= HOLD + 2 * FADE then
-            paint(1); since, swapped = clock(), false
+            paint(1); since, swapped, t = clock(), false, 0
         elseif t >= HOLD + FADE then
             if not swapped then step(); swapped = true end
             paint((t - HOLD - FADE) / FADE)
         elseif t >= HOLD then
             paint(1 - (t - HOLD) / FADE)
         end
-        later(TICK, function() guard(tick) end)
+        after(sleep(t))
     end
     if turn > #items then turn = 1 end
     put(); paint(1)
-    later(TICK, function() guard(tick) end)
+    after(sleep(0))
 end
 
 -- Makes the room, once per window: the stats box up and shorter, its Confirm/Cancel panel up as much, the money as

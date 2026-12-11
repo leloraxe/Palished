@@ -69,6 +69,7 @@ end
 local function window(opts)
     opts=opts or {}
     local w=obj({name='WBP_InventoryEquipment_C_1',flags=opts.flags})
+    function w:GetClass() return {GetAddress=function() return self.classAddress or 5000 end} end
     local root=canvas('CanvasPanel_0')
     w.WBP_MainMenu_Money=moneyRow('WBP_MainMenu_Money')
     root:AddChildToCanvas(w.WBP_MainMenu_Money)
@@ -400,26 +401,87 @@ do
     assert(c.Text_Money.text=='5' and c.coin.tex==E.textures[picture(12)] and c.coin.color.G==1 and c.coin.visibility==4,'Mimog first: 4 kept + 1 spent')
     assert(c.visibility==4 and not E.hooks[CLICK],'as the money, no click hook')
     assert(logged('Collection (compact): effigies 3/407')==1,'result line names the display')
-    -- held 3 s, then 0.25 s out, the next kind, 0.25 s in
-    E.t=2.9;run(50);assert(c.coin.opacity==1 and c.Text_Money.text=='5','still Mimog')
+    -- held 3 s, then 0.25 s out, the next kind, 0.25 s in: asleep through the hold, looking every 50 ms in the fade
+    assert(waiting(3000)==1 and waiting(50)==0,'one timer, asleep through the hold')
+    E.t=3.0;run(3000);assert(c.coin.opacity==1 and c.Text_Money.text=='5' and waiting(50)==1,'the fade starts at the end of the hold')
     E.t=3.1;run(50);assert(c.coin.opacity<1 and c.coin.opacity>0 and c.Text_Money.opacity==c.coin.opacity,'fading out')
     E.t=3.3;run(50);assert(c.Text_Money.text=='2/30' and c.coin.tex==E.textures[picture(1)] and c.coin.opacity<1,'the next kind, fading in')
     E.t=3.6;run(50);assert(c.coin.opacity==1 and c.Text_Money.text=='2/30','shown')
     -- the game writes the money in it: its current count comes back
     c.Text_Money.text='67118';E.hooks[AUTO]({get=function() return c end});assert(c.Text_Money.text=='2/30','current count back')
-    assert(waiting(50)==1,'one timer')
+    assert(waiting(3000)==1 and waiting(50)==0,'one timer, asleep through the next hold')
     -- Easy Bulk Storage hides it with the money and gives it back hit-testable
     w.WBP_MainMenu_Money.visibility=1;E.hooks[TOGGLE]({get=function() return w end});assert(c.visibility==1,'hidden')
-    run(50);assert(waiting(50)==0 and waiting(500)==1,'not on screen: looks every 500 ms')
+    run(3000);assert(waiting(3000)==0 and waiting(50)==0 and waiting(500)==1,'not on screen: looks every 500 ms')
     E.t=20;run(500);assert(c.Text_Money.text=='2/30' and c.coin.opacity==1,'no change while away')
     w.WBP_MainMenu_Money.visibility=4;E.hooks[TOGGLE]({get=function() return w end});assert(c.visibility==4 and b[1].visibility==4,'back, as the money')
-    run(500);assert(waiting(50)==1,'back on screen: every 50 ms again')
+    run(500);assert(waiting(3000)==1 and waiting(500)==0,'back on screen: a new hold, asleep through it')
     -- the next window starts where this one was; the old box's timer stops
-    local v=window();E.notify(v);run(100);run(50)
-    local d=boxes(v)[3];assert(d.Text_Money.text=='2/30','the same kind in the next window')
-    assert(waiting(50)==1,'the old timer stopped')
+    local v=window();E.notify(v);run(100);assert(waiting(3000)==2,'the old timer and the new one')
+    run(3000);local d=boxes(v)[3];assert(d.Text_Money.text=='2/30','the same kind in the next window')
+    assert(waiting(3000)==1,'the old timer stopped')
     -- the window let go: its timer stops
-    v.alive=false;run(50);assert(waiting(50)==0,'stops with its window')
+    v.alive=false;run(3000);assert(waiting(3000)==0,'stops with its window')
+end
+
+-- 12b. Compact: the timer calls over a whole cycle, and the fade alphas as a tick every 50 ms would paint them
+do
+    local shared={collectionCount='compact'}
+    load({settings=shared});E.record=record({CapturePower={true}},{true});E.kept={[12]=4};E.ranks={[12]=1}
+    local w=window();E.notify(w);run(100)
+    local c=boxes(w)[3]
+    local alphas={}
+    local paint=c.coin.SetRenderOpacity
+    c.coin.SetRenderOpacity=function(self,a) alphas[#alphas+1]=a;paint(self,a) end
+    -- the next timer of the box, run at its due time
+    local now=0 -- whole milliseconds, so the clock has no rounding drift
+    local function advance() for i,j in ipairs(E.jobs) do if j.ms~=600 then
+        table.remove(E.jobs,i);now=now+j.ms;E.t=now/1000;j.fn();return j.ms end end end
+    local calls,at,ms=0,{},nil
+    while true do ms=advance();calls=calls+1;at[calls]=E.t;if E.t>=3.5-1e-9 then break end end
+    -- the old loop looked every 50 ms: the same alphas where something changes (the fade, 3.0 to 3.5 s)
+    local function old(t) if t>=3.5 then return 1 elseif t>=3.25 then return (t-3.25)/0.25 elseif t>=3.0 then return 1-(t-3.0)/0.25 end end
+    assert(calls==11,'11 timer calls in one cycle, got '..calls)
+    assert(near(at[1],3.0) and near(at[2],3.05) and near(at[11],3.5),'one sleep through the hold, then every 50 ms')
+    for i=1,11 do assert(near(alphas[i],old(at[i])),('alpha at %.2f s: %s'):format(at[i],tostring(alphas[i]))) end
+    assert(c.coin.opacity==1 and waiting(3000)==1 and waiting(50)==0,'back to a hold, one sleep')
+    -- and the next cycle is the same
+    calls=0;for _=1,11 do advance();calls=calls+1 end
+    assert(near(E.t,7.0) and c.coin.opacity==1,'the second cycle ends 3.5 s after the first')
+end
+
+-- 12c. Compact: hidden and shown again inside the hold, and the window closed
+do
+    local shared={collectionCount='compact'}
+    load({settings=shared});E.record=record({CapturePower={true}},{true});E.kept={[12]=4};E.ranks={[12]=1}
+    local w=window();E.notify(w);run(100);run(600)
+    local c=boxes(w)[3]
+    -- hidden then shown inside the sleep: nothing more to do, no extra timer, the fade starts when it was due
+    c.visibility=1;E.t=1;c.visibility=4
+    assert(waiting(3000)==1 and #E.jobs==1,'still one timer')
+    E.t=3.0;run(3000);assert(waiting(50)==1 and c.coin.opacity==1,'the fade starts at the end of the hold')
+    -- the screen closes: the game destroys it, its widgets are the game's to give to others
+    local touched=0
+    for _,x in ipairs({c,c.coin,c.Text_Money}) do
+        for _,f in ipairs({'IsVisible','SetRenderOpacity','SetText','SetVisibility','SetBrushFromTexture'}) do
+            local g=x[f];x[f]=function(self,...) if w.closed then touched=touched+1 end return g(self,...) end
+        end
+    end
+    w.closed=true;w.away=true -- released: not visible, still valid
+    E.t=3.1;run(50)
+    assert(touched==0 and waiting(50)==0 and #E.jobs==0,'closed: no widget touched, no timer left')
+    -- the memory of the closed window handed to an object of another class: asked its class before anything else
+    load({settings=shared});E.record=record({CapturePower={true}},{true});E.kept={[12]=4};E.ranks={[12]=1}
+    local u=window();E.notify(u);run(100);run(600)
+    local d=boxes(u)[3]
+    function u:IsVisible() error('no IsVisible on this object') end
+    u.classAddress=9999
+    d.IsVisible=function() error('a widget of the closed screen was touched') end
+    E.t=3.0;run(3000)
+    assert(#E.jobs==0 and logged('ERROR collection count')==0,'another object in its place: stops, quietly')
+    -- the next opening starts a fresh cycle, from the kind it had reached
+    local n=window();E.notify(n);run(100);run(600)
+    assert(waiting(3000)==1 and boxes(n)[3].Text_Money.text,'a new opening, a new cycle')
 end
 
 -- 13. Off: the inventory as the game makes it; the display followed live from the shared settings
@@ -432,7 +494,7 @@ do
     assert(w.WBP_MainMenu_PalSkillInfo.Slot.z==0,'off: the hover box as the game has it')
     shared.collectionCount='all';local v=window();E.notify(v);run(100);assert(#boxes(v)==14,'all, at the next opening')
     shared.collectionCount='compact';local u=window();E.notify(u);run(100);assert(#boxes(u)==3,'compact, at the next opening')
-    shared.collectionCount='off';local q=window();E.notify(q);run(100);run(50);assert(#boxes(q)==0 and waiting(50)==0,'off again: nothing, and the compact timer gone')
+    shared.collectionCount='off';local q=window();E.notify(q);run(100);run(3000);assert(#boxes(q)==0 and waiting(3000)==0,'off again: nothing, and the compact timer gone')
 end
 
 -- 14. The game's minimum font size raises the counts up to 16, the count then nearer the right edge
