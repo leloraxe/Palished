@@ -3,6 +3,7 @@
 -- inventory (gap 16.98499; Accessory 406 -> 393.98999; Food 624 -> 611.98999;
 -- content bottom 585.98999; right gaps 16.4974975).
 local root=arg[1] or './'
+package.path=root..'Scripts/?.lua;'..package.path -- palished.lua, which the module shares
 local realprint=print
 local EPS=1e-6
 local H=1000 -- height of Canvas_EquipmentSlots

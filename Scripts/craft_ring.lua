@@ -5,6 +5,7 @@
 -- were apart, and finishes its turn before it starts the next item. It is never ahead of the game's own value.
 -- Only the ring's two display values are written; the work, the items and the count stay the game's.
 assert(type(CancelDelayedAction) == "function", "the craft ring needs a UE4SS loader with CancelDelayedAction")
+local Palished = require("palished")
 local CLASS = "WBP_PalCraftInfo_C"
 local PATH = "/Game/Pal/Blueprint/UI/UserInterface/InGame/CampInfo/WBP_PalCraftInfo." .. CLASS
 local HOOK = PATH .. ":SetWorkProgressRate"
@@ -21,7 +22,7 @@ local SAME = 0.0005 -- a ring this close to its first sample has nothing to glid
 local rings, count = {}, 0 -- the rings followed, by the address of their craft info
 local now, pace = 0, nil   -- steps counted while the loop runs; the last pace measured on any ring
 local running, handle, hooked, failure = false, nil, false, nil
-local function valid(object) return object and object:IsValid() end
+local valid, log = Palished.valid, Palished.log
 
 local function position(ring)
     local done = (now - ring.start) / ring.span
@@ -65,7 +66,7 @@ local function guard(fn)
         rings, count = {}, 0 -- every ring goes back to the game
         if failure ~= tostring(err) then
             failure = tostring(err)
-            print("[Palished] ERROR craft ring: " .. failure .. "\n")
+            log("ERROR craft ring: " .. failure)
         end
     end
 end
@@ -152,5 +153,5 @@ return function(later)
     end)
     -- A mod loaded in the middle of a game finds the function already there (one second after load: see main.lua).
     later(1000, hook)
-    print("[Palished] Loaded: smooth craft ring; follows the game's own progress and writes the ring only\n")
+    log("Loaded: smooth craft ring; follows the game's own progress and writes the ring only")
 end

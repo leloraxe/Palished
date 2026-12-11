@@ -2,7 +2,8 @@
 -- Keep each section's title, cases, dimensions and item-slot behavior intact.
 local CLASS = "WBP_InventoryEquipment_C"
 local PATH = "/Game/Pal/Blueprint/UI/UserInterface/MainMenu/InventoryEquipment/WBP_InventoryEquipment." .. CLASS
-local function valid(object) return object and object:IsValid() end
+local Palished = require("palished")
+local valid, live, log = Palished.valid, Palished.live, Palished.log
 
 local function groupOf(item)
     if not valid(item) then return end
@@ -89,7 +90,7 @@ end
 
 -- Returns true once both columns are placed; false while the right column cannot be measured yet.
 local function align(window, ammo)
-    if not valid(window) or window:HasAnyFlags(0x10) then return true end
+    if not live(window) then return true end
     -- The ammo section, when the server runs Palatable with it, is built first so that it takes part in the layout.
     local extra = ammo and ammo.build(window)
     local weapon = groupSlot(window, "WBP_ItemSlotButton_Weapon_00")
@@ -106,9 +107,9 @@ local function align(window, ammo)
     end
     local stacked, rightReady = stack(window, {weapon, accessory, food}, extra)
     if changed or stacked then
-        print(rightReady and (extra and "[Palished] Equipment columns aligned; ammo slot follows Food bottom.\n"
-            or "[Palished] Equipment columns aligned; Sphere Module follows Accessory bottom.\n")
-            or "[Palished] Left equipment column aligned.\n")
+        log(rightReady and (extra and "Equipment columns aligned; ammo slot follows Food bottom."
+            or "Equipment columns aligned; Sphere Module follows Accessory bottom.")
+            or "Left equipment column aligned.")
     end
     return rightReady
 end
@@ -126,7 +127,7 @@ local function opened(later, ammo)
     return function(context)
         local window = context:get()
         local ok, ready = pcall(align, window, ammo)
-        if not ok then print("[Palished] ERROR equipment layout: " .. tostring(ready) .. "\n") end
+        if not ok then log("ERROR equipment layout: " .. tostring(ready)) end
         if ok and not ready then later(0, function() align(window, ammo) end) end
     end
 end

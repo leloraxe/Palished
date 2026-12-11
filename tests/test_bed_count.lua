@@ -3,6 +3,7 @@
 -- (Insomnia) or whose species carries the Nocturnal flag (Dark Pals, the game's GetNocturnal) is left out. When the beds are enough for the Pals that sleep, the red goes and the warning line is hidden. A base without
 -- such a Pal is never written. The hook waits for the panel's class; each kind of Pal is logged once.
 local root=arg[1] or './'
+package.path=root..'Scripts/?.lua;'..package.path -- palished.lua, which the module shares
 local realprint=print
 local SRC=assert(io.open(root..'Scripts/bed_count.lua')):read('a')
 local PATH='/Game/Pal/Blueprint/UI/UserInterface/IngameMenu/Task/WBP_IngameMenu_Task_Simple.WBP_IngameMenu_Task_Simple_C'

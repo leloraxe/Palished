@@ -10,6 +10,8 @@
 -- with the Pals that sleep: it picks the text, the font material and the warning by the game's own rule, so no material
 -- is looked up here. It also writes the panel's Pals count, which is put back.
 -- Only when the base has a Pal that never sleeps.
+local Palished = require("palished")
+local valid, log = Palished.valid, Palished.log
 local PATH = "/Game/Pal/Blueprint/UI/UserInterface/IngameMenu/Task/WBP_IngameMenu_Task_Simple.WBP_IngameMenu_Task_Simple_C"
 local HOOK = PATH .. ":Set Pal Slots"
 local UTILITY = "/Script/Pal.Default__PalUtility"
@@ -18,8 +20,6 @@ local SET = "Set Camp Pal and Bed Num"
 local hooked, failure, last, database = false, nil, nil
 local told = {} -- character id -> true once its line is in the log
 local night = {} -- character id -> its species' Nocturnal flag
-local function valid(o) return o and o:IsValid() end
-local function log(s) print("[Palished] " .. tostring(s) .. "\n") end
 
 local function species(id, context)
     if night[id] == nil then

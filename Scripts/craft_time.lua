@@ -6,6 +6,7 @@
 assert(type(CancelDelayedAction) == "function", "the craft time needs a UE4SS loader with CancelDelayedAction")
 assert(type(os) == "table" and type(os.time) == "function", "the craft time needs os.time from the loader's Lua")
 local helpers = require("UEHelpers")
+local Palished = require("palished")
 local UI = "/Game/Pal/Blueprint/UI/"
 local INDICATOR = UI .. "CovertItemMenu/StatusIndicator/WBP_ConvertItemStatusIndicator.WBP_ConvertItemStatusIndicator_C"
 local INFO = UI .. "UserInterface/InGame/CampInfo/WBP_PalCraftInfo.WBP_PalCraftInfo_C"
@@ -31,7 +32,7 @@ local panels, count = {}, 0
 local running, handle, failure, told = false, nil, nil, false
 local hooked = {}
 
-local function valid(object) return object and object:IsValid() end
+local valid, log = Palished.valid, Palished.log
 
 -- Seconds left, as a few words: steps of 5 s under a minute, then 1, 5, 15 and 30 minutes, then the hour, each
 -- step a twelfth of the time or more. `unsure` is the share the measure may be wrong by: the words change only
@@ -162,7 +163,7 @@ local function guard(fn)
         panels, count = {}, 0 -- every panel goes back to the game
         if failure ~= tostring(err) then
             failure = tostring(err)
-            print("[Palished] ERROR craft time: " .. failure .. "\n")
+            log("ERROR craft time: " .. failure)
         end
     end
 end
@@ -268,8 +269,8 @@ local function measure(panel, model, work, t)
         told = true
         -- Said once, to compare the measure with what the game itself says: its fields, and its own prediction.
         local own = predicted(work)
-        print(("[Palished] Craft time: first pace measured, %.1f s per craft (the game's own fields say %s; "
-            .. "for the craft in progress the game predicts %s, the measure %.0f s)\n")
+        log(("Craft time: first pace measured, %.1f s per craft (the game's own fields say %s; "
+            .. "for the craft in progress the game predicts %s, the measure %.0f s)")
             :format(1 / panel.pace, each and ("%.1f s"):format(each) or "nothing",
                 own and ("%d s"):format(own) or "nothing", (1 - rate) / panel.pace))
     end
@@ -339,5 +340,5 @@ return function(later)
     end)
     -- A mod loaded in the middle of a game finds the functions already there (one second after load: see main.lua).
     later(1000, hook)
-    print("[Palished] Loaded: craft time; reads the game's own progress and pace and writes one text only\n")
+    log("Loaded: craft time; reads the game's own progress and pace and writes one text only")
 end
