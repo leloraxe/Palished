@@ -299,9 +299,11 @@ end
 -- The compact box: shows items[turn] (picture name and count) and cross-fades to the next one every HOLD seconds.
 -- It sleeps through the hold (one timer) and looks every TICK ms only while it fades. Stops with its window: the
 -- game destroys the inventory at each closing and gives the memory of its widgets to other objects, so the window
--- is asked whether it is still that screen (its class kept beside its handle), and visible, before anything else
--- is touched; the next opening starts a new cycle. Stops too when another window has the boxes. While the box is
--- not on screen (Easy Bulk Storage open) it only looks every AWAY ms whether it is back. It takes no click (PK,
+-- is asked whether it is still that screen (its class kept beside its handle) before anything else is touched; the
+-- next opening starts a new cycle. Stops too when another window has the boxes. While the window is hidden it only
+-- asks it every AWAY ms, touching none of its widgets, and starts the box again whole if that same screen is shown
+-- again (nothing proves the game never keeps it). While the box is not on screen (Easy Bulk Storage open) it only
+-- looks every AWAY ms whether it is back. It takes no click (PK,
 -- 2026-12-05: a hook on the game's UserWidget:OnMouseButtonDown never reached it in game, and the box changing by
 -- itself is enough).
 local function cycle(window, r, coin, items)
@@ -322,15 +324,17 @@ local function cycle(window, r, coin, items)
         coin:SetVisibility(SELF)
     end
     local function step() turn = turn % #items + 1; put() end
-    local since, swapped = clock(), false
+    local since, swapped, away = clock(), false, false
     local tick
     local function after(delay) later(delay, function() guard(tick) end) end
     -- Until the fade starts, the time left in the hold (rounded up, so the first look lands at HOLD, not before).
     local function sleep(t) return t < HOLD and math.max(TICK, math.ceil((HOLD - t) * 1000 - 0.001)) or TICK end
     tick = function()
         if current.cycle ~= token then return end
-        if not still(window, class) or not window:IsVisible() then current.cycle = nil; return end -- closed
+        if not still(window, class) then current.cycle = nil; return end -- destroyed, its memory another object's
+        if not window:IsVisible() then away = true; after(AWAY); return end -- closed or put aside: no widget touched
         if not valid(r.widget) or not valid(coin) then return end
+        if away then away = false; since, swapped = clock(), false; paint(1) end -- the same screen shown again
         if not r.widget:IsVisible() then
             since, swapped = clock(), false
             paint(1)

@@ -469,7 +469,15 @@ do
     end
     w.closed=true;w.away=true -- released: not visible, still valid
     E.t=3.1;run(50)
-    assert(touched==0 and waiting(50)==0 and #E.jobs==0,'closed: no widget touched, no timer left')
+    assert(touched==0 and waiting(50)==0 and waiting(500)==1 and #E.jobs==1,'closed: no widget touched, one slow look')
+    E.t=3.6;run(500);E.t=4.1;run(500)
+    assert(touched==0 and waiting(500)==1 and #E.jobs==1,'still closed: still no widget touched')
+    -- the same screen shown again (if the game ever keeps it): the box comes back whole and cycles again
+    w.closed=false;w.away=false
+    E.t=4.6;run(500)
+    assert(c.coin.opacity==1 and c.Text_Money.opacity==1 and waiting(3000)==1,'shown again: whole, a new hold')
+    E.t=7.6;run(3000);assert(waiting(50)==1,'shown again: it fades at the end of the hold')
+    w.closed=true;w.away=true;E.t=7.65;run(50) -- closed again for the rest of this block
     -- the memory of the closed window handed to an object of another class: asked its class before anything else
     load({settings=shared});E.record=record({CapturePower={true}},{true});E.kept={[12]=4};E.ranks={[12]=1}
     local u=window();E.notify(u);run(100);run(600)
