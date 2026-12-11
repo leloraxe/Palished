@@ -4,6 +4,7 @@
 -- back beyond 450 m. The skull badge shows on a found boss not yet defeated, never on a "?" and never after the
 -- defeat; once defeated the icon is not asked again. Oil rigs are left out.
 local root=arg[1] or './'
+package.path=root..'Scripts/?.lua;'..package.path -- palished.lua, which the module shares
 local realprint=print
 local SRC=assert(io.open(root..'Scripts/boss_markers.lua')):read('a')
 local LIST='/Game/Pal/DataTable/UI/DT_BossSpawnerLoactionData.DT_BossSpawnerLoactionData'

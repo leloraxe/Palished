@@ -11,6 +11,8 @@
 -- spawner whose boss was moved to this spot (a player's report on Nexus, 2026-11-30: the compass showed the usual
 -- Alpha in a random world).
 -- Not handled: oil rigs (no boss picture on the map).
+local Palished = require("palished")
+local valid, live, same, log, Visibility = Palished.valid, Palished.live, Palished.same, Palished.log, Palished.Visibility
 local LIST = "/Game/Pal/DataTable/UI/DT_BossSpawnerLoactionData.DT_BossSpawnerLoactionData"
 local COMPASS = "/Game/Pal/Blueprint/UI/UserInterface/InGame/Compass/WBP_Ingame_Compass.WBP_Ingame_Compass_C"
 local HOLDER = "/Game/Pal/Blueprint/UI/UserInterface/InGame/Compass/WBP_IngameCompass_BossTower.WBP_IngameCompass_BossTower_C"
@@ -23,7 +25,6 @@ local RANGE = 300 -- m: the statue's compass distance; the compass hides the ico
 local NEAR, FAR = 35000, 45000 -- cm: an icon is made inside NEAR and given back beyond FAR
 local SCALE = 0.75 -- the map icon's 64-unit frame in the compass's 48-unit icon box
 local EVERY = 1000 -- ms
-local COLLAPSED, SEEN = 1, 3 -- ESlateVisibility: Collapsed, HitTestInvisible
 
 local byName = {} -- boss rows by spawner name, for the randomizer
 local bosses -- {name, character, level, at={X,Y,Z}, map, id} for each row, read once
@@ -36,8 +37,6 @@ local utility, widgets, image
 -- a handle from another world can pass IsValid (JEU.md).
 local kept = {}
 local clock = os.clock -- wall time in seconds in the game's runtime, for the "made" line
-local function valid(o) return o and o:IsValid() end
-local function log(s) print("[Palished] " .. tostring(s) .. "\n") end
 local function text(v) if type(v) == "string" then return v end return v:ToString() end
 local function vector(v) return {X=v.X, Y=v.Y, Z=v.Z} end
 local function game(path)
@@ -109,10 +108,10 @@ local function refresh(m)
     if m.done then return end
     m.icon:UpdateBossIconState()
     local done = m.icon["Is Defeated"] == true
-    local hidden = m.icon.Image_HiddenLocation:GetVisibility() ~= COLLAPSED
+    local hidden = m.icon.Image_HiddenLocation:GetVisibility() ~= Visibility.Collapsed
     local mark = not done and not hidden
     if m.mark ~= mark then
-        m.badge:SetVisibility(mark and SEEN or COLLAPSED)
+        m.badge:SetVisibility(mark and Visibility.HitTestInvisible or Visibility.Collapsed)
         m.mark = mark
     end
     m.done = done -- the defeat record is kept for good: the icon is not asked again
@@ -130,7 +129,7 @@ local function make(i)
     -- the holder, set up as the compass sets up a custom marker ("Add Custom Marker")
     holder:SetTargetLocation(b.at, false)
     holder:SetLocationID(b.id)
-    holder:SetVisibility(COLLAPSED)
+    holder:SetVisibility(Visibility.Collapsed)
     holder:SetDisplayDistance(RANGE)
     compass.CustomMarkerMap:Add(b.id, holder)
     local slot = compass.IconCanvas:AddChildToCanvas(holder)
@@ -142,12 +141,12 @@ local function make(i)
     local inner = picture:GetParent():AddChildToCanvas(icon)
     inner:SetPosition(box:GetPosition())
     inner:SetSize(box:GetSize())
-    picture:SetVisibility(COLLAPSED)
+    picture:SetVisibility(Visibility.Collapsed)
     local random = randomized(b.name) or {}
     icon:SetBoss(FName(random.character or b.character), b.level, FName(random.spawner or b.name),
         FName(b.character), FName(b.name), b.at, FName(b.map or "None"))
     icon:SetRenderScale({X=SCALE, Y=SCALE})
-    icon:SetVisibility(SEEN)
+    icon:SetVisibility(Visibility.HitTestInvisible)
     -- the badge, at the place and size of the map icon's own check
     local check = icon.Image_ClearMark
     image = valid(image) and image or StaticFindObject(IMAGE)
@@ -157,7 +156,7 @@ local function make(i)
     -- The texture is held only by our badges: the game collects it at the title screen and once every badge is given
     -- back. A dead handle here would write into freed memory (client crashes of 2026-11-28), so it is taken again.
     badge:SetBrushFromTexture(game(SKULL), false)
-    badge:SetVisibility(COLLAPSED)
+    badge:SetVisibility(Visibility.Collapsed)
     local corner, place = check:GetParent():AddChildToCanvas(badge), check.Slot
     corner:SetAnchors(place:GetAnchors())
     corner:SetAlignment(place:GetAlignment())
@@ -206,8 +205,7 @@ local function guarded()
 end
 
 local function adopt(o)
-    if not valid(o) or o:HasAnyFlags(0x30) then return end -- not a class default or archetype
-    if valid(compass) and compass:GetAddress() == o:GetAddress() then return end
+    if not live(o) or same(compass, o) then return end
     for i in pairs(made) do pcall(drop, i) end
     compass, made, failure = o, {}, nil
     utility = utility or asset(UTILITY)
