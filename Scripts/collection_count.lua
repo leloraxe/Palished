@@ -428,13 +428,37 @@ return function(timer, shared)
             log("ERROR collection count, off until the game restarts: " .. failure)
         end
     end
+    -- The boxes are drawn in the frame the game fills the inventory (PK, 2026-12-10: Palished's parts "load up" where
+    -- the vanilla renders instantly; the game makes this screen anew at each opening). A hook on a Blueprint function
+    -- runs after its body: Construct runs once the screen's widgets are built, Setup at each opening. The first of the
+    -- two draws the boxes, the other finds them made. The passes 100 and 600 ms after the creation notice stay.
+    local born = {} -- screen address -> when its creation notice came, for the timing line
+    local hooks = {}
+    local function opened(context)
+        local window = context:get()
+        if not valid(window) then return end
+        guarded(window, born[window:GetAddress()] or clock())
+    end
+    local function installHooks()
+        -- Blueprint functions exist only after their package has loaded.
+        for _, name in ipairs({"Construct", "Setup"}) do
+            local path = INVENTORY .. ":" .. name
+            if not hooks[path] and valid(StaticFindObject(path)) then
+                RegisterHook(path, opened)
+                hooks[path] = true
+            end
+        end
+    end
     RegisterLoadMapPreHook(function()
-        pictures, current, operation = {}, {}, nil -- handles of the world being left (JEU.md); stops the compact box
+        pictures, current, operation, born = {}, {}, nil, {} -- handles of the world being left (JEU.md); stops the compact box
     end)
     NotifyOnNewObject(INVENTORY, function(window)
-        -- The notice can come before the widget tree is built (see equipment_layout.lua).
+        -- The class exists once its first screen does: the hooks go in now, before that screen's first call.
+        pcall(installHooks)
         local since = clock()
-        later(100, function() guarded(window, since) end)
+        pcall(function() born[window:GetAddress()] = since end)
+        -- The notice can come before the widget tree is built (see equipment_layout.lua).
+        later(100, function() installHooks(); guarded(window, since) end)
         later(600, function() guarded(window, since) end)
     end)
     local world = 0

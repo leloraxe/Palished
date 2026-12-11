@@ -142,6 +142,7 @@ local function load(opts)
         if path==RANKS then return E.rankTable end
         if path==UPDATE or path==AUTO then return E.moneyLoaded and obj({}) or nil end
         if path==TOGGLE or path==CLICK then return obj({}) end
+        if path==INVENTORY..':Construct' or path==INVENTORY..':Setup' then return obj({}) end
         if path:find('/InventoryItemIcon/',1,true) then E.finds=E.finds+1;return E.textures[path] end
         error('unexpected find '..path)
     end
@@ -155,7 +156,11 @@ local function load(opts)
     end
     NotifyOnNewObject=function(path,fn) assert(path==INVENTORY);E.notify=fn end
     RegisterLoadMapPreHook=function(fn) assert(not E.mapHook,'one map hook');E.mapHook=fn end
-    RegisterHook=function(path,fn) assert((path==UPDATE or path==AUTO or path==TOGGLE or path==CLICK) and not E.hooks[path],'one hook each');E.hooks[path]=fn end
+    RegisterHook=function(path,fn)
+        assert((path==UPDATE or path==AUTO or path==TOGGLE or path==CLICK or path==INVENTORY..':Construct' or path==INVENTORY..':Setup')
+            and not E.hooks[path],'one hook each')
+        E.hooks[path]=fn
+    end
     local later=function(ms,fn) E.jobs[#E.jobs+1]={ms=ms,fn=fn} end
     assert(_G.load(SRC,'@'..(opts.path or root..'Scripts/collection_count.lua')))()(later,opts.settings)
     return E
@@ -417,6 +422,31 @@ do
             assert((x.Text_Money.Slot.position and x.Text_Money.Slot.position.X)==(want>14 and -4 or nil),'count moved only when larger')
         end
     end
+end
+
+-- 15. Drawn in the frame the game fills the screen (PK, 2026-12-10: "load up" against the vanilla's instant): the hooks
+-- go in at the creation notice, the screen's own Construct or Setup draws the boxes, in either order, with no timer
+do
+    for _,order in ipairs({{'Construct','Setup'},{'Setup','Construct'}}) do
+        load();E.record=record({CapturePower={true}},{true})
+        local w=window();E.notify(w)
+        assert(E.hooks[INVENTORY..':Construct'] and E.hooks[INVENTORY..':Setup'],'hooks put in at the creation notice')
+        E.hooks[INVENTORY..':'..order[1]]({get=function() return w end})
+        local b=boxes(w);assert(#b==14 and b[1].Text_Money.text=='1/64' and b[2].Text_Money.text=='1/155','boxes in the '..order[1]..' call')
+        assert(w.Canvas_StatusPoint.Slot.position.Y==248 and w.WBP_MainMenu_Money.Slot.size.X==290,'stats moved and money stretched in the same call')
+        E.hooks[INVENTORY..':'..order[2]]({get=function() return w end})
+        run(100);run(600)
+        assert(#boxes(w)==14 and #E.created==14 and w.Canvas_StatusPoint.Slot.position.Y==248,'the other call and the passes find them made')
+        assert(logged('Collection: built in')==1 and logged('ms, 0 ms after the window was made')==1,'one grid, timed from the notice')
+    end
+    -- the record not there yet at the screen's calls: the 100 ms pass draws it
+    load();local w=window();E.notify(w);E.hooks[INVENTORY..':Setup']({get=function() return w end})
+    assert(#boxes(w)==0,'no record: nothing yet')
+    E.record=record({},{});run(100);assert(#boxes(w)==14,'drawn on the 100 ms pass')
+    -- a screen whose notice was not seen (made before the mod loaded): its own call draws it all the same
+    load();E.record=record({},{})
+    E.notify(window());local u=window();E.hooks[INVENTORY..':Setup']({get=function() return u end})
+    assert(#boxes(u)==14,'any screen of the class')
 end
 
 realprint=nil
