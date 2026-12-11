@@ -4,6 +4,7 @@
 -- load or the call cap. The option "toggle interact" turns the release into a key poll. Only the repair indicator ever
 -- makes a server call; no key is bound; one log line at each start and stop; each event named once.
 local root=arg[1] or './'
+package.path=root..'Scripts/?.lua;'..package.path -- palished.lua, which the module shares
 local realprint=print
 local SRC=assert(io.open(root..'Scripts/hold_repair.lua')):read('a')
 local CLASS='/Script/Pal.PalMapObjectModel'

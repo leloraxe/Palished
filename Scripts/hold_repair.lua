@@ -16,6 +16,7 @@
 -- The server needs nothing: it accepts any rate and refuses a repair at full HP. Written from the exe and the
 -- Blueprints, not yet seen in game: the log names each event the first time it fires with the repair indicator.
 local helpers = require("UEHelpers")
+local Palished = require("palished")
 local CLASS = "/Script/Pal.PalMapObjectModel"
 local EVENTS = {"OnStartTriggerInteract", "OnTriggerInteract", "OnTriggeringInteract", "OnEndTriggerInteract"}
 local OPTIONS = "/Script/Pal.Default__PalUtility"
@@ -32,8 +33,8 @@ local controller = nil    -- the player controller, asked again when it is gone
 local hooks = {}          -- event name -> true once its hook is in
 local ended = {}          -- model address -> true after an End and until the next Start (a Trigger after its End is no press)
 local startSeen = false   -- OnStartTriggerInteract has fired with the repair indicator: only then is "Trigger after End" refused
-local function valid(o) return o and o:IsValid() end
-local function log(s) print("[Palished] Hold repair: " .. tostring(s) .. "\n") end
+local valid = Palished.valid
+local function log(s) Palished.log("Hold repair: " .. tostring(s)) end
 local function once(key, s) if not told[key] then told[key] = true; log(s) end end
 local function read(fn)
     local ok, value = pcall(fn)
