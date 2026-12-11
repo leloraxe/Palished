@@ -92,7 +92,25 @@ local function load(opts)
         if opts.refuse then return nil end
         local t=obj({file=file});E.pictures=E.pictures or {};E.pictures[file:match('[^/\\]+$')]=t;return t
     end
+    -- the location manager, as the compass's GetVisibleIcons asks it: the point of an id, and its place
+    E.points={};E.hooks={};E.registers=0
+    local utility=obj({})
+    function utility:GetLocationManager(context)
+        assert(context and context.alive,'world context');if opts.nomanager then error('no location manager') end
+        local manager=obj({})
+        function manager:GetLocationPoint(id)
+            assert(type(id)=='table' and id.A and id.D,'a FGuid as a table')
+            local place=E.points[id.A..'-'..id.B..'-'..id.C..'-'..id.D];if not place then return nil end
+            local point=obj({});function point:GetLocation() return copy(place) end;return point
+        end
+        return manager
+    end
+    E.utility=utility
+    RegisterHook=function(path,fn) E.registers=E.registers+1
+        if E.unloaded then error('no UFunction with the specified name was found') end
+        assert(not E.hooks[path],'one hook per function');E.hooks[path]=fn end
     StaticFindObject=function(path)
+        if path=='/Script/Pal.Default__PalUtility' then return utility end
         if path==RENDERING then return lib end
         assert(path==BOXPATH,'unexpected find '..path)
         if opts.nobox then return nil end
@@ -380,5 +398,50 @@ do
     assert(isCrate(a) and isRock(b) and #E.writes==2,'found by the load pass; default object ignored')
 end
 
+-- 20. painted in the frame the marker is set up (PK, 2026-12-10: "load up" against the vanilla's instant), before the
+--     game shows it: the hooks go in at the markers' first notices; the crate model and the rock are remembered at
+--     their own notices; the compass's SetupTexture, its place read from the location manager as its first tick
+--     would, and the map's Setup paint with no timer run; other map icons are left at one table look
+do
+    local COMPASS_SETUP=ICON..':SetupTexture'
+    local MAP_SETUP='/Game/Pal/Blueprint/UI/WorldMap/IconWidgets/WBP_WorldMap_IconBase_NoDesign.WBP_WorldMap_IconBase_NoDesign_C:Setup'
+    load()
+    local supplyClass=obj({});local otherClass=obj({})
+    local function classed(m,c) m.classAsked=0;function m:GetClass() self.classAsked=self.classAsked+1;return c end;return m end
+    -- what fell is announced, then its marker in the same frame
+    announce(MODEL,obj({LocationId=guid(4,4,4,4)}));announce(ROCK,actor(at(30000,30000)))
+    local crate=marker(guid(4,4,4,4));local rock=marker(guid(5,5,5,5));E.points['5-5-5-5']=at(30000+500,30000)
+    announce(ICON,crate);announce(ICON,rock)
+    assert(E.hooks[COMPASS_SETUP],'compass hook put in at the first marker\'s notice')
+    E.hooks[COMPASS_SETUP]({get=function() return crate end});E.hooks[COMPASS_SETUP]({get=function() return rock end})
+    assert(isCrate(crate) and isRock(rock) and E.now==0,'painted in SetupTexture, before the compass shows them')
+    assert(rock['Target Location'].X==0,'the place read, not written')
+    -- the map
+    local a=classed(mapIcon(guid(4,4,4,4),at(0,0)),supplyClass);local b=classed(mapIcon(guid(6,0,0,0),at(30000,30000+900)),supplyClass)
+    announce(MAPICON,a);announce(MAPICON,b)
+    assert(E.hooks[MAP_SETUP],'map hook put in at the first map icon\'s notice')
+    E.hooks[MAP_SETUP]({get=function() return a end});E.hooks[MAP_SETUP]({get=function() return b end})
+    assert(isCrate(a) and isRock(b) and E.now==0,'painted in the map icon\'s Setup')
+    -- another map icon (a fast travel statue) goes through the same Setup: looked up, not asked anything
+    local other=classed(mapIcon(guid(4,4,4,4),at(0,0)),otherClass);E.hooks[MAP_SETUP]({get=function() return other end})
+    assert(isGame(other) and other.classAsked==0,'another map icon: one table look')
+    -- an icon of another class made at the address of a supply icon never set up: not painted
+    local ghost=classed(mapIcon(guid(4,4,4,4),at(0,0)),supplyClass);announce(MAPICON,ghost)
+    local impostor=classed(mapIcon(guid(4,4,4,4),at(0,0)),otherClass);impostor.id=ghost.id;ghost.alive=false
+    E.hooks[MAP_SETUP]({get=function() return impostor end});assert(isGame(impostor),'class checked')
+    -- the passes after the notices find them painted; one line each, hooked once
+    local writes=#E.writes;advance(2000)
+    assert(#E.writes==writes and logged(CRATE_LINE)==1 and logged(ROCK_LINE)==1 and logged(MAP_CRATE_LINE)==1,'painted once')
+    assert(E.registers==2 and loggedLike('ERROR')==0,'two hooks, no error')
+    -- the location manager unreadable at the setup: said once, painted on the compass's tick
+    load({nomanager=true});announce(ROCK,actor(at(30000,30000)))
+    local late=marker(guid(7,0,0,0));announce(ICON,late);E.hooks[COMPASS_SETUP]({get=function() return late end})
+    assert(isGame(late) and loggedLike("Compass: a supply marker's place could not be read at its setup")==1,'said')
+    late['Target Location']=at(30000,30000);advance(200);assert(isRock(late),'painted by the marker pass')
+    -- the hooked functions not loaded at the first notice: hooked at a later one
+    load();E.unloaded=true;local m1=marker(guid(8,0,0,0));announce(ICON,m1);assert(not E.hooks[COMPASS_SETUP],'refused')
+    E.unloaded=nil;announce(ICON,marker(guid(8,1,0,0)));assert(E.hooks[COMPASS_SETUP],'hooked at the next notice')
+end
+
 print,io.open=realprint,realopen
-print('PASS: shipped 64x64 PNGs; crate by LocationId, actor or falling capsule; meteorite by rock or falling meteor; 15 m limit; other markers untouched; order of arrival; gone things forgotten; repaint once; load pass over all kinds; default objects; blank ids and unknown place; missing or refused pictures fall back (box / game meteor) and are asked once; collected picture re-imported; reused address; Windows paths; world map icons by LocationID or location point, shared pictures, unreadable place said once, load pass.')
+print('PASS: painted in the markers own setup calls, before the game shows them; shipped 64x64 PNGs; crate by LocationId, actor or falling capsule; meteorite by rock or falling meteor; 15 m limit; other markers untouched; order of arrival; gone things forgotten; repaint once; load pass over all kinds; default objects; blank ids and unknown place; missing or refused pictures fall back (box / game meteor) and are asked once; collected picture re-imported; reused address; Windows paths; world map icons by LocationID or location point, shared pictures, unreadable place said once, load pass.')

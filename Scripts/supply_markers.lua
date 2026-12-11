@@ -20,6 +20,13 @@ local WATCH = { -- path, short class name for the load pass, kind, how to read i
     {"/Game/Pal/Blueprint/Supply/BP_SupplyDropActor_Meteor.BP_SupplyDropActor_Meteor_C", "BP_SupplyDropActor_Meteor_C", "meteor", "target"},
 }
 local MODEL = "/Script/Pal.PalMapObjectSupplyStorageModel"
+local UTILITY = "/Script/Pal.Default__PalUtility"
+-- Where each marker is set up (bytecode of build 25246127): the compass makes the icon (WBP_Ingame_Compass "Setup
+-- Created Icon Widget"), gives it its location id, collapses it and calls SetupTexture; its 1 s GetVisibleIcons shows
+-- it later. The map makes the icon ("Setup Location Point Icon") and calls the base class's Setup(point, id), then
+-- shows it. A hook on a Blueprint function runs after its body.
+local COMPASS_SETUP = "/Game/Pal/Blueprint/UI/UserInterface/InGame/Compass/WBP_IngameCompass_Supply.WBP_IngameCompass_Supply_C:SetupTexture"
+local MAP_SETUP = "/Game/Pal/Blueprint/UI/WorldMap/IconWidgets/WBP_WorldMap_IconBase_NoDesign.WBP_WorldMap_IconBase_NoDesign_C:Setup"
 local BOX = "/Game/Pal/Texture/UI/InGame/T_icon_compass_02.T_icon_compass_02"
 local RENDERING = "/Script/Engine.Default__KismetRenderingLibrary"
 local FILES = {crate="supply-crate.png", meteor="supply-meteorite.png"}
@@ -29,6 +36,8 @@ local icons, models, things = {}, {}, {} -- entries {o=object, key=its address w
 local painted = {} -- marker address -> kind drawn
 local pictures = {} -- kind -> {tex=texture, file=path} or {file=false} once absent or refused
 local unreadable = false -- a map icon's place could not be read: said once
+local unplaced = false -- a compass marker's place could not be read at its setup: said once
+local utility
 local function valid(o) return o and o:IsValid() end
 local function live(o) return valid(o) and not o:HasAnyFlags(0x30) end -- not a class default or archetype
 local function log(s) print("[Palished] " .. tostring(s) .. "\n") end
@@ -56,10 +65,29 @@ local function near(a, b)
 end
 
 -- The marker's location id and place. The compass copies the place into "Target Location" on its first
--- tick; a map icon asks its location point (the map gives it the id and the point when it makes it).
+-- GetVisibleIcons, from the location manager's point for that id; before it, the place is read the same way. A map
+-- icon asks its location point (the map gives it the id and the point when it makes it).
+local function placed(icon, id)
+    local ok, at = pcall(function()
+        utility = valid(utility) and utility or StaticFindObject(UTILITY)
+        local point = utility:GetLocationManager(icon):GetLocationPoint({A=id.A, B=id.B, C=id.C, D=id.D})
+        if not valid(point) then return nil end
+        return point:GetLocation()
+    end)
+    if not ok and not unplaced then
+        unplaced = true
+        log("Compass: a supply marker's place could not be read at its setup (" .. tostring(at) .. "); read on the compass's tick")
+    end
+    return ok and at or nil
+end
 local function whereIs(entry)
     local icon = entry.o
-    if entry.how == "compass" then return icon.MyLocationID, icon["Target Location"] end
+    if entry.how == "compass" then
+        local id, at = icon.MyLocationID, icon["Target Location"]
+        if at and (at.X ~= 0 or at.Y ~= 0) then return id, at end
+        if id and not blank(id) then at = placed(icon, id) or at end
+        return id, at
+    end
     local ok, at = pcall(function()
         local point = icon:GetLocationPoint()
         if not valid(point) then return nil end
@@ -152,21 +180,66 @@ local function refresh()
     end
 end
 
+-- Painted in the frame the marker is set up (PK, 2026-12-10: Palished's parts "load up" where the vanilla renders
+-- instantly), before the game ever shows it: the game's own icon is not seen first. The passes after the notices stay,
+-- for a marker whose crate or rock is known only later.
+-- map icons made and not yet set up: address -> class address (the map's hook sees every map icon; an entry left
+-- behind matches only a supply icon at the same address)
+local fresh = {}
+local hooked = {}
+local function setUp(how)
+    return function(context)
+        local ok, err = pcall(function()
+            local icon = context:get()
+            local key = icon:GetAddress()
+            if how == "map" then
+                local class = fresh[key]
+                if not class then return end -- another kind of map icon: one table look, nothing more
+                fresh[key] = nil
+                if not live(icon) or icon:GetClass():GetAddress() ~= class then return end
+            elseif not live(icon) then return end
+            remember(icons, icon, nil, how)
+            prune(models); prune(things)
+            for _, entry in ipairs(icons) do
+                if entry.key == key then
+                    local kind = kindOf(entry)
+                    if kind then paint(entry, kind) end
+                end
+            end
+        end)
+        if not ok then log("ERROR supply marker: " .. tostring(err)) end
+    end
+end
+local function installHook(path, how)
+    -- RegisterHook looks the function up itself and refuses one not loaded yet: one lookup of the /Game path (about
+    -- 17 ms in this game, JEU.md), none once hooked.
+    if not hooked[path] then hooked[path] = pcall(RegisterHook, path, setUp(how)) end
+end
+
 return function(later)
     for _, m in ipairs(MARKERS) do
         NotifyOnNewObject(m[1], function(icon)
+            -- The class exists once its first marker does: the hook goes in before that marker is set up.
+            if m[3] == "compass" then installHook(COMPASS_SETUP, "compass")
+            else
+                installHook(MAP_SETUP, "map")
+                pcall(function() fresh[icon:GetAddress()] = icon:GetClass():GetAddress() end)
+            end
             -- The compass names the marker's place on its next tick, the map right after making its icon;
             -- look then, and once more later.
             later(200, function() remember(icons, icon, nil, m[3]); refresh() end)
             later(1500, refresh)
         end)
     end
+    -- Remembered at once, so that a marker set up in the same frame finds them; a model's LocationId and an actor's
+    -- place are set after construction, read only when a marker is judged.
     NotifyOnNewObject(MODEL, function(o)
-        -- A model's LocationId and an actor's place are set after construction.
+        remember(models, o)
         later(500, function() remember(models, o); refresh() end)
     end)
     for _, w in ipairs(WATCH) do
         NotifyOnNewObject(w[1], function(o)
+            remember(things, o, w[3], w[4])
             later(500, function() remember(things, o, w[3], w[4]); refresh() end)
         end)
     end
