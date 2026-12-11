@@ -536,37 +536,29 @@ do
     check(w.gridButtons[5].vis == 1 and w.gridButtons[0].vis == 0, "that grid slot is the one hidden")
 end
 
--- 10. the title: the game's own function first; its text table when the function gives nothing; "Ammo" last
+-- 10. the title: the game's own function, in the game's call too; "Ammo" while it gives no word, asked again later
 do
-    -- the native answer is used in the game's call too, with nothing looked up or loaded there (PK, 2026-12-10: the game
-    -- froze on a load inside a Setup): the table is not in memory at that moment
-    local o = {lateTable = true, texts = {COMMON_ITEMTYPE_A_Ammo = "Munitions"}}
+    -- the native answer is used in the game's call, with nothing looked up or loaded there (PK, 2026-12-10: the game
+    -- froze on a load inside a Setup); the game's text table is never looked up
+    local o = {texts = {COMMON_ITEMTYPE_A_Ammo = "Munitions"}}
     local M = load(o); local w = screen(); notify(w)
     o.inHook = true; hooks[INVENTORY .. ":Setup"]({get = function() return w end}); o.inHook = false
     check(ammoBox(w).children[1].children[2].text.text == "Munitions" and nativeCalls == 1, "the game's word in the call")
-    check(tableLooks == 0 and not o.loaded, "no /Game lookup, nothing loaded in the call")
+    check(tableLooks == 0, "the game's text table never looked up")
     check(logged("Ammo slot: title from the game's GetLocalizedText COMMON_ITEMTYPE_A_Ammo = 'Munitions'") == 1, "native source logged")
-    -- no answer from the game (empty, failing or absent): the text table, as before
-    for _, how in ipairs({"empty", "fails", "absent"}) do
-        M = load({native = how}); w = screen(); open(M, w)
-        check(ammoBox(w).children[1].children[2].text.text == "Munitions" and tableLooks == 1, "table title after native " .. how)
-        check(logged("Ammo slot: title from the game's text COMMON_ITEMTYPE_A_Ammo = 'Munitions'") == 1 and logged("ERROR") == 0, "table source logged " .. how)
-    end
-    -- neither: "Ammo"
-    M = load({texts = {}, native = "empty"}); w = screen(); open(M, w)
-    local title = ammoBox(w).children[1].children[2]
-    check(title.text.text == "Ammo" and logged("Ammo slot: title from fallback 'Ammo'") == 1, "fallback title")
-    M = load({missing = {table = true}, native = "fails"}); w = screen(); open(M, w)
-    check(ammoBox(w).children[1].children[2].text.text == "Ammo", "fallback without the table")
-    -- neither at the screen's own Setup, the table not in memory: nothing loaded in that call, "Ammo" there and not
-    -- kept; the table loaded at a later build, the game's word then
-    o = {lateTable = true, texts = {COMMON_ITEMTYPE_A_Ammo = "Munitions"}, native = "fails"}
-    M = load(o); w = screen(); notify(w)
-    o.inHook = true; hooks[INVENTORY .. ":Setup"]({get = function() return w end}); o.inHook = false
-    check(ammoBox(w) and ammoBox(w).children[1].children[2].text.text == "Ammo" and not o.loaded, "Ammo in the call, nothing loaded")
-    check(logged("Ammo slot: title from") == 0 and logged("ERROR") == 0, "not kept, no error")
     local v = screen(); open(M, v)
-    check(o.loaded and ammoBox(v).children[1].children[2].text.text == "Munitions", "the game's word at a later screen")
+    check(ammoBox(v).children[1].children[2].text.text == "Munitions" and nativeCalls == 1, "kept: asked once")
+    -- no word from the game (empty, failing or absent): "Ammo", said once, nothing else looked up, asked again next time
+    for _, how in ipairs({"empty", "fails", "absent"}) do
+        o = {native = how}
+        M = load(o); w = screen(); open(M, w)
+        check(ammoBox(w).children[1].children[2].text.text == "Ammo" and tableLooks == 0, "Ammo when the game is " .. how)
+        check(logged("Ammo slot: title 'Ammo', the game gave no word for COMMON_ITEMTYPE_A_Ammo") == 1 and logged("ERROR") == 0, "said once " .. how)
+        o.native = nil -- the game answers at a later screen
+        v = screen(); open(M, v)
+        check(ammoBox(v).children[1].children[2].text.text == "Munitions", "the game's word at a later screen after " .. how)
+        check(logged("Ammo slot: title 'Ammo'") == 1, "the fallback line not repeated " .. how)
+    end
 end
 
 -- 10b. afterBuild: called once per section made, never for a section that exists
