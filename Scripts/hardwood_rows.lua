@@ -22,7 +22,8 @@ local ITEMS = {"WBP_IngameMenuConstruction_InfoItem", "WBP_IngameMenuConstructio
 local PERIOD = 1500 -- ms between the wood row and the hardwood row
 local FRESH = 0.5 -- seconds a count read for the tiles stays good
 local MATERIALS = 4
-local DISABLED, HIDDEN, SHOWN = 4, 2, 4 -- ESlateVisibility: SelfHitTestInvisible, Hidden, SelfHitTestInvisible
+local Visibility = require("palished").Visibility
+local DISABLED, HIDDEN, SHOWN = Visibility.SelfHitTestInvisible, Visibility.Hidden, Visibility.SelfHitTestInvisible
 
 return function(api)
     local valid, plain, each, log, once = api.valid, api.plain, api.each, api.log, api.once

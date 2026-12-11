@@ -30,17 +30,17 @@ local MATERIALS = 4 -- a build has four material slots (Material1_Id ... Materia
 local PLACEABLE = 62 -- PalBuilderComponent:IsEnableBuild() while the preview sits where the build may go (5 Dec 2026 log)
 local LOOKUPS = 3 -- how many times per world the player's own components are searched for (each search walks every object)
 
+local Palished = require("palished")
 local M = {}
 local later, link
-local hooked, said, failure = {}, {}, nil
+local hooked, failure = {}, nil
+local valid = Palished.valid
+local log, once = Palished.logger()
 -- What the menu was told in this world: the builds it was told "enough" for (and the latest answer for each), the
 -- menu widget that told it, the local player's own components once found, the build the key press is to send.
 local function fresh() return {ids = {}, seen = {}, widget = nil, own = nil, lookups = 0, pending = nil, screen = nil} end
 local told = fresh()
 
-local function valid(o) return o and o:IsValid() end
-local function log(s) print("[Palished] " .. tostring(s) .. "\n") end
-local function once(s) if not said[s] then said[s] = true; log(s) end end
 local function guarded(fn, ...)
     local ok, result = pcall(fn, ...)
     if not ok and failure ~= tostring(result) then
