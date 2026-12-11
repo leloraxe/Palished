@@ -1,5 +1,5 @@
 -- config.lua as a file: where it is, what it holds, and writing new values into it. The one reader of config.lua:
--- settings.lua reads the switches at load through it, the Palished tab reads and writes them.
+-- settings.lua reads the switches at load through it, Palished's section of the Mod Settings tab reads and writes them.
 -- Reading gives each feature's value: true or false, and for collectionCount "all", "compact" or "off" (true means
 -- "all", false "off"); a missing file, line or a wrong value gives the feature's default (on, "all"), and is said
 -- through `say` when one is given.
@@ -8,7 +8,7 @@
 -- then takes config.lua's place.
 local Palished = require("palished")
 local M = {}
--- the Palished tab's rows
+-- the rows of Palished's section of the Mod Settings tab
 M.NAMES = {"repairKeys", "holdRepair", "durabilityBar", "unarmedTile", "equipmentLayout", "ammoSlot", "hardwoodForWood",
     "craftRing", "craftTime", "compassSupplyDrops", "compassBosses", "bedCount", "collectionCount"}
 -- every switch of config.lua: the tab's, and settingsTab, which the tab does not show (it would turn itself off)
@@ -71,7 +71,7 @@ local function split(line)
 end
 
 local TEMPLATE = {
-    "-- Palished settings. Set a line to false to turn that feature off, then restart Palworld; or use the Palished tab",
+    "-- Palished settings. Set a line to false to turn that feature off, then restart Palworld; or use Palished's section of the Mod Settings tab",
     "-- of Game Settings. A missing line, or a missing file, keeps that feature on. Keep this file when you update Palished.",
     "return {",
     "}",

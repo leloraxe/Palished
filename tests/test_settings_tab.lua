@@ -296,7 +296,7 @@ do
     E.hooks[LR]({get=function() return eff.WBP_OptionSettings_ListContentLR end});assert(named(box,'PalishedPicture4').texture.name=='settings-effigies-off','picture: Off')
     E.hooks[APPLY]({get=function() return page end})
     local t=get();assert(t:find('    craftTime = false,',1,true) and t:find('    craftRing = true,',1,true) and t:find('collectionCount = "off",',1,true),'written')
-    assert(t:find('settingsTab = true,',1,true) and t:find('-- the Palished tab',1,true),'other lines kept')
+    assert(t:find('settingsTab = true,',1,true) and t:find("-- Palished's section of the Mod Settings tab",1,true),'other lines kept')
     assert(E.shared.collectionCount=='off' and E.turnedOn[1]=='off','the effigy display follows at once')
     assert(logged('Palished section: config.lua saved; off: craftTime, collectionCount; effigies off')==1,'saved line')
     -- applying again without a change writes nothing

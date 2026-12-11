@@ -118,7 +118,7 @@ do
     started=boot({holdRepair=true});assert(not started.hold_repair and started.bed_count and started.durability,'hold repair is its own switch')
     assert(given.hold_repair==nil,'not given a thing when off')
     started=boot({collectionCount=true});assert(not started.collection_count and started.bed_count,'effigies off: their module not started')
-    -- the Palished tab turns the effigies on: their module starts then, once; off again starts nothing
+    -- Palished's section of the Mod Settings tab turns the effigies on: their module starts then, once; off again starts nothing
     local turnOn=given.settings_tab[3];assert(type(turnOn)=='function','the tab gets the way to start the effigies')
     turnOn('off');assert(not started.collection_count,'off: still nothing')
     turnOn('compact');assert(started.collection_count and given.collection_count[2].collectionCount=='off','started with the shared settings')

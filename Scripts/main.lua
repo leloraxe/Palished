@@ -159,11 +159,11 @@ start(settings.compassSupplyDrops, "Supply drop pictures", function() require("s
 start(settings.compassBosses, "Compass boss icons", function() require("boss_markers")(later) end)
 start(settings.bedCount, "Bed count", function() require("bed_count")(later) end)
 start(settings.holdRepair, "Hold repair", function() require("hold_repair")(later) end)
-local effigies = false -- the effigy display's module, started once: at load, or when the Palished tab turns it on
+local effigies = false -- the effigy display's module, started once: at load, or when Palished's section of the Mod Settings tab turns it on
 local function startEffigies(mode)
     if effigies or mode == "off" then return end
     effigies = true
     start(true, "Collection count", function() require("collection_count")(later, settings) end)
 end
 startEffigies(settings.collectionCount)
-start(settings.settingsTab, "Palished tab", function() require("settings_tab")(later, settings, startEffigies) end)
+start(settings.settingsTab, "Mod Settings tab", function() require("settings_tab")(later, settings, startEffigies) end)

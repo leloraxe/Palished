@@ -1,4 +1,4 @@
--- Palished settings. Set a line to false to turn that feature off, then restart Palworld; or use the Palished tab
+-- Palished settings. Set a line to false to turn that feature off, then restart Palworld; or use Palished's section of the Mod Settings tab
 -- of Game Settings. A missing line, or a missing file, keeps that feature on. Keep this file when you update Palished.
 return {
     repairKeys = true,              -- R and Ctrl+R at the repair bench
@@ -14,5 +14,5 @@ return {
     compassBosses = true,           -- nearby bosses on the compass, with the map's own icon
     bedCount = true,                -- base bed count leaves out Pals that never sleep
     collectionCount = "all",        -- effigies and notes above the money: "all", "compact" (one box that changes) or "off"
-    settingsTab = true,             -- the Palished tab in Settings, Game Settings (false: edit this file instead)
+    settingsTab = true,             -- Palished's section of the Mod Settings tab in Settings, Game Settings (false: edit this file instead)
 }

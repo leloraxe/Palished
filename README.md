@@ -20,7 +20,7 @@ Small UI improvements for a smoother day in Palworld.
 - Above the money in your inventory, the effigies of each kind and the notes you picked up, out of all the world holds, with the game's own effigy pictures. Mimog effigies, earned by catching Pals, are counted too: the ones you kept plus the ones spent at the Statue of Power. Three displays: **All** (a grid of every kind), **Compact** (Lifmunk and the notes, and one box that changes from kind to kind) or **Off**.
 - A **Palished** tab in Settings, Game Settings, after Controller Pad: every feature in one place, in the game's own style, with pictures where words are not enough.
 - Palished's own texts follow the game's **Minimum font size**.
-- Every feature can be turned off in the Palished tab or in `config.lua`.
+- Every feature can be turned off in Palished's section of the Mod Settings tab (Settings, Game Settings) or in `config.lua`.
 
 Repair shortcuts only act in the repair-bench menu; hold-to-repair rides the game's own repair interaction on structures and binds no key. Disabled buttons remain disabled, the pending-repair overlay blocks repeat requests, and the game/server keeps its normal repair costs. The HUD reads durability; it does not change it. The craft ring, the craft time, the compass and map icons, the bed count and the effigy count only change what is drawn: crafting, supply drops, bosses, Pals, beds, effigies and rewards stay the game's.
 
