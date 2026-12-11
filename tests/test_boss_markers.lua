@@ -158,6 +158,11 @@ local function load(opts)
         return b
     end
     LoopInGameThreadWithDelay=function(ms,fn) assert(ms==1000 and not E.loop);E.loop=fn end
+    -- the loader looks the function up itself, and refuses one whose package is not loaded (E.unloaded)
+    E.hooks={};E.registers=0
+    RegisterHook=function(path,fn) E.registers=E.registers+1
+        if E.unloaded then error('no UFunction with the specified name was found') end
+        assert(path==COMPASS..':Setup' and not E.hooks[path],'one hook, on the compass\'s Setup');E.hooks[path]=fn end
     local later=function(ms,fn) E.jobs[#E.jobs+1]={t=E.now+ms,fn=fn,seq=#E.jobs} end
     local mod=assert(_G.load(SRC,'@boss_markers.lua'))()
     mod(later)
@@ -301,7 +306,25 @@ do
     assert(logged('Compass: randomizer not readable, the usual boss is shown')==1 and E.asks==2,'said once, asked per icon')
 end
 
+-- 8. in the frame the compass sets itself up (PK, 2026-12-10: "load up" against the vanilla's instant): the hook goes
+--    in at the compass's creation notice; its Setup puts the icons in the CustomMarkerMap, with no timer run, before
+--    the compass's own first GetVisibleIcons, a second later; the 1 s pass then finds it adopted
+do
+    load();E.unloaded=true;walk(0);advance(1000)
+    assert(not E.hooks[COMPASS..':Setup'],'not loaded at the load pass: no hook yet')
+    E.unloaded=nil;local c=compass();E.notify[COMPASS](c)
+    assert(E.hooks[COMPASS..':Setup'],'hook put in at the creation notice')
+    E.hooks[COMPASS..':Setup']({get=function() return c end})
+    assert(#holders(c)==1 and count(c.CustomMarkerMap.entries)==1 and E.now==1000,'icon in the compass\'s map in its Setup')
+    local made=E.creates;advance(1500)
+    assert(#holders(c)==1 and E.creates==made and logged('Compass: boss icon made for field_A_BOSS')==1,'the 1 s pass finds it adopted')
+    local registers=E.registers;local d=compass();E.notify[COMPASS](d);advance(1500)
+    assert(E.registers==registers,'hooked once')
+    -- the hook asked about the class default: left alone
+    E.hooks[COMPASS..':Setup']({get=function() return compass(0x10) end});assert(logged('ERROR')==0,'class default left alone')
+end
+
 print=realprint
-print('PASS: map list once, oil rigs out; made within 350 m on the same layer, given back beyond 450 m; compass told 300 m;'
+print('PASS: icons put in the compass own Setup; map list once, oil rigs out; made within 350 m on the same layer, given back beyond 450 m; compass told 300 m;'
     ..' map icon with its SetBoss arguments, 0.75 in the picture box; skull only on a found boss not defeated; defeated asked no more;'
     ..' new compass, dead holder, error, no map data, no player; a collected skull texture is taken again.')

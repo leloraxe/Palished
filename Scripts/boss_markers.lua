@@ -217,15 +217,33 @@ local function adopt(o)
     guarded()
 end
 
+-- The icons are put in the frame the compass sets itself up (PK, 2026-12-10: Palished's parts "load up" where the
+-- vanilla renders instantly). The compass's Setup binds its own markers and starts the 1 s timer whose GetVisibleIcons
+-- shows them (WBP_Ingame_Compass bytecode); a hook on a Blueprint function runs after its body, so ours are in its
+-- CustomMarkerMap before that first showing, and come up with the game's own.
+local SETUP = COMPASS .. ":Setup"
+local hooked = false
+local function opened(context)
+    local ok, err = pcall(adopt, context:get())
+    if not ok then log("ERROR compass bosses: " .. tostring(err)) end
+end
+local function installHook()
+    -- RegisterHook looks the function up itself and refuses one whose package is not loaded yet: one lookup of the
+    -- /Game path (about 17 ms in this game, JEU.md), not two, and none once hooked.
+    if not hooked then hooked = pcall(RegisterHook, SETUP, opened) end
+end
+
 return function(later)
     RegisterLoadMapPreHook(function()
         kept, image = {}, nil -- handles of the world being left (JEU.md)
     end)
     NotifyOnNewObject(COMPASS, function(o)
-        later(1000, function() adopt(o) end) -- after its Construct has bound its own markers
+        installHook() -- the class exists once its first compass does: before that compass's Setup
+        later(1000, function() installHook(); adopt(o) end) -- after its Setup has bound its own markers
     end)
     -- A mod loaded in the middle of a game finds the compass that already exists (one second after load: see main.lua).
     later(1000, function()
+        installHook()
         for _, o in ipairs(FindAllOf("WBP_Ingame_Compass_C") or {}) do adopt(o) end
     end)
     LoopInGameThreadWithDelay(EVERY, guarded)
