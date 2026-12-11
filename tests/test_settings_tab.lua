@@ -48,9 +48,9 @@ local function array(items)
         __pairs=function() return next,data,nil end})
 end
 local function slot(kind) local s=obj({kind=kind,Padding={Left=0,Top=0,Right=0,Bottom=0},Size={Value=1,SizeRule=0},HorizontalAlignment=0,VerticalAlignment=0})
-    function s:SetAnchors(v) self.anchors=v end;function s:GetAnchors() return self.anchors end
-    function s:SetOffsets(v) self.offsets=v end;function s:GetOffsets() return self.offsets end
-    function s:SetAlignment(v) self.alignment=v end;function s:GetAlignment() return self.alignment end
+    -- FAnchorData as the engine's SetLayout/GetLayout carry it: offsets, anchors and alignment together
+    function s:SetLayout(v) assert(v.Offsets and v.Anchors and v.Alignment,'a whole layout');self.offsets=v.Offsets;self.anchors=v.Anchors;self.alignment=v.Alignment end
+    function s:GetLayout() return {Offsets=self.offsets,Anchors=self.anchors,Alignment=self.alignment} end
     function s:SetAutoSize(v) self.auto=v end;function s:GetAutoSize() return self.auto end
     function s:SetZOrder(v) self.z=v end;function s:GetZOrder() return self.z end
     function s:SetPadding(v) self.Padding=v end;function s:SetSize(v) self.Size=v end

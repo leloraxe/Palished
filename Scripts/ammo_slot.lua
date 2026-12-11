@@ -151,10 +151,8 @@ local function make(window, modifier)
         if ga.Minimum.Y == anchors.Minimum.Y and ga.Maximum.Y == anchors.Maximum.Y
             and glider.Slot:GetAlignment().Y == align.Y and at.Y - g.Y > 0 then step = at.Y - g.Y end
     end
-    slot:SetAnchors(anchors)
-    slot:SetAlignment(align)
+    slot:SetLayout(from:GetLayout()) -- anchors, alignment and size, then the step
     slot:SetAutoSize(from:GetAutoSize())
-    slot:SetSize(size)
     slot:SetPosition({X = at.X, Y = at.Y + step})
     slot:SetZOrder(from:GetZOrder())
     local head, frame = source:GetChildAt(0), source:GetChildAt(1)

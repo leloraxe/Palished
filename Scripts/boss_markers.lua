@@ -158,10 +158,7 @@ local function make(i)
     badge:SetBrushFromTexture(game(SKULL), false)
     badge:SetVisibility(Visibility.Collapsed)
     local corner, place = check:GetParent():AddChildToCanvas(badge), check.Slot
-    corner:SetAnchors(place:GetAnchors())
-    corner:SetAlignment(place:GetAlignment())
-    corner:SetPosition(place:GetPosition())
-    corner:SetSize(place:GetSize())
+    corner:SetLayout(place:GetLayout())
     refresh(m)
     log("Compass: boss icon made for " .. b.name .. (random.character and " (randomizer: " .. random.character .. ")" or "")
         .. (m.done and " (defeated)" or m.mark and "" or " (hidden)") .. " in "

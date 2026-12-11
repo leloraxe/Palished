@@ -148,9 +148,7 @@ local function build(page)
     local box = StaticConstructObject(StaticFindObject(VERTICAL), tree, FName("VerticalBox_Palished"))
     assert(valid(box), "Could not make the Palished panel")
     local slot, place = root:AddChildToCanvas(box), common.Slot
-    slot:SetAnchors(place:GetAnchors())
-    slot:SetOffsets(place:GetOffsets())
-    slot:SetAlignment(place:GetAlignment())
+    slot:SetLayout(place:GetLayout()) -- anchors, offsets and alignment
     slot:SetAutoSize(place:GetAutoSize())
     slot:SetZOrder(place:GetZOrder())
     box:SetVisibility(Visibility.Collapsed)

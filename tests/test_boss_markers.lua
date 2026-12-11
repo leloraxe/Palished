@@ -33,9 +33,14 @@ local function canvas()
         assert(self.alive and w.alive);self.children[#self.children+1]=w;w.parent=self
         local slot={}
         function slot:SetAnchors(a) self.anchors=a end
-        function slot:SetAlignment(a) self.alignment=a end
         function slot:SetPosition(p) self.position=p end
         function slot:SetSize(s) self.size=s end
+        -- FAnchorData as SetLayout takes it: offsets (position, then size), anchors and alignment together
+        function slot:SetLayout(l)
+            assert(l.Offsets and l.Anchors and l.Alignment,'a whole layout')
+            self.position={X=l.Offsets.Left,Y=l.Offsets.Top};self.size={X=l.Offsets.Right,Y=l.Offsets.Bottom}
+            self.anchors=l.Anchors;self.alignment=l.Alignment
+        end
         w.Slot=slot;return slot
     end
     return c
@@ -52,8 +57,9 @@ local function placed(w,c,p,s,a,al)
     c:AddChildToCanvas(w);w.Slot.position=p;w.Slot.size=s;w.Slot.anchors=a;w.Slot.alignment=al
     function w.Slot:GetPosition() return self.position end
     function w.Slot:GetSize() return self.size end
-    function w.Slot:GetAnchors() return self.anchors end
-    function w.Slot:GetAlignment() return self.alignment end
+    function w.Slot:GetLayout()
+        return {Offsets={Left=self.position.X,Top=self.position.Y,Right=self.size.X,Bottom=self.size.Y},Anchors=self.anchors,Alignment=self.alignment}
+    end
 end
 
 -- the compass holder (WBP_IngameCompass_BossTower) and the map's boss icon, as the game builds them

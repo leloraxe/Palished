@@ -93,6 +93,15 @@ function Methods.GetPosition(s) return copy(s.pos) end
 function Methods.GetSize(s) return copy(s.size) end
 function Methods.GetAnchors(s) return copy(s.anchors) end
 function Methods.GetAlignment(s) return copy(s.align) end
+-- FAnchorData as the engine's GetLayout/SetLayout carry it: offsets (position, then size), anchors and alignment
+function Methods.GetLayout(s)
+    return {Offsets = {Left = s.pos.X, Top = s.pos.Y, Right = s.size.X, Bottom = s.size.Y}, Anchors = copy(s.anchors), Alignment = copy(s.align)}
+end
+function Methods.SetLayout(s, l)
+    assert(l.Offsets and l.Anchors and l.Alignment, "a whole layout")
+    s.pos, s.size = {X = l.Offsets.Left, Y = l.Offsets.Top}, {X = l.Offsets.Right, Y = l.Offsets.Bottom}
+    s.anchors, s.align = copy(l.Anchors), copy(l.Alignment)
+end
 function Methods.GetAutoSize(s) return s.auto end
 function Methods.GetZOrder(s) return s.z end
 function Methods.SetPosition(s, v) s.pos = copy(v) end
