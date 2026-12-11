@@ -14,10 +14,11 @@ The base bed count leaves out Pals that never sleep (Insomnia, Dark Pals).
 Above the money in the inventory: effigies of each kind and notes picked up,
 out of the world's total, and Mimog effigies earned (all, compact or off).
 On the world map too, a supply drop shows a bandit crate or a meteorite.
-Palished's section of the Mod Settings tab (Settings, Game Settings) holds
-every setting; PK's other mods add their own sections to the same tab.
+The Mod Settings menu (Settings, left column), Palished tab, holds every
+setting; PK's other mods add their own tabs to the same menu.
 
-Turn any feature off in the Mod Settings tab (Settings, Game Settings), or set its
+Turn any feature off in the Mod Settings menu (Settings, left column, Palished
+tab), or set its
 line to false in config.lua; it applies at the next start of Palworld (the
 effigy display changes at once).
 A missing line keeps the feature on. Keep your config.lua when updating.

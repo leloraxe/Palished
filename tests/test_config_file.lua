@@ -1,4 +1,4 @@
--- Behavioral harness: config_file.lua, which Palished's section of the Mod Settings tab uses to read and write config.lua.
+-- Behavioral harness: config_file.lua, which the Palished tab of the Mod Settings menu uses to read and write config.lua.
 -- Reading gives every feature its value (defaults for a missing file, line or wrong value; true/false for the effigy
 -- display mean all/off). Writing changes only the values, keeps each comment in its column and the lines it does not
 -- know, adds a missing line before the closing brace, writes a whole file when there is none, and the result reads
@@ -66,7 +66,7 @@ do
     assert(text:find('    bedCount = false,\n}',1,true),'missing line added before the brace')
     assert(C.read().bedCount==false,'reads back')
     put(nil);assert(C.save({craftTime=false,collectionCount='off'}))
-    text=get();assert(text:find('Mod Settings tab',1,true) and text:find('craftTime = false,',1,true),'a whole file')
+    text=get();assert(text:find('Mod Settings menu',1,true) and text:find('craftTime = false,',1,true),'a whole file')
     local v=C.read();assert(v.craftTime==false and v.collectionCount=='off' and v.repairKeys==true,'reads back')
 end
 
