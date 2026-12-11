@@ -16,8 +16,8 @@
 -- The notes have no picture in the game (they are terminals): theirs is Icons/collection-note.png, in the coin's blue.
 -- To make room for "all", the stats box moves up into the space under the gauge and loses the empty bottom under its last row;
 -- the stats' Confirm and Cancel buttons (shown while spending points) move up with it. The money is stretched to the
--- grid's width. The boxes hide and show with the money (Easy Bulk Storage hides it). Writes its boxes, those places
--- and the money's width; the money's own content is left as it is.
+-- grid's width. The boxes hide and show with the money (Easy Bulk Storage hides it). Writes its boxes, those places,
+-- the money's width, and the depth of the screen's two hover boxes (see above()); the money's own content is left as it is.
 local INVENTORY = "/Game/Pal/Blueprint/UI/UserInterface/MainMenu/InventoryEquipment/WBP_InventoryEquipment.WBP_InventoryEquipment_C"
 local MONEY = "/Game/Pal/Blueprint/UI/UserInterface/MainMenu/WBP_MainMenu_Money.WBP_MainMenu_Money_C"
 -- The money row writes the money in its text by two ways: UpdateMoney (when built), and its own auto-generated function
@@ -346,6 +346,22 @@ local function room(window, money, mode)
     return true
 end
 
+-- The screen's hover boxes (WBP_MainMenu_PalSkillInfo: a locked slot's requirement, a stat's text, the same-accessory
+-- notice) are the last children of its root canvas, where the money is, at depth 0: the game draws them over all the
+-- rest. Our boxes, added after them at the money's depth, were drawn over them (PK, 2026-12-10: a locked food slot's
+-- text hidden under the effigy counts). They go one step above our boxes, as the game has them above the money.
+local HOVERS = {"WBP_MainMenu_PalSkillInfo", "WBP_MainMenu_PalSkillInfo_SameAccessoryNotice"}
+local function above(window, money)
+    local canvas, depth = money:GetParent(), money.Slot:GetZOrder()
+    for _, name in ipairs(HOVERS) do
+        local hover = window[name]
+        local parent = valid(hover) and hover:GetParent()
+        if valid(parent) and parent:GetAddress() == canvas:GetAddress() and hover.Slot:GetZOrder() <= depth then
+            hover.Slot:SetZOrder(depth + 1)
+        end
+    end
+end
+
 local function show(window, since)
     if failure or not valid(window) or window:HasAnyFlags(0x30) then return end -- not a class default or archetype
     local mode = settings.collectionCount
@@ -410,6 +426,7 @@ local function show(window, since)
             box(window, money, lines, (n - 1) % COLUMNS, 1 + (n - 1) // COLUMNS, 1, pictureOf[it.picture], true, it.text)
         end
     end
+    above(window, money)
     local t4 = clock()
     log("Collection (" .. mode .. "): effigies " .. sum .. "/" .. world .. ", notes " .. notes .. "/" .. NOTES .. ", Mimog "
         .. (mimog or "?") .. " (" .. table.concat(kinds, ", ") .. ")")

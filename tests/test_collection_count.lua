@@ -86,6 +86,10 @@ local function window(opts)
     local panel=obj({name='CanvasPanel_62'});panel.Slot=obj({Padding={Left=0,Top=opts.panelTop or 40,Right=0,Bottom=0}})
     function panel.Slot:SetPadding(p) self.Padding=p end
     list.children[7]=panel;w.VerticalBox_StatusPointButton=list;w.panel=panel
+    -- the screen's two hover boxes: the root canvas's last children, depth 0, as the game's designer has them
+    for _,name in ipairs({'WBP_MainMenu_PalSkillInfo','WBP_MainMenu_PalSkillInfo_SameAccessoryNotice'}) do
+        w[name]=obj({name=name});root:AddChildToCanvas(w[name]);w[name].Slot.z=0
+    end
     w.root=root
     return w
 end
@@ -169,7 +173,12 @@ end
 local function run(ms) local jobs=E.jobs;E.jobs={} for _,j in ipairs(jobs) do if j.ms==ms then j.fn() else E.jobs[#E.jobs+1]=j end end end
 local function waiting(ms) local n=0 for _,j in ipairs(E.jobs) do if j.ms==ms then n=n+1 end end return n end
 local function logged(t) local n=0 for _,l in ipairs(E.logs) do if l:find(t,1,true) then n=n+1 end end return n end
-local function boxes(w) local r={} for _,c in ipairs(w.root.children) do if c~=w.WBP_MainMenu_Money then r[#r+1]=c end end return r end
+local function hover(w,c) return c==w.WBP_MainMenu_PalSkillInfo or c==w.WBP_MainMenu_PalSkillInfo_SameAccessoryNotice end
+local function boxes(w) local r={} for _,c in ipairs(w.root.children) do if c~=w.WBP_MainMenu_Money and not hover(w,c) then r[#r+1]=c end end return r end
+-- drawn over our boxes: a higher depth, or the same depth and a later child of the canvas
+local function over(w,a,b) local za,zb=a.Slot.z or 0,b.Slot.z or 0
+    if za~=zb then return za>zb end
+    local ia,ib for i,c in ipairs(w.root.children) do if c==a then ia=i end if c==b then ib=i end end return ia>ib end
 local function near(a,b) return math.abs(a-b)<1e-6 end
 -- a box's left, top, width and height, from its slot (alignment 1,1: the position is its bottom right corner)
 local function rect(b) local p,s=b.Slot.position,b.Slot.size return p.X-s.X,p.Y-s.Y,s.X,s.Y end
@@ -217,6 +226,11 @@ do
     assert(logged('Collection (all): effigies 6/407, notes 2/64, Mimog 9 (CapturePower 3/155, HungerReduction 0/30,')==1,'result line')
     assert(logged('RainbowPassiveRate 2/4)')==1,'every kind in the result line')
     assert(logged('Collection: Mimog 2 kept + 7 spent (rank 3) = 9; Lifmunk the same way: 1 kept + 37 spent = 38, picked up 3')==1,'how Mimog was counted, with the Lifmunk check')
+    -- the screen's hover boxes (a locked food slot's requirement, PK, 2026-12-10) stay drawn over our boxes, one step up
+    for _,name in ipairs({'WBP_MainMenu_PalSkillInfo','WBP_MainMenu_PalSkillInfo_SameAccessoryNotice'}) do
+        for _,x in ipairs(b) do assert(over(w,w[name],x),name..' drawn over the boxes') end
+        assert(w[name].Slot.z==1,name..' one step above the money\'s depth')
+    end
     -- the 600 ms pass leaves the same window alone
     run(600);assert(#boxes(w)==14 and #E.created==14,'no second grid')
     assert(st.position.Y==248 and st.size.Y==340 and w.panel.Slot.Padding.Top==0,'moved once')
@@ -372,6 +386,7 @@ do
     x,y,wd,h=rect(b[2]);assert(near(y,317) and near(x+wd,780),'Lifmunk beside them')
     local c=b[3];x,y,wd,h=rect(c);assert(near(x,490) and near(y,350) and near(wd,290) and near(h,27),'the changing box: the whole width, 6 above the money')
     local st=w.Canvas_StatusPoint.Slot;assert(st.position.Y==288 and st.size.Y==380 and w.panel.Slot.Padding.Top==40,'stats left where the game puts them')
+    for _,x in ipairs(b) do assert(over(w,w.WBP_MainMenu_PalSkillInfo,x),'compact: the hover box over ours') end
     assert(w.WBP_MainMenu_Money.Slot.size.X==290,'money as wide as the grid')
     -- it starts with Mimog, in its own colours; it takes no click (PK, 2026-12-05: it changes by itself), as the money
     assert(c.Text_Money.text=='5' and c.coin.tex==E.textures[picture(12)] and c.coin.color.G==1 and c.coin.visibility==4,'Mimog first: 4 kept + 1 spent')
@@ -406,6 +421,7 @@ do
     local w=window();E.notify(w);run(100);run(600)
     assert(#boxes(w)==0 and #E.created==0,'nothing made')
     assert(w.Canvas_StatusPoint.Slot.position.Y==288 and w.WBP_MainMenu_Money.Slot.size.X==240,'stats and money left alone')
+    assert(w.WBP_MainMenu_PalSkillInfo.Slot.z==0,'off: the hover box as the game has it')
     shared.collectionCount='all';local v=window();E.notify(v);run(100);assert(#boxes(v)==14,'all, at the next opening')
     shared.collectionCount='compact';local u=window();E.notify(u);run(100);assert(#boxes(u)==3,'compact, at the next opening')
     shared.collectionCount='off';local q=window();E.notify(q);run(100);run(50);assert(#boxes(q)==0 and waiting(50)==0,'off again: nothing, and the compact timer gone')
