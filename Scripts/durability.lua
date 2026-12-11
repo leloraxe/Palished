@@ -110,10 +110,13 @@ local function follow(context)
     if not valid(hud) then return end
     if valid(state.hud) and state.hud:GetAddress()==hud:GetAddress() then guarded() else adopt(hud) end
 end
+local tries=0
 local function installHook()
-    if hooked or not valid(StaticFindObject(HOOK)) then return end
-    RegisterHook(HOOK,follow)
-    hooked=true
+    -- RegisterHook looks the function up itself and throws when it is missing: one lookup of the /Game path (about 17 ms,
+    -- JEU.md), not two. A try that fails leaves the loader a reference to the callback, hence a few tries only.
+    if hooked or tries>=6 then return end
+    tries=tries+1
+    hooked=pcall(RegisterHook,HOOK,follow)
 end
 unarmed.changed=guarded
 -- The HUD and its widgets belong to the world being left: forgotten, not touched (JEU.md); the next world's HUD is adopted.

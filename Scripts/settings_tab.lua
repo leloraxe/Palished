@@ -412,12 +412,15 @@ local function default(context)
     end)
 end
 
+-- RegisterHook looks the function up itself and throws when it is missing: one lookup of a /Game path (about 17 ms,
+-- JEU.md), not two. A try that fails leaves the loader a reference to the callback, hence a few tries only.
+local tries = {}
 local function hook(path, fn)
     if hooked[path] then return true end
-    if not valid(StaticFindObject(path)) then return false end
-    RegisterHook(path, fn)
-    hooked[path] = true
-    return true
+    if (tries[path] or 0) >= 6 then return false end
+    tries[path] = (tries[path] or 0) + 1
+    hooked[path] = pcall(RegisterHook, path, fn) or nil
+    return hooked[path] == true
 end
 
 -- Built when the page exists; the hooks once their classes are loaded (the Settings window opens first).

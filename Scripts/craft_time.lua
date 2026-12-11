@@ -318,12 +318,15 @@ end)
 
 return function(later)
     RegisterLoadMapPreHook(forget) -- the panels of the world being left (JEU.md)
+    local tries = {}
     local function hook()
-        -- Blueprint functions exist only after their package has loaded.
+        -- RegisterHook looks the function up itself (a Blueprint function exists only after its package has loaded) and
+        -- throws when it is missing, so one lookup of the /Game path (about 17 ms, JEU.md), not two. A try that fails
+        -- leaves the loader a reference to the callback, hence a few tries only.
         for path, fn in pairs({[PROGRESS] = sample, [COUNT] = rewritten}) do
-            if not hooked[path] and valid(StaticFindObject(path)) then
-                RegisterHook(path, fn)
-                hooked[path] = true
+            if not hooked[path] and (tries[path] or 0) < 6 then
+                tries[path] = (tries[path] or 0) + 1
+                hooked[path] = pcall(RegisterHook, path, fn) or nil
             end
         end
     end

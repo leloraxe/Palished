@@ -107,14 +107,21 @@ local function build(o)
 end
 
 -- `existing` fills the windows that are already in the game when the mod loads; without it the game is empty at load
+local UNLOADED=false -- the screen's Blueprint functions are not loaded: the loader refuses a hook
 local function load(existing,ammo)
     writes,logs,jobs,notify,now={},{},{},{},0
     local windows={}
     local env={windows=windows}
     function NotifyOnNewObject(path,fn) notify[path]=fn end
     local hooks={};env.hooks=hooks
-    function StaticFindObject(path) if path:find('WBP_InventoryEquipment_C:',1,true) then return stubobj('function '..path) end end
-    function RegisterHook(path,fn) assert(not hooks[path],'hooked twice: '..path);hooks[path]=fn end
+    function StaticFindObject(path) if path:find('WBP_InventoryEquipment_C:',1,true) then error('the hook path is not looked up by the script: RegisterHook does it (17 ms): '..path,2) end end
+    env.registers=0
+    function RegisterHook(path,fn)
+        env.registers=env.registers+1
+        -- the loader refuses a function whose package is not loaded (no UFunction with the specified name)
+        if UNLOADED then error('no UFunction '..path) end
+        assert(not hooks[path],'hooked twice: '..path);hooks[path]=fn
+    end
     function FindAllOf(class)
         assert(class=='WBP_InventoryEquipment_C','unexpected class '..tostring(class))
         if #windows==0 then return nil end
@@ -457,6 +464,19 @@ do
     env.hooks[PATH..':Setup']({get=function() return win end})
     win.built=true;env.advance(0)
     rightPlaced(p,'the frame after Setup')
+end
+
+-- a function that never comes: tried 6 times at most for each path over any number of screens, and none once hooked
+do
+    local PATH='/Game/Pal/Blueprint/UI/UserInterface/MainMenu/InventoryEquipment/WBP_InventoryEquipment.WBP_InventoryEquipment_C'
+    UNLOADED=true;local env=load()
+    for i=1,10 do local win=build{};env.windows[i]=win;env.announce(win);env.advance(100) end
+    assert(next(env.hooks)==nil and env.registers<=12,'bounded tries (two paths), got '..env.registers)
+    UNLOADED=false
+    local ok=load();local win=build{};ok.windows[1]=win;ok.announce(win);ok.advance(100)
+    local tries=ok.registers;assert(ok.hooks[PATH..':Construct'] and ok.hooks[PATH..':Setup'],'hooked')
+    for i=1,5 do local w=build{};ok.windows[1]=w;ok.announce(w);ok.advance(100) end
+    assert(ok.registers==tries,'once hooked, no try')
 end
 
 print=realprint

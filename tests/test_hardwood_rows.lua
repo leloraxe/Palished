@@ -29,9 +29,16 @@ local function object(fields)
     end})
 end
 function FName(s) return {name = s, ToString = function() return s end} end
-function StaticFindObject(path) if found[path] then return found[path] end; if loaded[path] then return object({}) end end
+local looked, tried = {}, {}
+function StaticFindObject(path) looked[path] = true; if found[path] then return found[path] end end
 function FindAllOf() return {} end
-function RegisterHook(path, first, second) assert(not hooks[path], "hooked twice: " .. path); hooks[path] = {first = first, second = second} end
+function RegisterHook(path, first, second)
+    tried[path] = (tried[path] or 0) + 1
+    assert(not looked[path], "the hook path is not looked up by the script: RegisterHook does it (17 ms): " .. path)
+    -- the loader refuses a function whose package is not loaded (no UFunction with the specified name)
+    if not loaded[path] then error("no UFunction " .. path) end
+    assert(not hooks[path], "hooked twice: " .. path); hooks[path] = {first = first, second = second}
+end
 function NotifyOnNewObject(path, fn) notices[path] = fn end
 function RegisterLoadMapPreHook(fn) mapHooks[#mapHooks + 1] = fn end
 local function later(ms, fn) jobs[#jobs + 1] = {at = now + ms, fn = fn} end
@@ -117,7 +124,7 @@ M.clock(function() return clock end)
 check(notices[INFO] and notices[TECH] and notices[TILE] and notices[WORKSPACE] and notices[MENU], "a notice for each class")
 check(#mapHooks == 1, "one map hook")
 for _, p in ipairs({ENOUGH, INFO .. ":IsExistsMaterial", INFO .. ":UpdateDetail", TECH .. ":SetDetails", TILE .. ":UpdateSufficient"}) do loaded[p] = true end
-notices[MENU](object({})); run(100)
+for _, class in ipairs({MENU, INFO, TECH, TILE}) do notices[class](object({})); run(100) end -- each class hooks at its own notice
 for _, p in ipairs({ENOUGH, INFO .. ":IsExistsMaterial", INFO .. ":UpdateDetail", TECH .. ":SetDetails", TILE .. ":UpdateSufficient"}) do
     check(hooks[p] and type(hooks[p].first) == "function", "hooked: " .. p)
 end

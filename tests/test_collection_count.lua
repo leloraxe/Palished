@@ -110,7 +110,7 @@ end
 local function load(opts)
     opts=opts or {}
     nextAddress=0
-    E={jobs={},logs={},writes=0,record=nil,created={},moneyLoaded=true,textures={},loads=0,missing={},imports={},kept={},ranks={},tableReads=0,hooks={},finds=0}
+    E={jobs={},logs={},writes=0,record=nil,created={},moneyLoaded=true,textures={},loads=0,missing={},imports={},kept={},ranks={},tableReads=0,hooks={},finds=0,registers={}}
     E.moneyClass=obj({name='WBP_MainMenu_Money_C'})
     FName=function(s) return s end
     FText=function(s) return s end
@@ -146,7 +146,7 @@ local function load(opts)
         if path==RANKS then return E.rankTable end
         if path==UPDATE or path==AUTO then return E.moneyLoaded and obj({}) or nil end
         if path==TOGGLE or path==CLICK then return obj({}) end
-        if path==INVENTORY..':Construct' or path==INVENTORY..':Setup' then return obj({}) end
+        if path==INVENTORY..':Construct' or path==INVENTORY..':Setup' then error('the hook path is not looked up by the script: RegisterHook does it (17 ms): '..path,2) end
         if path:find('/InventoryItemIcon/',1,true) then E.finds=E.finds+1;return E.textures[path] end
         error('unexpected find '..path)
     end
@@ -165,6 +165,8 @@ local function load(opts)
         assert(not E.inHook,'no hook put in inside the game\'s call: '..path)
         -- the loader refuses a function whose package is not loaded (no UFunction with the specified name)
         if (path==UPDATE or path==AUTO) and not E.moneyLoaded then error('no UFunction '..path) end
+        E.registers[path]=(E.registers[path] or 0)+1
+        if E.screenUnloaded and (path==INVENTORY..':Construct' or path==INVENTORY..':Setup') then error('no UFunction '..path) end
         assert((path==UPDATE or path==AUTO or path==TOGGLE or path==CLICK or path==INVENTORY..':Construct' or path==INVENTORY..':Setup')
             and not E.hooks[path],'one hook each')
         E.hooks[path]=fn
@@ -486,6 +488,18 @@ do
     E.record=record({},{});run(100);assert(#boxes(y)==14,'drawn on the 100 ms pass')
     -- a screen whose notice was not seen (made before the mod loaded): its own call draws it all the same
     local z=window();call('Setup',z);assert(#boxes(z)==14,'any screen of the class')
+end
+
+-- the screen's functions never come: each path tried 6 times at most over any number of screens, none once hooked
+do
+    load();E.record=record({},{});E.screenUnloaded=true
+    for _=1,10 do local v=window();E.notify(v);run(100) end
+    local n=E.registers[INVENTORY..':Construct']
+    assert(n and n<=6 and E.registers[INVENTORY..':Setup']<=6 and not E.hooks[INVENTORY..':Setup'],'bounded tries, got '..tostring(n))
+    load();E.record=record({},{});local v=window();E.notify(v);run(100)
+    assert(E.hooks[INVENTORY..':Setup'] and E.registers[INVENTORY..':Setup']==1,'one try, hooked')
+    for _=1,5 do E.notify(window());run(100) end
+    assert(E.registers[INVENTORY..':Setup']==1,'once hooked, no try')
 end
 
 realprint=nil

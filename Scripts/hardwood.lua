@@ -281,26 +281,42 @@ local api = {
     end,
 }
 
--- class: when given, only the hooks of that class, whose object was just made (its package is loaded); a function of a
--- class not loaded yet would cost a lookup of about 17 ms at each try (JEU.md), in the frame of the screen opening.
-local function installHooks(class)
-    local function hook(path, fn, ...)
-        if hooked[path] then return end
-        if class and path:sub(1, #class + 1) ~= class .. ":" then return end
-        if not valid(StaticFindObject(path)) then
-            once("Hardwood: " .. path .. " is not loaded yet, will look again when its screen opens")
-            return
-        end
-        RegisterHook(path, fn, ...)
-        hooked[path] = true
-        log("Hardwood: hooked " .. path)
-    end
+-- The callbacks are made once, not at each try: a failed RegisterHook leaves the loader a reference to its callback.
+local specs
+local function makeSpecs()
+    local list = {}
+    local function spec(path, fn, ...) list[#list + 1] = {path = path, fn = fn, rest = {...}} end
     -- The same call shape as the solo try of 5 Dec 2026, where the menu answer was changed (callback first).
-    hook(ENOUGH, function(...) guarded(afterEnough, ...) end, function() end)
-    hook(PRESS, function(...) guarded(pressedBefore, ...) end, function() guarded(pressedAfter) end)
-    hook(REQUEST, function(...) guarded(sent, ...) end)
+    spec(ENOUGH, function(...) guarded(afterEnough, ...) end, function() end)
+    spec(PRESS, function(...) guarded(pressedBefore, ...) end, function() guarded(pressedAfter) end)
+    spec(REQUEST, function(...) guarded(sent, ...) end)
     for _, part in ipairs(parts) do
-        for _, spec in ipairs(part.hooks) do hook(spec.path, function(...) return guarded(spec.fn, ...) end, function() end) end
+        for _, h in ipairs(part.hooks) do spec(h.path, function(...) return guarded(h.fn, ...) end, function() end) end
+    end
+    return list
+end
+
+-- class: when given, only the hooks of that class, whose object was just made (its package is loaded), and the /Script
+-- ones, which are always there; a /Game function of a class not loaded yet would cost a lookup of about 17 ms at each try
+-- (JEU.md), in the frame of the screen opening. RegisterHook looks the function up itself and throws when it is
+-- missing, so that is the only lookup. Each failed try leaves the loader a reference to the callback and a thread, so a
+-- path is tried TRIES times at most, over all the notices of a session.
+local TRIES = 6
+local tries = {}
+local function installHooks(class)
+    specs = specs or makeSpecs()
+    for _, item in ipairs(specs) do
+        local path = item.path
+        local mine = not class or path:sub(1, 7) == "/Script" or path:sub(1, #class + 1) == class .. ":"
+        if mine and not hooked[path] and (tries[path] or 0) < TRIES then
+            tries[path] = (tries[path] or 0) + 1
+            if pcall(RegisterHook, path, item.fn, table.unpack(item.rest)) then
+                hooked[path] = true
+                log("Hardwood: hooked " .. path)
+            else
+                once("Hardwood: " .. path .. " is not loaded yet, will look again when its screen opens")
+            end
+        end
     end
 end
 
@@ -315,17 +331,17 @@ return function(timer, shared)
     end)
     -- The hooks of a class go in at its object's creation notice, before that object's first call, so that the first
     -- screen of a session is drawn in the game's frame too (PK, 2026-12-10: "load up" against the vanilla's instant);
-    -- the others 100 ms later, as before.
+    -- 100 ms later the same class is tried again, not every class (the others are not loaded yet).
     NotifyOnNewObject(MENU, function()
         guarded(installHooks, MENU)
-        later(100, function() guarded(installHooks) end)
+        later(100, function() guarded(installHooks, MENU) end)
     end)
     for _, part in ipairs(parts) do
         for _, class in ipairs(part.classes) do
             NotifyOnNewObject(class, function(object)
                 if class == part.screen and valid(object) then told.screen = object end
                 guarded(installHooks, class)
-                later(100, function() guarded(installHooks) end)
+                later(100, function() guarded(installHooks, class) end)
             end)
         end
     end

@@ -38,8 +38,13 @@ ExecuteWithDelay=function()error('ExecuteWithDelay: use ExecuteInGameThreadWithD
 ExecuteInGameThread=function()error('ExecuteInGameThread: use ExecuteInGameThreadWithDelay',2)end
 ExecuteInGameThreadWithDelay=function(ms,fn)jobs[#jobs+1]=fn;delays[#jobs]=ms end
 FindAllOf=function()scans=scans+1;return found end
-StaticFindObject=function()return obj('function')end
-RegisterHook=function(_,fn)hook=fn end
+StaticFindObject=function(path)error('the hook path is not looked up by the script: RegisterHook does it (17 ms): '..tostring(path),2)end
+local registers,unloaded=0,false
+RegisterHook=function(_,fn)
+    registers=registers+1
+    if unloaded then error('no UFunction') end -- the loader refuses a function whose package is not loaded
+    hook=fn
+end
 local mapHook
 RegisterLoadMapPreHook=function(fn)assert(not mapHook,'one map hook');mapHook=fn end
 -- a menu that exists when the mod loads, and a class default object beside it
@@ -134,5 +139,13 @@ do
     assert(not U.update(old) and oldIcon.visible and oldLabel.value=='Mains nues' and writes==before,'the old HUD was touched')
     notify(newMenu);jobs[#jobs]()
     assert(U.update(new) and newLabel.value=='Mains nues' and newIcon.Brush.ResourceObject==fist,'the next world\'s menu draws the fist')
+end
+-- a function that never comes (the loader refuses it each time): tried a few times only, each failed try leaves a reference
+do
+    unloaded=true;hook=nil;mapHook=nil;notify=nil
+    local before=registers
+    dofile(root..'Scripts/unarmed.lua')
+    for i=1,20 do notify(obj('late menu '..i));for _,job in ipairs(jobs) do job() end end
+    assert(not hook and registers-before<=6,'bounded tries, got '..(registers-before))
 end
 print('PASS: native fist/localized label, explicit selection, riding/sphere exclusion, real-weapon ownership, lifecycle and no repeated writes/scans')

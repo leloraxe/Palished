@@ -40,7 +40,7 @@ end
 
 local function load(opts)
     opts=opts or {}
-    E={jobs={},logs={},writes=0,white=obj({name='white'}),loaded=opts.loaded~=false,dark={},asked=0}
+    E={jobs={},logs={},writes=0,white=obj({name='white'}),loaded=opts.loaded~=false,dark={},asked=0,registers=0}
     FName=function(s) return {ToString=function() return s end} end
     E.used={}
     function E.database(tag) -- the character database of one world; E.used counts what each was asked
@@ -55,13 +55,18 @@ local function load(opts)
     package.preload.UEHelpers=function() return {GetKismetTextLibrary=function() return {Conv_StringToText=function(_,s) return s end} end} end
     package.loaded.UEHelpers=nil
     StaticFindObject=function(path)
-        if path==HOOK then return E.loaded and obj({}) or nil end
+        assert(path~=HOOK,'the hook path is not looked up by the script: RegisterHook does it (17 ms)')
         if path==UTILITY then return utility end
         assert(path==WHITE,'unexpected find '..path);return E.white
     end
     RegisterLoadMapPreHook=function(fn) assert(not E.mapHook,'one map hook');E.mapHook=fn end
     NotifyOnNewObject=function(path,fn) assert(path==PATH);E.notify=fn end
-    RegisterHook=function(path,fn) assert(path==HOOK and not E.hook,'one hook');E.hook=fn end
+    RegisterHook=function(path,fn)
+        E.registers=E.registers+1
+        -- the loader refuses a function whose package is not loaded (no UFunction with the specified name)
+        if not E.loaded then error('no UFunction '..path) end
+        assert(path==HOOK and not E.hook,'one hook');E.hook=fn
+    end
     local later=function(ms,fn) E.jobs[#E.jobs+1]=fn end
     assert(_G.load(SRC,'@bed_count.lua'))()(later)
     return E
@@ -109,7 +114,10 @@ do
     load({loaded=false});run();assert(not E.hook,'no hook before the class')
     -- hooked at the panel's creation notice, before its first "Set Pal Slots" (PK, 2026-12-10: "load up" against the
     -- vanilla's instant): the first panel of a session is drawn in the game's frame too
+    assert(E.registers==1,'one try at the one-second pass')
     E.loaded=true;E.notify();assert(E.hook,'hook put in at the creation notice')
+    local tries=E.registers
+    E.notify();E.notify();assert(E.registers==tries,'no try once hooked')
     local bad=obj({});call(bad,{pal('A',true)},0);call(bad,{pal('A',true)},0)
     assert(logged('ERROR bed count: ')==1,'one error line')
 end
@@ -132,3 +140,11 @@ end
 print=realprint
 print('PASS: beds over the Pals that sleep (Insomnia and Dark species left out); red and warning only while still short;'
     ..' untouched without such a Pal; each kind logged and its species asked once; hook waits for the class; one error line; material and database forgotten at a map load.')
+
+-- 4b. a path that never comes: tried a few times only (each failed try leaves the loader a reference and a thread)
+do
+    load({loaded=false});run()
+    for _=1,20 do E.notify();run() end
+    assert(not E.hook and E.registers<=6,'bounded tries, got '..E.registers)
+end
+realprint('PASS: a hook path that never comes is tried 6 times at most')

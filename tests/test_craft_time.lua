@@ -177,11 +177,13 @@ end
 CancelDelayedAction=cancel
 function FindAllOf(class) error('the craft time searches for nothing: '..tostring(class),2) end
 function StaticFindObject(path)
-    assert(path==PROGRESS or path==COUNT,'unexpected lookup '..tostring(path))
-    if W.loaded then return object({}) end
+    error('the hook path is not looked up by the script: RegisterHook does it (17 ms): '..tostring(path),2)
 end
 function RegisterHook(path,fn)
-    assert((path==PROGRESS or path==COUNT) and W.loaded and type(fn)=='function','bad hook');assert(not W.hooks[path],'hooked twice')
+    W.registers=(W.registers or 0)+1
+    -- the loader refuses a function whose package is not loaded (no UFunction with the specified name)
+    if not W.loaded then error('no UFunction '..tostring(path)) end
+    assert((path==PROGRESS or path==COUNT) and type(fn)=='function','bad hook');assert(not W.hooks[path],'hooked twice')
     W.hooks[path]=fn
 end
 function RegisterLoadMapPreHook(fn) assert(type(fn)=='function');W.mapHooks[#W.mapHooks+1]=fn end
@@ -278,13 +280,15 @@ do
     assert(W.notify and W.delays==1 and W.loops==0 and not next(W.hooks),'load: one notification, one delayed pass, no loop, no hook yet')
     advance(1100)
     assert(not next(W.hooks) and #W.jobs==0,'the Blueprints are not loaded: no hook, and no timer left')
+    assert(W.registers==2,'one try of each path at the load pass')
     -- a first bench appears: its Blueprints are loaded now
     -- hooked at its creation notice, before its first call (PK, 2026-12-10: "load up" against the vanilla's instant):
     -- the first bench of a session is drawn in the game's frame too
     W.loaded=true;W.notify(object({}))
+    local tries=W.registers
     assert(W.hooks[PROGRESS] and W.hooks[COUNT] and #W.jobs==0,'both hooks at the first bench\'s creation notice, no timer')
     W.notify(object({}))
-    W.notify(object({}));assert(#W.jobs==0,'once hooked, a new bench costs nothing')
+    W.notify(object({}));assert(#W.jobs==0 and W.registers==tries,'once hooked, a new bench costs nothing and no try')
     assert(count('ERROR')==0,'and nothing failed on the way')
     ready();assert(W.delays==1,'a mod loaded in the middle of a game hooks in its one load pass')
 end

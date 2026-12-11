@@ -123,11 +123,13 @@ end
 CancelDelayedAction=cancel
 function FindAllOf(class) error('the craft ring searches for nothing: '..tostring(class),2) end
 function StaticFindObject(path)
-    assert(path==HOOK,'unexpected lookup '..tostring(path))
-    if W.loaded then return object({}) end
+    error('the hook path is not looked up by the script: RegisterHook does it (17 ms): '..tostring(path),2)
 end
 function RegisterHook(path,fn)
-    assert(path==HOOK and W.loaded and type(fn)=='function','bad hook');assert(not W.hook,'hooked twice')
+    W.registers=(W.registers or 0)+1
+    -- the loader refuses a function whose package is not loaded (no UFunction with the specified name)
+    if not W.loaded then error('no UFunction '..tostring(path)) end
+    assert(path==HOOK and type(fn)=='function','bad hook');assert(not W.hook,'hooked twice')
     W.hook=fn
 end
 function RegisterLoadMapPreHook(fn) assert(type(fn)=='function');W.mapHooks[#W.mapHooks+1]=fn end
@@ -203,6 +205,7 @@ do
     assert(W.delays==1 and #W.jobs==1 and W.loops==0 and not W.hook,'loading: one pass scheduled, no loop, no hook yet')
     advance(1100)
     assert(not W.hook and #W.jobs==0,'the craft info package is not loaded: nothing to hook, nothing left running')
+    assert(W.registers==1,'one try at the load pass')
     local bench=newBench(100)
     setRate(bench,0.5);advance(3000)
     assert(bench.writes==0 and W.loops==0,'without the hook the mod does nothing')
@@ -210,8 +213,10 @@ do
     -- first ring of a session is drawn in the game's frame too (PK, 2026-12-10: "load up" against the vanilla's instant)
     W.loaded=true;W.notify(bench.info)
     assert(W.hook and #W.jobs==0,'hook put in at the first craft info\'s creation notice, no timer')
+    local tries=W.registers
     local delays=W.delays
     for _=1,50 do W.notify(bench.info) end
+    assert(W.registers==tries,'once hooked, no try at all')
     assert(W.delays==delays and #W.jobs==0,'once hooked, a creation notice costs no timer')
     assert(count('ERROR')==0,W.logs[#W.logs])
     boot({loaded=true});advance(992);assert(not W.hook,'nothing before the load pass, a second after load')

@@ -58,21 +58,24 @@ end
 -- the panel and its buttons, at each opening; Construct runs once the window's widgets are built, after the buttons'
 -- texts are synced. Whichever comes last writes the label before the first frame; both write only a missing suffix.
 -- The passes 100 and 600 ms later stay, to put back a label the game wrote again after them.
--- Looked for by path only until hooked: StaticFindObject on a /Game path costs about 17 ms in this game (JEU.md), and
--- this now runs in the window's opening frame. The loader keeps a Blueprint function's hooks by its name, so a hook
--- outlives a reload of the class.
+-- Looked for by path only until hooked: RegisterHook looks the function up itself (and throws when its package is not
+-- loaded yet), so one lookup of a /Game path, which costs about 17 ms in this game (JEU.md), and this now runs in the
+-- window's opening frame. A try that fails leaves the loader a reference to the callback, so the callback is made once
+-- and a path is tried a few times only. The loader keeps a Blueprint function's hooks by its name, so a hook outlives a
+-- reload of the class.
+local function labelled(context)
+    local window = context:get()
+    seen = true
+    safe(function() labelWindow(window) end)
+    later(100, function() labelWindow(window) end)
+end
+local tries = {}
 local function installHooks()
-    -- Blueprint functions exist only after their package has loaded.
     for _, name in ipairs({"OnSetup", "Setup", "Construct"}) do
         local path = PATH .. ":" .. name
-        if not hooked[path] and valid(StaticFindObject(path)) then
-            RegisterHook(path, function(context)
-                local window = context:get()
-                seen = true
-                safe(function() labelWindow(window) end)
-                later(100, function() labelWindow(window) end)
-            end)
-            hooked[path] = true
+        if not hooked[path] and (tries[path] or 0) < 6 then
+            tries[path] = (tries[path] or 0) + 1
+            hooked[path] = pcall(RegisterHook, path, labelled) or nil
         end
     end
 end

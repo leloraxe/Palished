@@ -8,6 +8,7 @@ local MENU='/Game/Pal/Blueprint/UI/UserInterface/InGame/PlayerGauge/WBP_Ingame_W
 local CYAN,RED={R=0.35,G=0.85,B=1,A=1},{R=1,G=0.12,B=0.08,A=1}
 
 local W,nextId
+local UNLOADED=false -- boot: the HUD's Blueprint functions are not loaded yet (the loader refuses a hook)
 local function onGame() assert(W.thread=='game','UObject used off the game thread') end
 local function copy(t) local c={} for k,v in pairs(t) do c[k]=type(v)=='table' and copy(v) or v end return c end
 local function isnum(n) return type(n)=='number' and n==n end
@@ -140,7 +141,7 @@ end
 local function boot(existing)
     nextId=0
     W={now=0,jobs={},seq=0,thread='game',logs={},writes=0,notify={},huds={},allHuds={},menus={},
-        constructed={},hooks={},mapHooks={},owner=nil,
+        constructed={},hooks={},unloaded=UNLOADED,mapHooks={},owner=nil,
         counts={ExecuteInGameThreadWithDelay=0,LoopInGameThreadWithDelay=0}}
     W.owner=new(Widget,'owner');W.invisible=new(Widget,'native invisible')
     local function sched(ms,fn,kind,every)
@@ -193,7 +194,12 @@ local function boot(existing)
         if #list==0 then return nil end
         return {table.unpack(list)}
     end
-    function RegisterHook(path,fn) W.hooks[path]=fn end
+    function RegisterHook(path,fn)
+        W.registers=(W.registers or 0)+1
+        -- the loader refuses a function whose package is not loaded (no UFunction with the specified name)
+        if W.unloaded then error('no UFunction '..tostring(path)) end
+        W.hooks[path]=fn
+    end
     function RegisterLoadMapPreHook(fn) assert(type(fn)=='function');W.mapHooks[#W.mapHooks+1]=fn end
     function FName(s) return {name=s} end
     function FText(s) return text(s) end
@@ -202,8 +208,9 @@ local function boot(existing)
     if MINFONT then classes['/Script/Pal.Default__PalUtility']={GetOptionSubsystem=function(_,c) return {GetUISettings=function() return {MinFontSize=MINFONT} end} end} end
     function StaticFindObject(path)
         if classes[path] then return classes[path] end
-        if path:sub(-13)==':SelectWeapon' then return new(Widget,'SelectWeapon') end
-        if path:sub(-14)==':Update Weapon' then return new(Widget,'Update Weapon') end
+        if path:sub(-13)==':SelectWeapon' or path:sub(-14)==':Update Weapon' then
+            error('the hook path is not looked up by the script: RegisterHook does it (17 ms): '..path,2)
+        end
     end
     function StaticConstructObject(class,outer,fname)
         assert(type(class)=='table' and class.make and class.alive,'bad class');assert(type(outer)=='table' and outer.alive,'bad outer')
@@ -656,6 +663,20 @@ do
     local menu2,source2,fist2=newMenu();announce(MENU,menu2);W.advance(100)
     menu2.LastSelectedWeaponActor=nil;menu2.CachedSelectedWeaponListWidget=source2;W.advance(250)
     assert(new.Icon_Weapon.Brush.ResourceObject==fist2 and new.Icon_Weapon.visibility==3,'the next world\'s menu draws the fist')
+end
+
+-- the HUD's function not loaded (the loader refuses it each time): tried a few times only, each failed try leaves a
+-- reference to the callback; and once in, never tried again
+do
+    UNLOADED=true;boot();UNLOADED=false
+    W.advance(100)
+    for _=1,20 do local hud=newHud();equip(hud,newWeapon(100,100));announce(PATH,hud);W.advance(700) end
+    assert(not W.hooks[PATH..':Update Weapon'] and W.registers<=7,'bounded tries (6 for Update Weapon, 1 for SelectWeapon, whose menu never came), got '..W.registers)
+    boot()
+    local tries=W.registers
+    assert(W.hooks[PATH..':Update Weapon'],'hooked at the load pass')
+    for _=1,5 do local hud=newHud();equip(hud,newWeapon(100,100));announce(PATH,hud);W.advance(700) end
+    assert(W.registers==tries,'once hooked, no try')
 end
 
 print=realprint

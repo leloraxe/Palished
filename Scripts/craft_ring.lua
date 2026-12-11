@@ -134,11 +134,14 @@ end)
 
 return function(later)
     RegisterLoadMapPreHook(forget) -- the gauges of the world being left (JEU.md)
+    local tries = 0
     local function hook()
-        -- Blueprint functions exist only after their package has loaded.
-        if hooked or not valid(StaticFindObject(HOOK)) then return end
-        RegisterHook(HOOK, sample)
-        hooked = true
+        -- RegisterHook looks the function up itself (a Blueprint function exists only after its package has loaded) and
+        -- throws when it is missing, so one lookup of the /Game path (about 17 ms, JEU.md), not two. A try that fails
+        -- leaves the loader a reference to the callback, hence a few tries only.
+        if hooked or tries >= 6 then return end
+        tries = tries + 1
+        hooked = pcall(RegisterHook, HOOK, sample)
     end
     NotifyOnNewObject(PATH, function()
         -- The class exists once its first object does: the hook goes in now, before that object's first call, so that

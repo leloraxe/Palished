@@ -47,9 +47,16 @@ local function tarray(items)
     loaders[a] = true
     return a
 end
-function StaticFindObject(path) if found[path] then return found[path] end; if loaded[path] then return object({}) end end
+local looked, tried = {}, {}
+function StaticFindObject(path) looked[path] = true; if found[path] then return found[path] end end
 function FindAllOf() return {} end
-function RegisterHook(path, first, second) assert(not hooks[path], "hooked twice: " .. path); hooks[path] = {first = first, second = second} end
+function RegisterHook(path, first, second)
+    tried[path] = (tried[path] or 0) + 1
+    assert(not looked[path], "the hook path is not looked up by the script: RegisterHook does it (17 ms): " .. path)
+    -- the loader refuses a function whose package is not loaded (no UFunction with the specified name)
+    if not loaded[path] then error("no UFunction " .. path) end
+    assert(not hooks[path], "hooked twice: " .. path); hooks[path] = {first = first, second = second}
+end
 function NotifyOnNewObject(path, fn) notices[path] = fn end
 function RegisterLoadMapPreHook(fn) mapHooks[#mapHooks + 1] = fn end
 local function later(ms, fn) jobs[#jobs + 1] = {at = now + ms, fn = fn} end
@@ -130,6 +137,7 @@ local screen = scenario({})
 notices[WORKSPACE](screen); run(100)
 check(hooks[START] and type(hooks[START].first) == "function", "StartProduce hooked once the screen class exists")
 check(logged("hooked " .. START) == 1, "hook line")
+run(1000) -- the load pass tries the other paths and says so once
 local function fresh() logs = {}; end
 
 -- ---------------------------------------------------------------- 1. nothing without the record, its bit or its version

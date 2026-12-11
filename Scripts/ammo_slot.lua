@@ -450,42 +450,30 @@ end
 -- that is only not loaded yet, and is looked for again when a screen opens.
 -- only: when given, the classes whose object was just made (their packages are loaded); a function of another class
 -- may not be loaded yet, and each try costs a lookup of about 17 ms (JEU.md), here in the frame of a screen opening.
-local function installHooks(screen, only)
-    local function hook(path, fn)
-        if hooked[path] then return end
-        if only then
-            local mine = false
-            for _, class in ipairs(only) do mine = mine or path:sub(1, #class + 1) == class .. ":" end
-            if not mine then return end
-        end
-        if not valid(StaticFindObject(path)) then
-            if screen then once("Ammo slot: no function " .. path .. " to hook; that part is off")
-            else once("Ammo slot: " .. path .. " is not loaded yet, will look again when the equipment screen opens") end
-            return
-        end
-        RegisterHook(path, fn)
-        hooked[path] = true
-        log("Ammo slot: hooked " .. path)
-    end
-    hook(CLICKED, function(context)
+-- The callbacks are made once (a failed RegisterHook leaves the loader a reference to its callback), not at each try.
+local specs
+local function makeSpecs()
+    local list = {}
+    local function spec(path, fn) list[#list + 1] = {path = path, fn = fn} end
+    spec(CLICKED, function(context)
         local entry = ours(context:get())
         -- At once, not a tick later: a drag from our slot to the grid "clicks" the two buttons in one go (OnDrop of
         -- WBP_PalItemSlotButtonBase), and the pick-up must come before the put-down.
         if entry then guarded(choose, entry) end
     end)
-    hook(EQUIP, function(context) -- a right-click on a grid item: the game tried to equip it
+    spec(EQUIP, function(context) -- a right-click on a grid item: the game tried to equip it
         local button = context:get()
         later(0, function() guarded(snap, button) end)
     end)
     -- Drawn in the frame the game fills the screen (PK, 2026-12-10: Palished's parts "load up" where the vanilla
     -- renders instantly): a hook on a Blueprint function runs after its body, so the list's buttons and the screen's
     -- slots are there. The later passes stay, for a list or a slot the game fills after its Setup.
-    hook(LIST .. ":Setup", function(context) -- any screen's inventory list is (re)built
+    spec(LIST .. ":Setup", function(context) -- any screen's inventory list is (re)built
         local list = context:get()
         guarded(hideList, list)
         later(100, function() guarded(hideList, list) end)
     end)
-    hook(INVENTORY .. ":Setup", function(context) -- the screen binds its slots and builds its list at each opening
+    spec(INVENTORY .. ":Setup", function(context) -- the screen binds its slots and builds its list at each opening
         local window = context:get()
         inHook = true
         M.build(window) -- guarded: never leaves inHook set
@@ -494,7 +482,7 @@ local function installHooks(screen, only)
         later(600, function() M.build(window) end)
     end)
     local pending = false
-    hook(CHANGED, function() -- a container changed: our slot object may be another, the list is made anew
+    spec(CHANGED, function() -- a container changed: our slot object may be another, the list is made anew
         if pending or (next(windows) == nil and next(lists) == nil) then return end
         pending = true
         later(200, function()
@@ -514,6 +502,32 @@ local function installHooks(screen, only)
             end
         end)
     end)
+    return list
+end
+
+local TRIES = 6 -- lookups of one path before it is given up: a path missing after that is not coming
+local tries = {}
+local function installHooks(screen, only)
+    specs = specs or makeSpecs()
+    for _, item in ipairs(specs) do
+        local path = item.path
+        if not hooked[path] and (tries[path] or 0) < TRIES then
+            local mine = not only
+            if only then
+                for _, class in ipairs(only) do mine = mine or path:sub(1, #class + 1) == class .. ":" end
+            end
+            if mine then
+                tries[path] = (tries[path] or 0) + 1
+                -- RegisterHook looks the function up itself and refuses one whose package is not loaded yet: one lookup
+                -- of the /Game path (about 17 ms, JEU.md), not two.
+                if pcall(RegisterHook, path, item.fn) then
+                    hooked[path] = true
+                    log("Ammo slot: hooked " .. path)
+                elseif screen then once("Ammo slot: no function " .. path .. " to hook; that part is off")
+                else once("Ammo slot: " .. path .. " is not loaded yet, will look again when the equipment screen opens") end
+            end
+        end
+    end
 end
 
 return function(timer, shared)
@@ -529,7 +543,7 @@ return function(timer, shared)
     -- A chest opened before the inventory: its list is made before any equipment screen, so it puts the hooks in too.
     NotifyOnNewObject(LIST, function(list)
         pcall(installHooks, true, {LIST, BUTTON}) -- the list and its slot buttons; the equipment screen's 100 ms later
-        later(100, function() guarded(installHooks, true); guarded(hideList, list) end)
+        later(100, function() guarded(installHooks, true, {LIST, BUTTON}); guarded(hideList, list) end)
     end)
     -- A mod loaded in the middle of a game finds the screen that already exists, one second after load (see main.lua).
     later(1000, function()

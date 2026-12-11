@@ -241,10 +241,11 @@ local LIST = "/Game/Pal/Blueprint/UI/Inventory/WBP_PalPlayerInventoryScrollList.
 local fatal = {}
 local notifyList
 local notify, hooks, loadMap, windows, texts, missing = nil, {}, nil, {}, nil, {}
+local registers = {}
 local advance
 local function load(o)
     o = o or {}
-    logs, jobs, now, hooks, windows = {}, {}, 0, {}, o.windows or {}
+    logs, jobs, now, hooks, windows, registers = {}, {}, 0, {}, o.windows or {}, {}
     common, essential = container("common", o.size or 42), container("essential", 10)
     texts = o.texts == nil and {COMMON_ITEMTYPE_A_Ammo = "Munitions"} or o.texts
     missing = o.missing or {}
@@ -269,8 +270,9 @@ local function load(o)
             end}
         end
         if hooks.known == nil then hooks.known = {} end
-        if missing[path] then return nil end
-        if path == CLICKED or path == CHANGED or path == EQUIP or path == LIST .. ":Setup" or path == INVENTORY .. ":Setup" then return {IsValid = function() return true end} end
+        if path == CLICKED or path == CHANGED or path == EQUIP or path == LIST .. ":Setup" or path == INVENTORY .. ":Setup" then
+            error("the hook path is not looked up by the script: RegisterHook does it (17 ms): " .. path, 2)
+        end
     end
     function LoadAsset(path)
         assert(not o.inHook, "nothing loaded inside the game's call: " .. path)
@@ -289,7 +291,12 @@ local function load(o)
         if path == LIST then notifyList = fn return end
         assert(path == INVENTORY); notify = fn
     end
-    function RegisterHook(path, fn) hooks[path] = fn end
+    function RegisterHook(path, fn)
+        registers[path] = (registers[path] or 0) + 1
+        -- the loader refuses a function whose package is not loaded (no UFunction with the specified name)
+        if missing[path] then error("no UFunction " .. path) end
+        hooks[path] = fn
+    end
     function RegisterLoadMapPreHook(fn) loadMap = fn end
     function FindAllOf(class) assert(class == "WBP_InventoryEquipment_C"); return #windows > 0 and {table.unpack(windows)} or nil end
     local function later(ms, fn) assert(math.type(ms) == "integer" and type(fn) == "function"); jobs[#jobs + 1] = {at = now + ms, fn = fn, seq = #jobs} end
@@ -744,11 +751,16 @@ do
     -- a chest before any inventory: the equipment screen's function, not loaded yet, is not looked up at the list's
     -- notice (about 17 ms each in the game), nor said to be off
     load({missing = {[INVENTORY .. ":Setup"] = true}}); local c4 = screen()
-    local finder, finds = StaticFindObject, 0
-    StaticFindObject = function(path) if path == INVENTORY .. ":Setup" then finds = finds + 1 end return finder(path) end
     notifyList(c4.WBP_PalPlayerInventoryScrollList)
-    check(finds == 0 and hooks[LIST .. ":Setup"] and logged("that part is off") == 0, "only the list's own hooks at its notice")
-    StaticFindObject = finder
+    check(registers[INVENTORY .. ":Setup"] == nil and hooks[LIST .. ":Setup"] and logged("that part is off") == 0, "only the list's own hooks at its notice")
+end
+
+-- 18. a function that never comes: tried 6 times at most over any number of screens, and none once hooked
+do
+    local M = load({missing = {[CLICKED] = true}})
+    for _ = 1, 10 do local w = screen(); open(M, w) end
+    check(registers[CLICKED] <= 6 and hooks[CLICKED] == nil, "a missing path is tried a few times only, got " .. tostring(registers[CLICKED]))
+    check(registers[CHANGED] == 1, "a hooked path is tried once")
 end
 
 print = realprint

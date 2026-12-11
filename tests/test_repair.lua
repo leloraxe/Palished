@@ -50,8 +50,16 @@ function ExecuteInGameThreadWithDelay(ms,fn)jobs[#jobs+1]={at=time+ms,fn=fn}end
 function LoopInGameThreadWithDelay()end
 local searched={}
 function FindAllOf(c)searched[#searched+1]=c;return windows end
-function StaticFindObject(path)local x=obj(path);x.GetAddress=function()return path end;return x end
-function RegisterHook(path,fn)hooks[path]=fn end
+function StaticFindObject(path)
+ if path:find('^/Game/') and path:find(':')then error('the hook path is not looked up by the script: RegisterHook does it (17 ms): '..path,2)end
+ local x=obj(path);x.GetAddress=function()return path end;return x
+end
+local unloaded,registers=false,0
+function RegisterHook(path,fn)
+ registers=registers+1
+ if unloaded then error('no UFunction '..path)end -- the loader refuses a function whose package is not loaded
+ hooks[path]=fn
+end
 function NotifyOnNewObject(path,fn)notifications[path]=fn end
 local oldprint=print
 function print(s)assert(tostring(s):find('^%[Palished%] '),'log tag: '..tostring(s));logs[#logs+1]=s end
@@ -192,14 +200,18 @@ call('Construct');assert(text5.text=='Repair [R]' and all5.text=='Repair All [Ct
 assert(time==t5,'a timer ran')
 assert(both(w5),'the keys act on the window opened by its own calls')
 -- the next opening looks nothing up by path (about 17 ms each in the game, now in the opening frame)
-local finder,finds=StaticFindObject,0
-StaticFindObject=function(path)if path:find('^/Game/')then finds=finds+1 end return finder(path)end
-notifications[PATH](makeWindow());assert(finds==0,'hooks looked up again at a later opening: '..finds)
-StaticFindObject=finder
+local tried=registers
+notifications[PATH](makeWindow());assert(registers==tried,'hooks tried again at a later opening: '..(registers-tried))
 -- the Repair All label is found at any depth of that button's own tree, and no search is made for text blocks
 local deep=allText;for i=1,20 do local p=obj('panel'..i);p.children={deep};deep=p end
 all.WidgetTree.RootWidget.children={deep};singleText.text='Repair';allText.text='Repair All';windows={w};reload();advance(1000)
 assert(allText.text=='Repair All [Ctrl+R]','label in a deep tree')
 for _,c in ipairs(searched)do assert(c=='WBP_RepairEquipment_C','global search for '..tostring(c))end
 for _,line in ipairs(logs)do assert(not line:find('ERROR',1,true),line)end
+-- the window's functions never come: each of the three paths is tried 6 times at most over any number of windows
+local base=registers
+unloaded=true;windows={};reload();advance(1000)
+for _=1,20 do notifications[PATH](makeWindow());advance(1000) end
+assert(not next(hooks) and registers-base<=3*6,'bounded tries, got '..(registers-base))
+unloaded=false
 oldprint('PASS: menu-only actions; hidden/inactive/destroyed guards; disabled hit testing; no repair during pending repair; native single/all routes; Ctrl priority both orders; cooldown; localized idempotent labels.')

@@ -55,13 +55,17 @@ end
 RegisterLoadMapPreHook(function() menu,painted=nil,nil end) -- handles of the world being left (JEU.md)
 -- U.changed: set by durability.lua, which draws the tile; called after the game's SelectWeapon, which has just picked
 -- the row (the fist's or a weapon's), so the tile follows in the same frame.
+local tries=0
+local function selected(context)
+    adopt(context:get())
+    if U.changed then U.changed() end
+end
 local function installHook()
-    if hooked or not valid(StaticFindObject(path..':SelectWeapon')) then return end
-    RegisterHook(path..':SelectWeapon',function(context)
-        adopt(context:get())
-        if U.changed then U.changed() end
-    end)
-    hooked=true
+    -- RegisterHook looks the function up itself and throws when it is missing: one lookup of the /Game path (about 17 ms,
+    -- JEU.md), not two. A try that fails leaves the loader a reference to the callback, hence a few tries only.
+    if hooked or tries>=6 then return end
+    tries=tries+1
+    hooked=pcall(RegisterHook,path..':SelectWeapon',selected)
 end
 NotifyOnNewObject(path,function(candidate)
     -- The class exists once its first menu does: the hook goes in now, before that menu's first call.

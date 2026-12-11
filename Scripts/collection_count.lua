@@ -527,13 +527,16 @@ return function(timer, shared)
         inHook = false
         if undressed() then later(0, function() guarded(window, since) end) end
     end
+    local tries = {}
     local function installHooks()
-        -- Blueprint functions exist only after their package has loaded.
+        -- RegisterHook looks the function up itself (a Blueprint function exists only after its package has loaded) and
+        -- throws when it is missing, so one lookup of the /Game path (about 17 ms, JEU.md), not two. A try that fails
+        -- leaves the loader a reference to the callback, hence a few tries only.
         for _, name in ipairs({"Construct", "Setup"}) do
             local path = INVENTORY .. ":" .. name
-            if not hooks[path] and valid(StaticFindObject(path)) then
-                RegisterHook(path, opened)
-                hooks[path] = true
+            if not hooks[path] and (tries[path] or 0) < 6 then
+                tries[path] = (tries[path] or 0) + 1
+                hooks[path] = pcall(RegisterHook, path, opened) or nil
             end
         end
     end

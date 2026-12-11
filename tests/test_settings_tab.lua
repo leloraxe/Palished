@@ -167,7 +167,7 @@ local function load(opts)
         if p=='/Script/UMG.Overlay' then return E.overlayClass end
         if p=='/Script/UMG.HorizontalBox' then return E.horizontalClass end
         if p=='/Script/Engine.Default__KismetRenderingLibrary' then return rendering end
-        if p==SETUP or p==CLICK or p==APPLY or p==DEFAULT or p==SWITCH or p==LR then return obj({}) end
+        if p==SETUP or p==CLICK or p==APPLY or p==DEFAULT or p==SWITCH or p==LR then error('the hook path is not looked up by the script: RegisterHook does it (17 ms): '..p,2) end
         error('unexpected find '..p)
     end
     LoadAsset=function(p)
@@ -181,7 +181,13 @@ local function load(opts)
         if class==E.imageClass then return image(name) end
         assert(class==E.textClass,'a text of the game\'s own class');return text(name)
     end
-    RegisterHook=function(p,fn) assert(not E.hooks[p],'one hook each: '..p);E.hooks[p]=fn end
+    E.registers={}
+    RegisterHook=function(p,fn)
+        E.registers[p]=(E.registers[p] or 0)+1
+        -- the loader refuses a function whose package is not loaded (no UFunction with the specified name)
+        if E.unloaded then error('no UFunction '..p) end
+        assert(not E.hooks[p],'one hook each: '..p);E.hooks[p]=fn
+    end
     NotifyOnNewObject=function(p,fn) assert(p==PAGE);E.notify=fn end
     RegisterLoadMapPreHook=function(fn) E.mapHook=fn end
     E.shared={collectionCount=opts.mode or 'all'};E.turnedOn={}
@@ -354,6 +360,17 @@ do
     os.remove(dir..'/Pictures/settings-compass.png')
     load();window,tab,page=settings();E.notify(page);run(100)
     assert(named(ours(page),'PalishedPicture5').visibility==1 and logged('Palished tab: picture not found')==1,'missing picture collapsed, said')
+end
+
+-- the page's functions never come: each path tried 6 times at most over any number of pages, none once hooked
+do
+    load();E.unloaded=true
+    for _=1,10 do local window,tab,page=settings();E.notify(page);run(100) end
+    assert(next(E.hooks)==nil and E.registers[SETUP]<=6 and E.registers[APPLY]<=6,'bounded tries, got '..tostring(E.registers[SETUP]))
+    load();local window,tab,page=settings();E.notify(page);run(100)
+    assert(E.hooks[SETUP] and E.registers[SETUP]==1,'one try, hooked')
+    for _=1,5 do local w,t,p=settings();E.notify(p);run(100) end
+    assert(E.registers[SETUP]==1,'once hooked, no try')
 end
 
 os.execute('rm -rf "'..dir..'"')
