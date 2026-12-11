@@ -146,7 +146,7 @@ return function(later)
     NotifyOnNewObject(PATH, function()
         -- The class exists once its first object does: the hook goes in now, before that object's first call, so that
         -- the first panel of a session is drawn in the game's frame too (PK, 2026-12-10: "load up" against the
-        -- vanilla's instant). Looked up only until hooked (StaticFindObject on a /Game path: about 17 ms, JEU.md).
+        -- vanilla's instant). Tried only until hooked (RegisterHook looks up the /Game path: about 17 ms, JEU.md).
         pcall(hook)
         if not hooked then later(100, hook) end
     end)

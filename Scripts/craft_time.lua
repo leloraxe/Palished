@@ -333,7 +333,7 @@ return function(later)
     NotifyOnNewObject(INDICATOR, function()
         -- The class exists once its first object does: the hooks go in now (the indicator holds a craft panel in its own tree: both classes are loaded), before that object's first call, so that
         -- the first panel of a session is drawn in the game's frame too (PK, 2026-12-10: "load up" against the
-        -- vanilla's instant). Looked up only until hooked (StaticFindObject on a /Game path: about 17 ms, JEU.md).
+        -- vanilla's instant). Tried only until hooked (RegisterHook looks up the /Game path: about 17 ms, JEU.md).
         pcall(hook)
         if not (hooked[PROGRESS] and hooked[COUNT]) then later(100, hook) end
     end)
