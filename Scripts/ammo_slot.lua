@@ -17,6 +17,8 @@ local EQUIP = "/Game/Pal/Blueprint/UI/Thumbnails/Item/Base/WBP_PalItemSlotButton
 local BUTTON = "/Game/Pal/Blueprint/UI/Thumbnails/Item/Base/WBP_PalItemSlotButtonBase.WBP_PalItemSlotButtonBase_C"
 local CHANGED = "/Script/Pal.PalPlayerInventoryData:OnUpdateInventoryContainer"
 local TEXTS = "/Game/Pal/DataTable/Text/DT_UI_Common_Text_Common.DT_UI_Common_Text_Common"
+local LOCALIZER = "/Script/Pal.Default__PalMasterDataTablesUtility" -- the game's own reader of its UI words (a /Script object: cheap)
+local UI_COMMON = 1 -- EPalLocalizeTextCategory::UICommon, as WBP_PalCraftInfo passes it to GetLocalizedText
 local KEY = "COMMON_ITEMTYPE_A_Ammo" -- the game's word for ammo ("Ammo" in English), the item type's own name
 local UTILITY = "/Script/Pal.Default__PalUtility"
 local WIDGETS = "/Script/UMG.Default__WidgetBlueprintLibrary"
@@ -91,28 +93,37 @@ end
 -- 2026 with a load inside the inventory's Setup (collection_count.lua).
 local inHook = false
 
--- The title: the game's own word for ammo from its text table; "Ammo" when it cannot be read. Said once. Inside the
--- game's call with the table not in memory: "Ammo" for that screen, not kept, the table loaded at a later one.
-local function title()
+-- The title: the game's own word for ammo. Asked of the game first (GetLocalizedText, native, nothing loaded); else from
+-- its text table, which is loaded only outside the game's call. "Ammo" when neither gives it. Said once. Inside the
+-- game's call with no answer from the game: "Ammo" for that screen, not kept, the table loaded at a later one.
+local function title(window)
     if caption then return caption.text end
     local text, source, away
-    local ok, err = pcall(function()
-        local table_ = StaticFindObject(TEXTS)
-        if not valid(table_) then
-            if inHook then away = true; return end
-            table_ = LoadAsset(TEXTS)
-        end
-        -- FindRow takes a Lua string on this loader (as Reprisal calls it): given an FName it reads a null string
-        -- and the game crashes, out of reach of pcall (PK's game, 6 Dec 2026, crash-1 of .local/ammo-slot-20261206).
-        local row = valid(table_) and table_:FindRow(KEY)
-        local found = row and row.TextData
-        local word = found and found:ToString()
-        if type(word) == "string" and word ~= "" then text, source = FText(word), "the game's text " .. KEY .. " = '" .. word .. "'" end
+    local asked, native = pcall(function()
+        return StaticFindObject(LOCALIZER):GetLocalizedText(window, UI_COMMON, FName(KEY))
     end)
-    if away then return FText("Ammo") end
-    if not text then
-        text = FText("Ammo")
-        source = "fallback 'Ammo' (" .. (ok and KEY .. " not found in " .. TEXTS or tostring(err)) .. ")"
+    local given = asked and native and native:ToString()
+    if type(given) == "string" and given ~= "" then
+        text, source = native, "the game's GetLocalizedText " .. KEY .. " = '" .. given .. "'"
+    else
+        local ok, err = pcall(function()
+            local table_ = StaticFindObject(TEXTS)
+            if not valid(table_) then
+                if inHook then away = true; return end
+                table_ = LoadAsset(TEXTS)
+            end
+            -- FindRow takes a Lua string on this loader (as Reprisal calls it): given an FName it reads a null string
+            -- and the game crashes, out of reach of pcall (PK's game, 6 Dec 2026, crash-1 of .local/ammo-slot-20261206).
+            local row = valid(table_) and table_:FindRow(KEY)
+            local found = row and row.TextData
+            local word = found and found:ToString()
+            if type(word) == "string" and word ~= "" then text, source = FText(word), "the game's text " .. KEY .. " = '" .. word .. "'" end
+        end)
+        if away then return FText("Ammo") end
+        if not text then
+            text = FText("Ammo")
+            source = "fallback 'Ammo' (" .. (ok and KEY .. " not found in " .. TEXTS or tostring(err)) .. ")"
+        end
     end
     caption = {text = text, source = source}
     log("Ammo slot: title from " .. source)
@@ -120,7 +131,7 @@ local function title()
 end
 
 -- A copy of the title row of the Sphere Module's section (a picture, the text, a spacer), with its own text.
-local function titleRow(tree, from)
+local function titleRow(window, tree, from)
     local row = StaticConstructObject(StaticFindObject(HORIZONTAL), tree, FName(ROW))
     assert(valid(row), "Could not make the ammo title row")
     for i = 0, from:GetChildrenCount() - 1 do
@@ -137,7 +148,7 @@ local function titleRow(tree, from)
             copy = StaticConstructObject(c:GetClass(), tree, FName("Text_PalishedAmmo"))
             copy:SetFont(c.Font)
             copy:SetColorAndOpacity(c.ColorAndOpacity)
-            copy:SetText(title())
+            copy:SetText(title(window))
         end
         assert(valid(copy), "Could not make an ammo title part")
         local s, o = row:AddChildToHorizontalBox(copy), c.Slot
@@ -176,7 +187,7 @@ local function make(window, modifier)
     slot:SetPosition({X = at.X, Y = at.Y + step})
     slot:SetZOrder(from:GetZOrder())
     local head, frame = source:GetChildAt(0), source:GetChildAt(1)
-    local row = titleRow(tree, head)
+    local row = titleRow(window, tree, head)
     local rs = box:AddChildToVerticalBox(row)
     rs:SetPadding(head.Slot.Padding)
     rs:SetHorizontalAlignment(head.Slot.HorizontalAlignment)

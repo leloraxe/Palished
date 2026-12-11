@@ -248,10 +248,12 @@ local fatal = {}
 local notifyList
 local notify, hooks, loadMap, windows, texts, missing = nil, {}, nil, {}, nil, {}
 local registers = {}
+local nativeCalls, tableLooks = 0, 0
 local advance
 local function load(o)
     o = o or {}
     logs, jobs, now, hooks, windows, registers = {}, {}, 0, {}, o.windows or {}, {}
+    nativeCalls, tableLooks = 0, 0
     common, essential = container("common", o.size or 42), container("essential", 10)
     texts = o.texts == nil and {COMMON_ITEMTYPE_A_Ammo = "Munitions"} or o.texts
     missing = o.missing or {}
@@ -265,7 +267,21 @@ local function load(o)
         local kinds = {["/Script/UMG.VerticalBox"] = "VerticalBox", ["/Script/UMG.HorizontalBox"] = "HorizontalBox", ["/Script/UMG.SizeBox"] = "SizeBox",
             ["/Script/UMG.Image"] = "Image", ["/Script/UMG.Spacer"] = "Spacer"}
         if kinds[path] then return {kind = kinds[path], IsValid = function() return true end} end
+        if path == "/Script/Pal.Default__PalMasterDataTablesUtility" then
+            -- the game's native reader: o.native "absent" / "fails" / "empty", else it answers from the texts
+            if o.native == "absent" then return nil end
+            return {IsValid = function() return true end, GetLocalizedText = function(_, window, category, name)
+                nativeCalls = nativeCalls + 1
+                assert(window and window.IsValid and window:IsValid(), "a world context")
+                assert(category == 1, "UICommon")
+                assert(type(name) == "table" and name.s, "an FName (the native takes one)")
+                if o.native == "fails" then error("no such function") end
+                local word = o.native ~= "empty" and texts[name.s] or ""
+                return {text = word, ToString = function() return word end}
+            end}
+        end
         if path:find("DT_UI_Common_Text_Common", 1, true) then
+            tableLooks = tableLooks + 1
             if missing.table or (o.lateTable and not o.loaded) then return nil end
             return {IsValid = function() return true end, FindRow = function(_, name)
                 -- the loader reads a Lua string here; anything else crashed PK's game (no Lua error to catch)
@@ -355,7 +371,8 @@ do
     local button = holder.children[1]
     check(button.kind == "Button" and button.Slot.Padding.Left == 1, "one slot button of the screen's class, in the size box")
     check(button.MyItemSlotWidget.targetSlot == common.slots[0] and button.setups == 1, "bound to Common slot 0, once")
-    check(logged("Ammo slot: title from the game's text COMMON_ITEMTYPE_A_Ammo = 'Munitions'") == 1, "title source logged")
+    check(logged("Ammo slot: title from the game's GetLocalizedText COMMON_ITEMTYPE_A_Ammo = 'Munitions'") == 1, "title source logged")
+    check(nativeCalls == 1 and tableLooks == 0, "asked the game once, its /Game text table never looked up")
     check(logged("Ammo slot: section built under the Sphere Module, button bound to Common slot 0 (Bullet_Rifle x120), drag and drop on") == 1, "built line")
     check(M.button(w).IsEnableDragDrop == true, "drag and drop turned on like the Sphere Module's button")
     check(M.button(w) == button and M.build(w) == button, "the layout's handle on the button, from button() and from build()")
@@ -519,16 +536,31 @@ do
     check(w.gridButtons[5].vis == 1 and w.gridButtons[0].vis == 0, "that grid slot is the one hidden")
 end
 
--- 10. the title falls back to "Ammo" when the game's text cannot be read
+-- 10. the title: the game's own function first; its text table when the function gives nothing; "Ammo" last
 do
-    local M = load({texts = {}}); local w = screen(); open(M, w)
+    -- the native answer is used in the game's call too, with nothing looked up or loaded there (PK, 2026-12-10: the game
+    -- froze on a load inside a Setup): the table is not in memory at that moment
+    local o = {lateTable = true, texts = {COMMON_ITEMTYPE_A_Ammo = "Munitions"}}
+    local M = load(o); local w = screen(); notify(w)
+    o.inHook = true; hooks[INVENTORY .. ":Setup"]({get = function() return w end}); o.inHook = false
+    check(ammoBox(w).children[1].children[2].text.text == "Munitions" and nativeCalls == 1, "the game's word in the call")
+    check(tableLooks == 0 and not o.loaded, "no /Game lookup, nothing loaded in the call")
+    check(logged("Ammo slot: title from the game's GetLocalizedText COMMON_ITEMTYPE_A_Ammo = 'Munitions'") == 1, "native source logged")
+    -- no answer from the game (empty, failing or absent): the text table, as before
+    for _, how in ipairs({"empty", "fails", "absent"}) do
+        M = load({native = how}); w = screen(); open(M, w)
+        check(ammoBox(w).children[1].children[2].text.text == "Munitions" and tableLooks == 1, "table title after native " .. how)
+        check(logged("Ammo slot: title from the game's text COMMON_ITEMTYPE_A_Ammo = 'Munitions'") == 1 and logged("ERROR") == 0, "table source logged " .. how)
+    end
+    -- neither: "Ammo"
+    M = load({texts = {}, native = "empty"}); w = screen(); open(M, w)
     local title = ammoBox(w).children[1].children[2]
     check(title.text.text == "Ammo" and logged("Ammo slot: title from fallback 'Ammo'") == 1, "fallback title")
-    M = load({missing = {table = true}}); w = screen(); open(M, w)
+    M = load({missing = {table = true}, native = "fails"}); w = screen(); open(M, w)
     check(ammoBox(w).children[1].children[2].text.text == "Ammo", "fallback without the table")
-    -- the table not in memory at the screen's own Setup: nothing loaded in that call (PK, 2026-12-10: the game froze
-    -- on a load inside a Setup), "Ammo" there and not kept; the table loaded at a later build, the game's word then
-    local o = {lateTable = true, texts = {COMMON_ITEMTYPE_A_Ammo = "Munitions"}}
+    -- neither at the screen's own Setup, the table not in memory: nothing loaded in that call, "Ammo" there and not
+    -- kept; the table loaded at a later build, the game's word then
+    o = {lateTable = true, texts = {COMMON_ITEMTYPE_A_Ammo = "Munitions"}, native = "fails"}
     M = load(o); w = screen(); notify(w)
     o.inHook = true; hooks[INVENTORY .. ":Setup"]({get = function() return w end}); o.inHook = false
     check(ammoBox(w) and ammoBox(w).children[1].children[2].text.text == "Ammo" and not o.loaded, "Ammo in the call, nothing loaded")
