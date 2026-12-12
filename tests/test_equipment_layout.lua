@@ -178,7 +178,7 @@ local function run(win,env)
     env.announce(win);env.advance(100)
     return env
 end
-local function wroteTo(name) for _,w in ipairs(writes) do if w.slot==name then return true end end return false end
+local function wroteTo(name,fn) for _,w in ipairs(writes) do if w.slot==name and (not fn or w.fn==fn) then return true end end return false end
 -- an engine position for a slot whose top edge ends up at `top`
 local function expectTop(s,top,anchor,what)
     near(topOf(s),top,what..' top')
@@ -519,7 +519,8 @@ local FOLDED='0,0 0,0 -166.0,83.0 -166.0,83.0 -166.0,83.0'
 local COMPACT='Equipment columns compact; 11.0 between a box and the next title (prepass 4.2 ms).'
 local RIGHT={'Head','Body','Shield','Glider','Modifier'}
 local PACKED={120,211,302,393,484} -- Head's top, then each box 80 high and 11 (the food row's gap) under the one above
-do -- compact: the food two on top, the other three drawn under them, the Food box one row taller, its top kept; both
+do -- compact: the food two on top, the other three drawn under them, the Food box's size kept (the game's box puts
+   -- any height added above the row); both
    -- columns packed from their tops, each title 11 under the content above it; said once, then nothing
     for _,A in ipairs({0,0.5}) do
         local win,p,row,cells=foodRow{anchor=A}
@@ -527,10 +528,10 @@ do -- compact: the food two on top, the other three drawn under them, the Food b
         run(win,env)
         assert(moves(cells)==FOLDED,'compact: '..moves(cells))
         local f=p.Food_00.section.Slot
-        assert(f.size.Y==120+83,'the Food box one row taller: '..f.size.Y)
+        assert(f.size.Y==120 and not wroteTo('section Food_00','SetSize'),'the Food box keeps its size: '..f.size.Y)
         near(topOf(p.Weapon_00.section.Slot),100,'Weapon top kept')
         expectTop(p.Accessory_01.section.Slot,100+177+11,A,'Accessory under Weapon\'s content')
-        expectTop(f,100+177+11+192+11,A,'Food under Accessory\'s content, its top kept as it grew')
+        expectTop(f,100+177+11+192+11,A,'Food under Accessory\'s content')
         for i,n in ipairs(RIGHT) do expectTop(p[n].section.Slot,PACKED[i],A,'packed '..n) end
         assert(not wroteTo('section Head') and not wroteTo('section Weapon_00'),'the two tops stay')
         assert(p.Food_00.cases.Padding.Bottom==1 and p.Food_00.cases.Padding.Left==24 and p.Accessory_01.cases.Padding.Left==24,'Weapon\'s left margin, no padding added')
@@ -538,7 +539,7 @@ do -- compact: the food two on top, the other three drawn under them, the Food b
         assert(#t==2 and t[1]=='Food slots: compact, 5 boxes, 2 on top then rows of 3 (pitch 83.0, row 83.0).' and t[2]==COMPACT,'the lines: '..table.concat(t,' | '))
         writes,logs={},{}
         env.announce(win);env.advance(700)
-        assert(#logs==0 and #writes==0 and f.size.Y==203,'a later pass of the same screen: nothing again')
+        assert(#logs==0 and #writes==0 and f.size.Y==120,'a later pass of the same screen: nothing again')
     end
 end
 do -- compact with the ammo slot: the sixth box packed under the Sphere Module, not spread to Food
@@ -600,8 +601,8 @@ do -- six boxes: two, three, one
     local win,p,row,cells=foodRow{count=6,width=6*72+5*11}
     run(win,load(nil,nil,'compact'))
     assert(moves(cells)=='0,0 0,0 -166.0,83.0 -166.0,83.0 -166.0,83.0 -415.0,166.0','six: '..moves(cells))
-    assert(p.Food_00.section.Slot.size.Y==120+166,'two rows added')
+    assert(p.Food_00.section.Slot.size.Y==120,'the Food box keeps its size')
 end
 
 print=realprint
-print('PASS: placed in the screen own Setup and Construct calls, the right column a frame later when not measurable; native gap/tops/content bottom on both columns for two anchors; padding copied from Weapon; X, sizes and Head untouched; second pass and late scan silent; class default object, stretched, missing, negative-gap and bad-canvas refusals; right-column refusals keep the left aligned with the shorter log line; with the ammo slot the right column is six boxes down to the bottom of Food, and the game\'s five without it; a section made late by the ammo module is spread at once; compact: the food row folded to two then three by drawing offsets, the Food box one row taller, both columns packed from their tops with the food row\'s gap (the ammo box under the Sphere Module), nothing placed before the screen is measured, the game\'s gap when there is no food row to measure, once; normal leaves the food row; a food row of another shape left alone.')
+print('PASS: placed in the screen own Setup and Construct calls, the right column a frame later when not measurable; native gap/tops/content bottom on both columns for two anchors; padding copied from Weapon; X, sizes and Head untouched; second pass and late scan silent; class default object, stretched, missing, negative-gap and bad-canvas refusals; right-column refusals keep the left aligned with the shorter log line; with the ammo slot the right column is six boxes down to the bottom of Food, and the game\'s five without it; a section made late by the ammo module is spread at once; compact: the food row folded to two then three by drawing offsets, the Food box its size kept, both columns packed from their tops with the food row\'s gap (the ammo box under the Sphere Module), nothing placed before the screen is measured, the game\'s gap when there is no food row to measure, once; normal leaves the food row; a food row of another shape left alone.')

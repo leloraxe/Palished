@@ -8,7 +8,7 @@
 --     between two slots away (the food row's own spacing), in both columns, from the top: the right column is packed, not
 --     spread, and the food slots fold two on top, three under them.
 -- Each section's title, cases, dimensions and item-slot behaviour stay the game's; only canvas slot places, the left
--- padding, the Food box's height and the food boxes' drawing offsets are written.
+-- padding and the food boxes' drawing offsets are written.
 local CLASS = "WBP_InventoryEquipment_C"
 local PATH = "/Game/Pal/Blueprint/UI/UserInterface/MainMenu/InventoryEquipment/WBP_InventoryEquipment." .. CLASS
 local Palished = require("palished")
@@ -58,7 +58,9 @@ end
 -- put back runs the game's Construct again, so "compact" moves nothing in the tree: two boxes stay on top, the width of
 -- Weapon and Accessory, and the others are drawn under them, three to a row, as a player's screenshot showed it
 -- (2026-12-11, PK, 2026-12-12: "2 slots up, and three down"). SetRenderTranslation draws them and takes their clicks
--- there, the row's own layout unchanged; the Food box (its canvas slot) grows by the rows added, its top kept. The pitch
+-- there, the row's own layout unchanged. The Food box keeps its size: the game's box gave the height added to it above
+-- the row, not under it (PK's screenshot, 2026-12-12: the row one row down, the lower boxes off the panel), and
+-- nothing is placed under Food, the last box of its column. The pitch
 -- is the row's width less one box, over the gaps between boxes (the last box has no gap after it: PK's screenshot of the
 -- first try, the lower row 6 px to the right); a row is as high as a box plus that gap. Only the compact layout folds
 -- them; the normal one leaves the game's row.
@@ -86,7 +88,7 @@ local function foodRow(window)
     if #cells <= TOP then return nil, "the food row has " .. #cells .. " boxes, nothing to fold" end
     return row, cells
 end
--- How far below the row its lowest box is drawn (0 when not folded): what the Food box grew by.
+-- How far below the row its lowest box is drawn (0 when not folded).
 local function foodDrop(window)
     local row, cells = foodRow(window)
     if not row then return 0 end
@@ -121,16 +123,11 @@ local function arrangeFood(window)
     if whole.X <= 0 or box.Y <= 0 then return false end
     local pitch = (whole.X - box.X) / (#cells - 1)
     local high = box.Y + math.max(0, pitch - box.X)
-    local lines = 0
     for i, c in ipairs(cells) do
         local n = i - 1
         local column, line = foodPlace(n)
-        lines = math.max(lines, line)
         if column ~= n or line ~= 0 then c:SetRenderTranslation({X = (column - n) * pitch, Y = line * high}) end
     end
-    local size, position, align = place:GetSize(), place:GetPosition(), place:GetAlignment()
-    place:SetSize({X = size.X, Y = size.Y + lines * high})
-    place:SetPosition({X = position.X, Y = position.Y + align.Y * lines * high}) -- the same top
     return string.format("Food slots: compact, %d boxes, %d on top then rows of %d (pitch %.1f, row %.1f).", #cells, TOP,
         PER_ROW, pitch, high)
 end
@@ -201,7 +198,7 @@ end
 local function align(window, ammo, mode)
     if not live(window) then return true end
     local compact = mode == "compact"
-    -- the food slots first, so that the Food box is measured with its new shape
+    -- the food slots first: their gap is the one compact puts between a box and the next title
     local folded = compact and arrangeFood(window)
     if folded then log(folded) end
     -- The ammo section, when the server runs Palatable with it, is built first so that it takes part in the layout.
