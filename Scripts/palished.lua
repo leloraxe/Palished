@@ -8,7 +8,7 @@ local M = {}
 
 -- The version of the mod: the one place it is written. tools/package.py reads it for the name of the zip, and the Mod
 -- Settings tab shows it above Palished's section.
-M.VERSION = "1.4.0-beta"
+M.VERSION = "1.5.0-beta"
 
 -- ESlateVisibility, as the engine takes it in SetVisibility and gives it from GetVisibility.
 M.Visibility = {Visible = 0, Collapsed = 1, Hidden = 2, HitTestInvisible = 3, SelfHitTestInvisible = 4}
