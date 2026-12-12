@@ -47,6 +47,7 @@ local LABELS = {
     compassSupplyDrops = "Supply drop pictures on the compass and the map",
     compassBosses = "Nearby bosses on the compass",
     bedCount = "Bed count leaves out Pals that never sleep",
+    bedSnap = "A Pal sleeps in its own bed",
     collectionCount = "Effigies and notes above the money",
 }
 -- the words a choice row shows, in the order of config_file.lua's words for it
@@ -61,7 +62,7 @@ local SECTIONS = {
     {"Equipment", {"equipmentLayout", "ammoSlot", "ammoExtraSlot"}, follows = {"equipmentLayout", "settings-layout-"}, beside = true},
     {"Inventory", {"collectionCount"}, follows = {"collectionCount", "settings-effigies-"}, beside = true},
     {"Compass and map", {"compassSupplyDrops", "compassBosses"}, picture = "settings-compass"},
-    {"Base", {"holdRepair", "bedCount"}}, -- no picture: the label says enough (PK)
+    {"Base", {"holdRepair", "bedCount", "bedSnap"}}, -- no picture: the label says enough (PK)
     {"Building", {"hardwoodForWood"}}, -- no picture either
     {"Pal Spheres", {"missedSpheres"}},
 }

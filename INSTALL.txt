@@ -4,6 +4,7 @@ Gameplay, where the world is hosted (your game in solo or as host, or the server
 A missed Pal Sphere stays on the ground, one sphere for one sphere, to pick up.
 A dedicated ammo slot under the Sphere Module, one slot MORE than the game gives.
 ONE WAY: that extra slot stays if you turn ammoExtraSlot off or remove Palished.
+A Pal that sleeps away from its bed is laid on it, with the game's own call.
 
 Interface:
 
@@ -32,9 +33,10 @@ A missing line keeps the feature on. Keep your config.lua when updating.
 
 Install it in your own game. On a DEDICATED SERVER, also put the same Palished
 folder in the server's Pal/Binaries/Win64/ue4ss/Mods and restart it: there it
-runs only the missed spheres and the ammo slot. In solo or as a co-op host,
-your own game is the server. With Palatable beside it, Palatable keeps the
-ammo slot (and the spheres unless its config.lua turns them off).
+runs only the missed spheres, the ammo slot and the beds. In solo or as a
+co-op host, your own game is the server. With Palatable beside it, Palatable
+keeps the ammo slot (and the spheres and the beds unless its config.lua turns
+them off).
 Compatible UE4SS for Palworld is required, not bundled.
 The loader must provide ExecuteInGameThreadWithDelay and
 LoopInGameThreadWithDelay (available in the tested Palworld fork 2281fa31);

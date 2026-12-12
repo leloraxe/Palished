@@ -15,6 +15,7 @@ return {
     compassSupplyDrops = true,      -- bandit crate and meteorite pictures on the compass and the map
     compassBosses = true,           -- nearby bosses on the compass, with the map's own icon
     bedCount = true,                -- base bed count leaves out Pals that never sleep
+    bedSnap = true,                 -- a Pal that sleeps away from its bed is laid on it (where the world is hosted)
     collectionCount = "all",        -- effigies and notes above the money: "all", "compact" (one box that changes) or "off"
     settingsTab = true,             -- the Palished tab of the Mod Settings menu in Settings, left column (false: edit this file instead)
 }

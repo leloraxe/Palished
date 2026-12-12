@@ -70,16 +70,33 @@ do
     package.loaded["server_ammo"] = function() return { start = function() seen[#seen + 1] = "ammo" return false end } end
     package.loaded["server_link"] = function() return { offer = function() end, start = function() seen[#seen + 1] = "link" return true end } end
     on = S.start({ missedSpheres = true, ammoSlot = true, ammoExtraSlot = true }, mods .. "Palished")
-    check(on == true and logged("keeps the ammo slot and its link; its missed spheres are off, so Palished runs them") == 1, "spheres taken over")
+    check(on == true and logged("keeps the ammo slot and its link; its config.lua turns off missed spheres, so Palished runs them") == 1, "spheres taken over")
     run()
     check(table.concat(seen, ",") == "spheres,ammo", "spheres on, the ammo module told off, no link: " .. table.concat(seen, ","))
-    check(logged("Server part loaded: missed spheres on, ammo slot off %(") == 1, "loaded line")
+    check(logged("Server part loaded: missed spheres on, ammo slot off, Pal beds off %(") == 1, "loaded line, the beds Palatable's")
+    -- Palatable's beds turned off too: Palished runs both; with Palished's own beds off, only the spheres
+    f = io.open(mods .. "Palatable/config.lua", "w"); f:write("return { spheres = { enabled = false }, bedSnap = { enabled = false, distance = 150 } }"); f:close()
+    package.loaded["server_beds"] = function(E) check(E.settings.beds.enabled and E.settings.beds.confirmSweeps == 2, "the beds get their settings")
+        return { start = function() seen[#seen + 1] = "beds" return true end } end
+    seen = {}
+    on = S.start({ missedSpheres = true, ammoSlot = true, bedSnap = true }, mods .. "Palished")
+    check(on == true and logged("its config.lua turns off missed spheres and Pal beds, so Palished runs them") == 1, "both taken over")
+    run()
+    check(table.concat(seen, ",") == "spheres,ammo,beds", "spheres and beds: " .. table.concat(seen, ","))
+    f = io.open(mods .. "Palatable/config.lua", "w"); f:write("return { spheres = { enabled = true }, bedSnap = { enabled = false } }"); f:close()
+    on = S.start({ missedSpheres = true, ammoSlot = true, bedSnap = true }, mods .. "Palished")
+    check(on == true and logged("its config.lua turns off Pal beds, so Palished runs them") == 1, "the beds alone taken over")
+    run()
+    on, why = S.start({ missedSpheres = true, ammoSlot = true, bedSnap = false }, mods .. "Palished")
+    check(on == false and why:find("Palatable is enabled", 1, true), "Palished's beds off, Palatable's spheres on: nothing for Palished")
+    package.loaded["server_beds"] = nil
     -- a Palatable config without the off switch, or unreadable: Palatable keeps the spheres
     f = io.open(mods .. "Palatable/config.lua", "w"); f:write("return { spheres = { roll = true } }"); f:close()
-    check(S.palatableSpheres(mods) == true, "no enabled = false: Palatable runs them")
+    check(S.palatableRuns(mods, "spheres") == true, "no enabled = false: Palatable runs them")
+    check(S.palatableRuns(mods, "bedSnap") == true, "no bedSnap table: Palatable runs its beds, as its default")
     f = io.open(mods .. "Palatable/config.lua", "w"); f:write("return {"); f:close()
-    check(S.palatableSpheres(mods) == true, "unreadable: Palatable runs them")
-    check(S.palatableSpheres(mods, function() return function() return { spheres = { enabled = false } } end end) == false, "read off")
+    check(S.palatableRuns(mods, "spheres") == true, "unreadable: Palatable runs them")
+    check(S.palatableRuns(mods, "spheres", function() return function() return { spheres = { enabled = false } } end end) == false, "read off")
     os.remove(mods .. "Palatable/config.lua")
     os.remove(mods .. "Palatable/enabled.txt"); os.remove(mods .. "Palatable"); os.remove(mods)
     hooks, jobs = {}, {}
@@ -89,15 +106,20 @@ do
         return { start = function() order[#order + 1] = "spheres" return true end } end
     package.loaded["server_link"] = function(E) return { offers = {}, start = function() order[#order + 1] = "link" return true end,
         offer = function() end } end
+    package.loaded["server_beds"] = function(E) return { start = function() order[#order + 1] = "beds" return true end } end
     package.loaded["server_ammo"] = function(E) check(E.link and E.link.offer, "the ammo slot gets the link")
         check(E.settings.ammoSlot.extraSlot == true, "and the extra slot")
         return { start = function() order[#order + 1] = "ammo" return true end } end
-    on = S.start({ missedSpheres = true, ammoSlot = true, ammoExtraSlot = true }, "/nowhere/Mods/Palished")
+    on = S.start({ missedSpheres = true, ammoSlot = true, ammoExtraSlot = true, bedSnap = true }, "/nowhere/Mods/Palished")
     check(on == true and #hooks == 1, "started, map hook in")
     check(#order == 0, "nothing before the game thread")
     run()
-    check(table.concat(order, ",") == "spheres,ammo,link", "spheres, ammo, then link")
-    check(logged("^%[Palished%] Server part loaded: missed spheres on, ammo slot on, link on") == 1, "the loaded line")
+    check(table.concat(order, ",") == "spheres,ammo,link,beds", "spheres, ammo, link, then beds")
+    check(logged("^%[Palished%] Server part loaded: missed spheres on, ammo slot on, link on, Pal beds on %(") == 1, "the loaded line")
+    -- the beds alone keep the part on
+    check(S.start({ missedSpheres = false, ammoSlot = false, bedSnap = true }, "/nowhere/Mods/Palished") == true, "the beds alone: on")
+    run()
+    package.loaded["server_beds"] = nil
 
     -- the ammo slot off: no link; a module that fails to start is said, the others run
     order = {}
@@ -106,12 +128,12 @@ do
     S.start({ missedSpheres = true, ammoSlot = false }, "/nowhere/Mods/Palished")
     run()
     check(table.concat(order, ",") == "ammo", "the ammo module is asked (it says off itself), no link")
-    check(logged("missed spheres could not start: .*boom") == 1 and logged("Server part loaded: missed spheres FAILED, ammo slot on %(each") == 1, "failure said")
+    check(logged("missed spheres could not start: .*boom") == 1 and logged("Server part loaded: missed spheres FAILED, ammo slot on, Pal beds off %(each") == 1, "failure said")
 end
 
 -- 5. main.lua on a dedicated server: the server part only, and no UEHelpers (a server's loader often has no shared folder)
 do
-    for _, name in ipairs({ "server", "server_spheres", "server_ammo", "server_link", "server_ammo_extra", "settings" }) do package.loaded[name] = nil end
+    for _, name in ipairs({ "server", "server_spheres", "server_ammo", "server_link", "server_ammo_extra", "server_beds", "settings" }) do package.loaded[name] = nil end
     package.preload["UEHelpers"] = function() error("UEHelpers asked for on a dedicated server") end
     local realOpen = io.open
     io.open = function(path, mode)
@@ -130,7 +152,7 @@ do
     check(ok, "main.lua loads: " .. tostring(err))
     check(logged("Dedicated server: only the server part runs here") == 1 and keys == 0, "only the server part")
     run()
-    check(logged("Server part loaded: missed spheres on, ammo slot on, link on") == 1, "its three modules start")
+    check(logged("Server part loaded: missed spheres on, ammo slot on, link on, Pal beds on") == 1, "its four modules start")
 end
 
 print = io.write
