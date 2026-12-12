@@ -167,6 +167,19 @@ def inventory():
 card('card-inventory', 'A tidier inventory', 'Equipment columns line up, and ammo gets its own slot.', inventory())
 
 
+# 3b. The ammo slot (1.5.0): the inventory reduced to fit, and the Sphere Module and Ammo boxes at twice their size.
+def ammo():
+    shot = '/home/pkseguin/Documents/palworld-mods/Palished/.local/quality-of-life-20261211/shots/inventory-palished-150.png'
+    whole = picture(shot, (244, 120, 1420, 846), fit_h=432)
+    boxes = picture(shot, (1258, 640, 1372, 856), scale=2)
+    return row([(lambda x: framed(whole, x, TOP - 6)[0], whole.width + 28),
+                (lambda x: framed(boxes, x, TOP - 6)[0], boxes.width + 28)], TOP - 6)
+
+
+card('card-ammo-slot', 'A dedicated ammo slot',
+     'Its own box under the Sphere Module, and one inventory slot more, so it takes none of yours.', ammo())
+
+
 # 4. Bosses on the compass: the November captures of the 1.3.0 card, each in a panel.
 REL130 = '/home/pkseguin/Documents/palworld-mods/Palished/.local/release-130-20261128/shots'
 DEFEATED = '/home/pkseguin/Documents/palworld-mods/Palished/.local/compass-bosses-20261128/shots/pk-defeated-180m.webp'
