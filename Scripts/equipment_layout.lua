@@ -99,16 +99,38 @@ end
 local FOOD = {row = {{0, 0}, {0, 1}, {0, 2}, {0, 3}, {0, 4}}, columns = {{0, 0}, {0, 1}, {1, 0}, {1, 1}, {2, 0}}}
 local GRID, PANEL = "/Script/UMG.GridSlot", "/Script/UMG.GridPanel"
 local _, once = Palished.logger()
--- The five buttons, found in the Food grid by their names: the screen gives the first by name, not the four others
--- (PK's game, 2026-12-12: nothing moved). Returns them, or nil and why.
+-- The five buttons' places in the Food grid. A button may sit in a box inside its cell (PK's game, 2026-12-12: the first
+-- button's parent is not the grid), so the grid is the first GridPanel above the first button, and each cell is known by
+-- the button named in it, itself or up to three boxes down. Returns the cells' grid slots, or nil and why.
+local function className(o)
+    local ok, n = pcall(function() return o:GetClass():GetFName():ToString() end)
+    return ok and n or "?"
+end
+local function named(node, depth)
+    local n = tonumber(node:GetFName():ToString():match("^WBP_ItemSlotButton_Food_0(%d)$"))
+    if n or depth == 0 or not node:IsA("/Script/UMG.PanelWidget") then return n end
+    for i = 0, node:GetChildrenCount() - 1 do
+        local c = node:GetChildAt(i)
+        local found = valid(c) and named(c, depth - 1)
+        if found then return found end
+    end
+end
 local function foodSlots(window, count)
-    local first = window.WBP_ItemSlotButton_Food_00
-    local grid = valid(first) and first:GetParent()
-    if not valid(grid) or not grid:IsA(PANEL) then return nil, "the first food slot is not in a grid" end
+    local node = window.WBP_ItemSlotButton_Food_00
+    if not valid(node) then return nil, "the screen has no first food slot" end
+    local chain, grid = {}, nil
+    for _ = 1, 4 do
+        local up = node:GetParent()
+        if not valid(up) then break end
+        chain[#chain + 1] = className(up)
+        if up:IsA(PANEL) then grid = up; break end
+        node = up
+    end
+    if not grid then return nil, "no grid above the first food slot (" .. table.concat(chain, " < ") .. ")" end
     local slots = {}
     for i = 0, grid:GetChildrenCount() - 1 do
         local c = grid:GetChildAt(i)
-        local n = valid(c) and tonumber(c:GetFName():ToString():match("^WBP_ItemSlotButton_Food_0(%d)$"))
+        local n = valid(c) and named(c, 3)
         if n and n < count then
             if not valid(c.Slot) or not c.Slot:IsA(GRID) then return nil, "food slot " .. n .. " has no grid place" end
             slots[n + 1] = c.Slot

@@ -501,18 +501,30 @@ local function foods(win,kind,o)
     function grid.GetChildAt(g,i) return g.kids[i+1] end
     local s={}
     local order=o.order or {1,2,3,4,5}
+    local function panel(x) function x.IsA(_,path) return path=='/Script/UMG.PanelWidget' end;x.kids=x.kids or {}
+        function x.GetChildrenCount(g) return #g.kids end;function x.GetChildAt(g,i) return g.kids[i+1] end end
+    panel(grid);local gridIsA=grid.IsA
+    function grid.IsA(g,path) return path==(o.panel or '/Script/UMG.GridPanel') or gridIsA(g,path) end
+    function grid.GetClass() return {GetFName=function() return {ToString=function() return o.panelName or 'GridPanel' end} end} end
     for _,i in ipairs(order) do
         local button=i==1 and win.WBP_ItemSlotButton_Food_00 or stubobj('food button '..(i-1),{window=win,parent=grid})
         local name='WBP_ItemSlotButton_Food_0'..(i-1)
         function button.GetFName() return {ToString=function() return name end} end
+        function button.IsA() return false end
+        local cell=button
+        if o.boxed then -- the button inside a SizeBox, the box in the grid's cell (its slot is the grid's)
+            cell=stubobj('box '..(i-1),{window=win,parent=grid});panel(cell);cell.kids={button};button.parent=cell
+            function cell.GetFName() return {ToString=function() return 'SizeBox_'..i end} end
+        end
         local g=setmetatable({name='food '..(i-1),kind=kind or '/Script/UMG.GridSlot',alive=true,Row=GAME[i][1],Column=GAME[i][2]},SlotMT)
         function g.SetRow(x,r) assert(math.type(r)=='integer');record(x,'SetRow',{r});x.Row=r end
         function g.SetColumn(x,c) assert(math.type(c)=='integer');record(x,'SetColumn',{c});x.Column=c end
-        button.Slot=g;s[i]=g
-        if not (o.drop==i) then grid.kids[#grid.kids+1]=button end
+        cell.Slot=g;s[i]=g
+        if not (o.drop==i) then grid.kids[#grid.kids+1]=cell end
     end
     -- a stray child of the grid that is not a food slot is skipped
     local other=stubobj('other',{window=win,parent=grid});function other.GetFName() return {ToString=function() return 'Image_Lock' end} end
+    function other.IsA() return false end
     table.insert(grid.kids,2,other)
     return s
 end
@@ -556,7 +568,12 @@ do -- not the grid it was written for: nothing moves, and why is said once
     end
     refusedFood('another slot kind',"Food slots: left in the game's shape, food slot 0 has no grid place.",'/Script/UMG.UniformGridSlot')
     refusedFood('a slot missing',"Food slots: left in the game's shape, food slot 4 is not in the grid.",nil,{drop=5})
-    refusedFood('not a grid',"Food slots: left in the game's shape, the first food slot is not in a grid.",nil,{panel='/Script/UMG.WrapBox'})
+    refusedFood('not a grid',"Food slots: left in the game's shape, no grid above the first food slot (WrapBox).",nil,{panel='/Script/UMG.WrapBox',panelName='WrapBox'})
+end
+do -- each button inside a box in its cell: the grid is found above, each cell by the button named in it
+    local win=build{};local s=foods(win,nil,{boxed=true})
+    run(win,load(nil,nil,{columns=true,food='row'}))
+    assert(places(s)=='0,0 0,1 0,2 0,3 0,4','boxed buttons: '..places(s))
 end
 do -- the grid's children in another order: each button is known by its name
     local win=build{};local s=foods(win,nil,{order={3,1,5,2,4}})
