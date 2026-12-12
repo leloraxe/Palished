@@ -164,7 +164,7 @@ def inventory():
     return '\n'.join(parts)
 
 
-card('card-inventory', 'A tidier inventory', 'Equipment columns line up. The game\'s own look stays.', inventory())
+card('card-inventory', 'A tidier inventory', 'Equipment columns line up, and ammo gets its own slot.', inventory())
 
 
 # 4. Bosses on the compass: the November captures of the 1.3.0 card, each in a panel.
