@@ -11,10 +11,26 @@
 -- place of the hit. The sphere was taken from the inventory when it left the hand, so a miss loses it.
 -- So this mod listens to OnBlock, and when the sphere ends asks the game to drop one sphere of that kind there,
 -- with the call the game uses for its own drops (PalIncidentBase:DropItem). One sphere out, one sphere back.
--- The dropped sphere leaves that last bounce the way the thrown one would have: its speed turned back by the
--- surface it hit (a floor, a wall, a ceiling), so it makes the next hop itself, then falls and stops by the game's
--- own physics. A dropped sphere exists one game tick after it is asked for (measured, 2026-12-03): what is seen
--- between the thrown sphere and the dropped one is the wait below, and the network.
+-- The dropped sphere appears where the thrown one ended and stays there (PK, 2026-12-12: "more accurate where it
+-- lands and doesn't change place another time"): at the place the hit gives for the sphere itself (its centre,
+-- about 12 cm off the surface: not the point of the surface, where it would sit half in the ground), 2 cm further
+-- off the surface, and let go with the least release, straight off that surface. It is not given the speed of the
+-- thrown sphere any more: that made it hop up to 2.5 m further, a second landing after the one the player saw.
+-- On a floor it settles on the spot. Off a wall or a ceiling it ends in the air, as the thrown one did, and falls
+-- straight down by the game's own physics: the ground under it is not looked for (no trace of the world has been
+-- run from this mod, and one that goes wrong takes the server down).
+-- A dropped sphere exists one game tick after it is asked for (measured, 2026-12-03): what is seen between the
+-- thrown sphere and the dropped one is the wait below, and the network.
+--
+-- The wait (`waitMs`, 100 ms; it was 300 until 2026-12-12, PK: "appear faster on the ground"). It is the only
+-- time the mod adds: the timer runs its call on the game thread at the first tick after the wait, and nothing else
+-- stands between the last bounce and the drop. It cannot be nothing: a drop must not be made in the middle of the
+-- collision, and the capture rule below needs the capture to be known here first. That is reasoned, not measured:
+-- the throw and the capture both come from the thrower's game with the same network delay, so the capture is
+-- known here about when the server's own copy passes the Pal, and its last bounce comes later; 100 ms are left
+-- for an uneven network and for a sphere that catches at its very last touch. If "not put down: a capture started
+-- during its flight" stops showing at captures and spheres come back next to a caught Pal, the wait is too short.
+-- A rolling sphere keeps its 0.6 s: there the wait covers the thrower's own copy still rolling.
 --
 -- Which sphere it was: on a dedicated server the thrown sphere does not carry its item name ('None'). The weapon
 -- that threw it is its owner while it flies, and knows; so the kind is read at the bounces before the last,
@@ -63,10 +79,8 @@ return function(E)
     local UTILITY = "/Script/Pal.Default__PalUtility"
     local KISMET = "/Script/Engine.Default__KismetSystemLibrary"
     local PREFIX = "PalSphere" -- every sphere item is named PalSphere or PalSphere_<kind>
-    local LIFT = 10            -- cm off the surface it hit: the sphere's centre is already 12 cm away from it
-    local BOUNCE = 0.3         -- part of its speed into a surface that a thrown sphere gets back (measured: 0.2 to 0.4)
-    local GRIP = 0.8           -- part of its speed along a surface that it keeps at a bounce (measured)
-    local PUSH = 0.3           -- the least a dropped sphere is released away from the surface
+    local LIFT = 2             -- cm off the surface it hit, added to the 12 cm its centre already has: as a rolling sphere is put down
+    local NUDGE = 0.2          -- the release of a sphere that stays where it ended, off the surface: about 8 cm, as a rolling sphere lying still
     local SEARCH_EVERY = 15    -- seconds between two searches of the world (each walks the whole object array)
     local SEARCH_MAX = 240     -- with no world for a while (a title screen), the searches are spaced out up to this
     local LIFE_MAX = 20        -- seconds a thrown sphere can fly (the game deletes it then)
@@ -76,7 +90,7 @@ return function(E)
     local ROLL_LIMIT = 1000000 -- bounces: never reached, so only stopping ends a rolling sphere
     local REST_MS = 250        -- a rolling sphere is looked at this often once it has touched the ground
     local STILL = 5            -- cm/s; under this a sphere lies still, whether or not it was seen touching the ground
-    local ROLL_WAIT = 300      -- with roll, on top of waitMs: between the sphere being slow and the sphere on the ground
+    local ROLL_WAIT = 500      -- with roll, on top of waitMs: between the sphere being slow and the sphere on the ground (0.6 s in all)
     local GHOST_MS = 700       -- in the player's game, its own sphere stays this long once it is slow: the server's one arrives meanwhile
     local RELEASE = 100        -- cm/s of the sphere for one unit of the drop's release (measured: about 40 cm of travel per unit)
     local RELEASE_MAX = 6      -- the dropped sphere is never thrown further than about 2.5 m
@@ -243,7 +257,7 @@ return function(E)
         return nil, table.concat(tried, ", ")
     end
 
-    -- One sphere on the ground, through the game's own drop, released the way it was going. The incident object
+    -- One sphere on the ground, through the game's own drop, with the release it is given. The incident object
     -- is made for this one call and left to the game: nothing of ours holds an object the engine may free.
     local function drop(id, x, y, z, dx, dy, dz, note, tell)
         local ctx = world()
@@ -497,9 +511,10 @@ return function(E)
                 return
             end
             if not F.server then return end -- a player's game: the game itself has just removed that sphere
-            -- The sphere is destroyed by now: its own position reads (0, 0, 0). The hit still has the place and the
-            -- surface, and the sphere's last speed says how it arrived: the dropped sphere leaves the way the
-            -- thrown one would have bounced.
+            -- The sphere is destroyed by now: its own position reads (0, 0, 0). The hit still has the place where
+            -- the sphere was (Location: its centre, not the point of the surface) and the surface. The dropped
+            -- sphere is put there and let go with the least release, off the surface: it stays where the thrown one
+            -- ended, whatever speed that one arrived with.
             local h = hit:get()
             local where = h.Location
             local nx, ny, nz = 0, 0, 1 -- away from the surface; a floor when the hit does not say
@@ -508,24 +523,11 @@ return function(E)
                 local size = math.sqrt(n.X * n.X + n.Y * n.Y + n.Z * n.Z)
                 if size == size and size > 0.5 and size < 1.5 then nx, ny, nz = n.X / size, n.Y / size, n.Z / size end
             end
-            local dx, dy, dz = nx * PUSH, ny * PUSH, nz * PUSH
-            local okv, v = pcall(function() return ball.ProjectileMovement.Velocity end)
-            if okv and v ~= nil and type(v.X) == "number" and type(v.Y) == "number" and type(v.Z) == "number" then
-                local into = v.X * nx + v.Y * ny + v.Z * nz -- its speed towards the surface (negative as it arrives)
-                local back = math.max(math.abs(into) * BOUNCE / RELEASE, PUSH)
-                local rx = (v.X - into * nx) * GRIP / RELEASE + back * nx
-                local ry = (v.Y - into * ny) * GRIP / RELEASE + back * ny
-                local rz = (v.Z - into * nz) * GRIP / RELEASE + back * nz
-                local size = math.sqrt(rx * rx + ry * ry + rz * rz)
-                if size == size and size ~= math.huge then
-                    if size > RELEASE_MAX then rx, ry, rz = rx * RELEASE_MAX / size, ry * RELEASE_MAX / size, rz * RELEASE_MAX / size end
-                    dx, dy, dz = rx, ry, rz
-                end
-            end
+            local dx, dy, dz = nx * NUDGE, ny * NUDGE, nz * NUDGE
             -- Nothing is made in the middle of a collision, and a capture decided in the thrower's game needs a
-            -- moment to reach this machine: the answer waits.
+            -- moment to reach this machine: the answer waits, as little as that takes (the header says why).
             answer(ball, key, t, where.X + nx * LIFT, where.Y + ny * LIFT, where.Z + nz * LIFT, dx, dy, dz, cfg.waitMs,
-                string.format(" (it left at %.1f, %.1f, %.1f off a surface facing %.1f, %.1f, %.1f)", dx, dy, dz, nx, ny, nz), true)
+                string.format(" (where it ended, on a surface facing %.1f, %.1f, %.1f)", nx, ny, nz), true)
         end)
         if not ok then failed(err) end
     end

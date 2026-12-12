@@ -240,12 +240,14 @@ do
     eq(#W.drops, 1, "third bounce: one sphere on the ground")
     local d = W.drops[1]
     eq(d.id, "PalSphere", "the same kind"); eq(d.count, 1, "one")
-    eq(d.x, 180, "at the place of the last hit, x"); eq(d.y, 210, "y"); eq(d.z, 315, "10 cm off the ground it hit")
-    check(math.abs(d.dx - 2.4) < 1e-9, "released the way it would have bounced: 300 cm/s along the ground keeps 0.8 of it (got " .. d.dx .. ")")
-    eq(d.dy, 0.0, "nothing sideways"); check(math.abs(d.dz - 0.6) < 1e-9, "and up with 0.3 of its 200 cm/s fall (got " .. d.dz .. ")")
-    eq(W.delays[#W.delays], 300, "after three tenths of a second")
+    eq(d.x, 180, "at the place of the last hit, x"); eq(d.y, 210, "y"); eq(d.z, 307, "where the sphere itself was at the hit (305), 2 cm further off the ground")
+    check(d.z - 293 >= 12, "never lower than the thrown sphere was: its centre stays 12 cm or more above the ground at 293")
+    eq(d.dx, 0.0, "it arrived at 300 cm/s along the ground: none of that is given to the dropped sphere"); eq(d.dy, 0.0, "nothing sideways")
+    eq(d.dz, 0.2, "only the least release, off the ground")
+    eq(W.delays[#W.delays], 100, "a tenth of a second after the last bounce (it was three), and by no other timer")
+    eq(#W.delays, 1, "one timer for the whole throw: no look, no second wait before the drop")
     eq(W.F.dropped, 1, "counted")
-    eq(logged("^Spheres: a missed PalSphere was put on the ground at %(180, 210, 315%); 1 so far %(it left at 2%.4, 0%.0, 0%.6 off a surface facing 0%.0, 0%.0, 1%.0%)$"), 1, "and written, with the way it left")
+    eq(logged("^Spheres: a missed PalSphere was put on the ground at %(180, 210, 307%); 1 so far %(where it ended, on a surface facing 0%.0, 0%.0, 1%.0%)$"), 1, "and written, with the surface")
     eq(logged("^Spheres: first thrown sphere seen: bounce 1 of 3, a PalSphere, read from the sphere"), 1, "the first thrown sphere is written down, once")
     eq(logged("ERROR"), 0, "no error")
 end
@@ -746,7 +748,7 @@ do
     bounce(b, 700, 0, 50); runQueue()
     eq(W.F.rested, 1, "slow on the ground: its roll is over"); check(b.removedByMod, "the server's flying copy is removed at once")
     eq(#W.drops, 0, "but the sphere is not put down at once: the thrower's own copy may still catch a Pal")
-    eq(W.delays[#W.delays], 600, "it comes a little over half a second later")
+    eq(W.delays[#W.delays], 600, "it comes a little over half a second later: the shorter wait of a plain miss does not shorten a roll")
     runQueue()
     eq(#W.drops, 1, "no capture meanwhile: the sphere is put down")
     local d = W.drops[1]
@@ -936,52 +938,55 @@ do
     end
     check(W.F.off, "five failed drops: the change is off"); eq(W.max, 2, "and the game's own bounce limit is back")
 end
--- 24b. The dropped sphere is released the way the thrown one was going, never further than about 2.5 m.
+-- 24b. The dropped sphere stays where the thrown one ended: whatever speed the thrown one arrived with, the place
+-- and the release are the same. (The old release went up to 6, about 2.5 m of a second flight.)
 do
     newWorld()
     start()
-    local b = newBall(); b.bounces = 2; b.vx, b.vy, b.vz = 2000.0, -1000.0, -800.0
-    bounce(b, 1, 1, 1); runQueue()
-    local d = W.drops[1]
-    local size = math.sqrt(d.dx * d.dx + d.dy * d.dy + d.dz * d.dz)
-    check(math.abs(size - 6) < 1e-6, "a fast sphere: the release is held to 6 (got " .. size .. ")")
-    check(math.abs(d.dx / d.dy + 2) < 1e-6 and d.dx > 0 and d.dz > 0, "in the direction it was going, and upwards")
-    -- a sphere that fell straight down: released upwards a little, nowhere sideways
-    b = newBall(); b.bounces = 2; b.vx, b.vy, b.vz = 0.0, 0.0, -60.0
-    W.time = W.time + 5; bounce(b, 1, 1, 1); runQueue()
-    d = W.drops[2]
-    eq(d.dx, 0.0, "straight down: nothing sideways"); eq(d.dz, 0.3, "and the least push off the ground")
+    local function last(vx, vy, vz)
+        local b = newBall(); b.bounces = 2; b.vx, b.vy, b.vz = vx, vy, vz
+        W.time = W.time + 5; bounce(b, 40, 50, 60); runQueue()
+        return W.drops[#W.drops]
+    end
+    for _, v in ipairs({ { 2000.0, -1000.0, -800.0 }, { 300.0, 0.0, -200.0 }, { 0.0, 0.0, -60.0 }, { 0.0, 0.0, 0.0 } }) do
+        local d = last(v[1], v[2], v[3])
+        local what = string.format("arriving at %.0f, %.0f, %.0f: ", v[1], v[2], v[3])
+        eq(d.x, 40, what .. "at the hit, x"); eq(d.y, 50, what .. "y"); eq(d.z, 62, what .. "2 cm above the place of the sphere at the hit")
+        eq(d.dx, 0.0, what .. "not sent forward"); eq(d.dy, 0.0, what .. "nor sideways"); eq(d.dz, 0.2, what .. "the least release only")
+    end
+    eq(#W.drops, 4, "each of them came back"); eq(logged("ERROR"), 0, "no error")
 end
--- 24c. The surface that was hit decides the way the dropped sphere leaves: a wall sends it back, a ceiling down.
+-- 24c. The surface that was hit decides which way "off the surface" is: the sphere is put 2 cm off it and let go
+-- with the least release that way, never into it. Off a wall or a ceiling it then falls by the game's physics.
 do
     newWorld()
     start()
     local function last(b, x, y, z) b.bounces = 2; W.time = W.time + 5; bounce(b, x, y, z); runQueue(); return W.drops[#W.drops] end
     local function near(a, want, what) check(math.abs(a - want) < 1e-9, what .. " (got " .. tostring(a) .. ", wanted " .. want .. ")") end
-    -- a wall facing -x, hit at 500 cm/s while falling at 100: back off the wall with 0.3 of 500, still falling with 0.8 of 100
+    -- a wall facing -x, hit at 500 cm/s while falling at 100
     local b = newBall(); b.vx, b.vy, b.vz = 500.0, 0.0, -100.0; b.normal = { X = -1.0, Y = 0.0, Z = 0.0 }
     local d = last(b, 1000, 0, 300)
-    near(d.dx, -1.5, "a wall: sent back"); near(d.dy, 0, "nothing sideways"); near(d.dz, -0.8, "and it goes on falling")
-    eq(d.x, 990, "put 10 cm off the wall"); eq(d.z, 300, "at the height of the hit")
-    -- a ceiling, hit from below at 400 cm/s: sent down
+    near(d.dx, -0.2, "a wall: let go off the wall, not sent back across the room"); near(d.dy, 0, "nothing sideways"); near(d.dz, 0, "nothing up or down: it falls by itself")
+    eq(d.x, 998, "put 2 cm off the wall"); eq(d.z, 300, "at the height of the hit")
+    -- a ceiling, hit from below at 400 cm/s
     b = newBall(); b.vx, b.vy, b.vz = 0.0, 0.0, 400.0; b.normal = { X = 0.0, Y = 0.0, Z = -1.0 }
     d = last(b, 0, 0, 800)
-    near(d.dz, -1.2, "a ceiling: sent down"); eq(d.z, 790, "put 10 cm under it")
-    -- a slope rising towards +x (its normal leans back), hit while rolling forward: it goes up along the slope a little
+    near(d.dz, -0.2, "a ceiling: let go downwards"); eq(d.z, 798, "put 2 cm under it")
+    -- a slope rising towards +x (its normal leans back), hit while rolling forward
     local k = math.sqrt(0.5)
     b = newBall(); b.vx, b.vy, b.vz = 300.0, 0.0, 0.0; b.normal = { X = -k, Y = 0.0, Z = k }
     d = last(b, 0, 0, 0)
-    check(d.dx > 0 and d.dz > 0, "a slope: forward and up along it"); near(d.x, -10 * k, "put 10 cm off the slope, x"); near(d.z, 10 * k, "and z")
+    near(d.dx, -0.2 * k, "a slope: let go off the slope"); near(d.dz, 0.2 * k, "upwards"); near(d.x, -2 * k, "put 2 cm off the slope, x"); near(d.z, 2 * k, "and z")
     -- a normal that is not one (zero, absurd, missing numbers): taken for a floor
     for _, odd in ipairs({ { X = 0.0, Y = 0.0, Z = 0.0 }, { X = 40.0, Y = 0.0, Z = 0.0 }, { X = 0 / 0, Y = 0.0, Z = 1.0 }, { X = "up" } }) do
         b = newBall(); b.vx, b.vy, b.vz = 300.0, 0.0, -200.0; b.normal = odd
         d = last(b, 0, 0, 100)
-        near(d.dx, 2.4, "an odd normal: as off a floor"); near(d.dz, 0.6, "upwards"); eq(d.z, 110, "10 cm above the hit")
+        near(d.dx, 0, "an odd normal: as on a floor"); near(d.dz, 0.2, "upwards"); eq(d.z, 102, "2 cm above the hit")
     end
     -- a normal a little longer or shorter than one is still a direction
     b = newBall(); b.vx, b.vy, b.vz = 300.0, 0.0, -200.0; b.normal = { X = 0.0, Y = 0.0, Z = 1.2 }
     d = last(b, 0, 0, 100)
-    near(d.dx, 2.4, "a normal of length 1.2 is brought back to 1"); near(d.dz, 0.6, "upwards the same")
+    near(d.dx, 0, "a normal of length 1.2 is brought back to 1"); near(d.dz, 0.2, "upwards the same"); eq(d.z, 102, "and 2 cm, not 2.4")
     eq(logged("ERROR"), 0, "no error")
 end
 -- 25. Without roll nothing of this runs: no limit written, no look, the third bounce ends the sphere.

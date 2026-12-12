@@ -36,9 +36,10 @@ R.defaults = {
         enabled = true,       -- a thrown sphere that catches nothing stays on the ground where it stops
         roll = false,         -- the sphere rolls until it stops instead of ending after three bounces, then becomes the
                               -- dropped sphere on the spot. The player's game needs the mod with the same setting
-        waitMs = 300,         -- between the last bounce and the sphere on the ground: a capture decided in the
-                              -- thrower's game needs a frame of his game, the network and a tick of the server to
-                              -- be known here. Shorter looks better and can give a sphere back that was used
+        waitMs = 100,         -- between the last bounce and the sphere on the ground: a capture decided in the
+                              -- thrower's game is known here about when the server's own copy of the throw passes
+                              -- the Pal, so before its last bounce; the wait covers the uneven network in between.
+                              -- Shorter looks better and can give a sphere back that was used (it was 300)
         restSpeed = 100,      -- with roll: cm per second under which a sphere on the ground is put down
         rollSeconds = 4,      -- with roll: a sphere that still rolls after this long is put down where it is
     },
