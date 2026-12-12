@@ -38,7 +38,9 @@ local LABELS = {
     durabilityBar = "Durability bar in the weapon tile",
     unarmedTile = "Fist icon when you choose bare hands",
     equipmentLayout = "Aligned equipment columns",
-    ammoSlot = "Ammo slot under the Sphere Module (server with Palatable)",
+    ammoSlot = "Ammo slot under the Sphere Module",
+    ammoExtraSlot = "Ammo slot is one slot more, not one of yours",
+    missedSpheres = "A missed Pal Sphere stays on the ground",
     hardwoodForWood = "Hardwood stands in for missing wood when building and crafting (server with Palatable)",
     craftRing = "Smooth craft ring over workbenches",
     craftTime = "Time left at workbenches",
@@ -54,10 +56,11 @@ local SECTIONS = {
     {"Repair bench", {"repairKeys"}},
     {"HUD", {"durabilityBar", "unarmedTile"}, picture = "settings-hud", beside = true},
     {"Workbenches", {"craftRing", "craftTime"}},
-    {"Inventory", {"equipmentLayout", "ammoSlot", "collectionCount"}, picture = "effigies", beside = true},
+    {"Inventory", {"equipmentLayout", "ammoSlot", "ammoExtraSlot", "collectionCount"}, picture = "effigies", beside = true},
     {"Compass and map", {"compassSupplyDrops", "compassBosses"}, picture = "settings-compass"},
     {"Base", {"holdRepair", "bedCount"}}, -- no picture: the label says enough (PK)
     {"Building", {"hardwoodForWood"}}, -- no picture either
+    {"Pal Spheres", {"missedSpheres"}},
 }
 local CENTER = 2 -- EHorizontalAlignment
 

@@ -329,8 +329,8 @@ do
     local box=ours(w);assert(box and box.parent==page(w) and box.visibility==1 and page(w).visibility==1 and button(w) and #w.column.children==6,'our panel in the shared page, the button under Controls')
     local tips=box.children[2];assert(tips.name=='ModPanel_Palished_Tips' and tips.Slot.Padding.Left==30 and #tips.children==3,'the tips box')
     assert(tips.children[1].brush.id=='Image_52' and tips.children[3].brush.id=='Image_105' and tips.children[3].Slot.HorizontalAlignment==1,'its background and icon')
-    local note=tips.children[2];assert(note.text=='Palished 1.4.0-beta: changes apply the next time Palworld starts; the effigy display changes at once.' and note.font==14 and note.color.yellow and note.Slot.Padding.Left==40,'its text')
-    assert(titles(box)=='Repair bench,HUD,Workbenches,Inventory,Compass and map,Base,Building','sections in order')
+    local note=tips.children[2];assert(note.text=='Palished 1.5.0-beta: changes apply the next time Palworld starts; the effigy display changes at once.' and note.font==14 and note.color.yellow and note.Slot.Padding.Left==40,'its text')
+    assert(titles(box)=='Repair bench,HUD,Workbenches,Inventory,Compass and map,Base,Building,Pal Spheres','sections in order')
     local hud=named(box,'PalishedSection2');assert(hud.font==18 and hud.Slot.Padding.Top==6,'titles in the Common titles\' style')
     local pic=named(box,'PalishedPicture2');assert(pic.texture.name=='settings-hud','HUD picture')
     local side=named(box,'PalishedSide2');assert(pic.parent==side and side.children[1].name=='PalishedRows2' and side.children[2]==pic,'HUD: rows on the left, picture on the right')
@@ -339,8 +339,8 @@ do
     assert(named(box,'PalishedPicture4').parent==named(box,'PalishedSide4') and byLabel(box,'Effigies').parent.name=='PalishedRows4','Inventory: picture on the right')
     assert(named(box,'PalishedPicture5').parent==box and named(box,'PalishedPicture5').Slot.HorizontalAlignment==2,'compass: above its rows, centred')
     assert(named(box,'PalishedPicture5').texture.name=='settings-compass','compass picture')
-    assert(not named(box,'PalishedPicture1') and not named(box,'PalishedPicture3') and not named(box,'PalishedPicture6') and not named(box,'PalishedPicture7'),'no picture where the words are enough')
-    local rows=rowsOf(box);assert(#rows==13,'thirteen rows')
+    assert(not named(box,'PalishedPicture1') and not named(box,'PalishedPicture3') and not named(box,'PalishedPicture6') and not named(box,'PalishedPicture7') and not named(box,'PalishedPicture8'),'no picture where the words are enough')
+    local rows=rowsOf(box);assert(#rows==15,'fifteen rows')
     local hw=byLabel(box,'Hardwood stands in');assert(hw and hw.parent==box and hw.WBP_OptionSettings_ListContentSwitch.CurrentIsOn==true,'the hardwood row: ON/OFF, in the Building section')
     for i,r in ipairs(rows) do assert(r.interactable and r.Slot.Padding.Bottom==4 and r.BP_PalTextBlock_Name.text~='default' and r.constructs==1,'row '..i..' like the game\'s, its label kept') end
     assert(rows[1].BP_PalTextBlock_Name.text:find('Repair keys',1,true),'repair keys first')
@@ -439,7 +439,7 @@ do
     assert(ours(w).children[2].children[2].font==18,'note raised to the minimum')
     load({minFont=12,tipsSize=16});w=appear();assert(ours(w).children[2].children[2].font==16,'already larger: kept')
     load();w=appear({noTips=true})
-    assert(named(ours(w),'ModPanel_Palished_Title').text:find('Palished 1.4.0-beta: changes apply the next time',1,true),'plain note')
+    assert(named(ours(w),'ModPanel_Palished_Title').text:find('Palished 1.5.0-beta: changes apply the next time',1,true),'plain note')
     os.remove(dir..'/Pictures/settings-compass.png')
     load();w=appear()
     assert(named(ours(w),'PalishedPicture5').visibility==1 and logged('Palished section: picture not found')==1,'missing picture collapsed, said')
@@ -469,7 +469,7 @@ end
 do
     load();local w=appear()
     local w2=newWindow({address=w.address});E.notify(w2);run(100)
-    assert(ours(w2) and #rowsOf(ours(w2))==13 and #row1(w2).children==1,'a new window at an old address: its page has the panel')
+    assert(ours(w2) and #rowsOf(ours(w2))==15 and #row1(w2).children==1,'a new window at an old address: its page has the panel')
     local rows2=rowsOf(ours(w2));rows2[1].WBP_OptionSettings_ListContentSwitch.CurrentIsOn=false;fire(APPLY,w2.GameSettings)
     assert(logged('config.lua saved')==1 and get():find('    repairKeys = false,',1,true),'Apply reads the rows of the new window')
     -- the game builds its pages again: the scroll list cleared, the five added; the reset hook; the panel is made in the new page
@@ -478,9 +478,9 @@ do
     for _,x in ipairs({w3.GraphicSettings,w3.AudioSettings,w3.GameSettings,w3.OtherSettings,w3.KeySettings}) do w3.WBP_PalCommonScrollList:AddWidget(x);x:SetVisibility(1) end
     fire(RESET,w3);run(100);run(500)
     local new;for _,c in ipairs(w3.scroll.children) do if c.name:find('^ModSettingsPage') then new=c end end
-    assert(new and new~=old and named(new,'ModPanel_Palished_g1') and #rowsOf(new)==13,'a new page with Palished\'s panel in it')
+    assert(new and new~=old and named(new,'ModPanel_Palished_g1') and #rowsOf(new)==15,'a new page with Palished\'s panel in it')
     assert(#row1(w3).children==1 and row1(w3).children[1].visibility==4,'one tab, visible')
-    w3:finish();w3:clickMenu(button(w3));assert(new:IsVisible() and named(new,'ModPanel_Palished_g1'):IsVisible() and #rowsOf(named(new,'ModPanel_Palished_g1'))==13,'shown')
+    w3:finish();w3:clickMenu(button(w3));assert(new:IsVisible() and named(new,'ModPanel_Palished_g1'):IsVisible() and #rowsOf(named(new,'ModPanel_Palished_g1'))==15,'shown')
 end
 
 -- the window's functions never come: each path tried 6 times at most over any number of windows, none once hooked
