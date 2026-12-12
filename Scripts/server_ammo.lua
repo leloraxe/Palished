@@ -1,0 +1,384 @@
+-- The ammo slot, server side: slot 0 of each player's Common inventory container only accepts ammo.
+-- Why Common: reloading, the gun's ammo count and the HUD count ammo in that one container (read in the 1.0.5
+-- executable: CountItemNum and the consume call pick Common for every item that is not a key item), and a ground
+-- pickup puts ammo there too. Slot 0 is the first slot the game fills, so while it is free the next ammo lands in it
+-- by the game's own code. The slot is told "only ammo" through its Permission filter (PalItemPermission: TypeA, TypeB
+-- and item id lists; the game's check, read at 0x142fb1750, lets an item through when each non-empty list holds
+-- its value, and an empty list holds everything). Permission is not saved: it is written again at each login, and
+-- whenever it reads back without the filter.
+-- The exe has no reflected setter for it (only GetPermission and OnRep_Permission), so the write is a property
+-- write; each way is read back and the log says which one held. Nothing is created, moved or removed here: a
+-- non-ammo item already in slot 0 stays where it is until the player moves it. Palished (on the players' games)
+-- draws the slot under the Sphere Module; this module tells it so through the link once it started.
+-- With ammoSlot.extraSlot on, server_ammo_extra.lua has the game add one slot at the end of each inventory, so that the
+-- ammo slot takes none of the slots the game gives; that part is one way and is explained there.
+return function(E)
+    local valid, log = E.valid, E.log
+    local cfg = E.settings.ammoSlot
+    local ASSET = "/Game/Pal/DataAsset/Item/DA_StaticItemDataAsset.DA_StaticItemDataAsset"
+    local KISMET = "/Script/Engine.Default__KismetSystemLibrary"
+    local SLOT, AMMO = 0, 7           -- the reserved Common slot; EPalItemTypeA::Ammo
+    local MAX_LINES = 300             -- arrival and departure lines in one run, then one line saying the rest is not logged
+    local MAX_REWRITES = 20           -- after this many rewrites for one player in one login the filter is left alone
+    local RETRY_TICKS = 30            -- a write that failed is tried again after this many ticks (one per second)
+    local COST_WINDOW = 60            -- seconds: the cost of a tick is said once per window
+    local COST_ALWAYS = 600           -- seconds from the first tick of a run in which every window is said
+    local COST_SLOW_MS = 2            -- after that only a window whose worst tick took this long or more is said
+    local COST_MAX_LINES = 30         -- cost lines in one run, then none
+    local F = { lines = 0, rewrites = 0 }
+    local authority, players, ordinal = nil, {}, 0
+    local clock = E.clock or os.clock
+    local cost = { start = nil, at = nil, worst = 0, total = 0, ticks = 0, players = 0, lines = 0 }
+    -- The extra slot is its own file: one that does not load leaves the ammo slot as it was.
+    local extra = nil
+    if cfg.extraSlot then
+        local ok, made = pcall(function() return require("server_ammo_extra")(E) end)
+        if ok then extra = made
+        else log("Ammo slot: the extra slot could not be loaded (" .. tostring(made):gsub("%s+", " ") .. "); the ammo slot stays one of the slots the game gives") end
+    end
+    F.extra = extra
+
+    local function find(path)
+        local ok, o = pcall(StaticFindObject, path)
+        return ok and valid(o) and o or nil
+    end
+    local function value(v)
+        local ok, inner = pcall(function() return v:get() end)
+        if ok then return inner end
+        return v
+    end
+    local function live(class)
+        local ok, list = pcall(FindAllOf, class)
+        if not ok or type(list) ~= "table" then return nil end
+        for _, o in ipairs(list) do
+            if valid(o) and not o:GetFullName():find("Default__", 1, true) then return o end
+        end
+        return nil
+    end
+    -- The player manager is kept between ticks (checked with IsValid) and searched for at most every 30 s: a
+    -- FindAllOf costs about 27 ms of the server's game thread (measured 2026-11-29).
+    local manager, managerAt = nil, nil
+    local function playerManager()
+        if manager ~= nil and valid(manager) then return manager end
+        local t = (E.now or os.time)()
+        if managerAt and t - managerAt < 30 then return nil end
+        managerAt = t
+        manager = live("PalPlayerManager")
+        return manager
+    end
+    local function key(id)
+        local g = id.ID
+        return string.format("%d:%d:%d:%d", g.A, g.B, g.C, g.D)
+    end
+
+    -- The item kinds, from the game's static item data: name -> EPalItemTypeA, or false for a name the data does
+    -- not know (said once, and counted as "not ammo"). nil: the data is not loaded yet, try again.
+    local kinds = {}
+    local function typeA(name)
+        local known = kinds[name]
+        if known ~= nil then return known end
+        local asset = find(ASSET)
+        if not asset then return nil end
+        local ok, found = pcall(function() return value(asset.StaticItemDataMap:Find(FName(name))) end)
+        if ok and valid(found) then
+            local good, t = pcall(function() return found.TypeA end)
+            if good and type(t) == "number" then kinds[name] = t; return t end
+        end
+        kinds[name] = false
+        log("Ammo slot: " .. name .. " is not in the item data, so it is not counted as ammo")
+        return false
+    end
+
+    -- The player's Common container, or nil while his inventory is not there yet.
+    local function commonOf(account)
+        local data = account.InventoryData
+        if not valid(data) then return nil end
+        local helper = data.InventoryMultiHelper
+        if not valid(helper) then return nil end
+        local commonKey = key(data.MyInventoryInfo.CommonContainerId)
+        local containers = helper.Containers
+        for i = 1, #containers do
+            local c = containers[i]
+            if valid(c) and key(c.ID) == commonKey then return c end
+        end
+        return nil
+    end
+
+    -- Slot `index`: the array is in slot order, and a slot says its own index, so one look is enough.
+    local function slotAt(common, index)
+        local slots = common.ItemSlotArray
+        local first = slots[index + 1]
+        if first ~= nil and valid(first) and first.SlotIndex == index then return first end
+        for i = 1, #slots do
+            local s = slots[i]
+            if valid(s) and s.SlotIndex == index then return s end
+        end
+        return nil
+    end
+
+    -- ---- the Permission filter ----
+    local function filterOf(slot)
+        local p = slot.Permission
+        local function list(a)
+            local out = {}
+            for i = 1, #a do out[i] = a[i] end
+            return out
+        end
+        return list(p.PermissionTypeA), #p.PermissionTypeB, #p.PermissionItemStaticIds
+    end
+    local function holds(slot)
+        local ok, a = pcall(filterOf, slot)
+        return ok and #a == 1 and a[1] == AMMO
+    end
+    local function describeFilter(slot)
+        local ok, a, b, c = pcall(filterOf, slot)
+        if not ok then return "unreadable (" .. tostring(a) .. ")" end
+        return string.format("TypeA {%s}, %d TypeB, %d item ids", table.concat(a, ","), b, c)
+    end
+    -- The ways to write it, tried in this order; the one that held goes first next time.
+    local WAYS = {
+        { name = "whole struct", write = function(slot)
+            slot.Permission = { PermissionTypeA = { AMMO }, PermissionTypeB = {}, PermissionItemStaticIds = {} }
+        end },
+        { name = "TypeA field", write = function(slot)
+            local p = slot.Permission
+            p.PermissionTypeA = { AMMO }
+        end },
+    }
+    -- True and the way's name when the filter reads back, else false and why, one reason per way.
+    local function writeFilter(slot)
+        local why = {}
+        for _, way in ipairs(WAYS) do
+            local ok, err = pcall(way.write, slot)
+            if holds(slot) then
+                if WAYS[1] ~= way then
+                    for i, w in ipairs(WAYS) do if w == way then table.remove(WAYS, i); break end end
+                    table.insert(WAYS, 1, way)
+                end
+                return true, way.name
+            end
+            why[#why + 1] = way.name .. ": " .. (ok and "written but not read back (" .. describeFilter(slot) .. ")" or tostring(err))
+        end
+        return false, table.concat(why, "; ")
+    end
+
+    local function newPlayer()
+        ordinal = ordinal + 1
+        return { n = ordinal, tick = 0, rewrites = 0 }
+    end
+    -- A login (or a new world) makes a new Common container with an empty Permission: what the mod counted and said
+    -- for the old one is over. The cap on rewrites then stops a fight with another writer within one login only.
+    local function fresh(P)
+        P.rewrites, P.failedAt, P.seen, P.foreign = 0, nil, nil, nil
+        P.saidGiveUp, P.saidFail, P.saidStart, P.saidNoSlot = nil, nil, nil, nil
+        P.extra = nil
+    end
+    -- UE4SS proxies of one object are not equal under ==, so the container is told by its address.
+    local function addressOf(common)
+        local ok, a = pcall(function() return common:GetAddress() end)
+        if ok and a ~= nil then return a end
+        return nil
+    end
+
+    local function ensureFilter(P, common)
+        local slot = slotAt(common, SLOT)
+        if not slot then
+            if not P.saidNoSlot then
+                P.saidNoSlot = true
+                log(string.format("Ammo slot: player %d: the Common container has no slot %d yet (%d slots); waiting", P.n, SLOT, #common.ItemSlotArray))
+            end
+            return
+        end
+        P.saidNoSlot = nil
+        if not P.saidStart then
+            P.saidStart = true
+            log(string.format("Ammo slot: player %d: slot %d filter at first sight: %s", P.n, SLOT, describeFilter(slot)))
+        end
+        if holds(slot) then P.failedAt = nil; return end
+        if P.rewrites >= MAX_REWRITES then
+            if not P.saidGiveUp then
+                P.saidGiveUp = true
+                log(string.format("Ammo slot: player %d: the slot %d filter was reset %d times; it is left alone for the rest of this run", P.n, SLOT, P.rewrites))
+            end
+            return
+        end
+        if P.failedAt and P.tick - P.failedAt < RETRY_TICKS then return end
+        local wrote, how = writeFilter(slot)
+        if wrote then
+            P.failedAt = nil
+            P.rewrites = P.rewrites + 1
+            F.rewrites = F.rewrites + 1
+            if P.rewrites == 1 then
+                log(string.format("Ammo slot: player %d: slot %d filter written (%s) and read back: %s", P.n, SLOT, how, describeFilter(slot)))
+            elseif P.rewrites <= 3 then
+                log(string.format("Ammo slot: player %d: slot %d filter was gone and is written again (%s), %d times in this run", P.n, SLOT, how, P.rewrites))
+            end
+        else
+            P.failedAt = P.tick
+            if not P.saidFail then
+                P.saidFail = true
+                log(string.format("Ammo slot: player %d: the slot %d filter could not be written: %s (tried again every %d s, said once)", P.n, SLOT, how, RETRY_TICKS))
+            end
+        end
+    end
+
+    -- ---- where the ammo sits ----
+    local function line(text)
+        if F.lines < MAX_LINES then
+            F.lines = F.lines + 1
+            log(text)
+            if F.lines == MAX_LINES then log("Ammo slot: " .. MAX_LINES .. " arrival lines written; the rest of this run is not logged") end
+        end
+    end
+    local function held(entry)
+        return entry and string.format("%s x%d", entry.name, entry.count) or "nothing"
+    end
+
+    -- One look at one container. Returns false when an item kind could not be told yet (the look is redone).
+    local function look(P, common)
+        local slots = common.ItemSlotArray
+        local now, slotZero, ammoAt = {}, nil, {}
+        for i = 1, #slots do
+            local s = slots[i]
+            if valid(s) then
+                local count = s.StackCount
+                if count > 0 then
+                    local name = s.ItemId.StaticId:ToString()
+                    local t = typeA(name)
+                    if t == nil then return false end
+                    local index = i - 1
+                    local entry = { name = name, count = count, ammo = t == AMMO }
+                    if index == SLOT then slotZero = entry end
+                    if entry.ammo then now[index] = entry; ammoAt[#ammoAt + 1] = index end
+                end
+            end
+        end
+        local before = P.seen
+        P.seen = now
+        if not before then
+            log(string.format("Ammo slot: player %d seen: %d slots, slot %d holds %s, ammo stacks in slots %s", P.n, #slots, SLOT, held(slotZero),
+                #ammoAt > 0 and table.concat(ammoAt, ", ") or "none"))
+        else
+            local order = {}
+            for index in pairs(now) do order[#order + 1] = index end
+            table.sort(order)
+            for _, index in ipairs(order) do
+                local e, was = now[index], before[index]
+                local added
+                if not was or was.name ~= e.name then added = e.count
+                elseif e.count > was.count then added = e.count - was.count end
+                if added then
+                    line(string.format("Ammo slot: %s +%d landed in slot %d (slot %d held %s; player %d)", e.name, added, index, SLOT, held(slotZero), P.n))
+                end
+            end
+            order = {}
+            for index in pairs(before) do order[#order + 1] = index end
+            table.sort(order)
+            for _, index in ipairs(order) do
+                local was, e = before[index], now[index]
+                if not e or e.name ~= was.name then
+                    line(string.format("Ammo slot: %s x%d left slot %d (slot %d holds %s; player %d)", was.name, was.count, index, SLOT, held(slotZero), P.n))
+                end
+            end
+        end
+        if slotZero and not slotZero.ammo then
+            if P.foreign ~= slotZero.name then
+                P.foreign = slotZero.name
+                line(string.format("Ammo slot: slot %d of player %d holds %s, which is not ammo (the filter does not move it out)", SLOT, P.n, held(slotZero)))
+            end
+        else
+            P.foreign = nil
+        end
+        return true
+    end
+
+    local function isServer()
+        if authority ~= nil then return authority end
+        local mgr, kismet = playerManager(), find(KISMET)
+        if not mgr or not kismet then return nil end
+        authority = kismet:IsServer(mgr) == true
+        if not authority then log("Ammo slot: this is a client of a server; the ammo slot belongs to the server and stays idle here") end
+        return authority
+    end
+
+    -- The cost of the tick, said so that the first try in game can tell whether the one-second scan is cheap enough:
+    -- the worst and the mean tick of each minute, every minute for the first ten minutes of a run, later only a
+    -- minute that held a tick of COST_SLOW_MS or more, and at most COST_MAX_LINES lines in all.
+    local function noteCost(seconds, count)
+        local t = (E.now or os.time)()
+        cost.start = cost.start or t
+        cost.at = cost.at or t
+        local ms = seconds * 1000
+        cost.worst = math.max(cost.worst, ms)
+        cost.total, cost.ticks, cost.players = cost.total + ms, cost.ticks + 1, count
+        if t - cost.at < COST_WINDOW then return end
+        if cost.lines < COST_MAX_LINES and (t - cost.start < COST_ALWAYS or cost.worst >= COST_SLOW_MS) then
+            cost.lines = cost.lines + 1
+            log(string.format("Ammo slot: tick cost in the last %d s: worst %.2f ms, mean %.2f ms over %d ticks, %d players in the last", t - cost.at,
+                cost.worst, cost.total / cost.ticks, cost.ticks, cost.players))
+        end
+        cost.at, cost.worst, cost.total, cost.ticks = t, 0, 0, 0
+    end
+
+    function F.tick()
+        if not isServer() then return end
+        local mgr = playerManager()
+        if not mgr then return end
+        local began = clock()
+        local accounts = {}
+        mgr.PlayerAccountMap:ForEach(function(_, v) accounts[#accounts + 1] = value(v) end)
+        local served = 0
+        for _, account in ipairs(accounts) do
+            if valid(account) then
+                local id = key({ ID = account.PlayerUId })
+                local common = commonOf(account)
+                if common then
+                    local P = players[id]
+                    if not P then P = newPlayer(); players[id] = P end
+                    local at = addressOf(common)
+                    if at ~= nil and P.commonAt ~= at then
+                        if P.commonAt ~= nil then fresh(P) end
+                        P.commonAt = at
+                    end
+                    P.tick = P.tick + 1
+                    served = served + 1
+                    ensureFilter(P, common)
+                    look(P, common)
+                    if extra then
+                        local ok, err = pcall(extra.serve, P, account, common)
+                        if not ok then
+                            extra = nil
+                            log("Ammo slot: the extra slot stopped for this run: " .. tostring(err))
+                        end
+                    end
+                end
+            end
+        end
+        noteCost(clock() - began, served)
+    end
+
+    -- A new map: the player manager of the old world is forgotten and searched again 30 s later at the earliest;
+    -- "is this the server" is asked again; every container is new, so what was seen is seen again from a clean slate.
+    function F.forget()
+        manager, managerAt, authority = nil, (E.now or os.time)(), nil
+        for _, P in pairs(players) do fresh(P); P.commonAt = nil end
+        if extra then extra.forget() end
+    end
+
+    function F.start()
+        if not cfg.enabled then return false end
+        if E.onMapLoad then E.onMapLoad(F.forget) end
+        E.every(1000, F.tick)
+        if extra then log("Ammo slot: the extra slot is on: each player's inventory gets one slot more than the game gives (ONE WAY: the game never takes a slot back, only a world backup does)") end
+        -- Offered only now that everything above went well: Palished draws the slot when it reads this.
+        if E.link then
+            local ok, err = pcall(E.link.offer, "ammoSlot", SLOT)
+            if not ok then log("Ammo slot: the link refused the offer, so Palished is not told: " .. tostring(err)) end
+        else
+            log("Ammo slot: no link in this run, so Palished is not told about the slot")
+        end
+        return true
+    end
+
+    return F
+end
