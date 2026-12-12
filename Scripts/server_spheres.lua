@@ -22,6 +22,16 @@
 -- A dropped sphere exists one game tick after it is asked for (measured, 2026-12-03): what is seen between the
 -- thrown sphere and the dropped one is the wait below, and the network.
 --
+-- The wait (`waitMs`, 100 ms; it was 300 until 2026-12-12, PK: "appear faster on the ground"). It is the only
+-- time the mod adds: the timer runs its call on the game thread at the first tick after the wait, and nothing else
+-- stands between the last bounce and the drop. It cannot be nothing: a drop must not be made in the middle of the
+-- collision, and the capture rule below needs the capture to be known here first. That is reasoned, not measured:
+-- the throw and the capture both come from the thrower's game with the same network delay, so the capture is
+-- known here about when the server's own copy passes the Pal, and its last bounce comes later; 100 ms are left
+-- for an uneven network and for a sphere that catches at its very last touch. If "not put down: a capture started
+-- during its flight" stops showing at captures and spheres come back next to a caught Pal, the wait is too short.
+-- A rolling sphere keeps its 0.6 s: there the wait covers the thrower's own copy still rolling.
+--
 -- Which sphere it was: on a dedicated server the thrown sphere does not carry its item name ('None'). The weapon
 -- that threw it is its owner while it flies, and knows; so the kind is read at the bounces before the last,
 -- while the sphere still exists, and kept.
@@ -80,7 +90,7 @@ return function(E)
     local ROLL_LIMIT = 1000000 -- bounces: never reached, so only stopping ends a rolling sphere
     local REST_MS = 250        -- a rolling sphere is looked at this often once it has touched the ground
     local STILL = 5            -- cm/s; under this a sphere lies still, whether or not it was seen touching the ground
-    local ROLL_WAIT = 300      -- with roll, on top of waitMs: between the sphere being slow and the sphere on the ground
+    local ROLL_WAIT = 500      -- with roll, on top of waitMs: between the sphere being slow and the sphere on the ground (0.6 s in all)
     local GHOST_MS = 700       -- in the player's game, its own sphere stays this long once it is slow: the server's one arrives meanwhile
     local RELEASE = 100        -- cm/s of the sphere for one unit of the drop's release (measured: about 40 cm of travel per unit)
     local RELEASE_MAX = 6      -- the dropped sphere is never thrown further than about 2.5 m
@@ -515,7 +525,7 @@ return function(E)
             end
             local dx, dy, dz = nx * NUDGE, ny * NUDGE, nz * NUDGE
             -- Nothing is made in the middle of a collision, and a capture decided in the thrower's game needs a
-            -- moment to reach this machine: the answer waits.
+            -- moment to reach this machine: the answer waits, as little as that takes (the header says why).
             answer(ball, key, t, where.X + nx * LIFT, where.Y + ny * LIFT, where.Z + nz * LIFT, dx, dy, dz, cfg.waitMs,
                 string.format(" (where it ended, on a surface facing %.1f, %.1f, %.1f)", nx, ny, nz), true)
         end)

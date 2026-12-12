@@ -57,10 +57,11 @@ function S.dedicated(root, open)
     return false
 end
 
--- The settings the modules were written for, from Palished's switches. The sphere's timings keep Palatable's values.
+-- The settings the modules were written for, from Palished's switches. The rolling sphere's timings keep Palatable's values; the wait before
+-- a missed sphere is put down is a third of Palatable's (100 ms for 300: see server_spheres.lua).
 function S.settings(settings)
     return {
-        spheres = { enabled = settings.missedSpheres == true, roll = false, waitMs = 300, restSpeed = 100, rollSeconds = 4 },
+        spheres = { enabled = settings.missedSpheres == true, roll = false, waitMs = 100, restSpeed = 100, rollSeconds = 4 },
         ammoSlot = { enabled = settings.ammoSlot == true, extraSlot = settings.ammoExtraSlot == true },
     }
 end

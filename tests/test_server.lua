@@ -51,7 +51,7 @@ end
 -- 3. Settings: Palished's switches to the modules' tables
 do
     local s = S.settings({ missedSpheres = true, ammoSlot = true, ammoExtraSlot = false })
-    check(s.spheres.enabled and not s.spheres.roll and s.spheres.waitMs == 300 and s.ammoSlot.enabled and not s.ammoSlot.extraSlot, "mapped")
+    check(s.spheres.enabled and not s.spheres.roll and s.spheres.waitMs == 100 and s.ammoSlot.enabled and not s.ammoSlot.extraSlot, "mapped")
 end
 
 -- 4. Start: off when both are off; off beside Palatable; else the three modules, the ammo slot offered before the link starts

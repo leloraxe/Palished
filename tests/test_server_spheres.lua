@@ -244,7 +244,8 @@ do
     check(d.z - 293 >= 12, "never lower than the thrown sphere was: its centre stays 12 cm or more above the ground at 293")
     eq(d.dx, 0.0, "it arrived at 300 cm/s along the ground: none of that is given to the dropped sphere"); eq(d.dy, 0.0, "nothing sideways")
     eq(d.dz, 0.2, "only the least release, off the ground")
-    eq(W.delays[#W.delays], 300, "after three tenths of a second")
+    eq(W.delays[#W.delays], 100, "a tenth of a second after the last bounce (it was three), and by no other timer")
+    eq(#W.delays, 1, "one timer for the whole throw: no look, no second wait before the drop")
     eq(W.F.dropped, 1, "counted")
     eq(logged("^Spheres: a missed PalSphere was put on the ground at %(180, 210, 307%); 1 so far %(where it ended, on a surface facing 0%.0, 0%.0, 1%.0%)$"), 1, "and written, with the surface")
     eq(logged("^Spheres: first thrown sphere seen: bounce 1 of 3, a PalSphere, read from the sphere"), 1, "the first thrown sphere is written down, once")
@@ -747,7 +748,7 @@ do
     bounce(b, 700, 0, 50); runQueue()
     eq(W.F.rested, 1, "slow on the ground: its roll is over"); check(b.removedByMod, "the server's flying copy is removed at once")
     eq(#W.drops, 0, "but the sphere is not put down at once: the thrower's own copy may still catch a Pal")
-    eq(W.delays[#W.delays], 600, "it comes a little over half a second later")
+    eq(W.delays[#W.delays], 600, "it comes a little over half a second later: the shorter wait of a plain miss does not shorten a roll")
     runQueue()
     eq(#W.drops, 1, "no capture meanwhile: the sphere is put down")
     local d = W.drops[1]
