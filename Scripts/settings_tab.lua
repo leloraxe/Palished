@@ -51,7 +51,7 @@ local LABELS = {
     collectionCount = "Effigies and notes above the money",
 }
 -- the words a choice row shows, in the order of config_file.lua's words for it
-local CHOICES = {collectionCount = {"All", "Compact", "Off"}, foodLayout = {"Game's", "One row", "Two columns"}}
+local CHOICES = {collectionCount = {"All", "Compact", "Off"}, foodLayout = {"Game's", "One row", "Two columns, compact"}}
 -- picture: a file of Pictures/, or "effigies" for the one that follows the effigy display; beside: the picture on the
 -- right of the rows (PK: the small ones), else above them, centred (the wide compass)
 local SECTIONS = {

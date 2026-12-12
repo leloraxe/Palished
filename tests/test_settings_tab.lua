@@ -386,7 +386,7 @@ do
     dur:SetSwitcher(true);fire(SWITCH,dur.WBP_OptionSettings_ListContentSwitch);assert(w.GameSettings.SomethingChanged==true,'turned back: a change');dur:SetSwitcher(false);fire(SWITCH,dur.WBP_OptionSettings_ListContentSwitch)
     w.GameSettings.SomethingChanged=false;fire(LR,byLabel(box,'Effigies').WBP_OptionSettings_ListContentLR);assert(w.GameSettings.SomethingChanged==false,'hover over the effigy row: nothing')
     -- the player\'s choices, then the game applies; the effigy picture follows its row
-    local food=byLabel(box,'Food slots');assert(food and food.WBP_OptionSettings_ListContentLR.Current==0 and table.concat(food.selections,'|')=="Game's|One row|Two columns",'the food row: three words, the game\'s shown')
+    local food=byLabel(box,'Food slots');assert(food and food.WBP_OptionSettings_ListContentLR.Current==0 and table.concat(food.selections,'|')=="Game's|One row|Two columns, compact",'the food row: three words, the game\'s shown')
     time:SetSwitcher(false);eff:SetSelecter_String(eff.selections,2);food:SetSelecter_String(food.selections,2)
     fire(LR,eff.WBP_OptionSettings_ListContentLR);assert(named(box,'PalishedPicture4').texture.name=='settings-effigies-off','picture: Off')
     fire(APPLY,w.GameSettings)
