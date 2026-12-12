@@ -1,0 +1,113 @@
+-- server.lua: when Palished's server part starts, beside Palatable or not, on a dedicated server or not, with a fake engine.
+-- Run: lua tests/test_server.lua ./
+local root = assert(arg[1], "usage: lua tests/test_server.lua <mod folder>/")
+package.path = root .. "Scripts/?.lua;" .. package.path
+local checks = 0
+local function check(ok, what) checks = checks + 1; if not ok then error("FAILED: " .. what, 2) end end
+
+local logs, jobs, loops, hooks = {}, {}, {}, {}
+print = function(s) logs[#logs + 1] = tostring(s):gsub("\n$", "") end
+ExecuteInGameThreadWithDelay = function(ms, fn) jobs[#jobs + 1] = { ms = ms, fn = fn } end
+LoopInGameThreadWithDelay = function(ms, fn) loops[#loops + 1] = { ms = ms, fn = fn } end
+RegisterLoadMapPreHook = function(fn) hooks[#hooks + 1] = fn end
+local function logged(pattern) local n = 0 for _, l in ipairs(logs) do if l:find(pattern) then n = n + 1 end end return n end
+local function run() local list = jobs; jobs = {}; for _, j in ipairs(list) do j.fn() end end
+
+local S = dofile(root .. "Scripts/server.lua")
+
+-- A fake file system: a set of paths that open.
+local function fs(paths, texts)
+    return function(path)
+        if paths[path] or (texts and texts[path]) then
+            local text = texts and texts[path] or ""
+            return { close = function() end, read = function() return text end }
+        end
+    end
+end
+
+-- 1. Palatable beside: its enabled.txt, or an enabled line in mods.txt; a disabled or commented line is not it
+do
+    local mods = "C:/game/Pal/Binaries/Win64/ue4ss/Mods/"
+    check(S.palatableBeside(mods, fs({ [mods .. "Palatable/enabled.txt"] = true })), "enabled.txt")
+    check(S.palatableBeside(mods, fs({}, { [mods .. "mods.txt"] = "Keybinds : 1\r\nPalatable : 1\r\n" })), "mods.txt line")
+    check(not S.palatableBeside(mods, fs({}, { [mods .. "mods.txt"] = "Palatable : 0\n; Palatable : 1\n" })), "off or commented")
+    check(not S.palatableBeside(mods, fs({})), "nothing")
+    local win = "C:\\game\\Mods\\"
+    check(S.palatableBeside(win, fs({ [win .. "Palatable\\enabled.txt"] = true })), "Windows separators")
+end
+
+-- 2. A dedicated server: the server's executable a few folders above the mod; the client's is not it
+do
+    local root_ = "Z:/srv/Pal/Binaries/Win64/ue4ss/Mods/Palished"
+    check(S.dedicated(root_, fs({ ["Z:/srv/Pal/Binaries/Win64/PalServer-Win64-Shipping-Cmd.exe"] = true })), "server exe found")
+    check(not S.dedicated(root_, fs({ ["Z:/srv/Pal/Binaries/Win64/Palworld-Win64-Shipping.exe"] = true })), "client exe: not a server")
+    local deep = "Z:/srv/Pal/Binaries/Win64/ue4ss/Mods/NativeMods/UE4SS/Mods/Palished"
+    check(S.dedicated(deep, fs({ ["Z:/srv/Pal/Binaries/Win64/PalServer-Win64-Shipping.exe"] = true })), "deeper mod folder")
+    check(not S.dedicated(nil, fs({})), "no root")
+    local win = "Z:\\srv\\Pal\\Binaries\\Win64\\ue4ss\\Mods\\Palished"
+    check(S.dedicated(win, fs({ ["Z:\\srv\\Pal\\Binaries\\Win64\\PalServer-Win64-Shipping.exe"] = true })), "Windows separators")
+end
+
+-- 3. Settings: Palished's switches to the modules' tables
+do
+    local s = S.settings({ missedSpheres = true, ammoSlot = true, ammoExtraSlot = false })
+    check(s.spheres.enabled and not s.spheres.roll and s.spheres.waitMs == 300 and s.ammoSlot.enabled and not s.ammoSlot.extraSlot, "mapped")
+end
+
+-- 4. Start: off when both are off; off beside Palatable; else the three modules, the ammo slot offered before the link starts
+do
+    check(select(2, S.start({ missedSpheres = false, ammoSlot = false }, "/x/Mods/Palished")):find("off in config", 1, true), "both off")
+    local mods = "/tmp/palished-test-mods-" .. tostring(os.time()) .. "/"
+    os.execute("mkdir -p '" .. mods .. "Palatable'")
+    local f = io.open(mods .. "Palatable/enabled.txt", "w"); f:close()
+    local on, why = S.start({ missedSpheres = true, ammoSlot = true }, mods .. "Palished")
+    check(on == false and why:find("Palatable is enabled", 1, true), "stands down beside Palatable")
+    check(#jobs == 0 and #loops == 0 and #hooks == 0, "and starts nothing")
+    -- Palatable's spheres turned off in its config.lua: Palished runs the spheres alone, never the ammo slot or the link
+    f = io.open(mods .. "Palatable/config.lua", "w"); f:write("return { spheres = { enabled = false, roll = false } }"); f:close()
+    local seen = {}
+    package.loaded["server_spheres"] = function() return { start = function() seen[#seen + 1] = "spheres" return true end } end
+    package.loaded["server_ammo"] = function() return { start = function() seen[#seen + 1] = "ammo" return false end } end
+    package.loaded["server_link"] = function() return { offer = function() end, start = function() seen[#seen + 1] = "link" return true end } end
+    on = S.start({ missedSpheres = true, ammoSlot = true, ammoExtraSlot = true }, mods .. "Palished")
+    check(on == true and logged("keeps the ammo slot and its link; its missed spheres are off, so Palished runs them") == 1, "spheres taken over")
+    run()
+    check(table.concat(seen, ",") == "spheres,ammo", "spheres on, the ammo module told off, no link: " .. table.concat(seen, ","))
+    check(logged("Server part loaded: missed spheres on, ammo slot off %(") == 1, "loaded line")
+    -- a Palatable config without the off switch, or unreadable: Palatable keeps the spheres
+    f = io.open(mods .. "Palatable/config.lua", "w"); f:write("return { spheres = { roll = true } }"); f:close()
+    check(S.palatableSpheres(mods) == true, "no enabled = false: Palatable runs them")
+    f = io.open(mods .. "Palatable/config.lua", "w"); f:write("return {"); f:close()
+    check(S.palatableSpheres(mods) == true, "unreadable: Palatable runs them")
+    check(S.palatableSpheres(mods, function() return function() return { spheres = { enabled = false } } end end) == false, "read off")
+    os.remove(mods .. "Palatable/config.lua")
+    os.remove(mods .. "Palatable/enabled.txt"); os.remove(mods .. "Palatable"); os.remove(mods)
+    hooks, jobs = {}, {}
+
+    local order = {}
+    package.loaded["server_spheres"] = function(E) check(E.settings.spheres.enabled and E.version[1] == 0, "spheres get settings and the link version")
+        return { start = function() order[#order + 1] = "spheres" return true end } end
+    package.loaded["server_link"] = function(E) return { offers = {}, start = function() order[#order + 1] = "link" return true end,
+        offer = function() end } end
+    package.loaded["server_ammo"] = function(E) check(E.link and E.link.offer, "the ammo slot gets the link")
+        check(E.settings.ammoSlot.extraSlot == true, "and the extra slot")
+        return { start = function() order[#order + 1] = "ammo" return true end } end
+    on = S.start({ missedSpheres = true, ammoSlot = true, ammoExtraSlot = true }, "/nowhere/Mods/Palished")
+    check(on == true and #hooks == 1, "started, map hook in")
+    check(#order == 0, "nothing before the game thread")
+    run()
+    check(table.concat(order, ",") == "spheres,ammo,link", "spheres, ammo, then link")
+    check(logged("^%[Palished%] Server part loaded: missed spheres on, ammo slot on, link on") == 1, "the loaded line")
+
+    -- the ammo slot off: no link; a module that fails to start is said, the others run
+    order = {}
+    package.loaded["server_spheres"] = function() return { start = function() error("boom") end } end
+    package.loaded["server_ammo"] = function() return { start = function() order[#order + 1] = "ammo" return true end } end
+    S.start({ missedSpheres = true, ammoSlot = false }, "/nowhere/Mods/Palished")
+    run()
+    check(table.concat(order, ",") == "ammo", "the ammo module is asked (it says off itself), no link")
+    check(logged("missed spheres could not start: .*boom") == 1 and logged("Server part loaded: missed spheres FAILED, ammo slot on %(each") == 1, "failure said")
+end
+
+print = io.write
+io.write(checks .. " checks passed\n")

@@ -1,4 +1,5 @@
--- Palished: client-only interface details for Palworld. Calls the game's own button handlers; never writes inventory, durability, costs or saves.
+-- Palished: quality-of-life details for Palworld. The interface part calls the game's own button handlers and never writes
+-- inventory, durability, costs or saves; the server part (server.lua) acts where the world is hosted, through the game's own calls.
 assert(type(ExecuteInGameThreadWithDelay) == "function" and type(LoopInGameThreadWithDelay) == "function",
     "Palished needs a UE4SS loader with ExecuteInGameThreadWithDelay and LoopInGameThreadWithDelay")
 local UEHelpers = require("UEHelpers")
@@ -6,6 +7,20 @@ local settings = require("settings")
 local Palished = require("palished")
 local valid, live, log, Visibility = Palished.valid, Palished.live, Palished.log, Palished.Visibility
 local safe, later = Palished.safe, Palished.later
+-- The server part runs where the world is hosted (server.lua). On a dedicated server nothing else of Palished runs:
+-- the rest is the player's screen.
+local Server = require("server")
+local root = Palished.modFile()
+local dedicated = Server.dedicated(root)
+do
+    local ok, on, why = pcall(Server.start, settings, root)
+    if not ok then log("Server part load failed: " .. tostring(on))
+    elseif not on then log("Server part off: " .. tostring(why)) end
+end
+if dedicated then
+    log("Dedicated server: only the server part runs here")
+    return
+end
 local CLASS = "WBP_RepairEquipment_C"
 local PATH = "/Game/Pal/Blueprint/UI/Repair/WBP_RepairEquipment.WBP_RepairEquipment_C"
 local SINGLE = "BndEvt__WBP_RepairEquipment_WBP_IngameMenu_Repair_K2Node_ComponentBoundEvent_2_OnClickedRepairButton__DelegateSignature"
