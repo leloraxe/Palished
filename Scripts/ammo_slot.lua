@@ -542,6 +542,6 @@ return function(timer, shared)
         guarded(installHooks, #screens > 0)
         for _, window in ipairs(screens) do M.build(window) end
     end)
-    log("Loaded: ammo slot (a sixth section under the Sphere Module when the server runs Palatable with it)")
+    log("Loaded: ammo slot (a sixth section under the Sphere Module when the server runs the ammo slot: Palished or Palatable there)")
     return M
 end
