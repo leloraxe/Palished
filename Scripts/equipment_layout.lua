@@ -4,9 +4,11 @@
 --     between Accessory and Food; the right column spreads from Head's top down to the last accessory row (to the bottom
 --     of Food with the ammo slot's sixth box). The food slots stay in the game's one row.
 --   * "compact", the packed screen a Nexus player showed (2026-12-11; PK: "a compact mode, which really squeezes the
---     title, exactly similar to what the user on nexus sent"): each title comes right under the box above it, one gap
---     between two slots away (the food row's own spacing), in both columns, from the top: the right column is packed, not
---     spread, and the food slots fold two on top, three under them.
+--     title, exactly similar to what the user on nexus sent"): the food slots fold two on top, three under them; each
+--     title of the left column comes right under the box above it, one gap between two slots away (the food row's own
+--     spacing). Both columns start one such gap under the bar above them (Edit and the player's name), and the right
+--     column spreads from there down to the last food row (PK, 2026-12-12: "move all the UI slots and title higher and
+--     spread slots on the right more, so munition reach the last row where the food is aligned").
 -- Each section's title, cases, dimensions and item-slot behaviour stay the game's; only canvas slot places, the left
 -- padding and the food boxes' drawing offsets are written.
 local CLASS = "WBP_InventoryEquipment_C"
@@ -132,8 +134,34 @@ local function arrangeFood(window)
         PER_ROW, pitch, high)
 end
 
--- compact: each box one food gap under the one above it (its content's bottom), in both columns, from their tops.
--- Returns whether a place changed, whether the right column was placed, the prepass time and the gap compact used.
+-- compact: where the two top titles go, in the canvas's coordinates: one gap under the lowest widget of the screen that
+-- ends above the canvas (the bar with Edit and the player's name: 32 above the canvas in the game's file, 2026-12-12);
+-- nil when nothing is above it. Only widgets on the canvas's own anchor line are compared.
+local function roofOf(canvas, tight)
+    local panel = canvas:GetParent()
+    if not valid(panel) or not panel:IsA("/Script/UMG.PanelWidget") then return end
+    local own = canvas.Slot
+    local line = own:GetAnchors().Minimum.Y
+    local _, top = Palished.edges(own)
+    local lowest
+    for i = 0, panel:GetChildrenCount() - 1 do
+        local w = panel:GetChildAt(i)
+        local s = valid(w) and w.Slot
+        if valid(s) and s:IsA(CANVAS) and w:IsVisible() then
+            local anchors = s:GetAnchors()
+            if anchors.Minimum.Y == line and anchors.Maximum.Y == line then
+                local _, _, _, bottom = Palished.edges(s)
+                if bottom <= top + 0.01 and (not lowest or bottom > lowest) then lowest = bottom end
+            end
+        end
+    end
+    if lowest then return lowest + tight - top end
+end
+
+-- compact: the left column one food gap under the box above (its content's bottom), both columns from one gap under
+-- the bar above them, the right column spread down to the last food row.
+-- Returns whether a place changed, whether the right column was placed, the prepass time, the gap compact used, the
+-- right column's spacing and the tops' place (nil when kept).
 local function stack(window, slots, ammo, compact)
     local canvas = window.Canvas_EquipmentSlots
     if not valid(canvas) or not valid(canvas.Slot) then return false, false end
@@ -149,13 +177,15 @@ local function stack(window, slots, ammo, compact)
     -- Reuse the Accessory-to-Food gap (tops are measured independently of anchors).
     local gap = frames[3].top - (frames[2].top + frames[2].height)
     if gap < 0 then return false, false end
-    local tight
+    local tight, roof
     if compact then
         tight = boxGap(window)
         if tight == false then return false, false end -- nothing measured yet: the next pass places both columns
         if not tight then once("Compact layout: no gap between food slots to measure; the game's gap kept."); tight = gap end
+        roof = roofOf(canvas, tight) -- only ever higher: a top already there or above it stays
     end
     local changed, anchor = false, frames[1].anchor
+    if roof and roof < frames[1].top then changed = place(frames[1], roof, anchor, height) end
     for i = 2, #frames do
         local previous, current = frames[i - 1], frames[i]
         local below = compact and previous.top + previous.contentHeight + tight or previous.top + previous.height + gap
@@ -163,8 +193,8 @@ local function stack(window, slots, ammo, compact)
     end
 
     -- Normal: distribute the right column between Head's top and the last Accessory case's bottom (Modifier is the Sphere
-    -- Module slot); with the ammo section as a sixth box it runs down to the bottom of Food instead. Compact: packed down
-    -- from Head's top, as the left column.
+    -- Module slot); with the ammo section as a sixth box it runs down to the bottom of Food instead. Compact: from the
+    -- left column's top down to the last food row (the folded row drawn under Food), never closer than the left column.
     local right, occupied = {}, 0
     for i, name in ipairs({"Head", "Body", "Shield", "Glider", "Modifier"}) do
         local slot = groupSlot(window, "WBP_ItemSlotButton_" .. name)
@@ -178,8 +208,12 @@ local function stack(window, slots, ammo, compact)
         if not right[#right] or right[#right].contentHeight <= 0 then return changed, false end
         occupied = occupied + right[#right].contentHeight
     end
-    local spacing = tight -- compact: packed from Head's top
-    if not compact then
+    local spacing = tight
+    if compact then
+        if roof and roof < right[1].top then changed = place(right[1], roof, right[1].anchor, height) or changed end
+        local bottom = frames[3].top + frames[3].contentHeight + foodDrop(window)
+        spacing = math.max(tight, (bottom - right[1].top - occupied) / (#right - 1))
+    else
         local last = ammo and frames[3] or frames[2]
         if last.contentHeight <= 0 then return changed, false end
         spacing = (last.top + last.contentHeight - right[1].top - occupied) / (#right - 1)
@@ -190,7 +224,7 @@ local function stack(window, slots, ammo, compact)
         changed = place(right[i], previous.top + previous.contentHeight + spacing,
             right[1].anchor, height) or changed
     end
-    return changed, true, prepass, tight
+    return changed, true, prepass, tight, spacing, roof
 end
 
 -- Returns true once both columns are placed; false while the right column (or the food row) cannot be measured yet.
@@ -215,12 +249,13 @@ local function align(window, ammo, mode)
             changed = true
         end
     end
-    local stacked, rightReady, prepass, tight = stack(window, {weapon, accessory, food}, extra, compact)
+    local stacked, rightReady, prepass, tight, spacing, roof = stack(window, {weapon, accessory, food}, extra, compact)
     if changed or stacked then
         if compact then -- only what was placed is said: before the screen is measured only the paddings move
             if rightReady then
-                log(string.format("Equipment columns compact; %.1f between a box and the next title (prepass %.1f ms).", tight,
-                    prepass * 1000))
+                log(string.format("Equipment columns compact; %.1f between a box and the next title, %.1f on the right down to "
+                    .. "the last food row; %s (prepass %.1f ms).", tight, spacing,
+                    roof and string.format("tops at %.1f, one gap under the bar above", roof) or "tops kept", prepass * 1000))
             elseif stacked then log("Left equipment column compact.") end
         else
             log(rightReady and string.format("Equipment columns aligned; %s (prepass %.1f ms).",
