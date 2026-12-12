@@ -217,15 +217,26 @@ end
 -- An effigy's item picture: the one kept while it is still there, else loaded (LoadAsset gives the one in memory, or
 -- reads it again once the engine let it go: the compass skull crashes of 2026-11-28 came from using it then, JEU.md).
 -- The box's image holds it while it is shown.
+-- A kept picture is asked its name and class too: once the engine let it go, its handle can pass IsValid while its memory
+-- is another object's (PK's game, 2026-12-12: the notes and effigy pictures drawn as plain squares, no picture loaded again).
+local function keep(tex)
+    local ok, name, class = pcall(function() return tex:GetFName():ToString(), tex:GetClass():GetAddress() end)
+    if ok then return {tex = tex, name = name, class = class} end
+end
+local function kept(k)
+    if not (k and valid(k.tex)) then return end
+    local ok, same = pcall(function() return k.tex:GetFName():ToString() == k.name and k.tex:GetClass():GetAddress() == k.class end)
+    if ok and same then return k.tex end
+end
 local function effigyPicture(name)
     local path = PICTURES .. name .. "." .. name
-    local tex = pictures[path]
-    if valid(tex) then return tex end
+    local tex = kept(pictures[path])
+    if tex then return tex end
     if inHook or missing[path] then return end
     loads = loads + 1
     tex = LoadAsset(path)
-    pictures[path] = valid(tex) and tex or nil
-    if valid(tex) then return tex end
+    pictures[path] = valid(tex) and keep(tex) or nil
+    if pictures[path] then return tex end
     missing[path] = true
     once("Collection: picture not found, its box shows the count alone: " .. path)
 end
@@ -233,12 +244,15 @@ end
 -- The notes' picture, from the mod's folder (.../Palished/Icons), found from this script's own path; imported again
 -- once the engine let it go. nil when absent or refused.
 local function notePicture(context)
-    if valid(note) then return note end
+    if note then
+        local tex = kept(note)
+        if tex then return tex end
+    end
     if inHook or note == false then return end
     note = false
     local file = Palished.modFile("Icons", "collection-note.png")
     local tex, why = Palished.importPng(context, file)
-    if tex then note = tex; return tex end
+    if tex then note = keep(tex) or false; return note and tex or nil end
     once(why == "absent" and "Collection: collection-note.png not found next to the scripts (" .. tostring(file) .. ")"
         or "Collection: the engine refused " .. file)
 end

@@ -36,6 +36,7 @@ local function obj(t) t=t or {};t.alive=true;nextAddress=nextAddress+1;t.address
     function t:IsVisible() return self.visibility~=1 and self.visibility~=2 and not self.away end
     function t:GetParent() return self.parent end
     function t:GetFName() local n=self.name or 'X';return {ToString=function() return n end} end
+    function t:GetClass() local c=self.classAddress or 9000;return {GetAddress=function() return c end} end
     return t end
 local function slot(t) local s=obj(t)
     function s:SetAnchors(v) self.anchors=v end;function s:GetAnchors() return self.anchors end
@@ -279,6 +280,13 @@ do
     E.textures[picture(3)].alive=false
     local c=window();E.notify(c);run(100)
     local tex=boxes(c)[at(4)].coin.tex;assert(E.loads==14 and tex==E.textures[picture(3)] and tex.alive,'loaded again')
+    -- a kept picture whose memory is another object's now (it passes IsValid): its name and class tell, loaded again
+    local old,oldNote,imports=E.textures[picture(5)],E.noteTex,#E.imports
+    old.name='SomethingElse';E.textures[picture(5)]=nil;oldNote.classAddress=9100
+    local r=window();E.notify(r);run(100)
+    local nt=boxes(r)[at(6)].coin.tex
+    assert(E.loads==15 and nt==E.textures[picture(5)] and nt~=old,'a picture whose memory was reused: loaded again')
+    assert(#E.imports==imports+1 and boxes(r)[1].coin.tex==E.noteTex and E.noteTex~=oldNote,'the notes\' imported again')
     E.record=nil
     local d=window();E.notify(d);run(100);assert(#boxes(d)==0 and d.Canvas_StatusPoint.Slot.position.Y==288,'no record: nothing yet, stats in place')
     assert(d.WBP_MainMenu_Money.Slot.size.X==240,'money as it is')
