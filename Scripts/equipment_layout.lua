@@ -1,5 +1,14 @@
--- Align both equipment columns using their native widget dimensions.
--- Keep each section's title, cases, dimensions and item-slot behavior intact.
+-- The equipment screen's two columns, in one of two layouts (PK, 2026-12-12: "two modes, normal and compact and that's
+-- pretty much it"; equipmentLayout in config.lua, "game" leaves the screen to the game and this file is not started):
+--   * "normal", PK's aligned columns: Accessory and Food take Weapon's left margin and follow it with the game's own gap
+--     between Accessory and Food; the right column spreads from Head's top down to the last accessory row (to the bottom
+--     of Food with the ammo slot's sixth box). The food slots stay in the game's one row.
+--   * "compact", the packed screen a Nexus player showed (2026-12-11; PK: "a compact mode, which really squeezes the
+--     title, exactly similar to what the user on nexus sent"): each title comes right under the box above it, one gap
+--     between two slots away (the food row's own spacing), in both columns, from the top: the right column is packed, not
+--     spread, and the food slots fold two on top, three under them.
+-- Each section's title, cases, dimensions and item-slot behaviour stay the game's; only canvas slot places, the left
+-- padding, the Food box's height and the food boxes' drawing offsets are written.
 local CLASS = "WBP_InventoryEquipment_C"
 local PATH = "/Game/Pal/Blueprint/UI/UserInterface/MainMenu/InventoryEquipment/WBP_InventoryEquipment." .. CLASS
 local Palished = require("palished")
@@ -49,10 +58,10 @@ end
 -- put back runs the game's Construct again, so "compact" moves nothing in the tree: two boxes stay on top, the width of
 -- Weapon and Accessory, and the others are drawn under them, three to a row, as a player's screenshot showed it
 -- (2026-12-11, PK, 2026-12-12: "2 slots up, and three down"). SetRenderTranslation draws them and takes their clicks
--- there, the row's own layout unchanged; the Food box (its canvas slot) grows by the rows added, its top kept, so the
--- right column ends with the last row. The pitch is the row's width less one box, over the gaps between boxes (the
--- last box has no gap after it: PK's screenshot of the first try, the lower row 6 px to the right); a row is as high
--- as a box plus that gap. "game" leaves them.
+-- there, the row's own layout unchanged; the Food box (its canvas slot) grows by the rows added, its top kept. The pitch
+-- is the row's width less one box, over the gaps between boxes (the last box has no gap after it: PK's screenshot of the
+-- first try, the lower row 6 px to the right); a row is as high as a box plus that gap. Only the compact layout folds
+-- them; the normal one leaves the game's row.
 local HBOX, VSLOT, CANVAS = "/Script/UMG.HorizontalBox", "/Script/UMG.VerticalBoxSlot", "/Script/UMG.CanvasPanelSlot"
 local TOP, PER_ROW = 2, 3
 local _, once = Palished.logger()
@@ -85,10 +94,19 @@ local function foodDrop(window)
     for _, c in ipairs(cells) do most = math.max(most, c.RenderTransform.Translation.Y) end
     return most
 end
+-- The space between two food boxes, the one gap the compact layout puts between a box and the next title; false while
+-- the row is not measured yet (before the screen's Construct), nil when the row is not the game's.
+local function boxGap(window)
+    local row, cells = foodRow(window)
+    if not row then return end
+    local whole, box = row:GetDesiredSize(), cells[1]:GetDesiredSize()
+    if whole.X <= 0 or box.X <= 0 then return false end
+    local gap = (whole.X - #cells * box.X) / (#cells - 1)
+    if gap >= 0 then return gap end
+end
 -- Returns a line to log when it folded the row; nil when there was nothing to do (or it said why once); false when
 -- the row cannot be measured yet (before the screen's Construct), to be tried again.
-local function arrangeFood(window, layout)
-    if layout ~= "compact" then return end
+local function arrangeFood(window)
     local row, cells = foodRow(window)
     if not row then once("Food slots: left in the game's row, " .. cells .. "."); return end
     if foodDrop(window) ~= 0 then return end -- folded at an earlier pass of this screen
@@ -117,7 +135,9 @@ local function arrangeFood(window, layout)
         PER_ROW, pitch, high)
 end
 
-local function stack(window, slots, ammo)
+-- compact: each box one food gap under the one above it (its content's bottom), in both columns, from their tops.
+-- Returns whether a place changed, whether the right column was placed, the prepass time and the gap compact used.
+local function stack(window, slots, ammo, compact)
     local canvas = window.Canvas_EquipmentSlots
     if not valid(canvas) or not valid(canvas.Slot) then return false, false end
     local height, frames = canvas.Slot:GetSize().Y, {}
@@ -132,14 +152,22 @@ local function stack(window, slots, ammo)
     -- Reuse the Accessory-to-Food gap (tops are measured independently of anchors).
     local gap = frames[3].top - (frames[2].top + frames[2].height)
     if gap < 0 then return false, false end
+    local tight
+    if compact then
+        tight = boxGap(window)
+        if tight == false then return false, false end -- nothing measured yet: the next pass places both columns
+        if not tight then once("Compact layout: no gap between food slots to measure; the game's gap kept."); tight = gap end
+    end
     local changed, anchor = false, frames[1].anchor
     for i = 2, #frames do
         local previous, current = frames[i - 1], frames[i]
-        changed = place(current, previous.top + previous.height + gap, anchor, height) or changed
+        local below = compact and previous.top + previous.contentHeight + tight or previous.top + previous.height + gap
+        changed = place(current, below, anchor, height) or changed
     end
 
-    -- Distribute the right column between Head's top and the last Accessory case's bottom (Modifier is the Sphere Module
-    -- slot). With the ammo section as a sixth box it runs down to the bottom of Food instead.
+    -- Normal: distribute the right column between Head's top and the last Accessory case's bottom (Modifier is the Sphere
+    -- Module slot); with the ammo section as a sixth box it runs down to the bottom of Food instead. Compact: packed down
+    -- from Head's top, as the left column.
     local right, occupied = {}, 0
     for i, name in ipairs({"Head", "Body", "Shield", "Glider", "Modifier"}) do
         local slot = groupSlot(window, "WBP_ItemSlotButton_" .. name)
@@ -153,28 +181,29 @@ local function stack(window, slots, ammo)
         if not right[#right] or right[#right].contentHeight <= 0 then return changed, false end
         occupied = occupied + right[#right].contentHeight
     end
-    local last = ammo and frames[3] or frames[2]
-    if last.contentHeight <= 0 then return changed, false end
-    -- folded food rows are drawn below the Food box's content: the column ends with the last of them
-    local bottom = last.top + last.contentHeight + (ammo and foodDrop(window) or 0)
-    local spacing = (bottom - right[1].top - occupied) / (#right - 1)
-    if spacing < 0 then return changed, false end
+    local spacing = tight -- compact: packed from Head's top
+    if not compact then
+        local last = ammo and frames[3] or frames[2]
+        if last.contentHeight <= 0 then return changed, false end
+        spacing = (last.top + last.contentHeight - right[1].top - occupied) / (#right - 1)
+        if spacing < 0 then return changed, false end
+    end
     for i = 2, #right do
         local previous = right[i - 1]
         changed = place(right[i], previous.top + previous.contentHeight + spacing,
             right[1].anchor, height) or changed
     end
-    return changed, true, prepass
+    return changed, true, prepass, tight
 end
 
--- Returns true once both columns are placed; false while the right column cannot be measured yet.
--- opts.columns: the aligned columns (equipmentLayout); opts.food: foodLayout.
-local function align(window, ammo, opts)
+-- Returns true once both columns are placed; false while the right column (or the food row) cannot be measured yet.
+-- mode: "normal" or "compact".
+local function align(window, ammo, mode)
     if not live(window) then return true end
+    local compact = mode == "compact"
     -- the food slots first, so that the Food box is measured with its new shape
-    local folded = arrangeFood(window, opts.food)
+    local folded = compact and arrangeFood(window)
     if folded then log(folded) end
-    if not opts.columns then return folded ~= false end
     -- The ammo section, when the server runs Palatable with it, is built first so that it takes part in the layout.
     local extra = ammo and ammo.build(window)
     local weapon = groupSlot(window, "WBP_ItemSlotButton_Weapon_00")
@@ -189,13 +218,20 @@ local function align(window, ammo, opts)
             changed = true
         end
     end
-    local stacked, rightReady, prepass = stack(window, {weapon, accessory, food}, extra)
+    local stacked, rightReady, prepass, tight = stack(window, {weapon, accessory, food}, extra, compact)
     if changed or stacked then
-        log(rightReady and string.format("Equipment columns aligned; %s (prepass %.1f ms).",
-            extra and "ammo slot follows Food bottom" or "Sphere Module follows Accessory bottom", prepass * 1000)
-            or "Left equipment column aligned.")
+        if compact then -- only what was placed is said: before the screen is measured only the paddings move
+            if rightReady then
+                log(string.format("Equipment columns compact; %.1f between a box and the next title (prepass %.1f ms).", tight,
+                    prepass * 1000))
+            elseif stacked then log("Left equipment column compact.") end
+        else
+            log(rightReady and string.format("Equipment columns aligned; %s (prepass %.1f ms).",
+                extra and "ammo slot follows Food bottom" or "Sphere Module follows Accessory bottom", prepass * 1000)
+                or "Left equipment column aligned.")
+        end
     end
-    return rightReady
+    return rightReady and folded ~= false
 end
 
 -- ammo: ammo_slot.lua's module when the ammo slot is on (its build(window) draws the sixth section and gives its slot
@@ -207,20 +243,20 @@ end
 -- widgets are built cannot measure the right column, which then waits one frame. The passes 100 and 600 ms after the
 -- creation notice stay, to settle anything the game changed after them.
 local hooked = {}
-local function opened(later, ammo, opts)
+local function opened(later, ammo, mode)
     return function(context)
         local window = context:get()
-        local ok, ready = pcall(align, window, ammo, opts)
+        local ok, ready = pcall(align, window, ammo, mode)
         if not ok then log("ERROR equipment layout: " .. tostring(ready)) end
-        if ok and not ready then later(0, function() align(window, ammo, opts) end) end
+        if ok and not ready then later(0, function() align(window, ammo, mode) end) end
     end
 end
 local tries, callback = {}, nil
-local function installHooks(later, ammo, opts)
+local function installHooks(later, ammo, mode)
     -- RegisterHook looks the function up itself (a Blueprint function exists only after its package has loaded) and
     -- throws when it is missing, so one lookup of the /Game path (about 17 ms, JEU.md), not two. A try that fails
     -- leaves the loader a reference to the callback: made once, and a path is tried a few times only.
-    callback = callback or opened(later, ammo, opts)
+    callback = callback or opened(later, ammo, mode)
     for _, name in ipairs({"Construct", "Setup"}) do
         local path = PATH .. ":" .. name
         if not hooked[path] and (tries[path] or 0) < 6 then
@@ -230,24 +266,22 @@ local function installHooks(later, ammo, opts)
     end
 end
 
--- opts: {columns = equipmentLayout, food = foodLayout}; without it, the columns and the game's food shape. Without the
--- columns the ammo section is left to ammo_slot.lua, as before: only the food slots move.
-return function(later, ammo, opts)
-    opts = opts or {columns = true, food = "game"}
-    if not opts.columns then ammo = nil end
+-- mode: equipmentLayout, "normal" (the default) or "compact".
+return function(later, ammo, mode)
+    mode = mode == "compact" and "compact" or "normal"
     -- The section can be made after the layout's own passes (the record arrives late, or the screen is kept between
     -- openings): align again, so that it takes part in the spread.
-    if ammo then ammo.afterBuild(function(window) later(0, function() align(window, ammo, opts) end) end) end
+    if ammo then ammo.afterBuild(function(window) later(0, function() align(window, ammo, mode) end) end) end
     NotifyOnNewObject(PATH, function(window)
         -- The class exists once its first screen does: the hooks go in now, before that screen's first call.
-        pcall(installHooks, later, ammo, opts)
+        pcall(installHooks, later, ammo, mode)
         -- Object notification can precede construction of the widget tree.
-        later(100, function() installHooks(later, ammo, opts); align(window, ammo, opts) end)
-        later(600, function() align(window, ammo, opts) end)
+        later(100, function() installHooks(later, ammo, mode); align(window, ammo, mode) end)
+        later(600, function() align(window, ammo, mode) end)
     end)
     -- A mod loaded in the middle of a game finds the screen that already exists (one second after load: see main.lua).
     later(1000, function()
-        installHooks(later, ammo, opts)
-        for _, window in ipairs(FindAllOf(CLASS) or {}) do align(window, ammo, opts) end
+        installHooks(later, ammo, mode)
+        for _, window in ipairs(FindAllOf(CLASS) or {}) do align(window, ammo, mode) end
     end)
 end

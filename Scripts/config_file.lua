@@ -1,24 +1,30 @@
 -- config.lua as a file: where it is, what it holds, and writing new values into it. The one reader of config.lua:
 -- settings.lua reads the switches at load through it, the Palished tab of the Mod Settings menu reads and writes them.
 -- Reading gives each feature's value: true or false, or for a choice one of its words (M.CHOICES): collectionCount "all",
--- "compact" or "off" (true means "all", false "off"), foodLayout "game" or "compact"; a missing file, line or a
--- wrong value gives the feature's default (on, or the choice's first word), and is said through `say` when one is given.
+-- "compact" or "off"; equipmentLayout "normal", "compact" or "game" (a choice that was a switch: true is its first word,
+-- false its last, M.SWITCHED); a missing file, line or a wrong value gives the feature's default (on, or the choice's first
+-- word), and is said through `say` when one is given. A foodLayout line (a test build's, 2026-12-12, never released) is read
+-- quietly: "compact" there, with equipmentLayout on, is the compact layout.
 -- Writing changes only the values of the lines it knows, keeping every comment where it was; a line missing from the
 -- file is added before the closing brace; a missing file is written whole. The new text goes to config.lua.new first,
 -- then takes config.lua's place.
 local Palished = require("palished")
 local M = {}
 -- the rows of the Palished tab of the Mod Settings menu
-M.NAMES = {"repairKeys", "holdRepair", "durabilityBar", "unarmedTile", "equipmentLayout", "foodLayout", "ammoSlot", "ammoExtraSlot", "missedSpheres",
+M.NAMES = {"repairKeys", "holdRepair", "durabilityBar", "unarmedTile", "equipmentLayout", "ammoSlot", "ammoExtraSlot", "missedSpheres",
     "hardwoodForWood",
     "craftRing", "craftTime", "compassSupplyDrops", "compassBosses", "bedCount", "collectionCount"}
 -- every switch of config.lua: the menu's, and settingsTab, which the menu does not show (it would turn itself off)
 M.ALL = {table.unpack(M.NAMES)}
 M.ALL[#M.ALL + 1] = "settingsTab"
--- the settings that take a word, first word the default: the effigy display, and where the five food slots go (the game's
--- own shape, one row, or two columns like Weapon and Accessory)
-M.CHOICES = {collectionCount = {"all", "compact", "off"}, foodLayout = {"game", "compact"}}
+-- the settings that take a word, first word the default: the effigy display, and the equipment screen's layout (PK,
+-- 2026-12-12: "two modes, normal and compact": "normal", his aligned columns; "compact", the Nexus player's packed screen;
+-- "game", the game's own places)
+M.CHOICES = {collectionCount = {"all", "compact", "off"}, equipmentLayout = {"normal", "compact", "game"}}
 M.DISPLAYS = M.CHOICES.collectionCount
+-- the choices that were ON/OFF switches in an earlier release: true reads as the first word, false as the last
+M.SWITCHED = {collectionCount = true, equipmentLayout = true}
+local RETIRED = {foodLayout = true}
 
 -- The mod's folder, from this script's own path (.../Palished/Scripts/config_file.lua).
 function M.path()
@@ -47,11 +53,12 @@ function M.read(say)
         return values
     end
     for name, v in pairs(found) do
-        if values[name] == nil then
+        if RETIRED[name] then -- read below
+        elseif values[name] == nil then
             say("unknown setting " .. tostring(name) .. " ignored")
         elseif M.CHOICES[name] then
             local words = M.CHOICES[name]
-            if name == "collectionCount" and (v == true or v == false) then values[name] = v and "all" or "off"
+            if M.SWITCHED[name] and (v == true or v == false) then values[name] = v and words[1] or words[#words]
             elseif among(words, v) then values[name] = v
             else
                 local said = '"' .. table.concat(words, '", "', 1, #words - 1) .. '" or "' .. words[#words] .. '"'
@@ -62,6 +69,9 @@ function M.read(say)
         elseif v ~= true then
             say(name .. " must be true or false; kept on")
         end
+    end
+    if found.foodLayout == "compact" and (found.equipmentLayout == nil or found.equipmentLayout == true) then
+        values.equipmentLayout = "compact"
     end
     return values
 end

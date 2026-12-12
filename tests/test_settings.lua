@@ -2,7 +2,8 @@
 -- settings.lua reads config.lua from the mod folder (found from its own path): false turns a feature off; a missing
 -- file, a missing line, a broken file or a value other than true/false keeps it on and says so. main.lua starts only
 -- the features that are on. The shipped config.lua names every feature, all on. collectionCount is a display:
--- "all", "compact" or "off" (true is "all", false "off"); anything else keeps "all".
+-- "all", "compact" or "off" (true is "all", false "off"); anything else keeps "all". equipmentLayout is "normal",
+-- "compact" or "game" (true is "normal", false "game"); main.lua starts the layout for normal and compact, and gives it the word.
 local root=arg[1] or './'
 local realprint=print
 package.path=root..'Scripts/?.lua;'..package.path -- palished.lua, which main.lua and settings.lua share
@@ -27,7 +28,7 @@ local function read()
     return assert(load(SRC,'@'..dir..'/Scripts/settings.lua'))()
 end
 local function allOn(s)
-    for _,n in ipairs(NAMES) do if s[n]~=(n=='collectionCount' and 'all' or true) then return false end end
+    for _,n in ipairs(NAMES) do if s[n]~=(n=='collectionCount' and 'all' or n=='equipmentLayout' and 'normal' or true) then return false end end
     return true
 end
 
@@ -35,7 +36,7 @@ end
 do
     local shipped=assert(io.open(root..'config.lua')):read('a')
     for _,n in ipairs(NAMES) do
-        assert(shipped:find('\n    '..n..(n=='collectionCount' and ' = "all",' or ' = true,'),1,true),'shipped config names '..n)
+        assert(shipped:find('\n    '..n..(n=='collectionCount' and ' = "all",' or n=='equipmentLayout' and ' = "normal",' or ' = true,'),1,true),'shipped config names '..n)
     end
     config(shipped);local s=read()
     assert(allOn(s) and logged('[Palished] Config: every feature on; effigies all')==1,'shipped: all on')
@@ -65,14 +66,18 @@ do
     assert(s.collectionCount=='all' and logged('collectionCount must be "all", "compact" or "off"; kept "all"')==1,'a wrong word')
 end
 
--- 3c. the food slots: the game's shape unless a word says otherwise; a shape other than the game's is in the Config line
+-- 3c. the equipment layout: normal unless a word says otherwise; compact is in the Config line, the game's is off
 do
-    config('return { foodLayout = "compact" }');local s=read()
-    assert(s.foodLayout=='compact' and logged('Config: every feature on; effigies all; food slots compact')==1,'compact, said')
-    config('return { foodLayout = "game" }');s=read()
-    assert(s.foodLayout=='game' and logged('Config: every feature on; effigies all')>=1,'the game\'s shape is not said')
-    config('return { foodLayout = "wide" }');s=read()
-    assert(s.foodLayout=='game' and logged('foodLayout must be "game" or "compact"; kept "game"')==1,'a wrong food word')
+    config('return { equipmentLayout = "compact" }');local s=read()
+    assert(s.equipmentLayout=='compact' and logged('Config: every feature on; effigies all; equipment compact')==1,'compact, said')
+    config('return { equipmentLayout = "normal" }');s=read()
+    assert(s.equipmentLayout=='normal' and logged('Config: every feature on; effigies all')==1 and logged('equipment')==0,'normal is not said')
+    config('return { equipmentLayout = "game" }');s=read()
+    assert(s.equipmentLayout=='game' and logged('Config: off: equipmentLayout; effigies all')==1,'the game\'s is in the off list')
+    config('return { equipmentLayout = false }');s=read()
+    assert(s.equipmentLayout=='game' and logged('Config: off: equipmentLayout')==1,'false, as 1.5.0-beta wrote it: the game\'s')
+    config('return { equipmentLayout = "wide" }');s=read()
+    assert(s.equipmentLayout=='normal' and logged('equipmentLayout must be "normal", "compact" or "game"; kept "normal"')==1,'a wrong word')
 end
 
 -- 4. a broken file or a file that is not a table: all on, one line
@@ -88,7 +93,7 @@ local function boot(off)
     local started,keys,notices={},0,0;given={}
     local s={};for _,n in ipairs(NAMES) do s[n]=not off[n] end
     s.collectionCount=off.collectionCount and 'off' or 'all'
-    s.foodLayout=off.food or 'game'
+    s.equipmentLayout=off.equipmentLayout and 'game' or off.layout or 'normal'
     package.loaded.settings=nil;package.preload.settings=function() return s end
     package.preload.UEHelpers=function() return {} end
     for _,m in ipairs({'durability','equipment_layout','craft_ring','craft_time','supply_markers','boss_markers','bed_count','hold_repair','collection_count','settings_tab','hardwood'}) do
@@ -125,12 +130,9 @@ do
     -- the hardwood help is its own switch too, and it gets the link
     started=boot({hardwoodForWood=true});assert(not started.hardwood and started.ammo_slot,'hardwood off: only it is left out')
     started=boot({equipmentLayout=true});assert(started.ammo_slot and not started.equipment_layout,'layout off: the ammo slot still runs')
-    -- the food slots: the layout's module gets the columns switch and the food shape; it starts for a shape alone
-    boot({});local o=given.equipment_layout[3];assert(o.columns==true and o.food=='game','columns on, the game\'s food shape')
-    started=boot({equipmentLayout=true,food='compact'});o=given.equipment_layout and given.equipment_layout[3]
-    assert(started.equipment_layout and o.columns==false and o.food=='compact','columns off, food compact: the module starts for the food')
-    started=boot({equipmentLayout=true,food='row'});assert(not started.equipment_layout,'an older word is the game\'s row: nothing to start')
-    started=boot({equipmentLayout=true,food='sideways'});assert(not started.equipment_layout,'an unknown shape is the game\'s: nothing to start')
+    -- the layout's module gets the word: normal or compact
+    boot({});assert(given.equipment_layout[3]=='normal','normal by default')
+    started=boot({layout='compact'});assert(started.equipment_layout and given.equipment_layout[3]=='compact','compact given')
     started=boot({compassBosses=true});assert(not started.boss_markers and started.bed_count,'one module off, the rest on')
     started=boot({holdRepair=true});assert(not started.hold_repair and started.bed_count and started.durability,'hold repair is its own switch')
     assert(given.hold_repair==nil,'not given a thing when off')
@@ -144,5 +146,5 @@ end
 
 os.execute('rm -rf "'..dir..'"')
 print=realprint
-print('PASS: shipped config names all thirteen settings, all on; false turns off; the effigy display all/compact/off; missing file or line, broken file and wrong'
+print('PASS: shipped config names all thirteen settings, all on; false turns off; the effigy display all/compact/off; the equipment layout normal/compact/game, its word given to the layout; missing file or line, broken file and wrong'
     ..' values keep features on and are logged; main.lua starts only what is on (HUD timer kept for the Unarmed tile).')

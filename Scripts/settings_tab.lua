@@ -2,8 +2,8 @@
 -- a left-column entry under Controls, a page with one tab for each of PK's mods; PK, 2026-12-11). This file builds Palished's
 -- panel in it, laid out as the game's Common tab: its note in the game's yellow tips box ("Palished <version>: ..."), then a
 -- part of the game after another, each with the game's title, a picture where the words are not enough (as the game's Aim
--- section), and one row of the game's own kind (WBP_OptionSettings_ListContent) per feature, ON/OFF, or All/Compact/Off for
--- the effigy display, whose picture follows the choice. Pictures: Pictures/settings-*.png beside the scripts, PK's in-game
+-- section), and one row of the game's own kind (WBP_OptionSettings_ListContent) per feature, ON/OFF, or a choice: All/Compact/Off
+-- for the effigy display, whose picture follows the choice, and Normal/Compact/Game's for the equipment screen. Pictures: Pictures/settings-*.png beside the scripts, PK's in-game
 -- captures. "Restore to Default" does nothing on this page and its guide is hidden there (the game's SetDefaultAction acts only
 -- for its own five pages): edit config.lua or turn the rows by hand.
 -- How the game does it (WBP_OptionSettings, read in the game's files on 2026-12-11): the window keeps its five pages in one
@@ -37,8 +37,7 @@ local LABELS = {
     holdRepair = "Hold the repair key to keep repairing a structure",
     durabilityBar = "Durability bar in the weapon tile",
     unarmedTile = "Fist icon when you choose bare hands",
-    equipmentLayout = "Aligned equipment columns",
-    foodLayout = "Food slots",
+    equipmentLayout = "Equipment layout",
     ammoSlot = "Ammo slot under the Sphere Module",
     ammoExtraSlot = "Ammo slot is one slot more, not one of yours",
     missedSpheres = "A missed Pal Sphere stays on the ground",
@@ -51,14 +50,14 @@ local LABELS = {
     collectionCount = "Effigies and notes above the money",
 }
 -- the words a choice row shows, in the order of config_file.lua's words for it
-local CHOICES = {collectionCount = {"All", "Compact", "Off"}, foodLayout = {"Game's", "Two rows, compact"}}
+local CHOICES = {collectionCount = {"All", "Compact", "Off"}, equipmentLayout = {"Normal", "Compact", "Game's"}}
 -- picture: a file of Pictures/, or "effigies" for the one that follows the effigy display; beside: the picture on the
 -- right of the rows (PK: the small ones), else above them, centred (the wide compass)
 local SECTIONS = {
     {"Repair bench", {"repairKeys"}},
     {"HUD", {"durabilityBar", "unarmedTile"}, picture = "settings-hud", beside = true},
     {"Workbenches", {"craftRing", "craftTime"}},
-    {"Inventory", {"equipmentLayout", "foodLayout", "ammoSlot", "ammoExtraSlot", "collectionCount"}, picture = "effigies", beside = true},
+    {"Inventory", {"equipmentLayout", "ammoSlot", "ammoExtraSlot", "collectionCount"}, picture = "effigies", beside = true},
     {"Compass and map", {"compassSupplyDrops", "compassBosses"}, picture = "settings-compass"},
     {"Base", {"holdRepair", "bedCount"}}, -- no picture: the label says enough (PK)
     {"Building", {"hardwoodForWood"}}, -- no picture either
@@ -261,7 +260,7 @@ local function apply(context)
         if before ~= values.collectionCount and onEffigies then onEffigies(values.collectionCount) end
         local off = {}
         for _, name in ipairs(Config.NAMES) do
-            if values[name] == false or values[name] == "off" then off[#off + 1] = name end
+            if values[name] == false or values[name] == "off" or values[name] == "game" then off[#off + 1] = name end
         end
         log("Palished section: config.lua saved; " .. (#off == 0 and "every feature on" or "off: " .. table.concat(off, ", "))
             .. "; effigies " .. values.collectionCount)
