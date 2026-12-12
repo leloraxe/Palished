@@ -67,12 +67,12 @@ end
 
 -- 3c. the food slots: the game's shape unless a word says otherwise; a shape other than the game's is in the Config line
 do
-    config('return { foodLayout = "row" }');local s=read()
-    assert(s.foodLayout=='row' and logged('Config: every feature on; effigies all; food slots row')==1,'row, said')
+    config('return { foodLayout = "compact" }');local s=read()
+    assert(s.foodLayout=='compact' and logged('Config: every feature on; effigies all; food slots compact')==1,'compact, said')
     config('return { foodLayout = "game" }');s=read()
     assert(s.foodLayout=='game' and logged('Config: every feature on; effigies all')>=1,'the game\'s shape is not said')
     config('return { foodLayout = "wide" }');s=read()
-    assert(s.foodLayout=='game' and logged('foodLayout must be "game", "row" or "columns"; kept "game"')==1,'a wrong food word')
+    assert(s.foodLayout=='game' and logged('foodLayout must be "game" or "compact"; kept "game"')==1,'a wrong food word')
 end
 
 -- 4. a broken file or a file that is not a table: all on, one line
@@ -127,8 +127,9 @@ do
     started=boot({equipmentLayout=true});assert(started.ammo_slot and not started.equipment_layout,'layout off: the ammo slot still runs')
     -- the food slots: the layout's module gets the columns switch and the food shape; it starts for a shape alone
     boot({});local o=given.equipment_layout[3];assert(o.columns==true and o.food=='game','columns on, the game\'s food shape')
-    started=boot({equipmentLayout=true,food='row'});o=given.equipment_layout and given.equipment_layout[3]
-    assert(started.equipment_layout and o.columns==false and o.food=='row','columns off, food in a row: the module starts for the food')
+    started=boot({equipmentLayout=true,food='compact'});o=given.equipment_layout and given.equipment_layout[3]
+    assert(started.equipment_layout and o.columns==false and o.food=='compact','columns off, food compact: the module starts for the food')
+    started=boot({equipmentLayout=true,food='row'});assert(not started.equipment_layout,'an older word is the game\'s row: nothing to start')
     started=boot({equipmentLayout=true,food='sideways'});assert(not started.equipment_layout,'an unknown shape is the game\'s: nothing to start')
     started=boot({compassBosses=true});assert(not started.boss_markers and started.bed_count,'one module off, the rest on')
     started=boot({holdRepair=true});assert(not started.hold_repair and started.bed_count and started.durability,'hold repair is its own switch')

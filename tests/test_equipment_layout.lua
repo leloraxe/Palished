@@ -490,98 +490,75 @@ end
 -- 11. the food slots: five buttons at the game's places in its grid (two, then three). "row" puts them in one row,
 --     "columns" in rows of two (2, 2, 1), once (a second pass moves nothing); "game" never touches them. Without the
 --     columns only the food moves: no padding, no section, and the ammo module is not asked.
-local GAME={{0,0},{0,1},{1,0},{1,1},{1,2}}
--- the five buttons are children of the Food grid (the first button's parent); only the first is the screen's by name
-local function foods(win,kind,o)
+-- The food slots as the game has them: each button in a box, the boxes in one row (a HorizontalBox) whose slot is the
+-- Food box's VerticalBoxSlot (the build's 'cases Food_00'). deep=true gives button < box < row.
+local function foodRow(o)
     o=o or {}
-    local grid=win.WBP_ItemSlotButton_Food_00.parent
-    grid.kids={}
-    function grid.IsA(_,path) return path==(o.panel or '/Script/UMG.GridPanel') end
-    function grid.GetChildrenCount(g) return #g.kids end
-    function grid.GetChildAt(g,i) return g.kids[i+1] end
-    local s={}
-    local order=o.order or {1,2,3,4,5}
-    local function panel(x) function x.IsA(_,path) return path=='/Script/UMG.PanelWidget' end;x.kids=x.kids or {}
-        function x.GetChildrenCount(g) return #g.kids end;function x.GetChildAt(g,i) return g.kids[i+1] end end
-    panel(grid);local gridIsA=grid.IsA
-    function grid.IsA(g,path) return path==(o.panel or '/Script/UMG.GridPanel') or gridIsA(g,path) end
-    function grid.GetClass() return {GetFName=function() return {ToString=function() return o.panelName or 'GridPanel' end} end} end
-    for _,i in ipairs(order) do
-        local button=i==1 and win.WBP_ItemSlotButton_Food_00 or stubobj('food button '..(i-1),{window=win,parent=grid})
-        local name='WBP_ItemSlotButton_Food_0'..(i-1)
-        function button.GetFName() return {ToString=function() return name end} end
-        function button.IsA() return false end
-        local cell=button
-        if o.boxed then -- the button inside a SizeBox, the box in the grid's cell (its slot is the grid's)
-            cell=stubobj('box '..(i-1),{window=win,parent=grid});panel(cell);cell.kids={button};button.parent=cell
-            function cell.GetFName() return {ToString=function() return 'SizeBox_'..i end} end
-        end
-        local g=setmetatable({name='food '..(i-1),kind=kind or '/Script/UMG.GridSlot',alive=true,Row=GAME[i][1],Column=GAME[i][2]},SlotMT)
-        function g.SetRow(x,r) assert(math.type(r)=='integer');record(x,'SetRow',{r});x.Row=r end
-        function g.SetColumn(x,c) assert(math.type(c)=='integer');record(x,'SetColumn',{c});x.Column=c end
-        cell.Slot=g;s[i]=g
-        if not (o.drop==i) then grid.kids[#grid.kids+1]=cell end
+    local win,p=build{spec={Food_00={deep=true}}}
+    local cell1=p.Food_00.item.parent
+    local row=stubobj('food row',{window=win,desired={X=o.width or 5*83,Y=72}})
+    cell1.parent=row
+    row.Slot=p.Food_00.cases
+    function row.IsA(_,path) return path==(o.kind or '/Script/UMG.HorizontalBox') end
+    row.kids={}
+    function row.GetChildrenCount(r) return #r.kids end
+    function row.GetChildAt(r,i) return r.kids[i+1] end
+    local cells={}
+    for i=1,(o.count or 5) do
+        local c=i==1 and cell1 or stubobj('food box '..i,{window=win,parent=row})
+        c.name='food box '..i;c.desired={X=72,Y=72};c.RenderTransform={Translation={X=0,Y=0}}
+        function c.SetRenderTranslation(x,v) vec(v);record(x,'SetRenderTranslation',v);x.RenderTransform={Translation=copy(v)} end
+        row.kids[i]=c;cells[i]=c
     end
-    -- a stray child of the grid that is not a food slot is skipped
-    local other=stubobj('other',{window=win,parent=grid});function other.GetFName() return {ToString=function() return 'Image_Lock' end} end
-    function other.IsA() return false end
-    table.insert(grid.kids,2,other)
-    return s
+    return win,p,row,cells
 end
-local function addFood() end -- the four other buttons are not the screen's by name: only the grid holds them
-local function places(s) local t={} for i,g in ipairs(s) do t[i]=g.Row..','..g.Column end return table.concat(t,' ') end
-local function foodLogs() local n=0 for _,l in ipairs(logTexts()) do if l:find('^Food slots: ') and not l:find('^Food slots: grid ') then n=n+1 end end return n end
-local function gridLogs() local n=0 for _,l in ipairs(logTexts()) do if l:find('^Food slots: grid .*, places 0,0 0,1 1,0 1,1 1,2, asked ') then n=n+1 end end return n end
-for layout,want in pairs({row='0,0 0,1 0,2 0,3 0,4',columns='0,0 0,1 1,0 1,1 2,0',game='0,0 0,1 1,0 1,1 1,2'}) do
-    local win,p=build{};addFood(win);local s=foods(win)
-    -- the food button's parent stays the Food box's grid: its section is found as before
-    local env=load(nil,nil,{columns=true,food=layout})
+local function moves(cells) local t={} for i,c in ipairs(cells) do local v=c.RenderTransform.Translation;t[i]=v.X..','..v.Y end return table.concat(t,' ') end
+local function foodLogs() local n=0 for _,l in ipairs(logTexts()) do if l:find('^Food slots: ') then n=n+1 end end return n end
+local FOLDED='0,0 0,0 0,0 -249.0,83.0 -249.0,83.0'
+do -- compact: the fourth and fifth drawn under the first two, the row given one row more of room; said once
+    local win,p,row,cells=foodRow()
+    local env=load(nil,nil,{columns=true,food='compact'})
     run(win,env)
-    assert(places(s)==want,layout..': '..places(s))
-    assert(foodLogs()==(layout=='game' and 0 or 1),layout..': one Food slots line when moved')
-    assert(gridLogs()==(layout=='game' and 0 or 1),layout..': what was found, said once')
-    if layout~='game' then
-        local t=logTexts();assert(t[2]=='Food slots: '..layout.." (the game's places were 0,0 0,1 1,0 1,1 1,2).",'the line: '..t[2])
-    end
-    assert(wroteTo('cases Food_00') or p.Food_00.cases.Padding.Left==24,'the columns still aligned')
+    assert(moves(cells)==FOLDED,'compact: '..moves(cells))
+    assert(p.Food_00.cases.Padding.Bottom==1+83,'one row of room under the row: '..p.Food_00.cases.Padding.Bottom)
+    assert(p.Food_00.cases.Padding.Left==24,'the columns still aligned (the padding keeps both)')
+    assert(foodLogs()==1 and logTexts()[1]=='Food slots: compact, 5 boxes on 2 rows of 3 (pitch 83.0, row 83.0).','the line: '..tostring(logTexts()[1]))
     writes,logs={},{}
     env.announce(win);env.advance(700)
-    assert(foodLogs()==0 and not wroteTo('food 0') and not wroteTo('food 4'),layout..': a second pass moves nothing')
+    assert(foodLogs()==0 and not wroteTo('food box 4') and p.Food_00.cases.Padding.Bottom==84,'a later pass of the same screen: nothing again')
+end
+do -- the game's row: nothing touched, nothing said
+    local win,p,row,cells=foodRow()
+    run(win,load(nil,nil,{columns=true,food='game'}))
+    assert(moves(cells)=='0,0 0,0 0,0 0,0 0,0' and p.Food_00.cases.Padding.Bottom==1 and foodLogs()==0,'game: left alone')
 end
 do -- columns off: only the food, the ammo module never asked
-    local win,p=build{};addFood(win);local s=foods(win)
+    local win,p,row,cells=foodRow()
     local asked=0
     local ammo={build=function() asked=asked+1 end,afterBuild=function() asked=asked+1 end}
-    local env=load(nil,ammo,{columns=false,food='row'})
-    run(win,env)
-    assert(places(s)=='0,0 0,1 0,2 0,3 0,4','food in a row')
-    for _,w in ipairs(writes) do assert(w.slot:find('^food '),'only the food slots written, not '..w.slot) end
+    run(win,load(nil,ammo,{columns=false,food='compact'}))
+    assert(moves(cells)==FOLDED,'folded alone')
+    for _,w in ipairs(writes) do assert(w.slot:find('^food box ') or w.slot=='cases Food_00','only the food written, not '..w.slot) end
     assert(asked==0,'the ammo module is left to itself')
 end
-do -- not the grid it was written for: nothing moves, and why is said once
-    local function refusedFood(what,line,kind,o)
-        local win=build{};local s=foods(win,kind,o)
-        local env=load(nil,nil,{columns=true,food='row'});run(win,env)
-        assert(places(s)=='0,0 0,1 1,0 1,1 1,2','left alone: '..what)
+do -- not the row it was written for: nothing moves, and why is said once
+    local function refused(what,line,o)
+        local win,p,row,cells=foodRow(o)
+        local env=load(nil,nil,{columns=true,food='compact'});run(win,env)
+        assert(not moves(cells):find('[1-9]'),'left alone: '..what)
         local n=0 for _,l in ipairs(logTexts()) do if l==line then n=n+1 end end
         assert(n==1 and foodLogs()==1,what..': said once: '..table.concat(logTexts(),' | '))
         writes,logs={},{};env.announce(win);env.advance(700)
         assert(foodLogs()==0,what..': not said again')
     end
-    refusedFood('another slot kind',"Food slots: left in the game's shape, food slot 0 has no grid place.",'/Script/UMG.UniformGridSlot')
-    refusedFood('a slot missing',"Food slots: left in the game's shape, food slot 4 is not in the grid.",nil,{drop=5})
-    refusedFood('not a grid',"Food slots: left in the game's shape, no grid above the first food slot (WrapBox).",nil,{panel='/Script/UMG.WrapBox',panelName='WrapBox'})
+    refused('a grid',"Food slots: left in the game's row, the first food slot is not in a row of boxes.",{kind='/Script/UMG.GridPanel'})
+    refused('three boxes',"Food slots: left in the game's row, the food row has 3 boxes, nothing to fold.",{count=3})
 end
-do -- each button inside a box in its cell: the grid is found above, each cell by the button named in it
-    local win=build{};local s=foods(win,nil,{boxed=true})
-    run(win,load(nil,nil,{columns=true,food='row'}))
-    assert(places(s)=='0,0 0,1 0,2 0,3 0,4','boxed buttons: '..places(s))
-end
-do -- the grid's children in another order: each button is known by its name
-    local win=build{};local s=foods(win,nil,{order={3,1,5,2,4}})
-    run(win,load(nil,nil,{columns=true,food='columns'}))
-    assert(places(s)=='0,0 0,1 1,0 1,1 2,0','by name, not by order: '..places(s))
+do -- six boxes: three and three
+    local win,p,row,cells=foodRow{count=6,width=6*83}
+    run(win,load(nil,nil,{columns=true,food='compact'}))
+    assert(moves(cells)=='0,0 0,0 0,0 -249.0,83.0 -249.0,83.0 -249.0,83.0','six: '..moves(cells))
 end
 
 print=realprint
-print('PASS: placed in the screen own Setup and Construct calls, the right column a frame later when not measurable; native gap/tops/content bottom on both columns for two anchors; padding copied from Weapon; X, sizes and Head untouched; second pass and late scan silent; class default object, stretched, missing, negative-gap and bad-canvas refusals; right-column refusals keep the left aligned with the shorter log line; with the ammo slot the right column is six boxes down to the bottom of Food, and the game\'s five without it; a section made late by the ammo module is spread at once; the food slots in one row or rows of two, once, the game\'s shape untouched, alone without the columns, and left alone in a grid it does not know.')
+print('PASS: placed in the screen own Setup and Construct calls, the right column a frame later when not measurable; native gap/tops/content bottom on both columns for two anchors; padding copied from Weapon; X, sizes and Head untouched; second pass and late scan silent; class default object, stretched, missing, negative-gap and bad-canvas refusals; right-column refusals keep the left aligned with the shorter log line; with the ammo slot the right column is six boxes down to the bottom of Food, and the game\'s five without it; a section made late by the ammo module is spread at once; the food row folded to three then two by drawing offsets with one row of room, once, the game\'s row untouched, alone without the columns, and left alone in a shape it does not know.')

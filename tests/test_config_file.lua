@@ -30,10 +30,10 @@ do
     local v=C.read();assert(v.bedCount==true and v.craftRing==false and v.collectionCount=='off','wrong word on, false off')
     put('return { collectionCount = "compact" }');assert(C.read().collectionCount=='compact','a display word')
     put('return { collectionCount = "most" }');assert(C.read().collectionCount=='all','a wrong word: all')
-    put('return { foodLayout = "row" }');assert(C.read().foodLayout=='row','a food word')
-    put('return { foodLayout = "columns" }');assert(C.read().foodLayout=='columns','the other food word')
+    put('return { foodLayout = "compact" }');assert(C.read().foodLayout=='compact','the food word')
+    put('return { foodLayout = "columns" }');assert(C.read().foodLayout=='game','an older food word: the game\'s row')
     put('return { foodLayout = true }');assert(C.read().foodLayout=='game','food takes words only: the game\'s shape')
-    put(nil);assert(C.save({foodLayout='columns'}));assert(C.read().foodLayout=='columns' and get():find('foodLayout = "columns",',1,true),'a food word written and read back')
+    put(nil);assert(C.save({foodLayout='compact'}));assert(C.read().foodLayout=='compact' and get():find('foodLayout = "compact",',1,true),'a food word written and read back')
 end
 
 -- 3. writing into the shipped file: only the values change, comments stay in their column, other lines stay

@@ -169,7 +169,7 @@ local ammo -- ammo_slot's module, or nil: the screen is then the game's own
 start(settings.ammoSlot, "Ammo slot", function() ammo = require("ammo_slot")(later, require("palatable_link").start()) end)
 start(settings.hardwoodForWood, "Hardwood for wood", function() require("hardwood")(later, require("palatable_link").start()) end)
 -- The food slots move with the layout's module, so it also starts for a food shape other than the game's.
-local food = (settings.foodLayout == "row" or settings.foodLayout == "columns") and settings.foodLayout or "game"
+local food = settings.foodLayout == "compact" and "compact" or "game"
 start(settings.equipmentLayout or food ~= "game", "Equipment layout",
     function() require("equipment_layout")(later, ammo, {columns = settings.equipmentLayout, food = food}) end)
 start(settings.craftRing, "Craft ring", function() require("craft_ring")(later) end)

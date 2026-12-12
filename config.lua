@@ -6,7 +6,7 @@ return {
     durabilityBar = true,           -- durability bar and percentage in the weapon tile
     unarmedTile = true,             -- fist icon and name when you choose bare hands
     equipmentLayout = true,         -- aligned columns in the equipment screen
-    foodLayout = "game",            -- the five food slots: "game" (2 then 3), "row" (one row) or "columns" (2, 2, 1)
+    foodLayout = "game",            -- the five food slots: "game" (the game's one row) or "compact" (two rows: three, then two)
     ammoSlot = true,                -- slot 0 of the inventory takes only ammo, shown under the Sphere Module (where the world is hosted, and in your game)
     ammoExtraSlot = true,           -- the ammo slot is one slot MORE, so it takes none of yours. ONE WAY: the slot stays if you turn this off
     missedSpheres = true,           -- a thrown Pal Sphere that catches nothing stays on the ground to pick up (where the world is hosted)

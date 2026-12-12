@@ -1,7 +1,7 @@
 -- config.lua as a file: where it is, what it holds, and writing new values into it. The one reader of config.lua:
 -- settings.lua reads the switches at load through it, the Palished tab of the Mod Settings menu reads and writes them.
 -- Reading gives each feature's value: true or false, or for a choice one of its words (M.CHOICES): collectionCount "all",
--- "compact" or "off" (true means "all", false "off"), foodLayout "game", "row" or "columns"; a missing file, line or a
+-- "compact" or "off" (true means "all", false "off"), foodLayout "game" or "compact"; a missing file, line or a
 -- wrong value gives the feature's default (on, or the choice's first word), and is said through `say` when one is given.
 -- Writing changes only the values of the lines it knows, keeping every comment where it was; a line missing from the
 -- file is added before the closing brace; a missing file is written whole. The new text goes to config.lua.new first,
@@ -17,7 +17,7 @@ M.ALL = {table.unpack(M.NAMES)}
 M.ALL[#M.ALL + 1] = "settingsTab"
 -- the settings that take a word, first word the default: the effigy display, and where the five food slots go (the game's
 -- own shape, one row, or two columns like Weapon and Accessory)
-M.CHOICES = {collectionCount = {"all", "compact", "off"}, foodLayout = {"game", "row", "columns"}}
+M.CHOICES = {collectionCount = {"all", "compact", "off"}, foodLayout = {"game", "compact"}}
 M.DISPLAYS = M.CHOICES.collectionCount
 
 -- The mod's folder, from this script's own path (.../Palished/Scripts/config_file.lua).

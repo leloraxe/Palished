@@ -93,74 +93,57 @@ local function stack(window, slots, ammo)
     return changed, true, prepass
 end
 
--- The five food slots sit in the game's grid at places it gives them (two, then three: PK's player screenshot of
--- 2026-12-11). foodLayout moves them in that grid: "row", the five in one row; "columns", rows of two like Weapon and
--- Accessory (2, 2, 1). "game" leaves them. The slots keep their buttons and what they do; only their row and column change.
-local FOOD = {row = {{0, 0}, {0, 1}, {0, 2}, {0, 3}, {0, 4}}, columns = {{0, 0}, {0, 1}, {1, 0}, {1, 1}, {2, 0}}}
-local GRID, PANEL = "/Script/UMG.GridSlot", "/Script/UMG.GridPanel"
+-- The food slots. In the game they are one row: each button in a SizeBox, the boxes in a HorizontalBox (PK's game,
+-- 2026-12-12: SizeBox < HorizontalBox < VerticalBox < CanvasPanel; a player's screenshot of 2026-12-11 that seemed to
+-- show two then three was misread). A box row has no rows, and a widget taken out and put back runs the game's
+-- Construct again, so "compact" moves nothing in the tree: the boxes after the third are drawn under the first ones,
+-- three on a row (SetRenderTranslation: drawn and clicked there, the row's own layout unchanged), and the row's slot
+-- gets the height of the rows added as bottom padding, so the Food box is measured with them. The pitch is the row's
+-- width over its boxes (each box and the gap after it); a row is as high as a box plus that gap. "game" leaves them.
+local HBOX, VSLOT = "/Script/UMG.HorizontalBox", "/Script/UMG.VerticalBoxSlot"
+local PER_ROW = 3
 local _, once = Palished.logger()
--- The five buttons' places in the Food grid. A button may sit in a box inside its cell (PK's game, 2026-12-12: the first
--- button's parent is not the grid), so the grid is the first GridPanel above the first button, and each cell is known by
--- the button named in it, itself or up to three boxes down. Returns the cells' grid slots, or nil and why.
-local function className(o)
-    local ok, n = pcall(function() return o:GetClass():GetFName():ToString() end)
-    return ok and n or "?"
-end
-local function named(node, depth)
-    local n = tonumber(node:GetFName():ToString():match("^WBP_ItemSlotButton_Food_0(%d)$"))
-    if n or depth == 0 or not node:IsA("/Script/UMG.PanelWidget") then return n end
-    for i = 0, node:GetChildrenCount() - 1 do
-        local c = node:GetChildAt(i)
-        local found = valid(c) and named(c, depth - 1)
-        if found then return found end
+local function foodRow(window)
+    local first = window.WBP_ItemSlotButton_Food_00
+    if not valid(first) then return nil, "the screen has no first food slot" end
+    local cell = first:GetParent()
+    local row = valid(cell) and cell:GetParent()
+    if not valid(row) or not row:IsA(HBOX) then return nil, "the first food slot is not in a row of boxes" end
+    if not valid(row.Slot) or not row.Slot:IsA(VSLOT) then return nil, "the food row is not in a vertical box" end
+    local cells = {}
+    for i = 0, row:GetChildrenCount() - 1 do
+        local c = row:GetChildAt(i)
+        if not valid(c) then return nil, "food box " .. i .. " is gone" end
+        cells[#cells + 1] = c
     end
+    if #cells <= PER_ROW then return nil, "the food row has " .. #cells .. " boxes, nothing to fold" end
+    return row, cells
 end
-local function foodSlots(window, count)
-    local node = window.WBP_ItemSlotButton_Food_00
-    if not valid(node) then return nil, "the screen has no first food slot" end
-    local chain, grid = {}, nil
-    for _ = 1, 4 do
-        local up = node:GetParent()
-        if not valid(up) then break end
-        chain[#chain + 1] = className(up)
-        if up:IsA(PANEL) then grid = up; break end
-        node = up
-    end
-    if not grid then return nil, "no grid above the first food slot (" .. table.concat(chain, " < ") .. ")" end
-    local slots = {}
-    for i = 0, grid:GetChildrenCount() - 1 do
-        local c = grid:GetChildAt(i)
-        local n = valid(c) and named(c, 3)
-        if n and n < count then
-            if not valid(c.Slot) or not c.Slot:IsA(GRID) then return nil, "food slot " .. n .. " has no grid place" end
-            slots[n + 1] = c.Slot
-        end
-    end
-    for i = 1, count do if not slots[i] then return nil, "food slot " .. (i - 1) .. " is not in the grid" end end
-    local ok, name = pcall(function() return grid:GetFName():ToString() end)
-    return slots, (ok and name or "?") .. " (" .. table.concat(chain, " < ") .. ", " .. grid:GetChildrenCount() .. " children)"
-end
--- Returns the game's places ("r,c r,c ...") when it moved a slot, else nil. A grid it does not know is left as it is
--- and said once.
+-- Returns a line to log when it folded the row; nil when there was nothing to do (or it said why once); false when
+-- the row cannot be measured yet (before the screen's Construct), to be tried again.
 local function arrangeFood(window, layout)
-    local places = FOOD[layout]
-    if not places then return end
-    local slots, why = foodSlots(window, #places)
-    if not slots then once("Food slots: left in the game's shape, " .. why .. "."); return end
-    local before = {}
-    for i, slot in ipairs(slots) do before[i] = slot.Row .. "," .. slot.Column end
-    -- what was found, once (PK's game, 2026-12-12: nothing moved and nothing said)
-    once("Food slots: grid " .. why .. ", places " .. table.concat(before, " ") .. ", asked " .. layout .. ".")
-    local moved = false
-    for i, slot in ipairs(slots) do
-        local row, column = places[i][1], places[i][2]
-        if slot.Row ~= row or slot.Column ~= column then
-            slot:SetRow(row)
-            slot:SetColumn(column)
-            moved = true
-        end
+    if layout ~= "compact" then return end
+    local row, cells = foodRow(window)
+    if not row then once("Food slots: left in the game's row, " .. cells .. "."); return end
+    local last = cells[#cells]
+    local done = last.RenderTransform.Translation
+    if done.X ~= 0 or done.Y ~= 0 then return end -- folded at an earlier pass of this screen
+    local canvas = window.Canvas_EquipmentSlots
+    if valid(canvas) then canvas:ForceLayoutPrepass() end
+    local whole, box = row:GetDesiredSize(), cells[1]:GetDesiredSize()
+    if whole.X <= 0 or box.Y <= 0 then return false end
+    local pitch = whole.X / #cells
+    local high = box.Y + math.max(0, pitch - box.X)
+    for i, c in ipairs(cells) do
+        local n = i - 1
+        local column, line = n % PER_ROW, n // PER_ROW
+        if line > 0 then c:SetRenderTranslation({X = (column - n) * pitch, Y = line * high}) end
     end
-    return moved and table.concat(before, " ") or nil
+    local lines = (#cells - 1) // PER_ROW
+    local pad = row.Slot.Padding
+    row.Slot:SetPadding({Left = pad.Left, Top = pad.Top, Right = pad.Right, Bottom = pad.Bottom + lines * high})
+    return string.format("Food slots: compact, %d boxes on %d rows of %d (pitch %.1f, row %.1f).", #cells, lines + 1,
+        PER_ROW, pitch, high)
 end
 
 -- Returns true once both columns are placed; false while the right column cannot be measured yet.
@@ -168,9 +151,9 @@ end
 local function align(window, ammo, opts)
     if not live(window) then return true end
     -- the food slots first, so that the Food box is measured with its new shape
-    local game = arrangeFood(window, opts.food)
-    if game then log("Food slots: " .. opts.food .. " (the game's places were " .. game .. ").") end
-    if not opts.columns then return true end
+    local folded = arrangeFood(window, opts.food)
+    if folded then log(folded) end
+    if not opts.columns then return folded ~= false end
     -- The ammo section, when the server runs Palatable with it, is built first so that it takes part in the layout.
     local extra = ammo and ammo.build(window)
     local weapon = groupSlot(window, "WBP_ItemSlotButton_Weapon_00")
