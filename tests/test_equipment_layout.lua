@@ -491,17 +491,32 @@ end
 --     "columns" in rows of two (2, 2, 1), once (a second pass moves nothing); "game" never touches them. Without the
 --     columns only the food moves: no padding, no section, and the ammo module is not asked.
 local GAME={{0,0},{0,1},{1,0},{1,1},{1,2}}
-local function foods(win,kind)
+-- the five buttons are children of the Food grid (the first button's parent); only the first is the screen's by name
+local function foods(win,kind,o)
+    o=o or {}
+    local grid=win.WBP_ItemSlotButton_Food_00.parent
+    grid.kids={}
+    function grid.IsA(_,path) return path==(o.panel or '/Script/UMG.GridPanel') end
+    function grid.GetChildrenCount(g) return #g.kids end
+    function grid.GetChildAt(g,i) return g.kids[i+1] end
     local s={}
-    for i=1,5 do
+    local order=o.order or {1,2,3,4,5}
+    for _,i in ipairs(order) do
+        local button=i==1 and win.WBP_ItemSlotButton_Food_00 or stubobj('food button '..(i-1),{window=win,parent=grid})
+        local name='WBP_ItemSlotButton_Food_0'..(i-1)
+        function button.GetFName() return {ToString=function() return name end} end
         local g=setmetatable({name='food '..(i-1),kind=kind or '/Script/UMG.GridSlot',alive=true,Row=GAME[i][1],Column=GAME[i][2]},SlotMT)
         function g.SetRow(x,r) assert(math.type(r)=='integer');record(x,'SetRow',{r});x.Row=r end
         function g.SetColumn(x,c) assert(math.type(c)=='integer');record(x,'SetColumn',{c});x.Column=c end
-        win['WBP_ItemSlotButton_Food_0'..(i-1)].Slot=g;s[i]=g
+        button.Slot=g;s[i]=g
+        if not (o.drop==i) then grid.kids[#grid.kids+1]=button end
     end
+    -- a stray child of the grid that is not a food slot is skipped
+    local other=stubobj('other',{window=win,parent=grid});function other.GetFName() return {ToString=function() return 'Image_Lock' end} end
+    table.insert(grid.kids,2,other)
     return s
 end
-local function addFood(win) for i=1,4 do win['WBP_ItemSlotButton_Food_0'..i]=stubobj('food button '..i,{window=win}) end end
+local function addFood() end -- the four other buttons are not the screen's by name: only the grid holds them
 local function places(s) local t={} for i,g in ipairs(s) do t[i]=g.Row..','..g.Column end return table.concat(t,' ') end
 local function foodLogs() local n=0 for _,l in ipairs(logTexts()) do if l:find('^Food slots: ') then n=n+1 end end return n end
 for layout,want in pairs({row='0,0 0,1 0,2 0,3 0,4',columns='0,0 0,1 1,0 1,1 2,0',game='0,0 0,1 1,0 1,1 1,2'}) do
@@ -529,13 +544,24 @@ do -- columns off: only the food, the ammo module never asked
     for _,w in ipairs(writes) do assert(w.slot:find('^food '),'only the food slots written, not '..w.slot) end
     assert(asked==0,'the ammo module is left to itself')
 end
-do -- not the grid it was written for (a slot of another kind, or one missing): nothing moves, nothing said
-    local win=build{};addFood(win);local s=foods(win,'/Script/UMG.UniformGridSlot')
-    run(win,load(nil,nil,{columns=true,food='row'}))
-    assert(places(s)=='0,0 0,1 1,0 1,1 1,2' and foodLogs()==0,'another slot kind: left alone')
-    win=build{};addFood(win);s=foods(win);win.WBP_ItemSlotButton_Food_04=nil
+do -- not the grid it was written for: nothing moves, and why is said once
+    local function refusedFood(what,line,kind,o)
+        local win=build{};local s=foods(win,kind,o)
+        local env=load(nil,nil,{columns=true,food='row'});run(win,env)
+        assert(places(s)=='0,0 0,1 1,0 1,1 1,2','left alone: '..what)
+        local n=0 for _,l in ipairs(logTexts()) do if l==line then n=n+1 end end
+        assert(n==1 and foodLogs()==1,what..': said once: '..table.concat(logTexts(),' | '))
+        writes,logs={},{};env.announce(win);env.advance(700)
+        assert(foodLogs()==0,what..': not said again')
+    end
+    refusedFood('another slot kind',"Food slots: left in the game's shape, food slot 0 has no grid place.",'/Script/UMG.UniformGridSlot')
+    refusedFood('a slot missing',"Food slots: left in the game's shape, food slot 4 is not in the grid.",nil,{drop=5})
+    refusedFood('not a grid',"Food slots: left in the game's shape, the first food slot is not in a grid.",nil,{panel='/Script/UMG.WrapBox'})
+end
+do -- the grid's children in another order: each button is known by its name
+    local win=build{};local s=foods(win,nil,{order={3,1,5,2,4}})
     run(win,load(nil,nil,{columns=true,food='columns'}))
-    assert(places(s)=='0,0 0,1 1,0 1,1 1,2' and foodLogs()==0,'a slot missing: left alone')
+    assert(places(s)=='0,0 0,1 1,0 1,1 2,0','by name, not by order: '..places(s))
 end
 
 print=realprint

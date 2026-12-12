@@ -97,18 +97,35 @@ end
 -- 2026-12-11). foodLayout moves them in that grid: "row", the five in one row; "columns", rows of two like Weapon and
 -- Accessory (2, 2, 1). "game" leaves them. The slots keep their buttons and what they do; only their row and column change.
 local FOOD = {row = {{0, 0}, {0, 1}, {0, 2}, {0, 3}, {0, 4}}, columns = {{0, 0}, {0, 1}, {1, 0}, {1, 1}, {2, 0}}}
-local GRID = "/Script/UMG.GridSlot"
--- Returns the game's places ("r,c r,c ...") when it moved a slot, else nil.
+local GRID, PANEL = "/Script/UMG.GridSlot", "/Script/UMG.GridPanel"
+local _, once = Palished.logger()
+-- The five buttons, found in the Food grid by their names: the screen gives the first by name, not the four others
+-- (PK's game, 2026-12-12: nothing moved). Returns them, or nil and why.
+local function foodSlots(window, count)
+    local first = window.WBP_ItemSlotButton_Food_00
+    local grid = valid(first) and first:GetParent()
+    if not valid(grid) or not grid:IsA(PANEL) then return nil, "the first food slot is not in a grid" end
+    local slots = {}
+    for i = 0, grid:GetChildrenCount() - 1 do
+        local c = grid:GetChildAt(i)
+        local n = valid(c) and tonumber(c:GetFName():ToString():match("^WBP_ItemSlotButton_Food_0(%d)$"))
+        if n and n < count then
+            if not valid(c.Slot) or not c.Slot:IsA(GRID) then return nil, "food slot " .. n .. " has no grid place" end
+            slots[n + 1] = c.Slot
+        end
+    end
+    for i = 1, count do if not slots[i] then return nil, "food slot " .. (i - 1) .. " is not in the grid" end end
+    return slots
+end
+-- Returns the game's places ("r,c r,c ...") when it moved a slot, else nil. A grid it does not know is left as it is
+-- and said once.
 local function arrangeFood(window, layout)
     local places = FOOD[layout]
     if not places then return end
-    local slots, before = {}, {}
-    for i = 1, #places do
-        local button = window["WBP_ItemSlotButton_Food_0" .. (i - 1)]
-        local slot = valid(button) and button.Slot
-        if not valid(slot) or not slot:IsA(GRID) then return end -- not the grid this was written for: leave it
-        slots[i], before[i] = slot, slot.Row .. "," .. slot.Column
-    end
+    local slots, why = foodSlots(window, #places)
+    if not slots then once("Food slots: left in the game's shape, " .. why .. "."); return end
+    local before = {}
+    for i, slot in ipairs(slots) do before[i] = slot.Row .. "," .. slot.Column end
     local moved = false
     for i, slot in ipairs(slots) do
         local row, column = places[i][1], places[i][2]
