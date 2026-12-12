@@ -44,6 +44,79 @@ local function place(current, top, anchor, canvasHeight)
     return true
 end
 
+-- The food slots. In the game they are one row: each button in a SizeBox, the boxes in a HorizontalBox (PK's game,
+-- 2026-12-12: SizeBox < HorizontalBox < VerticalBox < CanvasPanel). A box row has no rows, and a widget taken out and
+-- put back runs the game's Construct again, so "compact" moves nothing in the tree: two boxes stay on top, the width of
+-- Weapon and Accessory, and the others are drawn under them, three to a row, as a player's screenshot showed it
+-- (2026-12-11, PK, 2026-12-12: "2 slots up, and three down"). SetRenderTranslation draws them and takes their clicks
+-- there, the row's own layout unchanged; the Food box (its canvas slot) grows by the rows added, its top kept, so the
+-- right column ends with the last row. The pitch is the row's width less one box, over the gaps between boxes (the
+-- last box has no gap after it: PK's screenshot of the first try, the lower row 6 px to the right); a row is as high
+-- as a box plus that gap. "game" leaves them.
+local HBOX, VSLOT, CANVAS = "/Script/UMG.HorizontalBox", "/Script/UMG.VerticalBoxSlot", "/Script/UMG.CanvasPanelSlot"
+local TOP, PER_ROW = 2, 3
+local _, once = Palished.logger()
+-- Where box n (from 0) goes: its column and its row.
+local function foodPlace(n)
+    if n < TOP then return n, 0 end
+    return (n - TOP) % PER_ROW, 1 + (n - TOP) // PER_ROW
+end
+local function foodRow(window)
+    local first = window.WBP_ItemSlotButton_Food_00
+    if not valid(first) then return nil, "the screen has no first food slot" end
+    local cell = first:GetParent()
+    local row = valid(cell) and cell:GetParent()
+    if not valid(row) or not row:IsA(HBOX) then return nil, "the first food slot is not in a row of boxes" end
+    if not valid(row.Slot) or not row.Slot:IsA(VSLOT) then return nil, "the food row is not in a vertical box" end
+    local cells = {}
+    for i = 0, row:GetChildrenCount() - 1 do
+        local c = row:GetChildAt(i)
+        if not valid(c) then return nil, "food box " .. i .. " is gone" end
+        cells[#cells + 1] = c
+    end
+    if #cells <= TOP then return nil, "the food row has " .. #cells .. " boxes, nothing to fold" end
+    return row, cells
+end
+-- How far below the row its lowest box is drawn (0 when not folded): what the Food box grew by.
+local function foodDrop(window)
+    local row, cells = foodRow(window)
+    if not row then return 0 end
+    local most = 0
+    for _, c in ipairs(cells) do most = math.max(most, c.RenderTransform.Translation.Y) end
+    return most
+end
+-- Returns a line to log when it folded the row; nil when there was nothing to do (or it said why once); false when
+-- the row cannot be measured yet (before the screen's Construct), to be tried again.
+local function arrangeFood(window, layout)
+    if layout ~= "compact" then return end
+    local row, cells = foodRow(window)
+    if not row then once("Food slots: left in the game's row, " .. cells .. "."); return end
+    if foodDrop(window) ~= 0 then return end -- folded at an earlier pass of this screen
+    local section = row.Slot.Parent
+    local place = valid(section) and section.Slot
+    if not valid(place) or not place:IsA(CANVAS) then once("Food slots: left in the game's row, the Food box is not on the canvas."); return end
+    local anchors = place:GetAnchors()
+    if anchors.Minimum.Y ~= anchors.Maximum.Y then once("Food slots: left in the game's row, the Food box is stretched."); return end
+    local canvas = window.Canvas_EquipmentSlots
+    if valid(canvas) then canvas:ForceLayoutPrepass() end
+    local whole, box = row:GetDesiredSize(), cells[1]:GetDesiredSize()
+    if whole.X <= 0 or box.Y <= 0 then return false end
+    local pitch = (whole.X - box.X) / (#cells - 1)
+    local high = box.Y + math.max(0, pitch - box.X)
+    local lines = 0
+    for i, c in ipairs(cells) do
+        local n = i - 1
+        local column, line = foodPlace(n)
+        lines = math.max(lines, line)
+        if column ~= n or line ~= 0 then c:SetRenderTranslation({X = (column - n) * pitch, Y = line * high}) end
+    end
+    local size, position, align = place:GetSize(), place:GetPosition(), place:GetAlignment()
+    place:SetSize({X = size.X, Y = size.Y + lines * high})
+    place:SetPosition({X = position.X, Y = position.Y + align.Y * lines * high}) -- the same top
+    return string.format("Food slots: compact, %d boxes, %d on top then rows of %d (pitch %.1f, row %.1f).", #cells, TOP,
+        PER_ROW, pitch, high)
+end
+
 local function stack(window, slots, ammo)
     local canvas = window.Canvas_EquipmentSlots
     if not valid(canvas) or not valid(canvas.Slot) then return false, false end
@@ -82,7 +155,8 @@ local function stack(window, slots, ammo)
     end
     local last = ammo and frames[3] or frames[2]
     if last.contentHeight <= 0 then return changed, false end
-    local bottom = last.top + last.contentHeight
+    -- folded food rows are drawn below the Food box's content: the column ends with the last of them
+    local bottom = last.top + last.contentHeight + (ammo and foodDrop(window) or 0)
     local spacing = (bottom - right[1].top - occupied) / (#right - 1)
     if spacing < 0 then return changed, false end
     for i = 2, #right do
@@ -91,59 +165,6 @@ local function stack(window, slots, ammo)
             right[1].anchor, height) or changed
     end
     return changed, true, prepass
-end
-
--- The food slots. In the game they are one row: each button in a SizeBox, the boxes in a HorizontalBox (PK's game,
--- 2026-12-12: SizeBox < HorizontalBox < VerticalBox < CanvasPanel; a player's screenshot of 2026-12-11 that seemed to
--- show two then three was misread). A box row has no rows, and a widget taken out and put back runs the game's
--- Construct again, so "compact" moves nothing in the tree: the boxes after the third are drawn under the first ones,
--- three on a row (SetRenderTranslation: drawn and clicked there, the row's own layout unchanged), and the row's slot
--- gets the height of the rows added as bottom padding, so the Food box is measured with them. The pitch is the row's
--- width over its boxes (each box and the gap after it); a row is as high as a box plus that gap. "game" leaves them.
-local HBOX, VSLOT = "/Script/UMG.HorizontalBox", "/Script/UMG.VerticalBoxSlot"
-local PER_ROW = 3
-local _, once = Palished.logger()
-local function foodRow(window)
-    local first = window.WBP_ItemSlotButton_Food_00
-    if not valid(first) then return nil, "the screen has no first food slot" end
-    local cell = first:GetParent()
-    local row = valid(cell) and cell:GetParent()
-    if not valid(row) or not row:IsA(HBOX) then return nil, "the first food slot is not in a row of boxes" end
-    if not valid(row.Slot) or not row.Slot:IsA(VSLOT) then return nil, "the food row is not in a vertical box" end
-    local cells = {}
-    for i = 0, row:GetChildrenCount() - 1 do
-        local c = row:GetChildAt(i)
-        if not valid(c) then return nil, "food box " .. i .. " is gone" end
-        cells[#cells + 1] = c
-    end
-    if #cells <= PER_ROW then return nil, "the food row has " .. #cells .. " boxes, nothing to fold" end
-    return row, cells
-end
--- Returns a line to log when it folded the row; nil when there was nothing to do (or it said why once); false when
--- the row cannot be measured yet (before the screen's Construct), to be tried again.
-local function arrangeFood(window, layout)
-    if layout ~= "compact" then return end
-    local row, cells = foodRow(window)
-    if not row then once("Food slots: left in the game's row, " .. cells .. "."); return end
-    local last = cells[#cells]
-    local done = last.RenderTransform.Translation
-    if done.X ~= 0 or done.Y ~= 0 then return end -- folded at an earlier pass of this screen
-    local canvas = window.Canvas_EquipmentSlots
-    if valid(canvas) then canvas:ForceLayoutPrepass() end
-    local whole, box = row:GetDesiredSize(), cells[1]:GetDesiredSize()
-    if whole.X <= 0 or box.Y <= 0 then return false end
-    local pitch = whole.X / #cells
-    local high = box.Y + math.max(0, pitch - box.X)
-    for i, c in ipairs(cells) do
-        local n = i - 1
-        local column, line = n % PER_ROW, n // PER_ROW
-        if line > 0 then c:SetRenderTranslation({X = (column - n) * pitch, Y = line * high}) end
-    end
-    local lines = (#cells - 1) // PER_ROW
-    local pad = row.Slot.Padding
-    row.Slot:SetPadding({Left = pad.Left, Top = pad.Top, Right = pad.Right, Bottom = pad.Bottom + lines * high})
-    return string.format("Food slots: compact, %d boxes on %d rows of %d (pitch %.1f, row %.1f).", #cells, lines + 1,
-        PER_ROW, pitch, high)
 end
 
 -- Returns true once both columns are placed; false while the right column cannot be measured yet.

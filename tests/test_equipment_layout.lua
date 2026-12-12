@@ -47,6 +47,7 @@ function SlotMT.SetPosition(s,v) vec(v) record(s,'SetPosition',v) s.pos=copy(v) 
 function SlotMT.SetAnchors(s,a)
     vec(a.Minimum) vec(a.Maximum) record(s,'SetAnchors',a) s.anchors=copy(a)
 end
+function SlotMT.SetSize(s,v) vec(v) record(s,'SetSize',v) s.size=copy(v) end
 function SlotMT.SetPadding(s,p)
     assert(s.kind=='/Script/UMG.VerticalBoxSlot')
     for _,k in ipairs({'Left','Top','Right','Bottom'}) do assert(isnum(p[k]),'padding '..k) end
@@ -494,9 +495,9 @@ end
 -- Food box's VerticalBoxSlot (the build's 'cases Food_00'). deep=true gives button < box < row.
 local function foodRow(o)
     o=o or {}
-    local win,p=build{spec={Food_00={deep=true}}}
+    local win,p=build{spec={Food_00={deep=true,stretch=o.stretch}},ammo=o.ammo}
     local cell1=p.Food_00.item.parent
-    local row=stubobj('food row',{window=win,desired={X=o.width or 5*83,Y=72}})
+    local row=stubobj('food row',{window=win,desired={X=o.width or 5*72+4*11,Y=72}})
     cell1.parent=row
     row.Slot=p.Food_00.cases
     function row.IsA(_,path) return path==(o.kind or '/Script/UMG.HorizontalBox') end
@@ -514,18 +515,34 @@ local function foodRow(o)
 end
 local function moves(cells) local t={} for i,c in ipairs(cells) do local v=c.RenderTransform.Translation;t[i]=v.X..','..v.Y end return table.concat(t,' ') end
 local function foodLogs() local n=0 for _,l in ipairs(logTexts()) do if l:find('^Food slots: ') then n=n+1 end end return n end
-local FOLDED='0,0 0,0 0,0 -249.0,83.0 -249.0,83.0'
-do -- compact: the fourth and fifth drawn under the first two, the row given one row more of room; said once
+local FOLDED='0,0 0,0 -166.0,83.0 -166.0,83.0 -166.0,83.0'
+do -- compact: two on top, the other three drawn under them; the Food box one row taller, its top kept; said once
     local win,p,row,cells=foodRow()
     local env=load(nil,nil,{columns=true,food='compact'})
     run(win,env)
     assert(moves(cells)==FOLDED,'compact: '..moves(cells))
-    assert(p.Food_00.cases.Padding.Bottom==1+83,'one row of room under the row: '..p.Food_00.cases.Padding.Bottom)
-    assert(p.Food_00.cases.Padding.Left==24,'the columns still aligned (the padding keeps both)')
-    assert(foodLogs()==1 and logTexts()[1]=='Food slots: compact, 5 boxes on 2 rows of 3 (pitch 83.0, row 83.0).','the line: '..tostring(logTexts()[1]))
+    local f=p.Food_00.section.Slot
+    assert(f.size.Y==120+83,'the Food box one row taller: '..f.size.Y)
+    expectTop(f,611.98999,0,'Food top where it was')
+    assert(p.Food_00.cases.Padding.Bottom==1 and p.Food_00.cases.Padding.Left==24,'no padding added; the columns still aligned')
+    assert(foodLogs()==1 and logTexts()[1]=='Food slots: compact, 5 boxes, 2 on top then rows of 3 (pitch 83.0, row 83.0).','the line: '..tostring(logTexts()[1]))
     writes,logs={},{}
     env.announce(win);env.advance(700)
-    assert(foodLogs()==0 and not wroteTo('food box 4') and p.Food_00.cases.Padding.Bottom==84,'a later pass of the same screen: nothing again')
+    assert(foodLogs()==0 and not wroteTo('food box 4') and f.size.Y==203,'a later pass of the same screen: nothing again')
+end
+do -- with the ammo slot, the right column ends with the lower food row
+    local win,p,row,cells=foodRow{ammo=true}
+    local module={afterBuild=function() end,build=function(w) return w.WBP_ItemSlotButton_Ammo end}
+    run(win,load(nil,module,{columns=true,food='compact'}))
+    assert(moves(cells)==FOLDED,'folded')
+    near(topOf(p.Ammo.section.Slot)+80,611.98999+120+83,'ammo box ends where the lower food row ends')
+    near(topOf(p.Head.section.Slot),120,'head top kept')
+end
+do -- the columns off: the Food box grows from its own top (bottom-aligned: its position follows)
+    local win,p,row,cells=foodRow()
+    local f=p.Food_00.section.Slot;local top=topOf(f)
+    run(win,load(nil,nil,{columns=false,food='compact'}))
+    assert(f.size.Y==203,'taller');near(topOf(f),top,'same top')
 end
 do -- the game's row: nothing touched, nothing said
     local win,p,row,cells=foodRow()
@@ -538,7 +555,7 @@ do -- columns off: only the food, the ammo module never asked
     local ammo={build=function() asked=asked+1 end,afterBuild=function() asked=asked+1 end}
     run(win,load(nil,ammo,{columns=false,food='compact'}))
     assert(moves(cells)==FOLDED,'folded alone')
-    for _,w in ipairs(writes) do assert(w.slot:find('^food box ') or w.slot=='cases Food_00','only the food written, not '..w.slot) end
+    for _,w in ipairs(writes) do assert(w.slot:find('^food box ') or w.slot=='section Food_00','only the food written, not '..w.slot) end
     assert(asked==0,'the ammo module is left to itself')
 end
 do -- not the row it was written for: nothing moves, and why is said once
@@ -552,13 +569,15 @@ do -- not the row it was written for: nothing moves, and why is said once
         assert(foodLogs()==0,what..': not said again')
     end
     refused('a grid',"Food slots: left in the game's row, the first food slot is not in a row of boxes.",{kind='/Script/UMG.GridPanel'})
-    refused('three boxes',"Food slots: left in the game's row, the food row has 3 boxes, nothing to fold.",{count=3})
+    refused('two boxes',"Food slots: left in the game's row, the food row has 2 boxes, nothing to fold.",{count=2})
+    refused('stretched',"Food slots: left in the game's row, the Food box is stretched.",{stretch=true})
 end
-do -- six boxes: three and three
-    local win,p,row,cells=foodRow{count=6,width=6*83}
+do -- six boxes: two, three, one
+    local win,p,row,cells=foodRow{count=6,width=6*72+5*11}
     run(win,load(nil,nil,{columns=true,food='compact'}))
-    assert(moves(cells)=='0,0 0,0 0,0 -249.0,83.0 -249.0,83.0 -249.0,83.0','six: '..moves(cells))
+    assert(moves(cells)=='0,0 0,0 -166.0,83.0 -166.0,83.0 -166.0,83.0 -415.0,166.0','six: '..moves(cells))
+    assert(p.Food_00.section.Slot.size.Y==120+166,'two rows added')
 end
 
 print=realprint
-print('PASS: placed in the screen own Setup and Construct calls, the right column a frame later when not measurable; native gap/tops/content bottom on both columns for two anchors; padding copied from Weapon; X, sizes and Head untouched; second pass and late scan silent; class default object, stretched, missing, negative-gap and bad-canvas refusals; right-column refusals keep the left aligned with the shorter log line; with the ammo slot the right column is six boxes down to the bottom of Food, and the game\'s five without it; a section made late by the ammo module is spread at once; the food row folded to three then two by drawing offsets with one row of room, once, the game\'s row untouched, alone without the columns, and left alone in a shape it does not know.')
+print('PASS: placed in the screen own Setup and Construct calls, the right column a frame later when not measurable; native gap/tops/content bottom on both columns for two anchors; padding copied from Weapon; X, sizes and Head untouched; second pass and late scan silent; class default object, stretched, missing, negative-gap and bad-canvas refusals; right-column refusals keep the left aligned with the shorter log line; with the ammo slot the right column is six boxes down to the bottom of Food, and the game\'s five without it; a section made late by the ammo module is spread at once; the food row folded to two then three by drawing offsets, the Food box one row taller and the right column ending with it, once, the game\'s row untouched, alone without the columns, and left alone in a shape it does not know.')
