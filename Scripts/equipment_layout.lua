@@ -9,10 +9,6 @@
 --     spacing). Both columns start one such gap under the bar above them (Edit and the player's name), and the right
 --     column spreads from there down to the last food row (PK, 2026-12-12: "move all the UI slots and title higher and
 --     spread slots on the right more, so munition reach the last row where the food is aligned").
---   * "game", the game's screen. With the ammo slot's sixth box only the right column moves: spread from Head's top down
---     to the bottom of Food, closer than the game's, so that the ammo box does not run past the panel (PK, 2026-12-12:
---     "forcer dans le vanilla le ammo slot plus haut, well, the entire columns less spread"). Without it this file
---     changes nothing (main.lua does not start it when the ammo slot is off).
 -- Each section's title, cases, dimensions and item-slot behaviour stay the game's; only canvas slot places, the left
 -- padding and the food boxes' drawing offsets are written.
 local CLASS = "WBP_InventoryEquipment_C"
@@ -166,8 +162,7 @@ end
 -- the bar above them, the right column spread down to the last food row.
 -- Returns whether a place changed, whether the right column was placed, the prepass time, the gap compact used, the
 -- right column's spacing and the tops' place (nil when kept).
-local function stack(window, slots, ammo, mode)
-    local compact, game = mode == "compact", mode == "game"
+local function stack(window, slots, ammo, compact)
     local canvas = window.Canvas_EquipmentSlots
     if not valid(canvas) or not valid(canvas.Slot) then return false, false end
     local height, frames = canvas.Slot:GetSize().Y, {}
@@ -191,15 +186,14 @@ local function stack(window, slots, ammo, mode)
     end
     local changed, anchor = false, frames[1].anchor
     if roof and roof < frames[1].top then changed = place(frames[1], roof, anchor, height) end
-    for i = 2, game and 1 or #frames do -- the game's: its left column stays
+    for i = 2, #frames do
         local previous, current = frames[i - 1], frames[i]
         local below = compact and previous.top + previous.contentHeight + tight or previous.top + previous.height + gap
         changed = place(current, below, anchor, height) or changed
     end
 
     -- Normal: distribute the right column between Head's top and the last Accessory case's bottom (Modifier is the Sphere
-    -- Module slot); with the ammo section as a sixth box it runs down to the bottom of Food instead (the game's: always
-    -- the sixth box, down to the game's Food). Compact: from the
+    -- Module slot); with the ammo section as a sixth box it runs down to the bottom of Food instead. Compact: from the
     -- left column's top down to the last food row (the folded row drawn under Food), never closer than the left column.
     local right, occupied = {}, 0
     for i, name in ipairs({"Head", "Body", "Shield", "Glider", "Modifier"}) do
@@ -234,34 +228,30 @@ local function stack(window, slots, ammo, mode)
 end
 
 -- Returns true once both columns are placed; false while the right column (or the food row) cannot be measured yet.
--- mode: "normal", "compact" or "game".
+-- mode: "normal" or "compact".
 local function align(window, ammo, mode)
     if not live(window) then return true end
-    local compact, game = mode == "compact", mode == "game"
+    local compact = mode == "compact"
     -- the food slots first: their gap is the one compact puts between a box and the next title
     local folded = compact and arrangeFood(window)
     if folded then log(folded) end
     -- The ammo section, when the server runs Palatable with it, is built first so that it takes part in the layout.
     local extra = ammo and ammo.build(window)
-    if game and not extra then return true end -- the game's five boxes: nothing to do
     local weapon = groupSlot(window, "WBP_ItemSlotButton_Weapon_00")
     local accessory = groupSlot(window, "WBP_ItemSlotButton_Accessory_01")
     local food = groupSlot(window, "WBP_ItemSlotButton_Food_00")
     if not weapon or not accessory or not food then return true end
     local left, changed = weapon.Padding.Left, false
-    for _, slot in ipairs(game and {} or {accessory, food}) do
+    for _, slot in ipairs({accessory, food}) do
         local padding = slot.Padding
         if padding.Left ~= left then
             slot:SetPadding({Left=left, Top=padding.Top, Right=padding.Right, Bottom=padding.Bottom})
             changed = true
         end
     end
-    local stacked, rightReady, prepass, tight, spacing, roof = stack(window, {weapon, accessory, food}, extra, mode)
+    local stacked, rightReady, prepass, tight, spacing, roof = stack(window, {weapon, accessory, food}, extra, compact)
     if changed or stacked then
-        if game then
-            if rightReady then log(string.format("Equipment columns: the game's, the right column down to the bottom of Food "
-                .. "for the ammo slot, %.1f between a box and the next title (prepass %.1f ms).", spacing, prepass * 1000)) end
-        elseif compact then -- only what was placed is said: before the screen is measured only the paddings move
+        if compact then -- only what was placed is said: before the screen is measured only the paddings move
             if rightReady then
                 log(string.format("Equipment columns compact; %.1f between a box and the next title, %.1f on the right down to "
                     .. "the last food row; %s (prepass %.1f ms).", tight, spacing,
@@ -308,9 +298,9 @@ local function installHooks(later, ammo, mode)
     end
 end
 
--- mode: equipmentLayout, "normal" (the default), "compact" or "game" (started then only with the ammo slot).
+-- mode: equipmentLayout, "normal" (the default) or "compact".
 return function(later, ammo, mode)
-    mode = (mode == "compact" or mode == "game") and mode or "normal"
+    mode = mode == "compact" and "compact" or "normal"
     -- The section can be made after the layout's own passes (the record arrives late, or the screen is kept between
     -- openings): align again, so that it takes part in the spread.
     if ammo then ammo.afterBuild(function(window) later(0, function() align(window, ammo, mode) end) end) end
