@@ -1,4 +1,11 @@
-Palished 1.4.0-beta — UI enhancements for Palworld
+Palished 1.5.0-beta — quality of life for Palworld
+
+Gameplay, where the world is hosted (your game in solo or as host, or the server):
+A missed Pal Sphere stays on the ground, one sphere for one sphere, to pick up.
+A dedicated ammo slot under the Sphere Module, one slot MORE than the game gives.
+ONE WAY: that extra slot stays if you turn ammoExtraSlot off or remove Palished.
+
+Interface:
 
 R: selected-item repair. Ctrl+R: normal Repair All confirmation.
 Only active at a repair bench; normal costs and disabled-button rules apply.
@@ -23,7 +30,12 @@ line to false in config.lua; it applies at the next start of Palworld (the
 effigy display changes at once).
 A missing line keeps the feature on. Keep your config.lua when updating.
 
-CLIENT ONLY. Compatible UE4SS for Palworld is required, not bundled.
+Install it in your own game. On a DEDICATED SERVER, also put the same Palished
+folder in the server's Pal/Binaries/Win64/ue4ss/Mods and restart it: there it
+runs only the missed spheres and the ammo slot. In solo or as a co-op host,
+your own game is the server. With Palatable beside it, Palatable keeps the
+ammo slot (and the spheres unless its config.lua turns them off).
+Compatible UE4SS for Palworld is required, not bundled.
 The loader must provide ExecuteInGameThreadWithDelay and
 LoopInGameThreadWithDelay (available in the tested Palworld fork 2281fa31);
 otherwise Palished stops at load with a message in the log. The craft ring and
@@ -37,7 +49,6 @@ Manual loader path: Pal/Binaries/Win64/ue4ss/Mods/Palished
 Workshop loader path: Mods/NativeMods/UE4SS/Mods/Palished
 UE4SS hot reload uses Ctrl+R by default. Set EnableHotReloadSystem = 0 in
 UE4SS-settings.ini, or change HotReloadKey. Restart Palworld after installing.
-No server install needed.
 Upgrading from 1.1.2 or earlier: delete the old PKRepairKeys folder and its
 line in the loader's mods list first.
 
@@ -51,7 +62,8 @@ Other versions, native Windows OS, controller bindings and HUD-mod conflicts
 remain unverified.
 
 Uninstall: close the game; remove only Palished and its loader-list entry.
-No direct inventory, durability, costs, crafting or save edits are performed.
+No direct inventory, durability, costs, crafting or save edits are performed;
+the spheres and the extra slot go through the game's own calls.
 
 We’d love to hear how Palished feels! Share your experience, leave a comment,
 or report bugs so we can investigate and improve it:

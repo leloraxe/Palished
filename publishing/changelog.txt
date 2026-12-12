@@ -1,3 +1,14 @@
+1.5.0-beta — Palished becomes a quality-of-life mod: missed spheres and a dedicated ammo slot
+
+Palished now does a little more than the interface: Palatable's proven gameplay features move in, starting with two.
+A missed Pal Sphere stays on the ground. A thrown sphere that catches nothing is lost in the game; now, where it stops bouncing, one sphere of the same kind lies on the ground to pick up again. One sphere for one sphere: a capture still uses its sphere up, and a sphere thrown into the void is lost as before.
+A dedicated ammo slot. Slot 0 of your inventory takes only ammo, and picked-up ammo goes there while it is free. The equipment screen shows it under the Sphere Module, with the game's own word for ammo. Your inventory gets one slot more, so the ammo slot takes none of yours. That extra slot is one way: it stays if you turn it off or remove Palished (one more ordinary slot, nothing lost). A player with no inventory pouch gets it with his first pouch.
+Both act where the world is hosted. In solo or as a co-op host, your own game is the server: just update. On a dedicated server, install the same Palished folder on the server too; there it runs only these two. Players without Palished still get their spheres back and an ordinary slot that holds ammo.
+Also in this release: every part of the interface now appears in the same frame as the game's own screens, a Mod Settings menu in Settings (left column) with a Palished tab, and holding the repair key on a structure keeps repairing it.
+New settings: missedSpheres and ammoExtraSlot (on), in the Palished tab or in config.lua. Keep your config.lua when you update.
+
+We'd love to hear how these feel in your game! Leave a comment, share your experience, or report a bug so we can investigate and improve Palished together: https://github.com/leloraxe/Palished/issues
+
 1.4.0-beta — your collection, and every setting in the game's menu
 
 Above the money in your inventory, Palished now counts your collection: the effigies of each kind and the notes you picked up, out of all the world holds, with the game's own effigy pictures. Mimog effigies, earned by catching Pals, are counted too: the ones you kept plus the ones spent at the Statue of Power. Choose All (a grid of every kind; the stats move up a little to make room), Compact (Lifmunk and the notes, and one box that changes from kind to kind) or Off.
