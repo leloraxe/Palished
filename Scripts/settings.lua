@@ -8,5 +8,5 @@ local settings = Config.read(function(reason) log("Config: " .. reason) end)
 local off = {}
 for _, name in ipairs(Config.ALL) do if not settings[name] or settings[name] == "off" then off[#off + 1] = name end end
 log("Config: " .. (#off == 0 and "every feature on" or "off: " .. table.concat(off, ", "))
-    .. "; effigies " .. settings.collectionCount)
+    .. "; effigies " .. settings.collectionCount .. (settings.foodLayout ~= "game" and "; food slots " .. settings.foodLayout or ""))
 return settings

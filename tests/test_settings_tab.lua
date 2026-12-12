@@ -340,7 +340,7 @@ do
     assert(named(box,'PalishedPicture5').parent==box and named(box,'PalishedPicture5').Slot.HorizontalAlignment==2,'compass: above its rows, centred')
     assert(named(box,'PalishedPicture5').texture.name=='settings-compass','compass picture')
     assert(not named(box,'PalishedPicture1') and not named(box,'PalishedPicture3') and not named(box,'PalishedPicture6') and not named(box,'PalishedPicture7') and not named(box,'PalishedPicture8'),'no picture where the words are enough')
-    local rows=rowsOf(box);assert(#rows==15,'fifteen rows')
+    local rows=rowsOf(box);assert(#rows==16,'sixteen rows')
     local hw=byLabel(box,'Hardwood stands in');assert(hw and hw.parent==box and hw.WBP_OptionSettings_ListContentSwitch.CurrentIsOn==true,'the hardwood row: ON/OFF, in the Building section')
     for i,r in ipairs(rows) do assert(r.interactable and r.Slot.Padding.Bottom==4 and r.BP_PalTextBlock_Name.text~='default' and r.constructs==1,'row '..i..' like the game\'s, its label kept') end
     assert(rows[1].BP_PalTextBlock_Name.text:find('Repair keys',1,true),'repair keys first')
@@ -386,10 +386,11 @@ do
     dur:SetSwitcher(true);fire(SWITCH,dur.WBP_OptionSettings_ListContentSwitch);assert(w.GameSettings.SomethingChanged==true,'turned back: a change');dur:SetSwitcher(false);fire(SWITCH,dur.WBP_OptionSettings_ListContentSwitch)
     w.GameSettings.SomethingChanged=false;fire(LR,byLabel(box,'Effigies').WBP_OptionSettings_ListContentLR);assert(w.GameSettings.SomethingChanged==false,'hover over the effigy row: nothing')
     -- the player\'s choices, then the game applies; the effigy picture follows its row
-    time:SetSwitcher(false);eff:SetSelecter_String(eff.selections,2)
+    local food=byLabel(box,'Food slots');assert(food and food.WBP_OptionSettings_ListContentLR.Current==0 and table.concat(food.selections,'|')=="Game's|One row|Two columns",'the food row: three words, the game\'s shown')
+    time:SetSwitcher(false);eff:SetSelecter_String(eff.selections,2);food:SetSelecter_String(food.selections,2)
     fire(LR,eff.WBP_OptionSettings_ListContentLR);assert(named(box,'PalishedPicture4').texture.name=='settings-effigies-off','picture: Off')
     fire(APPLY,w.GameSettings)
-    local t=get();assert(t:find('    craftTime = false,',1,true) and t:find('    durabilityBar = false,',1,true) and t:find('    craftRing = true,',1,true) and t:find('collectionCount = "off",',1,true),'written')
+    local t=get();assert(t:find('    craftTime = false,',1,true) and t:find('    durabilityBar = false,',1,true) and t:find('    craftRing = true,',1,true) and t:find('collectionCount = "off",',1,true) and t:find('foodLayout = "columns",',1,true),'written')
     assert(t:find('settingsTab = true,',1,true) and t:find('A missing line, or a missing file, keeps that feature on',1,true),'other lines kept')
     assert(E.shared.collectionCount=='off' and E.turnedOn[1]=='off','the effigy display follows at once')
     assert(logged('Palished section: config.lua saved; off: durabilityBar, craftTime, collectionCount; effigies off')==1,'saved line')
@@ -469,7 +470,7 @@ end
 do
     load();local w=appear()
     local w2=newWindow({address=w.address});E.notify(w2);run(100)
-    assert(ours(w2) and #rowsOf(ours(w2))==15 and #row1(w2).children==1,'a new window at an old address: its page has the panel')
+    assert(ours(w2) and #rowsOf(ours(w2))==16 and #row1(w2).children==1,'a new window at an old address: its page has the panel')
     local rows2=rowsOf(ours(w2));rows2[1].WBP_OptionSettings_ListContentSwitch.CurrentIsOn=false;fire(APPLY,w2.GameSettings)
     assert(logged('config.lua saved')==1 and get():find('    repairKeys = false,',1,true),'Apply reads the rows of the new window')
     -- the game builds its pages again: the scroll list cleared, the five added; the reset hook; the panel is made in the new page
@@ -478,9 +479,9 @@ do
     for _,x in ipairs({w3.GraphicSettings,w3.AudioSettings,w3.GameSettings,w3.OtherSettings,w3.KeySettings}) do w3.WBP_PalCommonScrollList:AddWidget(x);x:SetVisibility(1) end
     fire(RESET,w3);run(100);run(500)
     local new;for _,c in ipairs(w3.scroll.children) do if c.name:find('^ModSettingsPage') then new=c end end
-    assert(new and new~=old and named(new,'ModPanel_Palished_g1') and #rowsOf(new)==15,'a new page with Palished\'s panel in it')
+    assert(new and new~=old and named(new,'ModPanel_Palished_g1') and #rowsOf(new)==16,'a new page with Palished\'s panel in it')
     assert(#row1(w3).children==1 and row1(w3).children[1].visibility==4,'one tab, visible')
-    w3:finish();w3:clickMenu(button(w3));assert(new:IsVisible() and named(new,'ModPanel_Palished_g1'):IsVisible() and #rowsOf(named(new,'ModPanel_Palished_g1'))==15,'shown')
+    w3:finish();w3:clickMenu(button(w3));assert(new:IsVisible() and named(new,'ModPanel_Palished_g1'):IsVisible() and #rowsOf(named(new,'ModPanel_Palished_g1'))==16,'shown')
 end
 
 -- the window's functions never come: each path tried 6 times at most over any number of windows, none once hooked

@@ -65,6 +65,16 @@ do
     assert(s.collectionCount=='all' and logged('collectionCount must be "all", "compact" or "off"; kept "all"')==1,'a wrong word')
 end
 
+-- 3c. the food slots: the game's shape unless a word says otherwise; a shape other than the game's is in the Config line
+do
+    config('return { foodLayout = "row" }');local s=read()
+    assert(s.foodLayout=='row' and logged('Config: every feature on; effigies all; food slots row')==1,'row, said')
+    config('return { foodLayout = "game" }');s=read()
+    assert(s.foodLayout=='game' and logged('Config: every feature on; effigies all')>=1,'the game\'s shape is not said')
+    config('return { foodLayout = "wide" }');s=read()
+    assert(s.foodLayout=='game' and logged('foodLayout must be "game", "row" or "columns"; kept "game"')==1,'a wrong food word')
+end
+
 -- 4. a broken file or a file that is not a table: all on, one line
 do
     config('return {');local s=read();assert(allOn(s) and logged('could not be read')==1,'syntax error')
@@ -78,6 +88,7 @@ local function boot(off)
     local started,keys,notices={},0,0;given={}
     local s={};for _,n in ipairs(NAMES) do s[n]=not off[n] end
     s.collectionCount=off.collectionCount and 'off' or 'all'
+    s.foodLayout=off.food or 'game'
     package.loaded.settings=nil;package.preload.settings=function() return s end
     package.preload.UEHelpers=function() return {} end
     for _,m in ipairs({'durability','equipment_layout','craft_ring','craft_time','supply_markers','boss_markers','bed_count','hold_repair','collection_count','settings_tab','hardwood'}) do
@@ -114,6 +125,11 @@ do
     -- the hardwood help is its own switch too, and it gets the link
     started=boot({hardwoodForWood=true});assert(not started.hardwood and started.ammo_slot,'hardwood off: only it is left out')
     started=boot({equipmentLayout=true});assert(started.ammo_slot and not started.equipment_layout,'layout off: the ammo slot still runs')
+    -- the food slots: the layout's module gets the columns switch and the food shape; it starts for a shape alone
+    boot({});local o=given.equipment_layout[3];assert(o.columns==true and o.food=='game','columns on, the game\'s food shape')
+    started=boot({equipmentLayout=true,food='row'});o=given.equipment_layout and given.equipment_layout[3]
+    assert(started.equipment_layout and o.columns==false and o.food=='row','columns off, food in a row: the module starts for the food')
+    started=boot({equipmentLayout=true,food='sideways'});assert(not started.equipment_layout,'an unknown shape is the game\'s: nothing to start')
     started=boot({compassBosses=true});assert(not started.boss_markers and started.bed_count,'one module off, the rest on')
     started=boot({holdRepair=true});assert(not started.hold_repair and started.bed_count and started.durability,'hold repair is its own switch')
     assert(given.hold_repair==nil,'not given a thing when off')

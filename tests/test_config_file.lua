@@ -17,7 +17,8 @@ do
     put(shipped);local C=module()
     assert(C.path()==dir..'/config.lua','config.lua beside the Scripts folder')
     local v=C.read()
-    for _,n in ipairs(C.NAMES) do assert(v[n]==(n=='collectionCount' and 'all' or true),n..' as shipped') end
+    for _,n in ipairs(C.NAMES) do assert(v[n]==C.default(n),n..' as shipped') end
+    assert(v.collectionCount=='all' and v.foodLayout=='game' and v.craftTime==true,'the defaults: all, the game\'s food shape, on')
 end
 
 -- 2. no file, a broken file, wrong values: defaults; true/false for the effigy display
@@ -29,6 +30,10 @@ do
     local v=C.read();assert(v.bedCount==true and v.craftRing==false and v.collectionCount=='off','wrong word on, false off')
     put('return { collectionCount = "compact" }');assert(C.read().collectionCount=='compact','a display word')
     put('return { collectionCount = "most" }');assert(C.read().collectionCount=='all','a wrong word: all')
+    put('return { foodLayout = "row" }');assert(C.read().foodLayout=='row','a food word')
+    put('return { foodLayout = "columns" }');assert(C.read().foodLayout=='columns','the other food word')
+    put('return { foodLayout = true }');assert(C.read().foodLayout=='game','food takes words only: the game\'s shape')
+    put(nil);assert(C.save({foodLayout='columns'}));assert(C.read().foodLayout=='columns' and get():find('foodLayout = "columns",',1,true),'a food word written and read back')
 end
 
 -- 3. writing into the shipped file: only the values change, comments stay in their column, other lines stay

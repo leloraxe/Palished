@@ -38,6 +38,7 @@ local LABELS = {
     durabilityBar = "Durability bar in the weapon tile",
     unarmedTile = "Fist icon when you choose bare hands",
     equipmentLayout = "Aligned equipment columns",
+    foodLayout = "Food slots",
     ammoSlot = "Ammo slot under the Sphere Module",
     ammoExtraSlot = "Ammo slot is one slot more, not one of yours",
     missedSpheres = "A missed Pal Sphere stays on the ground",
@@ -49,14 +50,15 @@ local LABELS = {
     bedCount = "Bed count leaves out Pals that never sleep",
     collectionCount = "Effigies and notes above the money",
 }
-local CHOICES = {collectionCount = {"All", "Compact", "Off"}}
+-- the words a choice row shows, in the order of config_file.lua's words for it
+local CHOICES = {collectionCount = {"All", "Compact", "Off"}, foodLayout = {"Game's", "One row", "Two columns"}}
 -- picture: a file of Pictures/, or "effigies" for the one that follows the effigy display; beside: the picture on the
 -- right of the rows (PK: the small ones), else above them, centred (the wide compass)
 local SECTIONS = {
     {"Repair bench", {"repairKeys"}},
     {"HUD", {"durabilityBar", "unarmedTile"}, picture = "settings-hud", beside = true},
     {"Workbenches", {"craftRing", "craftTime"}},
-    {"Inventory", {"equipmentLayout", "ammoSlot", "ammoExtraSlot", "collectionCount"}, picture = "effigies", beside = true},
+    {"Inventory", {"equipmentLayout", "foodLayout", "ammoSlot", "ammoExtraSlot", "collectionCount"}, picture = "effigies", beside = true},
     {"Compass and map", {"compassSupplyDrops", "compassBosses"}, picture = "settings-compass"},
     {"Base", {"holdRepair", "bedCount"}}, -- no picture: the label says enough (PK)
     {"Building", {"hardwoodForWood"}}, -- no picture either
@@ -100,7 +102,8 @@ local function value(row)
     return row.row.WBP_OptionSettings_ListContentSwitch.CurrentIsOn == true
 end
 local function choice(row, values)
-    if row.choices then values[row.key] = Config.DISPLAYS[value(row) + 1] or "all" else values[row.key] = value(row) end
+    if row.choices then values[row.key] = Config.CHOICES[row.key][value(row) + 1] or Config.default(row.key)
+    else values[row.key] = value(row) end
 end
 local function fill(p, values)
     p.filling = true
@@ -108,7 +111,7 @@ local function fill(p, values)
         local v = values[row.key]
         if row.choices then
             local index = 0
-            for i, word in ipairs(Config.DISPLAYS) do if word == v then index = i - 1 end end
+            for i, word in ipairs(Config.CHOICES[row.key]) do if word == v then index = i - 1 end end
             row.row:SetSelecter_String(row.choices, index)
         else
             row.row:SetSwitcher(v ~= false)

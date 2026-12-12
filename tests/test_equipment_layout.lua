@@ -116,7 +116,7 @@ end
 
 -- `existing` fills the windows that are already in the game when the mod loads; without it the game is empty at load
 local UNLOADED=false -- the screen's Blueprint functions are not loaded: the loader refuses a hook
-local function load(existing,ammo)
+local function load(existing,ammo,opts)
     writes,logs,jobs,notify,now={},{},{},{},0
     local windows={}
     local env={windows=windows}
@@ -153,7 +153,7 @@ local function load(existing,ammo)
         now=target
     end
     if existing then existing(windows) end
-    dofile(root..'Scripts/equipment_layout.lua')(later,ammo)
+    dofile(root..'Scripts/equipment_layout.lua')(later,ammo,opts)
     -- NotifyOnNewObject receives the class path
     env.announce=function(win) local fn
         for p,f in pairs(notify) do assert(p:find('WBP_InventoryEquipment_C',1,true));fn=f end
@@ -487,5 +487,56 @@ do
     assert(ok.registers==tries,'once hooked, no try')
 end
 
+-- 11. the food slots: five buttons at the game's places in its grid (two, then three). "row" puts them in one row,
+--     "columns" in rows of two (2, 2, 1), once (a second pass moves nothing); "game" never touches them. Without the
+--     columns only the food moves: no padding, no section, and the ammo module is not asked.
+local GAME={{0,0},{0,1},{1,0},{1,1},{1,2}}
+local function foods(win,kind)
+    local s={}
+    for i=1,5 do
+        local g=setmetatable({name='food '..(i-1),kind=kind or '/Script/UMG.GridSlot',alive=true,Row=GAME[i][1],Column=GAME[i][2]},SlotMT)
+        function g.SetRow(x,r) assert(math.type(r)=='integer');record(x,'SetRow',{r});x.Row=r end
+        function g.SetColumn(x,c) assert(math.type(c)=='integer');record(x,'SetColumn',{c});x.Column=c end
+        win['WBP_ItemSlotButton_Food_0'..(i-1)].Slot=g;s[i]=g
+    end
+    return s
+end
+local function addFood(win) for i=1,4 do win['WBP_ItemSlotButton_Food_0'..i]=stubobj('food button '..i,{window=win}) end end
+local function places(s) local t={} for i,g in ipairs(s) do t[i]=g.Row..','..g.Column end return table.concat(t,' ') end
+local function foodLogs() local n=0 for _,l in ipairs(logTexts()) do if l:find('^Food slots: ') then n=n+1 end end return n end
+for layout,want in pairs({row='0,0 0,1 0,2 0,3 0,4',columns='0,0 0,1 1,0 1,1 2,0',game='0,0 0,1 1,0 1,1 1,2'}) do
+    local win,p=build{};addFood(win);local s=foods(win)
+    -- the food button's parent stays the Food box's grid: its section is found as before
+    local env=load(nil,nil,{columns=true,food=layout})
+    run(win,env)
+    assert(places(s)==want,layout..': '..places(s))
+    assert(foodLogs()==(layout=='game' and 0 or 1),layout..': one Food slots line when moved')
+    if layout~='game' then
+        local t=logTexts();assert(t[1]=='Food slots: '..layout.." (the game's places were 0,0 0,1 1,0 1,1 1,2).",'the line: '..t[1])
+    end
+    assert(wroteTo('cases Food_00') or p.Food_00.cases.Padding.Left==24,'the columns still aligned')
+    writes,logs={},{}
+    env.announce(win);env.advance(700)
+    assert(foodLogs()==0 and not wroteTo('food 0') and not wroteTo('food 4'),layout..': a second pass moves nothing')
+end
+do -- columns off: only the food, the ammo module never asked
+    local win,p=build{};addFood(win);local s=foods(win)
+    local asked=0
+    local ammo={build=function() asked=asked+1 end,afterBuild=function() asked=asked+1 end}
+    local env=load(nil,ammo,{columns=false,food='row'})
+    run(win,env)
+    assert(places(s)=='0,0 0,1 0,2 0,3 0,4','food in a row')
+    for _,w in ipairs(writes) do assert(w.slot:find('^food '),'only the food slots written, not '..w.slot) end
+    assert(asked==0,'the ammo module is left to itself')
+end
+do -- not the grid it was written for (a slot of another kind, or one missing): nothing moves, nothing said
+    local win=build{};addFood(win);local s=foods(win,'/Script/UMG.UniformGridSlot')
+    run(win,load(nil,nil,{columns=true,food='row'}))
+    assert(places(s)=='0,0 0,1 1,0 1,1 1,2' and foodLogs()==0,'another slot kind: left alone')
+    win=build{};addFood(win);s=foods(win);win.WBP_ItemSlotButton_Food_04=nil
+    run(win,load(nil,nil,{columns=true,food='columns'}))
+    assert(places(s)=='0,0 0,1 1,0 1,1 1,2' and foodLogs()==0,'a slot missing: left alone')
+end
+
 print=realprint
-print('PASS: placed in the screen own Setup and Construct calls, the right column a frame later when not measurable; native gap/tops/content bottom on both columns for two anchors; padding copied from Weapon; X, sizes and Head untouched; second pass and late scan silent; class default object, stretched, missing, negative-gap and bad-canvas refusals; right-column refusals keep the left aligned with the shorter log line; with the ammo slot the right column is six boxes down to the bottom of Food, and the game\'s five without it; a section made late by the ammo module is spread at once.')
+print('PASS: placed in the screen own Setup and Construct calls, the right column a frame later when not measurable; native gap/tops/content bottom on both columns for two anchors; padding copied from Weapon; X, sizes and Head untouched; second pass and late scan silent; class default object, stretched, missing, negative-gap and bad-canvas refusals; right-column refusals keep the left aligned with the shorter log line; with the ammo slot the right column is six boxes down to the bottom of Food, and the game\'s five without it; a section made late by the ammo module is spread at once; the food slots in one row or rows of two, once, the game\'s shape untouched, alone without the columns, and left alone in a grid it does not know.')

@@ -1,22 +1,24 @@
 -- config.lua as a file: where it is, what it holds, and writing new values into it. The one reader of config.lua:
 -- settings.lua reads the switches at load through it, the Palished tab of the Mod Settings menu reads and writes them.
--- Reading gives each feature's value: true or false, and for collectionCount "all", "compact" or "off" (true means
--- "all", false "off"); a missing file, line or a wrong value gives the feature's default (on, "all"), and is said
--- through `say` when one is given.
+-- Reading gives each feature's value: true or false, or for a choice one of its words (M.CHOICES): collectionCount "all",
+-- "compact" or "off" (true means "all", false "off"), foodLayout "game", "row" or "columns"; a missing file, line or a
+-- wrong value gives the feature's default (on, or the choice's first word), and is said through `say` when one is given.
 -- Writing changes only the values of the lines it knows, keeping every comment where it was; a line missing from the
 -- file is added before the closing brace; a missing file is written whole. The new text goes to config.lua.new first,
 -- then takes config.lua's place.
 local Palished = require("palished")
 local M = {}
 -- the rows of the Palished tab of the Mod Settings menu
-M.NAMES = {"repairKeys", "holdRepair", "durabilityBar", "unarmedTile", "equipmentLayout", "ammoSlot", "ammoExtraSlot", "missedSpheres",
+M.NAMES = {"repairKeys", "holdRepair", "durabilityBar", "unarmedTile", "equipmentLayout", "foodLayout", "ammoSlot", "ammoExtraSlot", "missedSpheres",
     "hardwoodForWood",
     "craftRing", "craftTime", "compassSupplyDrops", "compassBosses", "bedCount", "collectionCount"}
 -- every switch of config.lua: the menu's, and settingsTab, which the menu does not show (it would turn itself off)
 M.ALL = {table.unpack(M.NAMES)}
 M.ALL[#M.ALL + 1] = "settingsTab"
-M.DISPLAYS = {"all", "compact", "off"}
-local DISPLAY = {all = true, compact = true, off = true}
+-- the settings that take a word, first word the default: the effigy display, and where the five food slots go (the game's
+-- own shape, one row, or two columns like Weapon and Accessory)
+M.CHOICES = {collectionCount = {"all", "compact", "off"}, foodLayout = {"game", "row", "columns"}}
+M.DISPLAYS = M.CHOICES.collectionCount
 
 -- The mod's folder, from this script's own path (.../Palished/Scripts/config_file.lua).
 function M.path()
@@ -24,7 +26,8 @@ function M.path()
     return file
 end
 
-function M.default(name) return name == "collectionCount" and "all" or true end
+function M.default(name) return M.CHOICES[name] and M.CHOICES[name][1] or true end
+local function among(words, v) for _, w in ipairs(words) do if w == v then return true end end end
 
 -- say: a function given each reason a value was not taken; nothing is said without it.
 function M.read(say)
@@ -46,10 +49,14 @@ function M.read(say)
     for name, v in pairs(found) do
         if values[name] == nil then
             say("unknown setting " .. tostring(name) .. " ignored")
-        elseif name == "collectionCount" then
-            if v == true or v == false then values[name] = v and "all" or "off"
-            elseif DISPLAY[v] then values[name] = v
-            else say("collectionCount must be \"all\", \"compact\" or \"off\"; kept \"all\"") end
+        elseif M.CHOICES[name] then
+            local words = M.CHOICES[name]
+            if name == "collectionCount" and (v == true or v == false) then values[name] = v and "all" or "off"
+            elseif among(words, v) then values[name] = v
+            else
+                local said = '"' .. table.concat(words, '", "', 1, #words - 1) .. '" or "' .. words[#words] .. '"'
+                say(name .. " must be " .. said .. '; kept "' .. words[1] .. '"')
+            end
         elseif v == false then
             values[name] = false
         elseif v ~= true then

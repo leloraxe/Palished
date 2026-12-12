@@ -93,9 +93,42 @@ local function stack(window, slots, ammo)
     return changed, true, prepass
 end
 
+-- The five food slots sit in the game's grid at places it gives them (two, then three: PK's player screenshot of
+-- 2026-12-11). foodLayout moves them in that grid: "row", the five in one row; "columns", rows of two like Weapon and
+-- Accessory (2, 2, 1). "game" leaves them. The slots keep their buttons and what they do; only their row and column change.
+local FOOD = {row = {{0, 0}, {0, 1}, {0, 2}, {0, 3}, {0, 4}}, columns = {{0, 0}, {0, 1}, {1, 0}, {1, 1}, {2, 0}}}
+local GRID = "/Script/UMG.GridSlot"
+-- Returns the game's places ("r,c r,c ...") when it moved a slot, else nil.
+local function arrangeFood(window, layout)
+    local places = FOOD[layout]
+    if not places then return end
+    local slots, before = {}, {}
+    for i = 1, #places do
+        local button = window["WBP_ItemSlotButton_Food_0" .. (i - 1)]
+        local slot = valid(button) and button.Slot
+        if not valid(slot) or not slot:IsA(GRID) then return end -- not the grid this was written for: leave it
+        slots[i], before[i] = slot, slot.Row .. "," .. slot.Column
+    end
+    local moved = false
+    for i, slot in ipairs(slots) do
+        local row, column = places[i][1], places[i][2]
+        if slot.Row ~= row or slot.Column ~= column then
+            slot:SetRow(row)
+            slot:SetColumn(column)
+            moved = true
+        end
+    end
+    return moved and table.concat(before, " ") or nil
+end
+
 -- Returns true once both columns are placed; false while the right column cannot be measured yet.
-local function align(window, ammo)
+-- opts.columns: the aligned columns (equipmentLayout); opts.food: foodLayout.
+local function align(window, ammo, opts)
     if not live(window) then return true end
+    -- the food slots first, so that the Food box is measured with its new shape
+    local game = arrangeFood(window, opts.food)
+    if game then log("Food slots: " .. opts.food .. " (the game's places were " .. game .. ").") end
+    if not opts.columns then return true end
     -- The ammo section, when the server runs Palatable with it, is built first so that it takes part in the layout.
     local extra = ammo and ammo.build(window)
     local weapon = groupSlot(window, "WBP_ItemSlotButton_Weapon_00")
@@ -128,20 +161,20 @@ end
 -- widgets are built cannot measure the right column, which then waits one frame. The passes 100 and 600 ms after the
 -- creation notice stay, to settle anything the game changed after them.
 local hooked = {}
-local function opened(later, ammo)
+local function opened(later, ammo, opts)
     return function(context)
         local window = context:get()
-        local ok, ready = pcall(align, window, ammo)
+        local ok, ready = pcall(align, window, ammo, opts)
         if not ok then log("ERROR equipment layout: " .. tostring(ready)) end
-        if ok and not ready then later(0, function() align(window, ammo) end) end
+        if ok and not ready then later(0, function() align(window, ammo, opts) end) end
     end
 end
 local tries, callback = {}, nil
-local function installHooks(later, ammo)
+local function installHooks(later, ammo, opts)
     -- RegisterHook looks the function up itself (a Blueprint function exists only after its package has loaded) and
     -- throws when it is missing, so one lookup of the /Game path (about 17 ms, JEU.md), not two. A try that fails
     -- leaves the loader a reference to the callback: made once, and a path is tried a few times only.
-    callback = callback or opened(later, ammo)
+    callback = callback or opened(later, ammo, opts)
     for _, name in ipairs({"Construct", "Setup"}) do
         local path = PATH .. ":" .. name
         if not hooked[path] and (tries[path] or 0) < 6 then
@@ -151,20 +184,24 @@ local function installHooks(later, ammo)
     end
 end
 
-return function(later, ammo)
+-- opts: {columns = equipmentLayout, food = foodLayout}; without it, the columns and the game's food shape. Without the
+-- columns the ammo section is left to ammo_slot.lua, as before: only the food slots move.
+return function(later, ammo, opts)
+    opts = opts or {columns = true, food = "game"}
+    if not opts.columns then ammo = nil end
     -- The section can be made after the layout's own passes (the record arrives late, or the screen is kept between
     -- openings): align again, so that it takes part in the spread.
-    if ammo then ammo.afterBuild(function(window) later(0, function() align(window, ammo) end) end) end
+    if ammo then ammo.afterBuild(function(window) later(0, function() align(window, ammo, opts) end) end) end
     NotifyOnNewObject(PATH, function(window)
         -- The class exists once its first screen does: the hooks go in now, before that screen's first call.
-        pcall(installHooks, later, ammo)
+        pcall(installHooks, later, ammo, opts)
         -- Object notification can precede construction of the widget tree.
-        later(100, function() installHooks(later, ammo); align(window, ammo) end)
-        later(600, function() align(window, ammo) end)
+        later(100, function() installHooks(later, ammo, opts); align(window, ammo, opts) end)
+        later(600, function() align(window, ammo, opts) end)
     end)
     -- A mod loaded in the middle of a game finds the screen that already exists (one second after load: see main.lua).
     later(1000, function()
-        installHooks(later, ammo)
-        for _, window in ipairs(FindAllOf(CLASS) or {}) do align(window, ammo) end
+        installHooks(later, ammo, opts)
+        for _, window in ipairs(FindAllOf(CLASS) or {}) do align(window, ammo, opts) end
     end)
 end
