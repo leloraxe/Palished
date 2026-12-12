@@ -130,6 +130,8 @@ local function build(owner)
     -- can build its pages again, clearing the scroll list. The record counts only while its panel is the one the page holds.
     local address = owner:GetAddress()
     local old = pages[address]
+    -- where the time goes, for the first opening of Settings (PK, 2026-12-12: "it takes time before I reach option")
+    local t0, spent = os.clock(), {pictures = 0, rows = 0}
     local box, created = ModsTab.section(owner, NAME, Palished.VERSION, NOTE)
     if not box then return false end -- the window's Game Settings page has not run its Construct yet
     if not created then
@@ -144,6 +146,7 @@ local function build(owner)
     local p = {owner = owner, box = box, rows = {}, byKey = {}}
     local sample = child(common, "WBP_OptionSettings_Common_HideCraftExpLog")
     local rowClass = LoadAsset(ROW)
+    local t1 = os.clock()
     for si, section in ipairs(SECTIONS) do
         ModsTab.title(owner, box, "PalishedSection" .. si, section[1])
         local holder = box -- where the section's rows go
@@ -168,10 +171,13 @@ local function build(owner)
             if section.picture == "effigies" then
                 p.effigies = {image = image, textures = {}}
             else
+                local tp = os.clock()
                 local tex = import(owner, section.picture)
                 if tex then image:SetBrushFromTexture(tex, true) else image:SetVisibility(Visibility.Collapsed) end
+                spent.pictures = spent.pictures + os.clock() - tp
             end
         end
+        local tr = os.clock()
         for _, key in ipairs(section[2]) do
             local row = widgets:Create(owner, rowClass, pc)
             assert(valid(row), "Could not make a Palished row")
@@ -183,8 +189,11 @@ local function build(owner)
             p.rows[#p.rows + 1] = r
             p.byKey[key] = r
         end
+        spent.rows = spent.rows + os.clock() - tr
     end
+    local t2 = os.clock()
     fill(p, Config.read())
+    local t3 = os.clock()
     -- the mod's tab appears
     assert(ModsTab.ready(owner, box), "could not add the Palished tab to the Mod Settings page")
     pages[owner:GetAddress()] = p
@@ -192,7 +201,10 @@ local function build(owner)
     later(300, function() guard(function()
         if valid(owner) and not owner.GameSettings.SomethingChanged and pages[owner:GetAddress()] == p then fill(p, Config.read()) end
     end) end)
-    log("Palished section: ready in the Mod Settings menu, " .. #p.rows .. " rows")
+    local function ms(s) return string.format("%.0f", s * 1000) end
+    log("Palished section: ready in the Mod Settings menu, " .. #p.rows .. " rows, in " .. ms(os.clock() - t0) .. " ms (panel "
+        .. ms(t1 - t0) .. ", titles and boxes " .. ms(t2 - t1 - spent.pictures - spent.rows) .. ", pictures " .. ms(spent.pictures)
+        .. ", rows " .. ms(spent.rows) .. ", values and effigy picture " .. ms(t3 - t2) .. ", tab " .. ms(os.clock() - t3) .. ")")
     return true
 end
 
