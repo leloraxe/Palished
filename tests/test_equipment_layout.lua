@@ -530,7 +530,8 @@ local function foods(win,kind,o)
 end
 local function addFood() end -- the four other buttons are not the screen's by name: only the grid holds them
 local function places(s) local t={} for i,g in ipairs(s) do t[i]=g.Row..','..g.Column end return table.concat(t,' ') end
-local function foodLogs() local n=0 for _,l in ipairs(logTexts()) do if l:find('^Food slots: ') then n=n+1 end end return n end
+local function foodLogs() local n=0 for _,l in ipairs(logTexts()) do if l:find('^Food slots: ') and not l:find('^Food slots: grid ') then n=n+1 end end return n end
+local function gridLogs() local n=0 for _,l in ipairs(logTexts()) do if l:find('^Food slots: grid .*, places 0,0 0,1 1,0 1,1 1,2, asked ') then n=n+1 end end return n end
 for layout,want in pairs({row='0,0 0,1 0,2 0,3 0,4',columns='0,0 0,1 1,0 1,1 2,0',game='0,0 0,1 1,0 1,1 1,2'}) do
     local win,p=build{};addFood(win);local s=foods(win)
     -- the food button's parent stays the Food box's grid: its section is found as before
@@ -538,8 +539,9 @@ for layout,want in pairs({row='0,0 0,1 0,2 0,3 0,4',columns='0,0 0,1 1,0 1,1 2,0
     run(win,env)
     assert(places(s)==want,layout..': '..places(s))
     assert(foodLogs()==(layout=='game' and 0 or 1),layout..': one Food slots line when moved')
+    assert(gridLogs()==(layout=='game' and 0 or 1),layout..': what was found, said once')
     if layout~='game' then
-        local t=logTexts();assert(t[1]=='Food slots: '..layout.." (the game's places were 0,0 0,1 1,0 1,1 1,2).",'the line: '..t[1])
+        local t=logTexts();assert(t[2]=='Food slots: '..layout.." (the game's places were 0,0 0,1 1,0 1,1 1,2).",'the line: '..t[2])
     end
     assert(wroteTo('cases Food_00') or p.Food_00.cases.Padding.Left==24,'the columns still aligned')
     writes,logs={},{}

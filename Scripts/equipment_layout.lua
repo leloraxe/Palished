@@ -137,7 +137,8 @@ local function foodSlots(window, count)
         end
     end
     for i = 1, count do if not slots[i] then return nil, "food slot " .. (i - 1) .. " is not in the grid" end end
-    return slots
+    local ok, name = pcall(function() return grid:GetFName():ToString() end)
+    return slots, (ok and name or "?") .. " (" .. table.concat(chain, " < ") .. ", " .. grid:GetChildrenCount() .. " children)"
 end
 -- Returns the game's places ("r,c r,c ...") when it moved a slot, else nil. A grid it does not know is left as it is
 -- and said once.
@@ -148,6 +149,8 @@ local function arrangeFood(window, layout)
     if not slots then once("Food slots: left in the game's shape, " .. why .. "."); return end
     local before = {}
     for i, slot in ipairs(slots) do before[i] = slot.Row .. "," .. slot.Column end
+    -- what was found, once (PK's game, 2026-12-12: nothing moved and nothing said)
+    once("Food slots: grid " .. why .. ", places " .. table.concat(before, " ") .. ", asked " .. layout .. ".")
     local moved = false
     for i, slot in ipairs(slots) do
         local row, column = places[i][1], places[i][2]
