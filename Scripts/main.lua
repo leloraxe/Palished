@@ -2,7 +2,6 @@
 -- inventory, durability, costs or saves; the server part (server.lua) acts where the world is hosted, through the game's own calls.
 assert(type(ExecuteInGameThreadWithDelay) == "function" and type(LoopInGameThreadWithDelay) == "function",
     "Palished needs a UE4SS loader with ExecuteInGameThreadWithDelay and LoopInGameThreadWithDelay")
-local UEHelpers = require("UEHelpers")
 local settings = require("settings")
 local Palished = require("palished")
 local valid, live, log, Visibility = Palished.valid, Palished.live, Palished.log, Palished.Visibility
@@ -21,6 +20,8 @@ if dedicated then
     log("Dedicated server: only the server part runs here")
     return
 end
+-- Only the player's part needs the loader's shared helpers: a server's loader often has no shared folder.
+local UEHelpers = require("UEHelpers")
 local CLASS = "WBP_RepairEquipment_C"
 local PATH = "/Game/Pal/Blueprint/UI/Repair/WBP_RepairEquipment.WBP_RepairEquipment_C"
 local SINGLE = "BndEvt__WBP_RepairEquipment_WBP_IngameMenu_Repair_K2Node_ComponentBoundEvent_2_OnClickedRepairButton__DelegateSignature"

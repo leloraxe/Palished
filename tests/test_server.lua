@@ -109,5 +109,29 @@ do
     check(logged("missed spheres could not start: .*boom") == 1 and logged("Server part loaded: missed spheres FAILED, ammo slot on %(each") == 1, "failure said")
 end
 
+-- 5. main.lua on a dedicated server: the server part only, and no UEHelpers (a server's loader often has no shared folder)
+do
+    for _, name in ipairs({ "server", "server_spheres", "server_ammo", "server_link", "server_ammo_extra", "settings" }) do package.loaded[name] = nil end
+    package.preload["UEHelpers"] = function() error("UEHelpers asked for on a dedicated server") end
+    local realOpen = io.open
+    io.open = function(path, mode)
+        if path:find("PalServer%-Win64%-Shipping%-Cmd%.exe$") then return { close = function() end } end
+        return realOpen(path, mode)
+    end
+    local keys = 0
+    RegisterKeyBind = function() keys = keys + 1 end
+    NotifyOnNewObject = function() error("a screen watched on a dedicated server") end
+    RegisterHook = function() error("a hook on a dedicated server") end
+    FindAllOf = function() return {} end
+    logs, jobs = {}, {}
+    local abs = root:sub(1, 1) == "/" and root or (os.getenv("PWD") .. "/" .. root:gsub("^%./", ""))
+    local ok, err = pcall(dofile, abs .. "Scripts/main.lua")
+    io.open = realOpen
+    check(ok, "main.lua loads: " .. tostring(err))
+    check(logged("Dedicated server: only the server part runs here") == 1 and keys == 0, "only the server part")
+    run()
+    check(logged("Server part loaded: missed spheres on, ammo slot on, link on") == 1, "its three modules start")
+end
+
 print = io.write
 io.write(checks .. " checks passed\n")
