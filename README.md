@@ -1,5 +1,7 @@
 # Palished
 
+![Palished: What Palworld should have had. The star slides into the mark over a Palished inventory, above eight of its features.](assets/showcase/banner/palished-banner.webp)
+
 Quality-of-life details for a smoother day in Palworld: interface improvements, and since 1.5.0 a few gameplay changes.
 
 **Gameplay** (where the world is hosted: your own game in solo or as a co-op host, or the dedicated server):
