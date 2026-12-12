@@ -12,7 +12,8 @@ local function put(text) local f=assert(io.open(dir..'/config.lua','w'));f:write
 local function get() local f=io.open(dir..'/config.lua');local t=f:read('a');f:close();return t end
 local SHIPPED=assert(io.open(root..'config.lua')):read('a')
 assert(os.execute('mkdir -p "'..dir..'/Pictures"'))
-for _,name in ipairs({'settings-hud','settings-compass','settings-effigies-all','settings-effigies-compact','settings-effigies-off'}) do
+for _,name in ipairs({'settings-hud','settings-compass','settings-effigies-all','settings-effigies-compact','settings-effigies-off',
+        'settings-layout-normal','settings-layout-compact','settings-layout-game'}) do
     local f=assert(io.open(dir..'/Pictures/'..name..'.png','w'));f:write('png');f:close()
 end
 -- HARNESS BEGIN: the fake game, as the game's Blueprints do it (WBP_OptionSettings, _Tab, _TabButton, _MenuButton, read in the
@@ -330,26 +331,28 @@ do
     local tips=box.children[2];assert(tips.name=='ModPanel_Palished_Tips' and tips.Slot.Padding.Left==30 and #tips.children==3,'the tips box')
     assert(tips.children[1].brush.id=='Image_52' and tips.children[3].brush.id=='Image_105' and tips.children[3].Slot.HorizontalAlignment==1,'its background and icon')
     local note=tips.children[2];assert(note.text=='Palished 1.5.0-beta: changes apply the next time Palworld starts; the effigy display changes at once.' and note.font==14 and note.color.yellow and note.Slot.Padding.Left==40,'its text')
-    assert(titles(box)=='Repair bench,HUD,Workbenches,Inventory,Compass and map,Base,Building,Pal Spheres','sections in order')
+    assert(titles(box)=='Repair bench,HUD,Workbenches,Equipment,Inventory,Compass and map,Base,Building,Pal Spheres','sections in order')
     local hud=named(box,'PalishedSection2');assert(hud.font==18 and hud.Slot.Padding.Top==6,'titles in the Common titles\' style')
     local pic=named(box,'PalishedPicture2');assert(pic.texture.name=='settings-hud','HUD picture')
     local side=named(box,'PalishedSide2');assert(pic.parent==side and side.children[1].name=='PalishedRows2' and side.children[2]==pic,'HUD: rows on the left, picture on the right')
     assert(side.children[1].Slot.Size.SizeRule==1 and pic.Slot.VerticalAlignment==1 and pic.Slot.Padding.Left==16,'rows fill, picture at the top')
     assert(byLabel(box,'Durability').parent==side.children[1] and byLabel(box,'Fist').parent==side.children[1],'HUD rows beside the picture')
-    assert(named(box,'PalishedPicture4').parent==named(box,'PalishedSide4') and byLabel(box,'Effigies').parent.name=='PalishedRows4','Inventory: picture on the right')
-    assert(named(box,'PalishedPicture5').parent==box and named(box,'PalishedPicture5').Slot.HorizontalAlignment==2,'compass: above its rows, centred')
-    assert(named(box,'PalishedPicture5').texture.name=='settings-compass','compass picture')
-    assert(not named(box,'PalishedPicture1') and not named(box,'PalishedPicture3') and not named(box,'PalishedPicture6') and not named(box,'PalishedPicture7') and not named(box,'PalishedPicture8'),'no picture where the words are enough')
+    assert(named(box,'PalishedPicture4').parent==named(box,'PalishedSide4') and byLabel(box,'Equipment layout').parent.name=='PalishedRows4','Equipment: picture on the right')
+    assert(named(box,'PalishedPicture4').texture.name=='settings-layout-normal' and named(box,'PalishedPicture4').visibility==4,'its picture: Normal')
+    assert(named(box,'PalishedPicture5').parent==named(box,'PalishedSide5') and byLabel(box,'Effigies').parent.name=='PalishedRows5','Inventory: picture on the right')
+    assert(named(box,'PalishedPicture6').parent==box and named(box,'PalishedPicture6').Slot.HorizontalAlignment==2,'compass: above its rows, centred')
+    assert(named(box,'PalishedPicture6').texture.name=='settings-compass','compass picture')
+    assert(not named(box,'PalishedPicture1') and not named(box,'PalishedPicture3') and not named(box,'PalishedPicture7') and not named(box,'PalishedPicture8') and not named(box,'PalishedPicture9'),'no picture where the words are enough')
     local rows=rowsOf(box);assert(#rows==15,'fifteen rows')
     local hw=byLabel(box,'Hardwood stands in');assert(hw and hw.parent==box and hw.WBP_OptionSettings_ListContentSwitch.CurrentIsOn==true,'the hardwood row: ON/OFF, in the Building section')
     for i,r in ipairs(rows) do assert(r.interactable and r.Slot.Padding.Bottom==4 and r.BP_PalTextBlock_Name.text~='default' and r.constructs==1,'row '..i..' like the game\'s, its label kept') end
     assert(rows[1].BP_PalTextBlock_Name.text:find('Repair keys',1,true),'repair keys first')
     local holdRow=byLabel(box,'Hold the repair key');assert(holdRow and holdRow.WBP_OptionSettings_ListContentSwitch.CurrentIsOn==true,'the hold repair row: ON/OFF')
-    local ammoRow=byLabel(box,'Ammo slot');assert(ammoRow and ammoRow.parent.name=='PalishedRows4' and ammoRow.WBP_OptionSettings_ListContentSwitch.CurrentIsOn==true,'the ammo slot row: ON/OFF, in the Inventory section')
+    local ammoRow=byLabel(box,'Ammo slot');assert(ammoRow and ammoRow.parent.name=='PalishedRows4' and ammoRow.WBP_OptionSettings_ListContentSwitch.CurrentIsOn==true,'the ammo slot row: ON/OFF, in the Equipment section')
     local ring,time,eff=byLabel(box,'Smooth craft ring'),byLabel(box,'Time left'),byLabel(box,'Effigies')
     assert(ring.WBP_OptionSettings_ListContentSwitch.CurrentIsOn==false and time.WBP_OptionSettings_ListContentSwitch.CurrentIsOn==true,'switches from config.lua')
     assert(eff.selections[2]=='Compact' and eff.WBP_OptionSettings_ListContentLR.Current==1,'the effigy display: Compact')
-    local ep=named(box,'PalishedPicture4');assert(ep.texture.name=='settings-effigies-compact' and ep.visibility==4,'its picture: Compact')
+    local ep=named(box,'PalishedPicture5');assert(ep.texture.name=='settings-effigies-compact' and ep.visibility==4,'its picture: Compact')
     assert(#row1(w).children==1 and row1(w).children[1].label=='Palished' and row1(w).children[1].Index==0,'our tab, named for the mod')
     -- the hooks: the shared menu's and ours, each registered once; no Restore to Default
     assert(logged('hook tries in')==1,'the cost of the hook tries is logged, once')
@@ -385,11 +388,12 @@ do
     fire(SWITCH,dur.WBP_OptionSettings_ListContentSwitch);assert(w.GameSettings.SomethingChanged==false,'hover: nothing changed, nothing to apply')
     dur:SetSwitcher(true);fire(SWITCH,dur.WBP_OptionSettings_ListContentSwitch);assert(w.GameSettings.SomethingChanged==true,'turned back: a change');dur:SetSwitcher(false);fire(SWITCH,dur.WBP_OptionSettings_ListContentSwitch)
     w.GameSettings.SomethingChanged=false;fire(LR,byLabel(box,'Effigies').WBP_OptionSettings_ListContentLR);assert(w.GameSettings.SomethingChanged==false,'hover over the effigy row: nothing')
-    -- the player\'s choices, then the game applies; the effigy picture follows its row
+    -- the player\'s choices, then the game applies; each picture follows its own row
     local layout=byLabel(box,'Equipment layout');assert(layout and layout.parent.name=='PalishedRows4' and layout.WBP_OptionSettings_ListContentLR.Current==0 and table.concat(layout.selections,'|')=="Normal|Compact|Game's",'the layout row: three words, Normal shown')
     assert(not byLabel(box,'Food slots') and not byLabel(box,'Aligned'),'one row for the equipment screen')
     time:SetSwitcher(false);eff:SetSelecter_String(eff.selections,2);layout:SetSelecter_String(layout.selections,1)
-    fire(LR,eff.WBP_OptionSettings_ListContentLR);assert(named(box,'PalishedPicture4').texture.name=='settings-effigies-off','picture: Off')
+    fire(LR,eff.WBP_OptionSettings_ListContentLR);assert(named(box,'PalishedPicture5').texture.name=='settings-effigies-off','picture: Off')
+    fire(LR,layout.WBP_OptionSettings_ListContentLR);assert(named(box,'PalishedPicture4').texture.name=='settings-layout-compact' and named(box,'PalishedPicture5').texture.name=='settings-effigies-off','layout picture: Compact, the effigy one kept')
     fire(APPLY,w.GameSettings)
     local t=get();assert(t:find('    craftTime = false,',1,true) and t:find('    durabilityBar = false,',1,true) and t:find('    craftRing = true,',1,true) and t:find('collectionCount = "off",',1,true) and t:find('equipmentLayout = "compact",',1,true),'written')
     assert(t:find('settingsTab = true,',1,true) and t:find('A missing line, or a missing file, keeps that feature on',1,true),'other lines kept')
@@ -400,9 +404,16 @@ do
     rep:SetSwitcher(false);fire(APPLY,w.KeySettings);assert(logged('config.lua saved')==1 and get():find('    repairKeys = true,',1,true),'not the Game Settings page: nothing written')
     fire(APPLY,w.GameSettings);assert(logged('config.lua saved')==2 and get():find('    repairKeys = false,',1,true),'the Game Settings page: written')
     -- the engine let the effigy textures go: the next choice imports its picture again
-    local imported=#E.imports;local ep=named(box,'PalishedPicture4');ep.texture.alive=false
+    local imported=#E.imports;local ep=named(box,'PalishedPicture5');ep.texture.alive=false
     eff:SetSelecter_String(eff.selections,0);fire(LR,eff.WBP_OptionSettings_ListContentLR)
     assert(ep.texture.name=='settings-effigies-all' and ep.texture.alive and #E.imports>=imported,'live texture')
+    -- a choice whose picture is missing collapses the picture, said once; back to one that has it, shown again
+    os.remove(dir..'/Pictures/settings-layout-game.png')
+    layout:SetSelecter_String(layout.selections,2);fire(LR,layout.WBP_OptionSettings_ListContentLR)
+    assert(named(box,'PalishedPicture4').visibility==1 and logged('picture not found: '..dir..'/Pictures/settings-layout-game.png')==1,'missing: collapsed, said')
+    layout:SetSelecter_String(layout.selections,0);fire(LR,layout.WBP_OptionSettings_ListContentLR)
+    assert(named(box,'PalishedPicture4').texture.name=='settings-layout-normal' and named(box,'PalishedPicture4').visibility==4,'Normal: shown again')
+    local f=assert(io.open(dir..'/Pictures/settings-layout-game.png','w'));f:write('png');f:close()
 end
 
 -- 4. The window not ready at 100 ms: tried again at 600; never ready: said once. No title of its own: the game's text class
@@ -444,11 +455,11 @@ do
     assert(named(ours(w),'ModPanel_Palished_Title').text:find('Palished 1.5.0-beta: changes apply the next time',1,true),'plain note')
     os.remove(dir..'/Pictures/settings-compass.png')
     load();w=appear()
-    assert(named(ours(w),'PalishedPicture5').visibility==1 and logged('Palished section: picture not found')==1,'missing picture collapsed, said')
+    assert(named(ours(w),'PalishedPicture6').visibility==1 and logged('Palished section: picture not found')==1,'missing picture collapsed, said')
     os.remove(dir..'/Pictures/settings-hud.png')
     local file=assert(io.open(dir..'/Pictures/settings-hud.png','w'));file:write('x');file:close()
     load({refuse=true});w=appear()
-    assert(named(ours(w),'PalishedPicture5').visibility==1 and logged('Palished section: the engine refused')>=1,'refused picture collapsed, said')
+    assert(named(ours(w),'PalishedPicture6').visibility==1 and logged('Palished section: the engine refused')>=1,'refused picture collapsed, said')
     assert(logged('Palished section: the engine refused '..dir..'/Pictures/settings-hud.png')==1,'each refused picture said once')
 end
 

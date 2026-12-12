@@ -3,7 +3,7 @@
 -- panel in it, laid out as the game's Common tab: its note in the game's yellow tips box ("Palished <version>: ..."), then a
 -- part of the game after another, each with the game's title, a picture where the words are not enough (as the game's Aim
 -- section), and one row of the game's own kind (WBP_OptionSettings_ListContent) per feature, ON/OFF, or a choice: All/Compact/Off
--- for the effigy display, whose picture follows the choice, and Normal/Compact/Game's for the equipment screen. Pictures: Pictures/settings-*.png beside the scripts, PK's in-game
+-- for the effigy display and Normal/Compact/Game's for the equipment screen, each with a picture that follows the choice. Pictures: Pictures/settings-*.png beside the scripts, PK's in-game
 -- captures. "Restore to Default" does nothing on this page and its guide is hidden there (the game's SetDefaultAction acts only
 -- for its own five pages): edit config.lua or turn the rows by hand.
 -- How the game does it (WBP_OptionSettings, read in the game's files on 2026-12-11): the window keeps its five pages in one
@@ -51,13 +51,15 @@ local LABELS = {
 }
 -- the words a choice row shows, in the order of config_file.lua's words for it
 local CHOICES = {collectionCount = {"All", "Compact", "Off"}, equipmentLayout = {"Normal", "Compact", "Game's"}}
--- picture: a file of Pictures/, or "effigies" for the one that follows the effigy display; beside: the picture on the
--- right of the rows (PK: the small ones), else above them, centred (the wide compass)
+-- picture: a file of Pictures/; follows: instead, the row whose choice the picture shows (Pictures/<prefix><word>.png, the
+-- word config.lua writes); beside: the picture on the right of the rows (PK: the small ones), else above them, centred
+-- (the wide compass)
 local SECTIONS = {
     {"Repair bench", {"repairKeys"}},
     {"HUD", {"durabilityBar", "unarmedTile"}, picture = "settings-hud", beside = true},
     {"Workbenches", {"craftRing", "craftTime"}},
-    {"Inventory", {"equipmentLayout", "ammoSlot", "ammoExtraSlot", "collectionCount"}, picture = "effigies", beside = true},
+    {"Equipment", {"equipmentLayout", "ammoSlot", "ammoExtraSlot"}, follows = {"equipmentLayout", "settings-layout-"}, beside = true},
+    {"Inventory", {"collectionCount"}, follows = {"collectionCount", "settings-effigies-"}, beside = true},
     {"Compass and map", {"compassSupplyDrops", "compassBosses"}, picture = "settings-compass"},
     {"Base", {"holdRepair", "bedCount"}}, -- no picture: the label says enough (PK)
     {"Building", {"hardwoodForWood"}}, -- no picture either
@@ -83,16 +85,24 @@ local function import(context, name)
     once(why == "absent" and "Palished section: picture not found: " .. tostring(file) or "Palished section: the engine refused " .. file)
 end
 
--- The effigy picture for the display chosen in its row; imported again if the engine let the texture go (JEU.md).
-local function effigies(p)
-    local e = p.effigies
-    if not e or not valid(e.image) then return end
-    local word = Config.DISPLAYS[p.byKey.collectionCount.row.WBP_OptionSettings_ListContentLR.Current + 1] or "all"
-    if not valid(e.textures[word]) then e.textures[word] = import(p.owner, "settings-effigies-" .. word) end
-    local tex = e.textures[word]
-    if not tex then e.image:SetVisibility(Visibility.Collapsed); return end
-    e.image:SetBrushFromTexture(tex, true)
-    e.image:SetVisibility(Visibility.SelfHitTestInvisible)
+-- The pictures that follow a row: each shows the choice its row holds now; imported again if the engine let the texture
+-- go (JEU.md).
+local function pictures(p)
+    for _, e in ipairs(p.follows) do
+        local row = p.byKey[e.key]
+        if valid(e.image) and row and valid(row.row) then
+            local words = Config.CHOICES[e.key]
+            local word = words[row.row.WBP_OptionSettings_ListContentLR.Current + 1] or Config.default(e.key)
+            if not valid(e.textures[word]) then e.textures[word] = import(p.owner, e.prefix .. word) end
+            local tex = e.textures[word]
+            if tex then
+                e.image:SetBrushFromTexture(tex, true)
+                e.image:SetVisibility(Visibility.SelfHitTestInvisible)
+            else
+                e.image:SetVisibility(Visibility.Collapsed)
+            end
+        end
+    end
 end
 
 -- A row's value as the control holds it now: the choice's index, or ON/OFF.
@@ -118,7 +128,7 @@ local function fill(p, values)
     end
     p.filling = false
     for _, row in ipairs(p.rows) do row.shown = value(row) end -- what the controls show now: a hover is not a change
-    effigies(p)
+    pictures(p)
 end
 
 -- Our panel in the Mod Settings page of the Settings window: the note in the Common panel's tips box (mods_tab.lua makes it,
@@ -142,14 +152,14 @@ local function build(owner)
     local common = owner.GameSettings.VerticalBox_Common
     local widgets = StaticFindObject(WIDGETS)
     local pc = StaticFindObject(UTILITY):GetLocalPlayerController(owner)
-    local p = {owner = owner, box = box, rows = {}, byKey = {}}
+    local p = {owner = owner, box = box, rows = {}, byKey = {}, follows = {}}
     local sample = child(common, "WBP_OptionSettings_Common_HideCraftExpLog")
     local rowClass = LoadAsset(ROW)
     local t1 = os.clock()
     for si, section in ipairs(SECTIONS) do
         ModsTab.title(owner, box, "PalishedSection" .. si, section[1])
         local holder = box -- where the section's rows go
-        if section.picture then
+        if section.picture or section.follows then
             local image = ModsTab.make(owner, StaticFindObject(IMAGE), "PalishedPicture" .. si)
             assert(valid(image), "Could not make a Palished picture")
             if section.beside then -- rows on the left, filling the width; the picture on the right, at the top
@@ -167,8 +177,8 @@ local function build(owner)
                 s6:SetHorizontalAlignment(CENTER)
                 s6:SetPadding({Left = 0, Top = 2, Right = 0, Bottom = 8})
             end
-            if section.picture == "effigies" then
-                p.effigies = {image = image, textures = {}}
+            if section.follows then
+                p.follows[#p.follows + 1] = {key = section.follows[1], prefix = section.follows[2], image = image, textures = {}}
             else
                 local tp = os.clock()
                 local tex = import(owner, section.picture)
@@ -203,7 +213,7 @@ local function build(owner)
     local function ms(s) return string.format("%.0f", s * 1000) end
     log("Palished section: ready in the Mod Settings menu, " .. #p.rows .. " rows, in " .. ms(os.clock() - t0) .. " ms (panel "
         .. ms(t1 - t0) .. ", titles and boxes " .. ms(t2 - t1 - spent.pictures - spent.rows) .. ", pictures " .. ms(spent.pictures)
-        .. ", rows " .. ms(spent.rows) .. ", values and effigy picture " .. ms(t3 - t2) .. ", tab " .. ms(os.clock() - t3) .. ")")
+        .. ", rows " .. ms(spent.rows) .. ", values and pictures that follow a row " .. ms(t3 - t2) .. ", tab " .. ms(os.clock() - t3) .. ")")
     return true
 end
 
@@ -231,7 +241,7 @@ local function changed(context)
                         if now == row.shown then return end
                         row.shown = now
                         shared(function() ModsTab.changed(p.owner) end)
-                        if row.choices then effigies(p) end
+                        if row.choices then pictures(p) end
                         return
                     end
                 end
