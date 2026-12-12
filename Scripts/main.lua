@@ -168,8 +168,9 @@ start(settings.durabilityBar or settings.unarmedTile, "HUD", function() require(
 local ammo -- ammo_slot's module, or nil: the screen is then the game's own
 start(settings.ammoSlot, "Ammo slot", function() ammo = require("ammo_slot")(later, require("palatable_link").start()) end)
 start(settings.hardwoodForWood, "Hardwood for wood", function() require("hardwood")(later, require("palatable_link").start()) end)
--- The equipment screen: "normal" or "compact"; "game" leaves it to the game (and the ammo section to ammo_slot.lua).
-start(settings.equipmentLayout ~= "game", "Equipment layout",
+-- The equipment screen: "normal" or "compact"; "game" leaves it to the game, but with the ammo slot on the layout still
+-- tightens the right column so that the sixth box ends at the bottom of Food (equipment_layout.lua).
+start(settings.equipmentLayout ~= "game" or settings.ammoSlot == true, "Equipment layout",
     function() require("equipment_layout")(later, ammo, settings.equipmentLayout) end)
 start(settings.craftRing, "Craft ring", function() require("craft_ring")(later) end)
 start(settings.craftTime, "Craft time", function() require("craft_time")(later) end)

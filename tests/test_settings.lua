@@ -129,7 +129,8 @@ do
     started=boot({ammoSlot=true,hardwoodForWood=true});assert(not started.palatable_link,'both Palatable features off: no link')
     -- the hardwood help is its own switch too, and it gets the link
     started=boot({hardwoodForWood=true});assert(not started.hardwood and started.ammo_slot,'hardwood off: only it is left out')
-    started=boot({equipmentLayout=true});assert(started.ammo_slot and not started.equipment_layout,'layout off: the ammo slot still runs')
+    started=boot({equipmentLayout=true});assert(started.ammo_slot and started.equipment_layout and given.equipment_layout[3]=='game' and given.equipment_layout[2]=='ammo module','the game\'s layout: the ammo slot runs, the layout too, only to make room for it')
+    started=boot({equipmentLayout=true,ammoSlot=true});assert(not started.ammo_slot and not started.equipment_layout,'the game\'s layout and no ammo slot: no layout at all')
     -- the layout's module gets the word: normal or compact
     boot({});assert(given.equipment_layout[3]=='normal','normal by default')
     started=boot({layout='compact'});assert(started.equipment_layout and given.equipment_layout[3]=='compact','compact given')

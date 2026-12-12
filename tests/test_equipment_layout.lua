@@ -572,6 +572,21 @@ do -- compact with the ammo slot: six boxes spread down to the last food row, th
     for i,n in ipairs(RIGHT) do expectTop(p[n].section.Slot,120+(i-1)*(80+step),0,'six: '..n) end
     expectTop(p.Ammo.section.Slot,694-80,0,'the ammo box ends on the last food row')
 end
+do -- the game's with the ammo slot: the left column, its paddings and the food row stay; the right column, six boxes,
+   -- spread from Head's top down to the bottom of Food (624+120); without the ammo section nothing at all
+    local win,p,row,cells=foodRow{ammo=true}
+    local module={afterBuild=function() end,build=function(w) return w.WBP_ItemSlotButton_Ammo end}
+    local env=run(win,load(nil,module,'game'))
+    assert(moves(cells)=='0,0 0,0 0,0 0,0 0,0','the food row kept')
+    for _,n in ipairs({'section Weapon_00','section Accessory_01','section Food_00','cases Accessory_01','cases Food_00','section Head'}) do assert(not wroteTo(n),'kept: '..n) end
+    local step=(744-120-6*80)/5
+    for i,n in ipairs(RIGHT) do expectTop(p[n].section.Slot,120+(i-1)*(80+step),0,'the game\'s: '..n) end
+    expectTop(p.Ammo.section.Slot,744-80,0,'the ammo box ends at the bottom of Food')
+    local t=logTexts();assert(#t==1 and t[1]=="Equipment columns: the game's, the right column down to the bottom of Food for the ammo slot, 28.8 between a box and the next title (prepass 4.2 ms).",'the line: '..table.concat(t,' | '))
+    writes,logs={},{};env.announce(win);env.advance(700);expectQuiet()
+    local win2=foodRow{ammo=true}
+    run(win2,load(nil,{afterBuild=function() end,build=function() end},'game'));expectQuiet()
+end
 do -- compact under the Edit bar: both tops one gap (11) under it, the left column packed from there, the right one
    -- spread down to the last food row; a later pass moves nothing; a hidden bar is not a bar
     local win,p,row,cells=foodRow{bar={}}
