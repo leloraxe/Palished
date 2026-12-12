@@ -5,7 +5,7 @@ return {
     holdRepair = true,              -- hold the repair key on a structure to keep repairing it
     durabilityBar = true,           -- durability bar and percentage in the weapon tile
     unarmedTile = true,             -- fist icon and name when you choose bare hands
-    equipmentLayout = "normal",     -- the equipment screen: "normal" (aligned columns), "compact" (packed, food 2 then 3) or "game"
+    equipmentLayout = "normal",     -- the equipment screen: "normal" (aligned columns) or "compact" (packed, food 2 then 3)
     ammoSlot = true,                -- slot 0 of the inventory takes only ammo, shown under the Sphere Module (where the world is hosted, and in your game)
     ammoExtraSlot = true,           -- the ammo slot is one slot MORE, so it takes none of yours. ONE WAY: the slot stays if you turn this off
     missedSpheres = true,           -- a thrown Pal Sphere that catches nothing stays on the ground to pick up (where the world is hosted)

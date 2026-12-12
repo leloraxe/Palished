@@ -31,25 +31,26 @@ do
     local v=C.read();assert(v.bedCount==true and v.craftRing==false and v.collectionCount=='off','wrong word on, false off')
     put('return { collectionCount = "compact" }');assert(C.read().collectionCount=='compact','a display word')
     put('return { collectionCount = "most" }');assert(C.read().collectionCount=='all','a wrong word: all')
-    -- the equipment layout: a word; the switch it was in 1.5.0-beta reads as its first and last words
+    -- the equipment layout: a word; the switch it was in 1.5.0-beta reads as Normal, ON or OFF (the game's places are
+    -- no choice any more)
     local said={}
     local function read() said={};return C.read(function(r) said[#said+1]=r end) end
     put('return { equipmentLayout = "compact" }');assert(read().equipmentLayout=='compact' and #said==0,'the compact word')
-    put('return { equipmentLayout = "game" }');assert(read().equipmentLayout=='game','the game\'s word')
     put('return { equipmentLayout = true }');assert(read().equipmentLayout=='normal' and #said==0,'true: normal, as 1.5.0-beta\'s ON')
-    put('return { equipmentLayout = false }');assert(read().equipmentLayout=='game' and #said==0,'false: the game\'s, as its OFF')
+    put('return { equipmentLayout = false }');assert(read().equipmentLayout=='normal' and #said==0,'false: normal too, nothing said')
     put('return { equipmentLayout = "tight" }');assert(read().equipmentLayout=='normal','a wrong word: normal')
-    assert(said[1]=='equipmentLayout must be "normal", "compact" or "game"; kept "normal"','said: '..tostring(said[1]))
+    assert(said[1]=='equipmentLayout must be "normal" or "compact"; kept "normal"','said: '..tostring(said[1]))
+    put('return { equipmentLayout = "game" }');assert(read().equipmentLayout=='normal' and said[1]=='equipmentLayout must be "normal" or "compact"; kept "normal"','the dropped word: normal, said')
     -- the test build's food line (never released): quiet, and "compact" with the layout on is the compact layout
     put('return { equipmentLayout = true, foodLayout = "compact" }');assert(read().equipmentLayout=='compact' and #said==0,'old compact food: compact')
     put('return { foodLayout = "compact" }');assert(read().equipmentLayout=='compact','old compact food, no layout line: compact')
-    put('return { equipmentLayout = false, foodLayout = "compact" }');assert(read().equipmentLayout=='game','layout off stays off')
+    put('return { equipmentLayout = false, foodLayout = "compact" }');assert(read().equipmentLayout=='normal','1.5.0-beta\'s OFF: normal')
     put('return { equipmentLayout = "normal", foodLayout = "compact" }');assert(read().equipmentLayout=='normal','a word written since wins')
     put('return { foodLayout = "game" }');assert(read().equipmentLayout=='normal' and #said==0,'old game food: normal, nothing said')
     put('    return {\n    equipmentLayout = true,         -- aligned columns\n    foodLayout = "compact",\n}\n')
-    assert(C.save({equipmentLayout='game'}));local line=get():match('\n(    equipmentLayout = "game",%s+%-%- aligned columns)\n')
+    assert(C.save({equipmentLayout='normal'}));local line=get():match('\n(    equipmentLayout = "normal",%s+%-%- aligned columns)\n')
     assert(line and line:find('--',1,true)==37,'a switch line takes a word, comment in its column: '..tostring(line))
-    assert(read().equipmentLayout=='game','the word written wins over the old food line')
+    assert(read().equipmentLayout=='normal','the word written wins over the old food line')
 end
 
 -- 3. writing into the shipped file: only the values change, comments stay in their column, other lines stay

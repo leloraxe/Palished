@@ -3,7 +3,7 @@
 -- file, a missing line, a broken file or a value other than true/false keeps it on and says so. main.lua starts only
 -- the features that are on. The shipped config.lua names every feature, all on. collectionCount is a display:
 -- "all", "compact" or "off" (true is "all", false "off"); anything else keeps "all". equipmentLayout is "normal",
--- "compact" or "game" (true is "normal", false "game"); main.lua starts the layout for normal and compact, and gives it the word.
+-- "compact" (true and false, as 1.5.0-beta wrote it, are "normal"); main.lua always starts the layout and gives it the word.
 local root=arg[1] or './'
 local realprint=print
 package.path=root..'Scripts/?.lua;'..package.path -- palished.lua, which main.lua and settings.lua share
@@ -72,12 +72,10 @@ do
     assert(s.equipmentLayout=='compact' and logged('Config: every feature on; effigies all; equipment compact')==1,'compact, said')
     config('return { equipmentLayout = "normal" }');s=read()
     assert(s.equipmentLayout=='normal' and logged('Config: every feature on; effigies all')==1 and logged('equipment')==0,'normal is not said')
-    config('return { equipmentLayout = "game" }');s=read()
-    assert(s.equipmentLayout=='game' and logged('Config: off: equipmentLayout; effigies all')==1,'the game\'s is in the off list')
     config('return { equipmentLayout = false }');s=read()
-    assert(s.equipmentLayout=='game' and logged('Config: off: equipmentLayout')==1,'false, as 1.5.0-beta wrote it: the game\'s')
+    assert(s.equipmentLayout=='normal' and logged('Config: every feature on; effigies all')==1,'false, as 1.5.0-beta wrote it: normal, not off')
     config('return { equipmentLayout = "wide" }');s=read()
-    assert(s.equipmentLayout=='normal' and logged('equipmentLayout must be "normal", "compact" or "game"; kept "normal"')==1,'a wrong word')
+    assert(s.equipmentLayout=='normal' and logged('equipmentLayout must be "normal" or "compact"; kept "normal"')==1,'a wrong word')
 end
 
 -- 4. a broken file or a file that is not a table: all on, one line
@@ -93,7 +91,7 @@ local function boot(off)
     local started,keys,notices={},0,0;given={}
     local s={};for _,n in ipairs(NAMES) do s[n]=not off[n] end
     s.collectionCount=off.collectionCount and 'off' or 'all'
-    s.equipmentLayout=off.equipmentLayout and 'game' or off.layout or 'normal'
+    s.equipmentLayout=off.layout or 'normal'
     package.loaded.settings=nil;package.preload.settings=function() return s end
     package.preload.UEHelpers=function() return {} end
     for _,m in ipairs({'durability','equipment_layout','craft_ring','craft_time','supply_markers','boss_markers','bed_count','hold_repair','collection_count','settings_tab','hardwood'}) do
@@ -121,7 +119,8 @@ do
     assert(given.hardwood[2]=='link','hardwood gets the link')
     local off={};for _,n in ipairs(NAMES) do off[n]=true end
     started,keys,notices=boot(off)
-    assert(keys==0 and notices==0 and next(started)==nil,'everything off: no key, no notice, no module')
+    local only={};for m in pairs(started) do only[#only+1]=m end
+    assert(keys==0 and notices==0 and #only==1 and started.equipment_layout,'everything off: no key, no notice, no module but the layout (Normal or Compact, never off)')
     started=boot({durabilityBar=true});assert(started.durability,'the HUD timer still runs for the Unarmed tile alone')
     started=boot({durabilityBar=true,unarmedTile=true});assert(not started.durability,'no HUD timer when both are off')
     -- the ammo slot is its own switch: off, nothing of it starts and the layout gets no ammo module
@@ -129,7 +128,7 @@ do
     started=boot({ammoSlot=true,hardwoodForWood=true});assert(not started.palatable_link,'both Palatable features off: no link')
     -- the hardwood help is its own switch too, and it gets the link
     started=boot({hardwoodForWood=true});assert(not started.hardwood and started.ammo_slot,'hardwood off: only it is left out')
-    started=boot({equipmentLayout=true});assert(started.ammo_slot and not started.equipment_layout,'layout off: the ammo slot still runs')
+    started=boot({});assert(started.equipment_layout,'the layout always runs: Normal or Compact')
     -- the layout's module gets the word: normal or compact
     boot({});assert(given.equipment_layout[3]=='normal','normal by default')
     started=boot({layout='compact'});assert(started.equipment_layout and given.equipment_layout[3]=='compact','compact given')

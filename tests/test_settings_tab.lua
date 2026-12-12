@@ -13,7 +13,7 @@ local function get() local f=io.open(dir..'/config.lua');local t=f:read('a');f:c
 local SHIPPED=assert(io.open(root..'config.lua')):read('a')
 assert(os.execute('mkdir -p "'..dir..'/Pictures"'))
 for _,name in ipairs({'settings-hud','settings-compass','settings-effigies-all','settings-effigies-compact','settings-effigies-off',
-        'settings-layout-normal','settings-layout-compact','settings-layout-game'}) do
+        'settings-layout-normal','settings-layout-compact'}) do
     local f=assert(io.open(dir..'/Pictures/'..name..'.png','w'));f:write('png');f:close()
 end
 -- HARNESS BEGIN: the fake game, as the game's Blueprints do it (WBP_OptionSettings, _Tab, _TabButton, _MenuButton, read in the
@@ -389,7 +389,7 @@ do
     dur:SetSwitcher(true);fire(SWITCH,dur.WBP_OptionSettings_ListContentSwitch);assert(w.GameSettings.SomethingChanged==true,'turned back: a change');dur:SetSwitcher(false);fire(SWITCH,dur.WBP_OptionSettings_ListContentSwitch)
     w.GameSettings.SomethingChanged=false;fire(LR,byLabel(box,'Effigies').WBP_OptionSettings_ListContentLR);assert(w.GameSettings.SomethingChanged==false,'hover over the effigy row: nothing')
     -- the player\'s choices, then the game applies; each picture follows its own row
-    local layout=byLabel(box,'Equipment layout');assert(layout and layout.parent.name=='PalishedRows4' and layout.WBP_OptionSettings_ListContentLR.Current==0 and table.concat(layout.selections,'|')=="Normal|Compact|Game's",'the layout row: three words, Normal shown')
+    local layout=byLabel(box,'Equipment layout');assert(layout and layout.parent.name=='PalishedRows4' and layout.WBP_OptionSettings_ListContentLR.Current==0 and table.concat(layout.selections,'|')=="Normal|Compact",'the layout row: two words, Normal shown')
     assert(not byLabel(box,'Food slots') and not byLabel(box,'Aligned'),'one row for the equipment screen')
     time:SetSwitcher(false);eff:SetSelecter_String(eff.selections,2);layout:SetSelecter_String(layout.selections,1)
     fire(LR,eff.WBP_OptionSettings_ListContentLR);assert(named(box,'PalishedPicture5').texture.name=='settings-effigies-off','picture: Off')
@@ -407,13 +407,17 @@ do
     local imported=#E.imports;local ep=named(box,'PalishedPicture5');ep.texture.alive=false
     eff:SetSelecter_String(eff.selections,0);fire(LR,eff.WBP_OptionSettings_ListContentLR)
     assert(ep.texture.name=='settings-effigies-all' and ep.texture.alive and #E.imports>=imported,'live texture')
-    -- a choice whose picture is missing collapses the picture, said once; back to one that has it, shown again
-    os.remove(dir..'/Pictures/settings-layout-game.png')
-    layout:SetSelecter_String(layout.selections,2);fire(LR,layout.WBP_OptionSettings_ListContentLR)
-    assert(named(box,'PalishedPicture4').visibility==1 and logged('picture not found: '..dir..'/Pictures/settings-layout-game.png')==1,'missing: collapsed, said')
+    -- the engine let the Compact picture go and its file is gone: that choice collapses the picture, said once; back to
+    -- one that has it, shown again
+    local lp=named(box,'PalishedPicture4');assert(lp.texture.name=='settings-layout-compact','Compact shown');lp.texture.alive=false
+    os.remove(dir..'/Pictures/settings-layout-compact.png')
     layout:SetSelecter_String(layout.selections,0);fire(LR,layout.WBP_OptionSettings_ListContentLR)
-    assert(named(box,'PalishedPicture4').texture.name=='settings-layout-normal' and named(box,'PalishedPicture4').visibility==4,'Normal: shown again')
-    local f=assert(io.open(dir..'/Pictures/settings-layout-game.png','w'));f:write('png');f:close()
+    assert(lp.texture.name=='settings-layout-normal' and lp.visibility==4,'Normal')
+    layout:SetSelecter_String(layout.selections,1);fire(LR,layout.WBP_OptionSettings_ListContentLR)
+    assert(lp.visibility==1 and logged('picture not found: '..dir..'/Pictures/settings-layout-compact.png')==1,'missing: collapsed, said')
+    layout:SetSelecter_String(layout.selections,0);fire(LR,layout.WBP_OptionSettings_ListContentLR)
+    assert(lp.texture.name=='settings-layout-normal' and lp.visibility==4,'Normal: shown again')
+    local f=assert(io.open(dir..'/Pictures/settings-layout-compact.png','w'));f:write('png');f:close()
 end
 
 -- 4. The window not ready at 100 ms: tried again at 600; never ready: said once. No title of its own: the game's text class

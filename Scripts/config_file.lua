@@ -1,10 +1,10 @@
 -- config.lua as a file: where it is, what it holds, and writing new values into it. The one reader of config.lua:
 -- settings.lua reads the switches at load through it, the Palished tab of the Mod Settings menu reads and writes them.
 -- Reading gives each feature's value: true or false, or for a choice one of its words (M.CHOICES): collectionCount "all",
--- "compact" or "off"; equipmentLayout "normal", "compact" or "game" (a choice that was a switch: true is its first word,
--- false its last, M.SWITCHED); a missing file, line or a wrong value gives the feature's default (on, or the choice's first
--- word), and is said through `say` when one is given. A foodLayout line (a test build's, 2026-12-12, never released) is read
--- quietly: "compact" there, with equipmentLayout on, is the compact layout.
+-- "compact" or "off"; equipmentLayout "normal" or "compact" (choices that were switches read true and false as M.SWITCHED
+-- says); a missing file, line or a wrong value gives the feature's default (on, or the choice's first word), and is said
+-- through `say` when one is given. A foodLayout line (a test build's, 2026-12-12, never released) is read quietly:
+-- "compact" there, with equipmentLayout on, is the compact layout.
 -- Writing changes only the values of the lines it knows, keeping every comment where it was; a line missing from the
 -- file is added before the closing brace; a missing file is written whole. The new text goes to config.lua.new first,
 -- then takes config.lua's place.
@@ -19,11 +19,13 @@ M.ALL = {table.unpack(M.NAMES)}
 M.ALL[#M.ALL + 1] = "settingsTab"
 -- the settings that take a word, first word the default: the effigy display, and the equipment screen's layout (PK,
 -- 2026-12-12: "two modes, normal and compact": "normal", his aligned columns; "compact", the Nexus player's packed screen;
--- "game", the game's own places)
-M.CHOICES = {collectionCount = {"all", "compact", "off"}, equipmentLayout = {"normal", "compact", "game"}}
+-- a third, the game's own places, was dropped the same day: with the ammo slot it looked like Normal, PK: "Normal et
+-- Compact")
+M.CHOICES = {collectionCount = {"all", "compact", "off"}, equipmentLayout = {"normal", "compact"}}
 M.DISPLAYS = M.CHOICES.collectionCount
--- the choices that were ON/OFF switches in an earlier release: true reads as the first word, false as the last
-M.SWITCHED = {collectionCount = true, equipmentLayout = true}
+-- the choices that were ON/OFF switches in 1.5.0-beta, and the word each value reads as: the aligned columns turned off
+-- have no layout of their own any more, so they read as Normal
+M.SWITCHED = {collectionCount = {[true] = "all", [false] = "off"}, equipmentLayout = {[true] = "normal", [false] = "normal"}}
 local RETIRED = {foodLayout = true}
 
 -- The mod's folder, from this script's own path (.../Palished/Scripts/config_file.lua).
@@ -58,7 +60,7 @@ function M.read(say)
             say("unknown setting " .. tostring(name) .. " ignored")
         elseif M.CHOICES[name] then
             local words = M.CHOICES[name]
-            if M.SWITCHED[name] and (v == true or v == false) then values[name] = v and words[1] or words[#words]
+            if M.SWITCHED[name] and (v == true or v == false) then values[name] = M.SWITCHED[name][v]
             elseif among(words, v) then values[name] = v
             else
                 local said = '"' .. table.concat(words, '", "', 1, #words - 1) .. '" or "' .. words[#words] .. '"'

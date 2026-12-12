@@ -1,5 +1,5 @@
 -- The equipment screen's two columns, in one of two layouts (PK, 2026-12-12: "two modes, normal and compact and that's
--- pretty much it"; equipmentLayout in config.lua, "game" leaves the screen to the game and this file is not started):
+-- pretty much it"; equipmentLayout in config.lua; a third, the game's own screen, was dropped the same day):
 --   * "normal", PK's aligned columns: Accessory and Food take Weapon's left margin and follow it with the game's own gap
 --     between Accessory and Food; the right column spreads from Head's top down to the last accessory row (to the bottom
 --     of Food with the ammo slot's sixth box). The food slots stay in the game's one row.

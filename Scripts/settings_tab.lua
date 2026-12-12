@@ -3,7 +3,7 @@
 -- panel in it, laid out as the game's Common tab: its note in the game's yellow tips box ("Palished <version>: ..."), then a
 -- part of the game after another, each with the game's title, a picture where the words are not enough (as the game's Aim
 -- section), and one row of the game's own kind (WBP_OptionSettings_ListContent) per feature, ON/OFF, or a choice: All/Compact/Off
--- for the effigy display and Normal/Compact/Game's for the equipment screen, each with a picture that follows the choice. Pictures: Pictures/settings-*.png beside the scripts, PK's in-game
+-- for the effigy display and Normal/Compact for the equipment screen, each with a picture that follows the choice. Pictures: Pictures/settings-*.png beside the scripts, PK's in-game
 -- captures. "Restore to Default" does nothing on this page and its guide is hidden there (the game's SetDefaultAction acts only
 -- for its own five pages): edit config.lua or turn the rows by hand.
 -- How the game does it (WBP_OptionSettings, read in the game's files on 2026-12-11): the window keeps its five pages in one
@@ -50,7 +50,7 @@ local LABELS = {
     collectionCount = "Effigies and notes above the money",
 }
 -- the words a choice row shows, in the order of config_file.lua's words for it
-local CHOICES = {collectionCount = {"All", "Compact", "Off"}, equipmentLayout = {"Normal", "Compact", "Game's"}}
+local CHOICES = {collectionCount = {"All", "Compact", "Off"}, equipmentLayout = {"Normal", "Compact"}}
 -- picture: a file of Pictures/; follows: instead, the row whose choice the picture shows (Pictures/<prefix><word>.png, the
 -- word config.lua writes); beside: the picture on the right of the rows (PK: the small ones), else above them, centred
 -- (the wide compass)
@@ -270,7 +270,7 @@ local function apply(context)
         if before ~= values.collectionCount and onEffigies then onEffigies(values.collectionCount) end
         local off = {}
         for _, name in ipairs(Config.NAMES) do
-            if values[name] == false or values[name] == "off" or values[name] == "game" then off[#off + 1] = name end
+            if values[name] == false or values[name] == "off" then off[#off + 1] = name end
         end
         log("Palished section: config.lua saved; " .. (#off == 0 and "every feature on" or "off: " .. table.concat(off, ", "))
             .. "; effigies " .. values.collectionCount)
