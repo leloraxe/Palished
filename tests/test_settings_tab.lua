@@ -16,6 +16,7 @@ for _,name in ipairs({'settings-hud','settings-compass','settings-effigies-all',
         'settings-layout-normal','settings-layout-compact'}) do
     local f=assert(io.open(dir..'/Pictures/'..name..'.png','w'));f:write('png');f:close()
 end
+for i=1,52 do local f=assert(io.open(dir..('/Pictures/settings-spheres-%02d.png'):format(i),'w'));f:write('png');f:close() end
 -- HARNESS BEGIN: the fake game, as the game's Blueprints do it (WBP_OptionSettings, _Tab, _TabButton, _MenuButton, read in the
 -- game's files on 2026-12-11): the left column of five designer buttons, the scroll list the pages are added to, the five pages
 -- shown and hidden by visibility, the tab bar with its three designer tabs and its Q/E icons, 'Set Tab Action', the click of a
@@ -112,7 +113,7 @@ local NAMES3={'Common','Keyboard','Controller Pad'}
 -- the Settings window, as the game builds it for an opening
 local function newWindow(opts)
     opts=opts or {}
-    local w=obj({name='WBP_OptionSettings_C_1',Switching=false,qe=0,switches=0});local tree=obj({name='WidgetTree',outer=w});w.WidgetTree=tree
+    local w=obj({name='WBP_OptionSettings_C_1',Switching=false,qe=0,switches=0,class=obj({name='WBP_OptionSettings_C'})});local tree=obj({name='WidgetTree',outer=w});w.WidgetTree=tree
     E.windows=(E.windows or 0)+1;local serial=E.windows;function tree:GetFullName() return 'WidgetTree /Transient.WBP_OptionSettings_C_'..serial..'.WidgetTree' end
     if opts.address then w.address=opts.address end
     w.Anm_List_OutToIn=obj({name='Anm_List_OutToIn'});function w:IsAnimationPlaying(a) return E.fading==true and a==self.Anm_List_OutToIn end
@@ -342,7 +343,7 @@ do
     assert(named(box,'PalishedPicture5').parent==named(box,'PalishedSide5') and byLabel(box,'Effigies').parent.name=='PalishedRows5','Inventory: picture on the right')
     assert(named(box,'PalishedPicture6').parent==box and named(box,'PalishedPicture6').Slot.HorizontalAlignment==2,'compass: above its rows, centred')
     assert(named(box,'PalishedPicture6').texture.name=='settings-compass','compass picture')
-    assert(not named(box,'PalishedPicture1') and not named(box,'PalishedPicture3') and not named(box,'PalishedPicture7') and not named(box,'PalishedPicture8') and not named(box,'PalishedPicture9'),'no picture where the words are enough')
+    assert(not named(box,'PalishedPicture1') and not named(box,'PalishedPicture3') and not named(box,'PalishedPicture7') and not named(box,'PalishedPicture9'),'no picture where the words are enough')
     local rows=rowsOf(box);assert(#rows==15,'fifteen rows')
     local bed=byLabel(box,'A Pal that falls asleep before reaching its bed is put in it');assert(bed and bed.parent==box and bed.WBP_OptionSettings_ListContentSwitch.CurrentIsOn==true,'the bed row: ON/OFF, in the Base section')
     assert(not byLabel(box,'Hardwood stands in'),'no hardwood row: hidden since 1.5.1')
@@ -501,6 +502,49 @@ do
     w3:finish();w3:clickMenu(button(w3));assert(new:IsVisible() and named(new,'ModPanel_Palished_g1'):IsVisible() and #rowsOf(named(new,'ModPanel_Palished_g1'))==15,'shown')
 end
 
+-- 8. The Pal Spheres picture plays: its first frame at the opening, each other one imported the first time it shows, only while
+--    the page is on screen; it loops on the frames kept, keeps the one before a missing frame, and stops with its window (another
+--    window, its memory given to another object, the window closed); an error stops the picture alone
+do
+    put(SHIPPED);load();E.imports={}
+    local w=newWindow();w.parent=obj({name='layer'});E.notify(w);run(100)
+    local box=ours(w);local film=named(box,'PalishedPicture8')
+    local function spheres() local c=0 for _,f in ipairs(E.imports) do if f:find('settings%-spheres%-') then c=c+1 end end return c end
+    assert(film.parent==box and film.Slot.HorizontalAlignment==2 and byLabel(box,'A missed Pal Sphere').parent==box,'Pal Spheres: the picture above its row, centred')
+    assert(film.texture.name=='settings-spheres-01' and film.visibility==4 and spheres()==1,'the first frame only at the opening')
+    run(100);assert(film.texture.name=='settings-spheres-01' and spheres()==1,'the page not shown: it waits')
+    w:clickLeft('game');w:clickMenu(button(w));assert(box:IsVisible(),'our page shown')
+    run(500);assert(film.texture.name=='settings-spheres-02' and spheres()==2,'shown: the next frame, imported then')
+    for _=3,52 do run(100) end
+    assert(film.texture.name=='settings-spheres-52' and spheres()==52 and logged('the Pal Spheres picture played once; its 52 frames imported in')==1,'played once, its cost said')
+    run(100);assert(film.texture.name=='settings-spheres-01' and spheres()==52,'it loops on the frames kept')
+    run(100);local t2=film.texture;run(100);local t3=film.texture
+    assert(t2.name=='settings-spheres-02' and t3.name=='settings-spheres-03' and spheres()==52,'frames 2 and 3, kept')
+    t2.alive=false;t3.alive=false;os.remove(dir..'/Pictures/settings-spheres-03.png') -- the engine let both go; frame 3's file gone
+    for _=1,51 do run(100) end
+    assert(film.texture.name=='settings-spheres-02' and film.texture~=t2 and film.texture.alive and spheres()==53,'a frame let go: imported again')
+    run(100);assert(film.texture.name=='settings-spheres-02' and logged('picture not found: '..dir..'/Pictures/settings-spheres-03.png')==1,'frame 3 missing: frame 2 stays, said')
+    run(100);assert(film.texture.name=='settings-spheres-04','then frame 4')
+    for _=1,52 do run(100) end;assert(film.texture.name=='settings-spheres-04' and spheres()==53,'a missing frame: not asked again in this window')
+    w:clickMenu(w.leftButtons.game);w:finish();assert(not page(w):IsVisible(),'the game\'s page')
+    local held=film.texture.name;run(100);run(100);assert(film.texture.name==held,'the page away: no frame')
+    w:clickLeft('game');w:clickMenu(button(w));run(500);assert(film.texture.name~=held,'back: it moves again')
+    -- closed: its parent gone
+    w.parent=nil;held=film.texture.name;run(100);run(500);w.parent=obj({name='layer'});run(100);run(500)
+    assert(film.texture.name==held,'the window closed: it stopped')
+    -- its memory given to another object; another window
+    local w2=newWindow();w2.parent=obj({name='layer'});E.notify(w2);run(100);local box2=ours(w2);local film2=named(box2,'PalishedPicture8')
+    w2:clickLeft('game');w2:clickMenu(button(w2));run(100);assert(film2.texture.name=='settings-spheres-02','the new window\'s picture plays')
+    w2.class=obj({name='another'});held=film2.texture.name;run(100);run(500);assert(film2.texture.name==held,'another object at its address: stopped')
+    -- an error stops the picture alone
+    local w3=newWindow();E.notify(w3);run(100);local film3=named(ours(w3),'PalishedPicture8')
+    w3:clickLeft('game');w3:clickMenu(button(w3));function film3:SetBrushFromTexture() error('boom') end;run(100)
+    assert(logged('Palished section: the Pal Spheres picture stopped: ')==1 and logged('off until the game restarts')==0,'the picture alone stopped, said')
+    run(100);run(500);assert(logged('Palished section: the Pal Spheres picture stopped: ')==1,'said once, no more ticks')
+    local w4=appear();assert(ours(w4) and named(ours(w4),'PalishedPicture8').texture.name=='settings-spheres-01','the next window has its panel and picture')
+    local f=assert(io.open(dir..'/Pictures/settings-spheres-03.png','w'));f:write('png');f:close()
+end
+
 -- the window's functions never come: each path tried 6 times at most over any number of windows, none once hooked
 do
     load();E.unloaded=true
@@ -515,4 +559,4 @@ end
 os.execute('rm -rf "'..dir..'"')
 io.stdout:write('PASS: Palished tab: in the shared Mod Settings menu (left button, page, tab named for the mod), panel like Common, rows from config.lua and settled;'
     ..' the page and Q/E through the shared file, the game\'s left click takes it away; a change marks the window\'s Game Settings page; Apply writes config.lua (only on a change) and the'
-    ..' effigy display follows at once; no Restore to Default; window not ready; a failure of Palished leaves the shared menu working; map load; another mod\'s panel beside ours; bounded hook tries.\n')
+    ..' effigy display follows at once; no Restore to Default; the Pal Spheres picture plays, one frame imported at a time, only on screen, and stops with its window; window not ready; a failure of Palished leaves the shared menu working; map load; another mod\'s panel beside ours; bounded hook tries.\n')

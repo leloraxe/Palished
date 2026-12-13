@@ -3,7 +3,8 @@
 -- panel in it, laid out as the game's Common tab: its note in the game's yellow tips box ("Palished <version>: ..."), then a
 -- part of the game after another, each with the game's title, a picture where the words are not enough (as the game's Aim
 -- section), and one row of the game's own kind (WBP_OptionSettings_ListContent) per feature, ON/OFF, or a choice: All/Compact/Off
--- for the effigy display and Normal/Compact for the equipment screen, each with a picture that follows the choice. Pictures: Pictures/settings-*.png beside the scripts, PK's in-game
+-- for the effigy display and Normal/Compact for the equipment screen, each with a picture that follows the choice, and for the
+-- Pal Spheres a picture that plays (the listing's clip: a sphere thrown, missed, picked up). Pictures: Pictures/settings-*.png beside the scripts, PK's in-game
 -- captures. "Restore to Default" does nothing on this page and its guide is hidden there (the game's SetDefaultAction acts only
 -- for its own five pages): edit config.lua or turn the rows by hand.
 -- How the game does it (WBP_OptionSettings, read in the game's files on 2026-12-11): the window keeps its five pages in one
@@ -52,8 +53,8 @@ local LABELS = {
 -- the words a choice row shows, in the order of config_file.lua's words for it
 local CHOICES = {collectionCount = {"All", "Compact", "Off"}, equipmentLayout = {"Normal", "Compact"}}
 -- picture: a file of Pictures/; follows: instead, the row whose choice the picture shows (Pictures/<prefix><word>.png, the
--- word config.lua writes); beside: the picture on the right of the rows (PK: the small ones), else above them, centred
--- (the wide compass)
+-- word config.lua writes); film: instead, frames that play (Pictures/<prefix>01.png to <count>); beside: the picture on the
+-- right of the rows (PK: the small ones), else above them, centred (the wide compass)
 local SECTIONS = {
     {"Repair bench", {"repairKeys"}},
     {"HUD", {"durabilityBar", "unarmedTile"}, picture = "settings-hud", beside = true},
@@ -62,7 +63,7 @@ local SECTIONS = {
     {"Inventory", {"collectionCount"}, follows = {"collectionCount", "settings-effigies-"}, beside = true},
     {"Compass and map", {"compassSupplyDrops", "compassBosses"}, picture = "settings-compass"},
     {"Base", {"holdRepair", "bedCount", "bedSnap"}}, -- no picture: the label says enough (PK)
-    {"Pal Spheres", {"missedSpheres"}},
+    {"Pal Spheres", {"missedSpheres"}, film = {"settings-spheres-", 52}}, -- the listing's clip, 480 wide (PK, 2026-12-13)
 }
 local CENTER = 2 -- EHorizontalAlignment
 
@@ -102,6 +103,58 @@ local function pictures(p)
             end
         end
     end
+end
+
+-- The Pal Spheres picture plays the listing's clip, a sphere thrown and missed then picked up, 10 frames a second (PK,
+-- 2026-12-13: he likes them moving, not a load on the game; 25 frames of the close-up took 69 ms in all in his game). Opening Settings imports its first frame only; each other one is imported the first
+-- time it is shown, then kept for this window (imported again if the engine let it go). It moves only while the page is on
+-- screen, else it looks every AWAY ms whether it is back, and it stops with the window: a new window or a world left clears
+-- pages, the window's memory can go to another object (its class is asked first), and a window that had a parent and lost it
+-- is closed. An error stops the picture alone, never the panel. A frame missing or refused: the one before stays, said once.
+local STEP, AWAY = 100, 500
+local function classOf(object)
+    local ok, class = pcall(function() return object:GetClass():GetAddress() end)
+    return ok and class or nil
+end
+local function frame(p, film)
+    local tex = film.textures[film.at]
+    if tex == nil or (tex and not valid(tex)) then
+        local tp = os.clock()
+        tex = import(p.owner, string.format("%s%02d", film.prefix, film.at)) or false
+        film.textures[film.at] = tex
+        film.spent = film.spent + os.clock() - tp
+    end
+    if tex then
+        film.image:SetBrushFromTexture(tex, true)
+        film.image:SetVisibility(Visibility.SelfHitTestInvisible)
+    end
+    return tex
+end
+local function play(p, film)
+    local class = classOf(p.owner)
+    if not class then return end
+    local parented = valid(p.owner:GetParent())
+    local tick
+    local function after(ms)
+        later(ms, function()
+            local ok, err = pcall(tick)
+            if not ok then once("Palished section: the Pal Spheres picture stopped: " .. tostring(err)) end
+        end)
+    end
+    tick = function()
+        if pages[p.address] ~= p or classOf(p.owner) ~= class or not valid(film.image) then return end
+        if parented and not valid(p.owner:GetParent()) then return end -- the window is closed
+        if not (ModsTab.shown(p.owner) and valid(p.box) and p.box:IsVisible()) then after(AWAY); return end
+        film.at = film.at % film.count + 1
+        frame(p, film)
+        if film.at == film.count and not film.told then
+            film.told = true
+            log(string.format("Palished section: the Pal Spheres picture played once; its %d frames imported in %.0f ms", film.count,
+                film.spent * 1000))
+        end
+        after(STEP)
+    end
+    after(STEP)
 end
 
 -- A row's value as the control holds it now: the choice's index, or ON/OFF.
@@ -151,14 +204,14 @@ local function build(owner)
     local common = owner.GameSettings.VerticalBox_Common
     local widgets = StaticFindObject(WIDGETS)
     local pc = StaticFindObject(UTILITY):GetLocalPlayerController(owner)
-    local p = {owner = owner, box = box, rows = {}, byKey = {}, follows = {}}
+    local p = {owner = owner, address = address, box = box, rows = {}, byKey = {}, follows = {}}
     local sample = child(common, "WBP_OptionSettings_Common_HideCraftExpLog")
     local rowClass = LoadAsset(ROW)
     local t1 = os.clock()
     for si, section in ipairs(SECTIONS) do
         ModsTab.title(owner, box, "PalishedSection" .. si, section[1])
         local holder = box -- where the section's rows go
-        if section.picture or section.follows then
+        if section.picture or section.follows or section.film then
             local image = ModsTab.make(owner, StaticFindObject(IMAGE), "PalishedPicture" .. si)
             assert(valid(image), "Could not make a Palished picture")
             if section.beside then -- rows on the left, filling the width; the picture on the right, at the top
@@ -178,6 +231,11 @@ local function build(owner)
             end
             if section.follows then
                 p.follows[#p.follows + 1] = {key = section.follows[1], prefix = section.follows[2], image = image, textures = {}}
+            elseif section.film then
+                local tp = os.clock()
+                p.film = {prefix = section.film[1], count = section.film[2], image = image, textures = {}, at = 1, spent = 0}
+                if not frame(p, p.film) then image:SetVisibility(Visibility.Collapsed); p.film = nil end
+                spent.pictures = spent.pictures + os.clock() - tp
             else
                 local tp = os.clock()
                 local tex = import(owner, section.picture)
@@ -205,6 +263,7 @@ local function build(owner)
     -- the mod's tab appears
     assert(ModsTab.ready(owner, box), "could not add the Palished tab to the Mod Settings page")
     pages[owner:GetAddress()] = p
+    if p.film then play(p, p.film) end
     -- once the rows have been built on screen, the values again (as Beryl settles its own rows)
     later(300, function() guard(function()
         if valid(owner) and not owner.GameSettings.SomethingChanged and pages[owner:GetAddress()] == p then fill(p, Config.read()) end
