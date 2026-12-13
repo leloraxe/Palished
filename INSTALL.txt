@@ -4,7 +4,7 @@ Gameplay, where the world is hosted (your game in solo or as host, or the server
 A missed Pal Sphere stays on the ground, one sphere for one sphere, to pick up.
 A dedicated ammo slot under the Sphere Module, one slot MORE than the game gives.
 ONE WAY: that extra slot stays if you turn ammoExtraSlot off or remove Palished.
-A Pal that sleeps away from its bed is laid on it, with the game's own call.
+Game bug fixed: a Pal that falls asleep before reaching its bed is put in it.
 
 Interface:
 

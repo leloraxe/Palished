@@ -47,7 +47,7 @@ local LABELS = {
     compassSupplyDrops = "Supply drop pictures on the compass and the map",
     compassBosses = "Nearby bosses on the compass",
     bedCount = "Bed count leaves out Pals that never sleep",
-    bedSnap = "A Pal sleeps in its own bed",
+    bedSnap = "A Pal that falls asleep before reaching its bed is put in it", -- a game bug fixed (PK)
     collectionCount = "Effigies and notes above the money",
 }
 -- the words a choice row shows, in the order of config_file.lua's words for it

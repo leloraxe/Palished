@@ -344,7 +344,7 @@ do
     assert(named(box,'PalishedPicture6').texture.name=='settings-compass','compass picture')
     assert(not named(box,'PalishedPicture1') and not named(box,'PalishedPicture3') and not named(box,'PalishedPicture7') and not named(box,'PalishedPicture8') and not named(box,'PalishedPicture9'),'no picture where the words are enough')
     local rows=rowsOf(box);assert(#rows==16,'sixteen rows')
-    local bed=byLabel(box,'A Pal sleeps in its own bed');assert(bed and bed.parent==box and bed.WBP_OptionSettings_ListContentSwitch.CurrentIsOn==true,'the bed row: ON/OFF, in the Base section')
+    local bed=byLabel(box,'A Pal that falls asleep before reaching its bed is put in it');assert(bed and bed.parent==box and bed.WBP_OptionSettings_ListContentSwitch.CurrentIsOn==true,'the bed row: ON/OFF, in the Base section')
     local hw=byLabel(box,'Hardwood stands in');assert(hw and hw.parent==box and hw.WBP_OptionSettings_ListContentSwitch.CurrentIsOn==true,'the hardwood row: ON/OFF, in the Building section')
     for i,r in ipairs(rows) do assert(r.interactable and r.Slot.Padding.Bottom==4 and r.BP_PalTextBlock_Name.text~='default' and r.constructs==1,'row '..i..' like the game\'s, its label kept') end
     assert(rows[1].BP_PalTextBlock_Name.text:find('Repair keys',1,true),'repair keys first')
