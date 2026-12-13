@@ -4,7 +4,8 @@
 -- color too, a step darker at each level up, its alpha kept, the last one in the work's own color; the header row's base (the game's gold
 -- made dark), the lines above and under the tree, the line under each band, the background and its outline take it too,
 -- the texts (bands' labels, header) a lighter one, the scrollbar's thumb a dark one at rest and the color when hovered. A band another mod adds after this hook is painted right
--- after the hooks. Another child of the box is left alone. The grid behind the
+-- after the hooks. Another child of the box is left alone. Each node's gold picture is redrawn in the color, once per size
+-- on a render target the nodes share, with its glow and ring in the color too. The grid behind the
 -- tree gets the work's research icon, four times where the pattern's "+" sit, on one render target made, drawn and set
 -- in one call and reused after, tinted with the work's color at the pattern's alpha; it waits for the icon the game loads,
 -- a bounded number of times, and gives up when a newer tree came. A work without a color keeps the game's gold and gets
@@ -92,11 +93,37 @@ local function newGrid()
     function g:InvalidateLayoutAndVolatility() E.invalidates=E.invalidates+1 end
     return g
 end
+-- a node of the tree as the game builds it (WBP_Research_TreeIcon_C): its small and large looks, each with a lock canvas
+-- and a researched one; the researched one shows the game's gold picture under a white tint, and a faint gold glow over it
+-- (2 % small, 5 % large); the large one's ring turns while it is researched, light gold (255,245,188)
+local NODE_PICTURES={texture('T_prt_Research_IconBase_0_On'),texture('T_prt_Research_IconBase_1_On')}
+for i,size in ipairs({128,256}) do local p=NODE_PICTURES[i] function p:Blueprint_GetSizeX() return size end function p:Blueprint_GetSizeY() return size end end
+local NODE_GOLD={R=1,G=0.863157,B=0.198069}               -- the glow's gold, 255,239,123: the pictures' own
+local RING_GOLD={R=1,G=0.913099,B=0.502886,A=1}
+local holders={}                                           -- the node images, which hold their render target
+local function nodeImage(name,picture)
+    local im=named({ColorAndOpacity={R=1,G=1,B=1,A=1},Brush={ResourceObject=picture,TintColor={SpecifiedColor={R=1,G=1,B=1,A=1}}}},name,'Image')
+    function im:SetBrushResourceObject(o) E.nodeSets=E.nodeSets+1;self.Brush.ResourceObject=o end
+    holders[#holders+1]=im
+    return im
+end
+local function node()
+    local n=named({},'WBP_Research_TreeIcon_C_1','WBP_Research_TreeIcon_C')
+    n.base={nodeImage('Image_Base_S',NODE_PICTURES[1]),nodeImage('Image_Base_L',NODE_PICTURES[2])}
+    n.glow={image('Image_Base_S_Grd',{R=NODE_GOLD.R,G=NODE_GOLD.G,B=NODE_GOLD.B,A=0.02}),image('Image_Base_L_Grd',{R=NODE_GOLD.R,G=NODE_GOLD.G,B=NODE_GOLD.B,A=0.05})}
+    n.off={image('Image_Base_S_0',{R=1,G=1,B=1,A=1}),image('Image_Base_L_0',{R=1,G=1,B=1,A=1})}
+    n.Canvas_Icon_S=panel('Canvas_Icon_S',{panel('Canvas_S_Lock',{n.off[1]}),panel('Canvas_S_Unlock',{n.base[1],image('Image_BaseFrame_S',{R=1,G=1,B=1,A=1}),n.glow[1]})})
+    n.Canvas_Icon_L=panel('Canvas_Icon_L',{panel('Canvas_L_Lock',{n.off[2]}),panel('Canvas_L_Unlock',{n.base[2],image('Image_BaseFrame_L',{R=1,G=1,B=1,A=1}),n.glow[2]})})
+    n.Image_Progress_Rotate_L=obj({Brush={TintColor={SpecifiedColor=rgba(RING_GOLD)}}})
+    function n.Image_Progress_Rotate_L:InvalidateLayoutAndVolatility() E.ringWrites=E.ringWrites+1 end
+    return n
+end
+
 -- a tree as the game builds it: its seven bands listed in LvBlocks (the loader's array: ForEach, place from 1, entry by
 -- :get()), all in one box (VerticalBox_Lv, no variable of the tree: reached as a band's parent); another mod may add a band
 -- to the box, never to LvBlocks. The tree and the grid are children of Canvas_Tree. Its scroll box: 1300 high in all,
 -- 694 at the farthest, so 606 shown.
-local function tree(work,children,grid)
+local function tree(work,children,grid,nodes)
     local t=named({ResearchType=work,visible=true},'WBP_Research_Tree')
     local box=obj({children=children})
     function box:GetChildrenCount() return #self.children end
@@ -122,7 +149,11 @@ local function tree(work,children,grid)
     -- as the game measures them: the bands' box (Lv.1 two blocks of 140, the others one), the canvas 40 more (the last
     -- node's half past the last band), the scroll box 606 high, its farthest scroll the canvas less that, with the padding
     function box:GetDesiredSize() local h=0 for i,c in ipairs(self.children) do if c.Image_Base and c:GetClass():GetFName():ToString()=='WBP_Research_TreeLv_C' then h=h+(i==1 and 280 or 140) end end return {X=106,Y=h} end
-    local content=obj({nodes=40,Slot={Padding={Left=0,Top=0,Right=0,Bottom=0}}})
+    -- the scroll box's content: the bands' box, the node lines and the nodes (CanvasPanel_Nodes), when the tree has any
+    local content=obj({nodes=40,Slot={Padding={Left=0,Top=0,Right=0,Bottom=0}},children={named({},'VerticalBox_Lv','VerticalBox')}})
+    if nodes then t.nodes=nodes;content.children[2]=panel('CanvasPanel_Nodes',nodes) end
+    function content:GetChildrenCount() return #self.children end
+    function content:GetChildAt(i) return self.children[i+1] end
     function content:GetDesiredSize() return {X=110,Y=box:GetDesiredSize().Y+self.nodes} end
     function content.Slot:SetPadding(p) E.pads=E.pads+1;self.Padding={Left=p.Left,Top=p.Top,Right=p.Right,Bottom=p.Bottom} end
     t.content=content
@@ -138,12 +169,12 @@ local function lumber(work,grid) work=work or 7;return tree(work,seven(RESEARCH[
 
 local function load(opts)
     opts=opts or {}
-    E={now=100,clockReads=0,jobs={},logs={},writes=0,iconWrites=0,barWrites=0,sets=0,invalidates=0,reads=0,pads=0,created={},clears=0,loaded=opts.loaded~=false,registers=0,loops={}}
+    E={now=100,clockReads=0,jobs={},logs={},writes=0,iconWrites=0,barWrites=0,sets=0,nodeSets=0,ringWrites=0,invalidates=0,reads=0,pads=0,created={},clears=0,loaded=opts.loaded~=false,registers=0,loops={}}
     print=function(s) E.logs[#E.logs+1]=tostring(s):gsub('\n$','') end
     -- nothing of /Game is looked up or loaded, in the hook or out of it (17-27 ms each, JEU.md); the rendering library only
     local lib={}
     function lib:CreateRenderTarget2D(context,w,h,format,clear,mips)
-        assert(context.ResearchType and w==96 and h==96 and format==2 and clear.A==0 and mips==false,'a clear 96 px RGBA8 target, the tree as world')
+        assert(context.ResearchType and ((w==96 and h==96) or (w==h and (w==128 or w==256))) and format==2 and clear.A==0 and mips==false,'a clear RGBA8 target, 96 px or a node picture\'s size, the tree as world')
         local rt=named({drawn={}},'TextureRenderTarget2D_'..(#E.created+1),'TextureRenderTarget2D');E.created[#E.created+1]=rt;return rt
     end
     function lib:ClearRenderTarget2D(_,rt,c) assert(c.A==0);rt.drawn={};E.clears=E.clears+1 end
@@ -184,6 +215,7 @@ local function run()
     for _,rt in ipairs(E.created) do
         local held=false
         for _,g in ipairs(grids) do if g.Brush.ResourceObject==rt then held=true end end
+        for _,im in ipairs(holders) do if im.Brush.ResourceObject==rt then held=true end end
         if not held then rt.alive=false end
     end
 end
@@ -369,6 +401,55 @@ do
     -- a work without a color: the game's pattern and gold back on the grid
     t.ResearchType=0;construct(t);run()
     assert(t.grid.Brush.ResourceObject==PATTERN and same(t.grid.ColorAndOpacity,GRID_GOLD),'the game\'s grid back')
+end
+
+-- 5b. the nodes (PK: "The colors of the nodes needs also to be color themed"): in the hook, each size's gold picture drawn
+-- once, opaque and whole, on a render target of its size, tinted by the work's color over the pictures' gold channel by
+-- channel, and set on every node of that size in the same call (kept through the collection); each glow in the work's
+-- color with its own alpha; the large ring in the lighter color; the lock canvas left grey. The next paint redraws the same
+-- targets, set again nowhere; a work without a color gets the game's pictures, glow and ring back.
+do
+    load();run()
+    local nodes={node(),node(),node()}
+    local t=tree(7,seven(researchIcon(7)),nil,nodes);construct(t)
+    assert(#E.created==2,'one target per size, in the hook')
+    for size=1,2 do
+        local rt=nodes[1].base[size].Brush.ResourceObject
+        assert(rt==E.created[size] and #rt.drawn==1,'size '..size..': one drawing')
+        local d=rt.drawn[1]
+        assert(d.tex==NODE_PICTURES[size] and d.x==0 and d.y==0 and d.w==({128,256})[size] and d.h==d.w and d.u==0 and d.v==0 and d.uw==1 and d.uh==1 and d.blend==0,'the whole picture, opaque')
+        local rgb=ICONS[7]
+        for i,k in ipairs({'R','G','B'}) do assert(math.abs(d.color[k]-linear(rgb[i])/NODE_GOLD[k])<1e-5,'tint '..k..': the work over the gold') end
+        assert(d.color.A==1,'opaque tint')
+        for _,n in ipairs(nodes) do
+            assert(n.base[size].Brush.ResourceObject==rt,'every node of that size shows it')
+            assert(shows(n.glow[size].ColorAndOpacity,7,({0.02,0.05})[size]),'the glow in the color, its alpha kept')
+            assert(same(n.off[size].ColorAndOpacity,{R=1,G=1,B=1,A=1}),'the lock canvas left as it is')
+        end
+    end
+    local light={}
+    for i=1,3 do light[i]=linear(ICONS[7][i]+(255-ICONS[7][i])*0.5) end
+    local ring=nodes[2].Image_Progress_Rotate_L.Brush.TintColor.SpecifiedColor
+    assert(close(ring.R,light[1]) and close(ring.G,light[2]) and close(ring.B,light[3]) and close(ring.A,1) and E.ringWrites==3,'the ring in the lighter color')
+    assert(logged('Research colors: work 7, 3 nodes')==1,'one line for the nodes')
+    local sets=E.nodeSets;run()
+    assert(E.created[1]:IsValid() and E.created[2]:IsValid(),'kept through the collection: the nodes hold them')
+    assert(#E.created==3 and E.clears==2 and E.nodeSets==sets,'the paint after the hooks: the same targets, cleared and drawn, set again nowhere (the third: the grid\'s)')
+    -- Cooling: the same targets, Cooling's tint
+    t.ResearchType=11;construct(t);run()
+    assert(#E.created==3 and E.created[1].drawn[1].color.B>1,'Cooling: blue far over the gold\'s blue')
+    -- a work without a color: the game's back
+    t.ResearchType=0;construct(t);run()
+    for _,n in ipairs(nodes) do
+        for size=1,2 do
+            assert(n.base[size].Brush.ResourceObject==NODE_PICTURES[size],'the game\'s picture back')
+            assert(same(n.glow[size].ColorAndOpacity,{R=NODE_GOLD.R,G=NODE_GOLD.G,B=NODE_GOLD.B,A=({0.02,0.05})[size]}),'the glow gold again')
+        end
+        assert(same(n.Image_Progress_Rotate_L.Brush.TintColor.SpecifiedColor,RING_GOLD),'the ring gold again')
+    end
+    -- a tree without nodes: nothing drawn for them
+    load();run();local bare=lumber(7);construct(bare);run()
+    assert(#E.created==1,'the grid only')
 end
 
 -- 6. the icon is still the last work's (the game loads a research icon after TreeConstruct the first time): the grid waits

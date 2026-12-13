@@ -24,6 +24,12 @@
 --    at 7 %) and its outline (Image_AreaFrame), each with its own alpha;
 --  * the texts, the bands' "Lv." and number and the header's work, "Research Level" and count: the work's color LIGHT
 --    toward white, each with its own alpha;
+--  * the nodes (PK: "The colors of the nodes needs also to be color themed"; read in game on 2026-12-12): a researched
+--    node shows a gold picture (T_prt_Research_IconBase_0_On small, _1_On large) under a white tint, so no tint can turn
+--    it blue: the picture is drawn once per size on a render target, tinted by the work's color over its gold channel by
+--    channel, and the nodes show that. The faint glow over each (Image_Base_S_Grd, _L_Grd, gold at 2 % and 5 %, which
+--    together haze the whole tree) and the ring of a large node being researched (light gold) take the color too. A
+--    locked or open node is grey: left so;
 --  * the scrollbar's thumb, THUMB dark at rest as the game's gold one is, the work's color when hovered or dragged (the
 --    game's blue). The loader finds no SetWidgetBarStyle on the scroll box (tried in game on 2026-12-12): the style is
 --    written in place, where the scroll box's Slate bar reads it when it paints;
@@ -82,6 +88,13 @@ local SPEED = 8                      -- px a second the grid drifts, up and left
 local LONGEST = 0.25                 -- s: a longer gap between two looks (a hitch, a hidden tree) counts as this
 local STATICS = "/Script/Engine.Default__GameplayStatics" -- GetRealTimeSeconds
 local WIDTH, HEIGHT = 700, 606       -- the grid's size when the game gives none (Canvas_Tree's slot; a tree too short to scroll)
+local NODES = "CanvasPanel_Nodes"   -- the tree's nodes (WBP_Research_TreeIcon_C): a child of the scroll box's content
+-- each node's two looks, small and large: its canvas (a variable of the node), the canvas shown once researched, the gold
+-- picture in it and the faint glow over it
+local NODE_PARTS = {{"Canvas_Icon_S", "Canvas_S_Unlock", "Image_Base_S", "Image_Base_S_Grd"},
+    {"Canvas_Icon_L", "Canvas_L_Unlock", "Image_Base_L", "Image_Base_L_Grd"}}
+local NODE_GOLD = {255, 239, 123}    -- the gold of the node pictures, the glow's own color
+local ROTATE = "Image_Progress_Rotate_L" -- the ring that turns around a large node being researched, light gold
 local GRACE = 60                     -- ticks a tree may stay unseen after its TreeConstruct (a menu that opens)
 local TRIES = 10                     -- 100 ms apart: the game loads a research icon after TreeConstruct the first time
 
@@ -187,6 +200,72 @@ local function dressBar(box, rgb)
     box:InvalidateLayoutAndVolatility()
 end
 
+local function isTarget(o) return valid(o) and o:GetClass():GetFName():ToString() == TARGET end
+local CLEAR, WHITE = {R = 0, G = 0, B = 0, A = 0}, {R = 1, G = 1, B = 1, A = 1}
+
+-- The game's gold node picture of one size on a render target, in the work's color: drawn tinted by the work's color over
+-- the picture's gold, channel by channel, so each gold shade of it becomes the same shade of the work's color. On the
+-- render target the node already holds when it has one (a render target nothing holds is gone at the next garbage
+-- collection: the caller hands it to the nodes in this same call).
+local function recolor(tree, held, picture, rgb)
+    local rendering = StaticFindObject(RENDERING)
+    local w, h = picture:Blueprint_GetSizeX(), picture:Blueprint_GetSizeY()
+    local target = held
+    if isTarget(target) then
+        rendering:ClearRenderTarget2D(tree, target, CLEAR)
+    else
+        target = rendering:CreateRenderTarget2D(tree, w, h, 2, CLEAR, false) -- RTF_RGBA8
+    end
+    local c, g = color(rgb, 0, 1), color(NODE_GOLD, 0, 1)
+    local canvas, context = {}, {}
+    rendering:BeginDrawCanvasToRenderTarget(tree, target, canvas, context, {})
+    canvas.Canvas:K2_DrawTexture(picture, {X = 0, Y = 0}, {X = w, Y = h}, {X = 0, Y = 0}, {X = 1, Y = 1},
+        {R = c.R / g.R, G = c.G / g.G, B = c.B / g.B, A = 1}, 0, 0, {X = 0.5, Y = 0.5}) -- BLEND_Opaque
+    rendering:EndDrawCanvasToRenderTarget(tree, context)
+    return target
+end
+
+-- The tree's nodes in the work's color: the gold picture of a researched node (one render target per size, shared by
+-- the nodes), the glow over it with its own alpha, and the ring of a node being researched in the lighter color; the
+-- game's back for a work without a color. A locked or open node is grey in the game: left so. How many nodes.
+local function paintNodes(tree, rgb)
+    local content = valid(tree.ScrollBox) and tree.ScrollBox:GetChildAt(0)
+    local panel = find(content, NODES)
+    if not panel then return 0 end
+    game.node = game.node or {}
+    local targets, n = {}, 0
+    for i = 0, panel:GetChildrenCount() - 1 do
+        local node = panel:GetChildAt(i)
+        for size, parts in ipairs(NODE_PARTS) do
+            local holder = valid(node) and node[parts[1]]
+            local researched = find(holder, parts[2])
+            local image = find(researched, parts[3])
+            if image then
+                local now = image.Brush.ResourceObject
+                if valid(now) and not isTarget(now) then game.node[size] = now end
+                local picture = game.node[size]
+                if rgb and valid(picture) then
+                    targets[size] = targets[size] or recolor(tree, now, picture, rgb)
+                    if now ~= targets[size] then image:SetBrushResourceObject(targets[size]) end
+                elseif valid(picture) and isTarget(now) then
+                    image:SetBrushResourceObject(picture)
+                end
+                dress(find(researched, parts[4]), parts[4], rgb)
+            end
+        end
+        local ring = valid(node) and node[ROTATE]
+        if valid(ring) then
+            local c = ring.Brush.TintColor.SpecifiedColor
+            if not game.ring then game.ring = copy(c) end
+            local want = rgb and color(lighter(rgb), 0, c.A) or game.ring
+            c.R, c.G, c.B = want.R, want.G, want.B
+            ring:InvalidateLayoutAndVolatility()
+        end
+        if valid(node) then n = n + 1 end
+    end
+    return n
+end
+
 local function paint(tree, rgb)
     local n = 0
     local all = bands(tree)
@@ -220,6 +299,8 @@ local function paint(tree, rgb)
         end
     end
     dressBar(tree.ScrollBox, rgb)
+    local nodes = paintNodes(tree, rgb)
+    if rgb and nodes > 0 then once("Research colors: work " .. tostring(tree.ResearchType) .. ", " .. nodes .. " nodes") end
     return n
 end
 
@@ -236,13 +317,10 @@ local function researchIcon(tree, work)
     end
 end
 
-local function isTarget(o) return valid(o) and o:GetClass():GetFName():ToString() == TARGET end
-
 -- The grid's tile: the icon twice and the pattern's "+" twice on a clear render target, set on the grid in this same call. A render target that
 -- nothing holds yet is gone at the next garbage collection (seen in game on 2026-12-12: the brush then pointed at a freed
 -- object and the game crashed), so it is made, drawn and handed to the grid at once; the grid's brush holds it after, and
 -- the next tree draws on the same one. Drawn opaque: a translucent draw left the target's alpha at 0 (seen the same day).
-local CLEAR, WHITE = {R = 0, G = 0, B = 0, A = 0}, {R = 1, G = 1, B = 1, A = 1}
 local function drawTile(tree, grid, icon, pattern)
     local rendering = StaticFindObject(RENDERING)
     local target = grid.Brush.ResourceObject
