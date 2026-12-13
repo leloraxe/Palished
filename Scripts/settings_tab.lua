@@ -48,6 +48,8 @@ local LABELS = {
     compassBosses = "Nearby bosses on the compass",
     bedCount = "Bed count leaves out Pals that never sleep",
     bedSnap = "A Pal that falls asleep before reaching its bed is put in it", -- a game bug fixed (PK)
+    researchColors = "Research lab in each work's color",
+    researchParallax = "Research lab background in motion",
     collectionCount = "Effigies and notes above the money",
 }
 -- the words a choice row shows, in the order of config_file.lua's words for it
@@ -62,7 +64,7 @@ local SECTIONS = {
     {"Equipment", {"equipmentLayout", "ammoSlot", "ammoExtraSlot"}, follows = {"equipmentLayout", "settings-layout-"}, beside = true},
     {"Inventory", {"collectionCount"}, follows = {"collectionCount", "settings-effigies-"}, beside = true},
     {"Compass and map", {"compassSupplyDrops", "compassBosses"}, picture = "settings-compass"},
-    {"Base", {"holdRepair", "bedCount", "bedSnap"}}, -- no picture: the label says enough (PK)
+    {"Base", {"holdRepair", "bedCount", "bedSnap", "researchColors", "researchParallax"}}, -- no picture: the label says enough (PK)
     {"Pal Spheres", {"missedSpheres"}, film = {"settings-spheres-", 52}}, -- the listing's clip, 480 wide (PK, 2026-12-13)
 }
 local CENTER = 2 -- EHorizontalAlignment

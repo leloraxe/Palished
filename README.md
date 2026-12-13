@@ -26,12 +26,13 @@ Quality-of-life details for a smoother day in Palworld: interface improvements, 
 - On the compass and on the world map, a supply drop shows what really fell: a bandit crate or a meteorite.
 - On the compass, a field boss or bounty within 300 m (the same distance as a fast-travel statue) shows with the world map's own icon: "?" while its place is still hidden, its portrait once found, with a boss badge until you defeat it, then the game's blue check. In a randomizer world it shows the boss that world really has.
 - The base panel counts Pal beds against the Pals that actually sleep. Insomnia Pals and Dark Pals work through the night, so they no longer set off "Pals without Pal beds will get stressed!".
+- In the research lab, each tree takes the color of its work, the color of the game's own icon for it (orange for Kindling, blue for Mining, green for Medicine Production...), instead of the same gold for every tree: the level bands left of the tree (Lv.1, Lv.2...), keeping the game's gradient, lighter at Lv.1 and stronger at the top; their icons, a little darker at each level up, the last one in the work's own color; the line between levels; the header row, the lines above and under the tree, the background behind it and the scrollbar; the texts, in a lighter shade; and the faint pattern behind the tree, where the work's own icon alternates with the small "+" (icon + icon +). That pattern drifts slowly on a diagonal and follows the tree at half its speed when you scroll, easing into place, as if it were farther away (its own setting). The tree no longer scrolls down past its last band into an empty strip.
 - Above the money in your inventory, the effigies of each kind and the notes you picked up, out of all the world holds, with the game's own effigy pictures. Mimog effigies, earned by catching Pals, are counted too: the ones you kept plus the ones spent at the Statue of Power. Three displays: **All** (a grid of every kind), **Compact** (Lifmunk and the notes, and one box that changes from kind to kind) or **Off**.
 - A **Palished** tab in the **Mod Settings** menu (Settings, left column, under Controls): every feature in one place, in the game's own style, with pictures where words are not enough.
 - Palished's own texts follow the game's **Minimum font size**.
 - Every feature can be turned off in the Mod Settings menu (Settings, left column), Palished tab, or in `config.lua`.
 
-Repair shortcuts only act in the repair-bench menu; hold-to-repair rides the game's own repair interaction on structures and binds no key. Disabled buttons remain disabled, the pending-repair overlay blocks repeat requests, and the game/server keeps its normal repair costs. The HUD reads durability; it does not change it. The craft ring, the craft time, the compass and map icons, the bed count and the effigy count only change what is drawn: crafting, supply drops, bosses, Pals, beds, effigies and rewards stay the game's.
+Repair shortcuts only act in the repair-bench menu; hold-to-repair rides the game's own repair interaction on structures and binds no key. Disabled buttons remain disabled, the pending-repair overlay blocks repeat requests, and the game/server keeps its normal repair costs. The HUD reads durability; it does not change it. The craft ring, the craft time, the compass and map icons, the bed count, the effigy count and the research lab's colors and pattern only change what is drawn: crafting, supply drops, bosses, Pals, beds, effigies, research and rewards stay the game's.
 
 ## Install
 
@@ -78,6 +79,7 @@ lua tests/test_craft_time.lua ./
 lua tests/test_supply_markers.lua ./
 lua tests/test_boss_markers.lua ./
 lua tests/test_bed_count.lua ./
+lua tests/test_research_colors.lua ./
 lua tests/test_hold_repair.lua ./
 lua tests/test_settings.lua ./
 lua tests/test_collection_count.lua ./

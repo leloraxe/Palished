@@ -1,0 +1,448 @@
+-- Research lab in the color of each tree's work, where the game paints every tree gold (PK, 2026-12-12: "they are all
+-- yellow, rather then the color of their category"; then "change the icons to a darker color with the levels", the "+"
+-- in the background changed "to the icon but transparent like hte + with the theme color", and "parralax when you scroll";
+-- then "the top line, the one that is still yellowish, the theme color", no "small gap" to scroll down to under the last
+-- band, and something for the last icon: white was "meh", the work's own color was his pick; then "the scroll, put it
+-- the color of the theme and the background and the line that separate each level", "and at last, the text, with lets
+-- say lighter color"; the icons behind "animate them diagonally moving, and mix them with ICON + ICON + ICON").
+-- How the game does it (WBP_Research_Tree, WBP_Research_TreeLv, WBP_ResearchEffectIcon and WBP_ResearchMenu, read in
+-- Pal-Windows.pak on 2026-12-12): one tree widget is reused for every work. Its TreeConstruct keeps the work in
+-- ResearchType (EPalWorkSuitability) and calls each level band's SetLevelHeight, which tints the band's Image_Base, a
+-- plain box, gold (1, 0.86, 0.2) with an alpha that rises with the level (0.12 at Lv.1 to 0.50 at Lv.7), and gives the
+-- band's icon (WBP_ResearchEffectIcon) the work's white research icon; the icon is gold by its widget's own color. Behind
+-- the tree, the menu's Image_Base_GridTile tiles a 96 px pattern of four small white "+" (T_prt_pattern_Dot), tinted gold
+-- at 7 %.
+-- After TreeConstruct, in the work's color:
+--  * each band of the box that holds the tree's bands (VerticalBox_Lv), with its own alpha, so the gradient stays. A band
+--    another mod adds there is colored too (Growing Grounds' Lv.8), and a mod that copies a band's color after this hook
+--    gets the same color;
+--  * each band's icon, a little darker at each level up (STEP), with its own alpha; the last band's icon in the work's own
+--    color, so that it stands out from the darker ones under it;
+--  * the line under each band (Image_LvLine, no variable of the band: found in its widget tree);
+--  * the header row above the tree (Canvas_WorkComp's Image_WorkLevel_TextBase, the game's gold made DARK), the lines
+--    above and under the tree (Image_Frame_T, Image_Frame_B), the background behind it (Image_Base_Grd, a gold gradient
+--    at 7 %) and its outline (Image_AreaFrame), each with its own alpha;
+--  * the texts, the bands' "Lv." and number and the header's work, "Research Level" and count: the work's color LIGHT
+--    toward white, each with its own alpha;
+--  * the scrollbar's thumb, THUMB dark at rest as the game's gold one is, the work's color when hovered or dragged (the
+--    game's blue). The loader finds no SetWidgetBarStyle on the scroll box (tried in game on 2026-12-12): the style is
+--    written in place, where the scroll box's Slate bar reads it when it paints;
+--  * the grid: the work's white research icon drawn small where two of the pattern's four "+" sit, the game's own "+"
+--    (copied from its pattern) where the other two do, so that the rows read icon, +, icon and the icons line up on
+--    diagonals; into a render target that replaces the pattern, tinted with the work's color at the pattern's own alpha.
+--    White under a faint tint, as the "+" are (PK: "makes them white and the transparent background will work the
+--    magic").
+-- The strip under the last band: the game places each node (110 px) by its center, so the tree's canvas reaches half a
+-- node past the last band (1300 against 1260 for Lumbering, measured in game on 2026-12-12), an empty strip the tree
+-- scrolls down to. A negative bottom padding on the scroll box's slot takes that strip out of the scroll; the canvas is
+-- still drawn whole.
+-- While the tree is shown, a 33 ms loop sets that padding once the game has measured the tree, and (parallax, its own
+-- setting) moves the grid through its brush's UV region: a slow diagonal drift, and half the tree's scroll, which a
+-- wheel or a drag changes without any Blueprint call to hook. The grid trails the scroll and eases into place (PK: the
+-- parallax "try to hard to be at the same position of the scroll, add lag and smoothness so it doesnt just snap", then
+-- "a bit less lag, so faster to go back in position"). Drift and easing go by the real time between two looks, not by
+-- looks: the loop runs once a frame at most, so a slow game looks less often (about every 94 ms in the test copy on
+-- 2026-12-12, where 12 % a look trailed for two seconds). The drift writes the grid at each look while the tree is
+-- shown (25 us a look in the test copy with the drift); the loop stops when the tree is no longer shown.
+-- The same loop repaints when the bands' box gains or loses a band: on the first lab of a session, Growing Grounds' Lv.8
+-- came after both paints (seen in game on 2026-12-12: its icon stayed gold).
+-- The colors are the game's own work icons, the ones its menus show for each work (WBP_IconPalWork's IconMap maps the
+-- work to T_icon_palwork_NN): the main fill of each icon, read from the texture (.local/research-colours-20261212/,
+-- fill_colours.py). Widgets are tinted in linear color, so each icon's sRGB is turned linear and the widget shows its hue.
+-- A work without a color here keeps the game's gold (the lab lists none in 1.0.5: works 1 2 3 4 5 7 8 10 11).
+-- Growing Grounds adds its Lv.8 band in its own TreeConstruct hook, which may run after this one: the bands are painted
+-- in the hook and once more right after it, with the grid.
+local Palished = require("palished")
+local valid, child = Palished.valid, Palished.child
+local log, once = Palished.logger()
+local PATH = "/Game/Pal/Blueprint/UI/UserInterface/IngameMenu/Research/WBP_Research_Tree.WBP_Research_Tree_C"
+local HOOK = PATH .. ":TreeConstruct"
+local BAND = "WBP_Research_TreeLv_C" -- the band's class, by name: IsA with a /Game path would look the class up each time
+local GRID = "Image_Base_GridTile"   -- no variable of the menu: a child of the tree's own parent, Canvas_Tree
+local FRAMES = {"Image_Frame_T", "Image_Frame_B"} -- children of Canvas_Tree too
+local HEADER, HEADER_BASE = "Canvas_WorkComp", "Image_WorkLevel_TextBase" -- a child of Canvas_Tree's parent, and its base
+local DARK = 0.147                   -- the header's base is the game's gold this dark (0.147, 0.127, 0.028)
+local BACKGROUND = {"Image_Base_Grd", "Image_AreaFrame"} -- children of Canvas_Tree
+local TEXT = "BP_PalTextBlock_C"     -- the game's text block, by class name
+local LIGHT = 0.5                    -- the texts: the work's color this much of the way to white
+local THUMBS = {NormalThumbImage = 0.4, HoveredThumbImage = 1, DraggedThumbImage = 1} -- the work's color times this
+local RENDERING = "/Script/Engine.Default__KismetRenderingLibrary"
+local TARGET = "TextureRenderTarget2D"
+local TILE = 96                      -- the game's pattern is 96 px square: the render target that replaces it too
+local ICON_MARKS = {{24, 24}, {72, 72}} -- the centers of two of the pattern's four "+": the icons
+local PLUS_MARKS = {{72, 24}, {24, 72}} -- the other two: the game's "+" stays
+local MARK = 16                      -- px, an icon at one of them
+local PLUS = 24                      -- px, the square of the pattern copied around a "+"
+local STEP = 0.06                    -- each level's icon is this much darker than the one below (Lv.1: the icon's color)
+local TICK = 33                      -- ms between two looks at the tree's scroll
+local DEPTH = 0.5                    -- the grid moves this share of the tree's scroll: farther than the tree
+local LAG = 0.2                      -- s: the grid has 1/e of its way left after this, so it settles in about 0.6 s
+local SETTLED = 0.001                -- of the grid's height (under a pixel): close enough, the grid stops there
+local SPEED = 8                      -- px a second the grid drifts, up and left
+local LONGEST = 0.25                 -- s: a longer gap between two looks (a hitch, a hidden tree) counts as this
+local STATICS = "/Script/Engine.Default__GameplayStatics" -- GetRealTimeSeconds
+local WIDTH, HEIGHT = 700, 606       -- the grid's size when the game gives none (Canvas_Tree's slot; a tree too short to scroll)
+local GRACE = 60                     -- ticks a tree may stay unseen after its TreeConstruct (a menu that opens)
+local TRIES = 10                     -- 100 ms apart: the game loads a research icon after TreeConstruct the first time
+
+-- EPalWorkSuitability -> the sRGB of its icon's fill
+local ICONS = {
+    [1] = {237, 109, 69},   -- Kindling, T_icon_palwork_00
+    [2] = {66, 238, 246},   -- Watering, _01
+    [3] = {180, 249, 72},   -- Planting, _02
+    [4] = {247, 204, 0},    -- Generating Electricity, _03
+    [5] = {254, 222, 157},  -- Handiwork, _04
+    [6] = {38, 213, 107},   -- Gathering, _05
+    [7] = {194, 120, 42},   -- Lumbering, _06
+    [8] = {152, 173, 221},  -- Mining, _07
+    [9] = {97, 78, 141},    -- Oil Extraction, _09
+    [10] = {183, 205, 85},  -- Medicine Production, _08
+    [11] = {119, 241, 248}, -- Cooling, _10
+    [12] = {219, 159, 103}, -- Transporting, _11
+    [13] = {253, 191, 141}, -- Farming, _12
+}
+-- EPalWorkSuitability -> the number of its research icon, T_icon_Research_PalWork_NN_0 (WBP_ResearchEffectIcon's
+-- MainTypeIcons): the band icon is that work's once the game has loaded it.
+local RESEARCH = {[1] = "00", [2] = "01", [3] = "02", [4] = "03", [5] = "04", [6] = "05", [7] = "06", [8] = "07",
+    [10] = "08", [11] = "09", [12] = "10", [13] = "11", [14] = "13"}
+
+local function linear(byte)
+    local c = byte / 255
+    return c <= 0.04045 and c / 12.92 or ((c + 0.055) / 1.055) ^ 2.4
+end
+-- The work's color, `dark` darker (0 its own), in linear color with alpha a.
+local function color(rgb, dark, a)
+    local f = 1 - dark
+    return {R = linear(rgb[1] * f), G = linear(rgb[2] * f), B = linear(rgb[3] * f), A = a}
+end
+local function copy(c) return {R = c.R, G = c.G, B = c.B, A = c.A} end
+local function scaled(c, k) return {R = c.R * k, G = c.G * k, B = c.B * k, A = c.A} end
+local function lighter(rgb)
+    return {rgb[1] + (255 - rgb[1]) * LIGHT, rgb[2] + (255 - rgb[2]) * LIGHT, rgb[3] + (255 - rgb[3]) * LIGHT}
+end
+local function find(panel, name) return valid(panel) and child(panel, name) or nil end
+
+local later -- the module's guarded timer, given at start
+local options = {colors = true, parallax = true}
+local game = {}  -- the game's own look, read before the first write: band icon, grid pattern and color, header, lines
+local shown = 0  -- TreeConstructs seen: a grid drawing waiting for its icon gives up when a newer tree came
+
+-- The bands of one tree: every band in the box that holds the game's own. The tree lists its seven in LvBlocks; their box,
+-- VerticalBox_Lv, is no variable of the tree (read in game on 2026-12-12: tree.VerticalBox_Lv gives no widget), so it is
+-- the first band's parent. Without that box, the seven of LvBlocks. LvBlocks is the loader's array: ForEach (JEU.md).
+local function bands(tree)
+    local own = {}
+    tree.LvBlocks:ForEach(function(_, element)
+        local band = element:get()
+        if valid(band) then own[#own + 1] = band end
+    end)
+    local box = own[1] and own[1]:GetParent()
+    if not valid(box) then return own end
+    local all = {}
+    for i = 0, box:GetChildrenCount() - 1 do
+        local band = box:GetChildAt(i)
+        if valid(band) and band:GetClass():GetFName():ToString() == BAND then all[#all + 1] = band end
+    end
+    return all
+end
+
+-- The bands and their icons in the work's color, Lv.1 first as the box holds them; how many bands were tinted. A work
+-- without a color gets its icons back in the game's color (its bands are gold again by the game's own SetLevelHeight).
+-- An image in the work's color (`k` times it, linear) with its own alpha, or back to the game's color read before.
+local function dress(image, key, rgb, k)
+    if not valid(image) then return end
+    local now = image.ColorAndOpacity
+    if not game[key] then game[key] = copy(now) end
+    if rgb then image:SetColorAndOpacity(scaled(color(rgb, 0, now.A), k or 1)) else image:SetColorAndOpacity(game[key]) end
+end
+
+-- A text in the work's lighter color with its own alpha, or back to the game's color.
+local function dressText(text, rgb)
+    local now = text.ColorAndOpacity.SpecifiedColor
+    if not game.text then game.text = copy(now) end
+    local c = rgb and color(lighter(rgb), 0, now.A) or {R = game.text.R, G = game.text.G, B = game.text.B, A = now.A}
+    text:SetColorAndOpacity({SpecifiedColor = c, ColorUseRule = 0})
+end
+-- The texts among a panel's children.
+local function texts(panel, rgb)
+    if not valid(panel) then return end
+    for i = 0, panel:GetChildrenCount() - 1 do
+        local c = panel:GetChildAt(i)
+        if valid(c) and c:GetClass():GetFName():ToString() == TEXT then dressText(c, rgb) end
+    end
+end
+-- The scrollbar's thumbs, in the scroll box's own style.
+local function dressBar(box, rgb)
+    if not valid(box) then return end
+    local style = box.WidgetBarStyle
+    if not game.bar then
+        game.bar = {}
+        for key in pairs(THUMBS) do game.bar[key] = copy(style[key].TintColor.SpecifiedColor) end
+    end
+    for key, k in pairs(THUMBS) do
+        local c = style[key].TintColor.SpecifiedColor
+        local want = rgb and scaled(color(rgb, 0, c.A), k) or game.bar[key]
+        c.R, c.G, c.B = want.R, want.G, want.B
+    end
+    box:InvalidateLayoutAndVolatility()
+end
+
+local function paint(tree, rgb)
+    local n = 0
+    local all = bands(tree)
+    for level, band in ipairs(all) do
+        local root = valid(band.WidgetTree) and band.WidgetTree.RootWidget
+        if valid(root) then
+            dress(find(root, "Image_LvLine"), "Image_LvLine", rgb)
+            texts(find(find(root, "Canvas_Icon"), "HorizontalBox_0"), rgb)
+        end
+        local image, icon = band.Image_Base, band.WBP_ResearchEffectIcon
+        if rgb and valid(image) then
+            image:SetColorAndOpacity(color(rgb, 0, image.ColorAndOpacity.A))
+            n = n + 1
+        end
+        if valid(icon) then
+            local now = icon.ColorAndOpacity
+            if not game.icon then game.icon = copy(now) end
+            local want = game.icon
+            if rgb then want = color(rgb, level == #all and 0 or STEP * (level - 1), now.A) end
+            icon:SetColorAndOpacity(want)
+        end
+    end
+    local canvas = tree:GetParent()
+    if valid(canvas) then
+        for _, name in ipairs(FRAMES) do dress(child(canvas, name), name, rgb) end
+        for _, name in ipairs(BACKGROUND) do dress(child(canvas, name), name, rgb) end
+        local header = find(canvas:GetParent(), HEADER)
+        if header then
+            dress(child(header, HEADER_BASE), HEADER_BASE, rgb, DARK)
+            for _, name in ipairs({"SizeBox_0", "SizeBox_2", "Horizontal_PalWorkComp"}) do texts(child(header, name), rgb) end
+        end
+    end
+    dressBar(tree.ScrollBox, rgb)
+    return n
+end
+
+-- The work's research icon on the tree's first band, once the game has put it there; nil before.
+local function researchIcon(tree, work)
+    local number = RESEARCH[work]
+    local first
+    tree.LvBlocks:ForEach(function(_, element) if not first then first = element:get() end end)
+    local holder = valid(first) and first.WBP_ResearchEffectIcon
+    local image = valid(holder) and holder.Icon
+    local texture = valid(image) and image.Brush.ResourceObject
+    if number and valid(texture) and texture:GetFName():ToString() == "T_icon_Research_PalWork_" .. number .. "_0" then
+        return texture
+    end
+end
+
+local function isTarget(o) return valid(o) and o:GetClass():GetFName():ToString() == TARGET end
+
+-- The grid's tile: the icon twice and the pattern's "+" twice on a clear render target, set on the grid in this same call. A render target that
+-- nothing holds yet is gone at the next garbage collection (seen in game on 2026-12-12: the brush then pointed at a freed
+-- object and the game crashed), so it is made, drawn and handed to the grid at once; the grid's brush holds it after, and
+-- the next tree draws on the same one. Drawn opaque: a translucent draw left the target's alpha at 0 (seen the same day).
+local CLEAR, WHITE = {R = 0, G = 0, B = 0, A = 0}, {R = 1, G = 1, B = 1, A = 1}
+local function drawTile(tree, grid, icon, pattern)
+    local rendering = StaticFindObject(RENDERING)
+    local target = grid.Brush.ResourceObject
+    local fresh = not isTarget(target)
+    if fresh then
+        target = rendering:CreateRenderTarget2D(tree, TILE, TILE, 2, CLEAR, false) -- RTF_RGBA8
+    else
+        rendering:ClearRenderTarget2D(tree, target, CLEAR)
+    end
+    local canvas, context = {}, {}
+    rendering:BeginDrawCanvasToRenderTarget(tree, target, canvas, context, {})
+    for _, at in ipairs(ICON_MARKS) do
+        canvas.Canvas:K2_DrawTexture(icon, {X = at[1] - MARK / 2, Y = at[2] - MARK / 2}, {X = MARK, Y = MARK},
+            {X = 0, Y = 0}, {X = 1, Y = 1}, WHITE, 0, 0, {X = 0.5, Y = 0.5}) -- BLEND_Opaque
+    end
+    if valid(pattern) then -- the pattern's own "+", the square around it, where it sits in the pattern
+        for _, at in ipairs(PLUS_MARKS) do
+            local x, y = at[1] - PLUS / 2, at[2] - PLUS / 2
+            canvas.Canvas:K2_DrawTexture(pattern, {X = x, Y = y}, {X = PLUS, Y = PLUS}, {X = x / TILE, Y = y / TILE},
+                {X = PLUS / TILE, Y = PLUS / TILE}, WHITE, 0, 0, {X = 0.5, Y = 0.5})
+        end
+    end
+    rendering:EndDrawCanvasToRenderTarget(tree, context)
+    if fresh then grid:SetBrushResourceObject(target) end
+end
+
+-- The grid behind the tree, in the work's icon and color; for a work without either, the game's pattern and color back.
+-- Waits for the icon, 100 ms at a time, while no newer tree was shown.
+local function paintGrid(tree, work, turn, tries)
+    if turn ~= shown or not valid(tree) then return end
+    local canvas = tree:GetParent()
+    local grid = valid(canvas) and child(canvas, GRID)
+    if not grid then return end
+    local now = grid.Brush.ResourceObject
+    if valid(now) and not isTarget(now) then game.pattern, game.grid = now, copy(grid.ColorAndOpacity) end
+    local rgb = ICONS[work]
+    if not (rgb and RESEARCH[work]) then
+        if game.grid and valid(game.pattern) and isTarget(now) then
+            grid:SetBrushResourceObject(game.pattern)
+            grid:SetColorAndOpacity(game.grid)
+        end
+        return
+    end
+    local icon = researchIcon(tree, work)
+    if not icon then
+        if tries < TRIES then later(100, function() paintGrid(tree, work, turn, tries + 1) end) end
+        return
+    end
+    drawTile(tree, grid, icon, game.pattern)
+    grid:SetColorAndOpacity(color(rgb, 0, grid.ColorAndOpacity.A))
+    once("Research colors: grid of work " .. work .. " drawn")
+end
+
+-- The loop's tree, its handle; the game's clock.
+local followed, handle = nil, nil
+local statics
+local function clock(tree)
+    if not valid(statics) then statics = StaticFindObject(STATICS) end
+    return statics:GetRealTimeSeconds(tree)
+end
+local function stop()
+    if handle ~= nil then CancelDelayedAction(handle) end
+    followed, handle = nil, nil
+end
+
+-- The strip under the last band out of the scroll: the canvas's height less the bands' box's, both as the game measured
+-- them (they are stale until its next layout, hence the loop). The bands' box sits at the canvas's top (its slot at 0, 0).
+local function trim(f, content)
+    local strip = math.max(0, content:GetDesiredSize().Y - f.box:GetDesiredSize().Y)
+    if strip == f.strip then return end
+    local slot = content.Slot
+    local pad = slot.Padding
+    slot:SetPadding({Left = pad.Left, Top = pad.Top, Right = pad.Right, Bottom = -strip})
+    f.strip, f.offset = strip, nil
+end
+
+-- One look at the tree. The grid fills Canvas_Tree as the tree does, so the scroll box's height (its content's height,
+-- less the strip, less the farthest scroll) is the grid's: a shift of the UV region by u moves the tiled pattern by u
+-- times the grid's height (seen in game on 2026-12-12). The loader reads no geometry (GetCachedGeometry gives 0 x 0).
+local function look()
+    local f = followed
+    if not f then return stop() end
+    if not (valid(f.tree) and valid(f.grid) and valid(f.box)) then return stop() end
+    if not f.tree:IsVisible() then
+        f.unseen = f.unseen + 1
+        if f.seen or f.unseen > GRACE then stop() end
+        return
+    end
+    f.seen = true
+    if f.painted then -- a band came or went: paint again
+        local count = f.box:GetChildrenCount()
+        if count ~= f.painted then
+            f.painted = count
+            once("Research colors: work " .. tostring(f.tree.ResearchType) .. ", " .. paint(f.tree, ICONS[f.tree.ResearchType]) .. " bands after one came")
+        end
+    end
+    local box = f.tree.ScrollBox
+    local content = box:GetChildAt(0)
+    if not valid(content) then return stop() end
+    trim(f, content)
+    if not options.parallax then return end
+    local now = clock(f.tree)
+    local dt = f.last and math.min(math.max(now - f.last, 0), LONGEST) or TICK / 1000
+    f.last = now
+    local offset = box:GetScrollOffset()
+    if offset ~= f.offset then
+        f.offset = offset
+        local farthest, target = box:GetScrollOffsetOfEnd(), 0
+        f.height = farthest > 0 and content:GetDesiredSize().Y - f.strip - farthest or HEIGHT
+        if offset > 0 and f.height > 0 then target = DEPTH * offset / f.height end
+        f.target = target
+    end
+    local u = f.u
+    -- a tree just shown: the grid starts in its place; then it eases toward it
+    if u == nil or math.abs(f.target - u) < SETTLED then u = f.target else u = u + (f.target - u) * (1 - math.exp(-dt / LAG)) end
+    f.u = u
+    f.drift = f.drift + SPEED * dt -- never wrapped: a wrap a pixel off would jump; it starts again with the menu
+    local x, y = f.drift / f.width, u + f.drift / f.height
+    local region = f.grid.Brush.UVRegion
+    region.Min.X, region.Min.Y, region.Max.X, region.Max.Y = x, y, 1 + x, 1 + y
+    region.bIsValid = 1 -- the loader keeps a number here, not a Lua boolean (seen in game)
+    f.grid:InvalidateLayoutAndVolatility()
+end
+
+local failure
+local function guard(fn)
+    return function(...)
+        local ok, err = pcall(fn, ...)
+        if not ok and failure ~= tostring(err) then
+            failure = tostring(err)
+            log("ERROR research colors: " .. failure)
+        end
+    end
+end
+local tick = guard(function()
+    local ok, err = pcall(look)
+    if not ok then stop(); error(err, 0) end -- a broken look must not run on every tick
+end)
+
+local function follow(tree)
+    local canvas = tree:GetParent()
+    local grid = valid(canvas) and child(canvas, GRID)
+    local first
+    tree.LvBlocks:ForEach(function(_, element) if not first then first = element:get() end end)
+    local box = valid(first) and first:GetParent()
+    if not (grid and valid(box)) then return end
+    -- strip unknown: the scroll box's slot may hold the last tree's padding. Another work in the same menu: the grid goes
+    -- on drifting from where it is and eases from its last place to the new tree's scroll.
+    local ok, size = pcall(function() return canvas.Slot:GetSize().X end)
+    local last = followed and followed.grid == grid and followed or nil
+    followed = {tree = tree, grid = grid, box = box, offset = nil, strip = nil, target = 0, u = last and last.u,
+        drift = last and last.drift or 0, last = last and last.last, width = ok and type(size) == "number" and size > 0 and size or WIDTH,
+        height = last and last.height or HEIGHT, seen = false, unseen = 0,
+        painted = options.colors and box:GetChildrenCount() or nil} -- the bands as the hook's paint found them
+    if handle == nil then
+        handle = LoopInGameThreadWithDelay(TICK, tick)
+        once("Research colors: following the tree's scroll")
+    end
+end
+
+local after = guard(function(context)
+    local tree = context:get()
+    if not valid(tree) then return end
+    local work = tree.ResearchType
+    if options.colors then
+        local n = paint(tree, ICONS[work])
+        once("Research colors: work " .. tostring(work) .. ", " .. n .. " bands")
+        shown = shown + 1
+        local turn = shown
+        later(0, guard(function() -- out of the hook: after the other mods' hooks, and the grid may wait for its icon
+            if turn ~= shown or not valid(tree) then return end
+            once("Research colors: work " .. tostring(work) .. ", " .. paint(tree, ICONS[work]) .. " bands after the hooks")
+            local f = followed
+            if f and f.tree == tree then f.painted = f.box:GetChildrenCount() end
+            paintGrid(tree, work, turn, 0)
+        end))
+    end
+    follow(tree)
+end)
+paintGrid = guard(paintGrid)
+
+local hooked = false
+return function(timer, chosen)
+    later = timer
+    if chosen then options = {colors = chosen.colors ~= false, parallax = chosen.parallax ~= false} end
+    assert(type(CancelDelayedAction) == "function", "the research lab needs a UE4SS loader with CancelDelayedAction")
+    RegisterLoadMapPreHook(stop) -- the tree of the world being left
+    local tries = 0
+    local function hook()
+        -- RegisterHook looks the function up itself and throws while the tree's package is not loaded: one lookup of the
+        -- /Game path (about 17 ms, JEU.md), not two. A try that fails leaves the loader a reference to the callback, hence
+        -- a few tries only.
+        if hooked or tries >= 6 then return hooked end
+        tries = tries + 1
+        hooked = pcall(RegisterHook, HOOK, after)
+        return hooked
+    end
+    Palished.watch(PATH, later, hook)
+    local parts = {}
+    if options.colors then parts[#parts + 1] = "in each work's color" end
+    if options.parallax then parts[#parts + 1] = "its grid drifts and follows the scroll" end
+    log("Loaded: research lab " .. table.concat(parts, ", "))
+end

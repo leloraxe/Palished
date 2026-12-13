@@ -12,7 +12,8 @@ local Palished = require("palished")
 local M = {}
 -- the rows of the Palished tab of the Mod Settings menu
 M.NAMES = {"repairKeys", "holdRepair", "durabilityBar", "unarmedTile", "equipmentLayout", "ammoSlot", "ammoExtraSlot", "missedSpheres",
-    "craftRing", "craftTime", "compassSupplyDrops", "compassBosses", "bedCount", "bedSnap", "collectionCount"}
+    "craftRing", "craftTime", "compassSupplyDrops", "compassBosses", "bedCount", "bedSnap", "researchColors", "researchParallax",
+    "collectionCount"}
 -- every switch of config.lua: the menu's, and settingsTab, which the menu does not show (it would turn itself off)
 M.ALL = {table.unpack(M.NAMES)}
 M.ALL[#M.ALL + 1] = "settingsTab"
