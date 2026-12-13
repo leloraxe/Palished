@@ -1,7 +1,7 @@
 -- Behavioral harness: the research lab in each work's color, driven through the real research_colors.lua on a fake engine.
 -- After the tree's TreeConstruct, every band (WBP_Research_TreeLv_C) in VerticalBox_Lv takes the color of the tree's work
 -- (ResearchType) and keeps its own alpha: the game's seven, and an eighth another mod adds; each band's icon takes the
--- color too, a step darker at each level up, its alpha kept, the last one in the work's own color; the header row's base (the game's gold
+-- color too, a step brighter at each level up, its alpha kept, up to the last one in the work's own color; the header row's base (the game's gold
 -- made dark), the lines above and under the tree, the line under each band, the background and its outline take it too,
 -- the texts (bands' labels, header) a lighter one, the scrollbar's thumb a dark one at rest and the color when hovered. A band another mod adds after this hook is painted right
 -- after the hooks. Another child of the box is left alone. Each node's gold picture is redrawn in the color, once per size
@@ -232,11 +232,11 @@ local function shows(c,work,alpha,dark)
     return close(c.A,alpha)
 end
 local function same(c,d) return close(c.R,d.R) and close(c.G,d.G) and close(c.B,d.B) and close(c.A,d.A) end
--- each band's icon: darker by level, the last in the work's own color
+-- each band's icon: brighter by level, up to the last in the work's own color
 local function icons(bands,work)
     for i,b in ipairs(bands) do
         local c=b.WBP_ResearchEffectIcon.ColorAndOpacity
-        if not shows(c,work,1,i==#bands and 0 or 0.06*(i-1)) then return false,i end
+        if not shows(c,work,1,0.06*(#bands-i)) then return false,i end
     end
     return true
 end
@@ -281,10 +281,10 @@ do
     local t=lumber();local bands={};for i=1,7 do bands[i]=t.box.children[i] end
     table.insert(t.box.children,1,other());construct(t)
     for i=1,7 do assert(shows(bands[i].Image_Base.ColorAndOpacity,7,ALPHAS[i]),'band '..i..': Lumbering, alpha kept') end
-    assert(icons(bands,7),'icons brown, darker by level, the last the work\'s own')
+    assert(icons(bands,7),'icons brown, brighter by level, the last the work\'s own')
     assert(E.writes==7 and E.iconWrites==7,'seven of each, none to the spacer')
     assert(bands[1].Image_Base.ColorAndOpacity.R>bands[1].Image_Base.ColorAndOpacity.G,'brown: more red than green')
-    assert(bands[6].WBP_ResearchEffectIcon.ColorAndOpacity.R<bands[1].WBP_ResearchEffectIcon.ColorAndOpacity.R,'Lv.6 darker than Lv.1')
+    assert(bands[6].WBP_ResearchEffectIcon.ColorAndOpacity.R>bands[1].WBP_ResearchEffectIcon.ColorAndOpacity.R,'Lv.6 brighter than Lv.1')
     local ok,what=dressed(t,7);assert(ok,'the header row, lines, background, texts and thumb in Lumbering\'s color: '..tostring(what))
     assert(E.barWrites==1,'the scroll box redrawn for its thumb')
     assert(logged('Research colors: work 7, 7 bands')==1,'one line for the work')
@@ -292,14 +292,14 @@ do
 end
 
 -- 2. an eighth band another mod put in the box (Growing Grounds' Lv.8, gold, alpha one step past Lv.7): colored too, its
--- icon the darkest
+-- icon the brightest
 do
     load();run()
     local bands=seven(researchIcon(10));bands[8]=band(0.56,researchIcon(10))
     construct(tree(10,bands))
     for i=1,7 do assert(shows(bands[i].Image_Base.ColorAndOpacity,10,ALPHAS[i]),'band '..i..': Medicine Production') end
     assert(shows(bands[8].Image_Base.ColorAndOpacity,10,0.56),'the eighth band: the same color, its own alpha')
-    assert(icons(bands,10),'the eighth band\'s icon the work\'s own color, Lv.7\'s six steps darker')
+    assert(icons(bands,10),'the eighth band\'s icon the work\'s own color, Lv.7\'s one step darker, Lv.1 seven')
     assert(logged('Research colors: work 10, 8 bands')==1)
 end
 
@@ -554,4 +554,4 @@ do
 end
 
 print=realprint
-print('PASS: research lab: bands in the work\'s icon color with their own alpha (the game\'s seven and an added eighth, also one added after the hook), icons darker by level and the last in the work\'s color, header row and lines, another child untouched, a reused tree recolored, the nine works and gold for none; the grid\'s icon tile on one target made and set in one call, reused, waiting for the icon with bounded tries; the strip under the last band out of the scroll; the parallax loop following the scroll and stopping; both options; hooked at the class notice with bounded tries, one error line.')
+print('PASS: research lab: bands in the work\'s icon color with their own alpha (the game\'s seven and an added eighth, also one added after the hook), icons brighter by level up to the last in the work\'s color, header row and lines, another child untouched, a reused tree recolored, the nine works and gold for none; the grid\'s icon tile on one target made and set in one call, reused, waiting for the icon with bounded tries; the strip under the last band out of the scroll; the parallax loop following the scroll and stopping; both options; hooked at the class notice with bounded tries, one error line.')

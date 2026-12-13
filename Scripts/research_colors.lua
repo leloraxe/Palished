@@ -1,5 +1,5 @@
 -- Research lab in the color of each tree's work, where the game paints every tree gold (PK, 2026-12-12: "they are all
--- yellow, rather then the color of their category"; then "change the icons to a darker color with the levels", the "+"
+-- yellow, rather then the color of their category"; then "change the icons to a darker color with the levels" (on 2026-12-13 turned round: "slighly brighter on each up to the last one"), the "+"
 -- in the background changed "to the icon but transparent like hte + with the theme color", and "parralax when you scroll";
 -- then "the top line, the one that is still yellowish, the theme color", no "small gap" to scroll down to under the last
 -- band, and something for the last icon: white was "meh", the work's own color was his pick; then "the scroll, put it
@@ -16,8 +16,8 @@
 --  * each band of the box that holds the tree's bands (VerticalBox_Lv), with its own alpha, so the gradient stays. A band
 --    another mod adds there is colored too (Growing Grounds' Lv.8), and a mod that copies a band's color after this hook
 --    gets the same color;
---  * each band's icon, a little darker at each level up (STEP), with its own alpha; the last band's icon in the work's own
---    color, so that it stands out from the darker ones under it;
+--  * each band's icon, a little brighter at each level up (STEP), with its own alpha, up to the last band's icon in the
+--    work's own color (PK, 2026-12-13: "slighly brighter on each up to the last one");
 --  * the line under each band (Image_LvLine, no variable of the band: found in its widget tree);
 --  * the header row above the tree (Canvas_WorkComp's Image_WorkLevel_TextBase, the game's gold made DARK), the lines
 --    above and under the tree (Image_Frame_T, Image_Frame_B), the background behind it (Image_Base_Grd, a gold gradient
@@ -79,7 +79,7 @@ local ICON_MARKS = {{24, 24}, {72, 72}} -- the centers of two of the pattern's f
 local PLUS_MARKS = {{72, 24}, {24, 72}} -- the other two: the game's "+" stays
 local MARK = 16                      -- px, an icon at one of them
 local PLUS = 24                      -- px, the square of the pattern copied around a "+"
-local STEP = 0.06                    -- each level's icon is this much darker than the one below (Lv.1: the icon's color)
+local STEP = 0.06                    -- each level's icon is this much brighter than the one above (the last: the icon's color)
 local TICK = 33                      -- ms between two looks at the tree's scroll
 local DEPTH = 0.5                    -- the grid moves this share of the tree's scroll: farther than the tree
 local LAG = 0.2                      -- s: the grid has 1/e of its way left after this, so it settles in about 0.6 s
@@ -284,7 +284,7 @@ local function paint(tree, rgb)
             local now = icon.ColorAndOpacity
             if not game.icon then game.icon = copy(now) end
             local want = game.icon
-            if rgb then want = color(rgb, level == #all and 0 or STEP * (level - 1), now.A) end
+            if rgb then want = color(rgb, STEP * (#all - level), now.A) end
             icon:SetColorAndOpacity(want)
         end
     end
