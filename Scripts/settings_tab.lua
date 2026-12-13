@@ -41,7 +41,6 @@ local LABELS = {
     ammoSlot = "Ammo slot under the Sphere Module",
     ammoExtraSlot = "Ammo slot is one slot more, not one of yours",
     missedSpheres = "A missed Pal Sphere stays on the ground",
-    hardwoodForWood = "Hardwood stands in for missing wood when building and crafting (server with Palatable)",
     craftRing = "Smooth craft ring over workbenches",
     craftTime = "Time left at workbenches",
     compassSupplyDrops = "Supply drop pictures on the compass and the map",
@@ -63,7 +62,6 @@ local SECTIONS = {
     {"Inventory", {"collectionCount"}, follows = {"collectionCount", "settings-effigies-"}, beside = true},
     {"Compass and map", {"compassSupplyDrops", "compassBosses"}, picture = "settings-compass"},
     {"Base", {"holdRepair", "bedCount", "bedSnap"}}, -- no picture: the label says enough (PK)
-    {"Building", {"hardwoodForWood"}}, -- no picture either
     {"Pal Spheres", {"missedSpheres"}},
 }
 local CENTER = 2 -- EHorizontalAlignment

@@ -9,7 +9,7 @@ local realprint=print
 package.path=root..'Scripts/?.lua;'..package.path -- palished.lua, which main.lua and settings.lua share
 local SRC=assert(io.open(root..'Scripts/settings.lua')):read('a')
 local CONFIG=assert(io.open(root..'Scripts/config_file.lua')):read('a')
-local NAMES={'repairKeys','holdRepair','durabilityBar','unarmedTile','equipmentLayout','ammoSlot','hardwoodForWood','craftRing','craftTime','compassSupplyDrops',
+local NAMES={'repairKeys','holdRepair','durabilityBar','unarmedTile','equipmentLayout','ammoSlot','craftRing','craftTime','compassSupplyDrops',
     'compassBosses','bedCount','collectionCount','settingsTab'}
 local logs
 local given
@@ -112,11 +112,11 @@ end
 do
     local started,keys,notices=boot({})
     assert(keys==2 and notices==1,'repair keys on')
-    for _,m in ipairs({'durability','equipment_layout','craft_ring','craft_time','supply_markers','boss_markers','bed_count','hold_repair','collection_count','settings_tab','hardwood','ammo_slot','palatable_link'}) do
+    for _,m in ipairs({'durability','equipment_layout','craft_ring','craft_time','supply_markers','boss_markers','bed_count','hold_repair','collection_count','settings_tab','ammo_slot','palatable_link'}) do
         assert(started[m],m..' started')
     end
     assert(given.ammo_slot[2]=='link' and given.equipment_layout[2]=='ammo module','the ammo slot gets the link, the layout gets the ammo slot')
-    assert(given.hardwood[2]=='link','hardwood gets the link')
+    assert(not started.hardwood,'the hardwood help: hidden since 1.5.1, never started')
     local off={};for _,n in ipairs(NAMES) do off[n]=true end
     started,keys,notices=boot(off)
     local only={};for m in pairs(started) do only[#only+1]=m end
@@ -124,10 +124,7 @@ do
     started=boot({durabilityBar=true});assert(started.durability,'the HUD timer still runs for the Unarmed tile alone')
     started=boot({durabilityBar=true,unarmedTile=true});assert(not started.durability,'no HUD timer when both are off')
     -- the ammo slot is its own switch: off, nothing of it starts and the layout gets no ammo module
-    started=boot({ammoSlot=true});assert(not started.ammo_slot and started.palatable_link and started.equipment_layout and given.equipment_layout[2]==nil,'ammo slot off: the layout alone, the link kept for the hardwood help')
-    started=boot({ammoSlot=true,hardwoodForWood=true});assert(not started.palatable_link,'both Palatable features off: no link')
-    -- the hardwood help is its own switch too, and it gets the link
-    started=boot({hardwoodForWood=true});assert(not started.hardwood and started.ammo_slot,'hardwood off: only it is left out')
+    started=boot({ammoSlot=true});assert(not started.ammo_slot and not started.palatable_link and started.equipment_layout and given.equipment_layout[2]==nil,'ammo slot off: the layout alone, no link (the hardwood help that used it too is hidden)')
     started=boot({});assert(started.equipment_layout,'the layout always runs: Normal or Compact')
     -- the layout's module gets the word: normal or compact
     boot({});assert(given.equipment_layout[3]=='normal','normal by default')

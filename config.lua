@@ -9,7 +9,6 @@ return {
     ammoSlot = true,                -- slot 0 of the inventory takes only ammo, shown under the Sphere Module (where the world is hosted, and in your game)
     ammoExtraSlot = true,           -- the ammo slot is one slot MORE, so it takes none of yours. ONE WAY: the slot stays if you turn this off
     missedSpheres = true,           -- a thrown Pal Sphere that catches nothing stays on the ground to pick up (where the world is hosted)
-    hardwoodForWood = true,         -- hardwood stands in for missing wood when you build or craft, when the server runs Palatable with it
     craftRing = true,               -- smooth progress ring over workbenches
     craftTime = true,               -- time left on a workbench's queue
     compassSupplyDrops = true,      -- bandit crate and meteorite pictures on the compass and the map

@@ -167,7 +167,8 @@ start(settings.durabilityBar or settings.unarmedTile, "HUD", function() require(
 -- The ammo slot first: the layout asks it to draw its section, and spreads the right column over six boxes when it did.
 local ammo -- ammo_slot's module, or nil: the screen is then the game's own
 start(settings.ammoSlot, "Ammo slot", function() ammo = require("ammo_slot")(later, require("palatable_link").start()) end)
-start(settings.hardwoodForWood, "Hardwood for wood", function() require("hardwood")(later, require("palatable_link").start()) end)
+-- Hardwood for wood (hardwood.lua) is hidden since 1.5.1: not started, not packaged, no row, no config line (PK, 2026-12-12:
+-- not ready, more tests wanted). To bring it back: its name in config_file.lua's NAMES, its row, its line, its start here.
 -- The equipment screen: "normal" or "compact", always one of them (PK, 2026-12-12: "Normal et Compact").
 start(true, "Equipment layout",
     function() require("equipment_layout")(later, ammo, settings.equipmentLayout) end)
