@@ -52,6 +52,20 @@
 -- shown (25 us a look in the test copy with the drift); the loop stops when the tree is no longer shown.
 -- The same loop repaints when the bands' box gains or loses a band: on the first lab of a session, Growing Grounds' Lv.8
 -- came after both paints (seen in game on 2026-12-12: its icon stayed gold).
+-- The "Research in progress" bar (PK, 2026-12-13, the bar over his Lv.8 nodes once the strip was out: "make it fade out
+-- when reaching the buttom, make it the style of what is being researched and add details such has the icon, the Lv."):
+-- the menu's Canvas_Progress, the last child of Canvas_Tree, 50 px over the tree's bottom; the menu shows it
+-- (SelfHitTestInvisible) while a research runs and collapses it otherwise, and its 0.5 s timer only writes the research's
+-- name and the gauge. While it is shown, the loop
+--  * fades it out over the last FADE px of the scroll, gone at the end, so the last band is never under it;
+--  * makes it take no clicks and no wheel (HitTestInvisible): the game's boxes in it are hit-testable, and would take a
+--    click from a node under the faded bar and the wheel from the scroll box (a sibling, so nothing bubbles to it);
+--  * with the colors, in the color of the research's work, not the shown tree's: the base the game's gold made dark
+--    (BAR_DARK), the frames, the gauge's line and fill, and the texts lighter, each with its own alpha;
+--  * with the colors, a badge on its left in the look of a band's label: the work's research icon in the work's color,
+--    then "Lv." and the level, the work level the research needs, which is what its band's label says.
+-- The research comes from the menu's model (LabModel: GetCurrentProgressingResearchID, GetResearchInfo), read every PEEK
+-- looks; the bar is restyled when it changes.
 -- The colors are the game's own work icons, the ones its menus show for each work (WBP_IconPalWork's IconMap maps the
 -- work to T_icon_palwork_NN): the main fill of each icon, read from the texture (.local/research-colours-20261212/,
 -- fill_colours.py). Widgets are tinted in linear color, so each icon's sRGB is turned linear and the widget shows its hue.
@@ -96,6 +110,25 @@ local NODE_PARTS = {{"Canvas_Icon_S", "Canvas_S_Unlock", "Image_Base_S", "Image_
 local NODE_GOLD = {255, 239, 123}    -- the gold of the node pictures, the glow's own color
 local ROTATE = "Image_Progress_Rotate_L" -- the ring that turns around a large node being researched, light gold
 local GRACE = 60                     -- ticks a tree may stay unseen after its TreeConstruct (a menu that opens)
+local BAR = "Canvas_Progress"        -- the menu's "Research in progress" bar: Canvas_Tree's last child, over the tree's bottom
+local MENU = "WBP_ResearchMenu_C"
+local FADE = 100                     -- px: the bar fades out over the last this much of the scroll
+local BAR_DARK = 0.072               -- the bar's base is the game's gold this dark (0.072, 0.059, 0.007)
+local PEEK = 15                      -- looks between two reads of the research in progress (about the game's own 0.5 s)
+local HIDDEN, SHOWN, CLICKLESS = 1, 4, 3 -- ESlateVisibility: Collapsed; SelfHitTestInvisible (the game's, while a research runs); HitTestInvisible
+-- the bar's parts (WBP_ResearchMenu, read in Pal-Windows.pak on 2026-12-13): the path from the bar; k, how dark the work's
+-- color is there (none: its own)
+local BAR_IMAGES = {{path = {"Image_ProgressBase"}, k = BAR_DARK}, {path = {"Image_ProgressFrame"}},
+    {path = {"HorizontalBox_0", "Overlay_Progress", "Image_114"}}, {path = {"Canvas_ProgressGauge", "Image_ProgressGauge_Line"}}}
+local BAR_TEXTS = {{"HorizontalBox_0", "Overlay_Progress", "Text_Progress"}, {"HorizontalBox_0", "Text_ResearchName"}}
+local FILL = {"Canvas_ProgressGauge", "ProgressBar_Progress"}
+local BADGE = "HorizontalBox_PalishedResearch_" -- the badge on the bar's left: the research's work icon and its "Lv."
+local BADGE_ICON = 28                -- px
+local BADGE_X, BADGE_Y = 10, -6      -- from the bar's left middle: on the line of its texts (the game's row sits 6 px up)
+local GAP = 6                        -- px between the badge's icon and its "Lv."
+local CENTER = 2                     -- EVerticalAlignment::VAlign_Center
+local HORIZONTAL, SIZEBOX = "/Script/UMG.HorizontalBox", "/Script/UMG.SizeBox"
+local WIDGETS = "/Script/UMG.Default__WidgetBlueprintLibrary"
 local TRIES = 10                     -- 100 ms apart: the game loads a research icon after TreeConstruct the first time
 
 -- EPalWorkSuitability -> the sRGB of its icon's fill
@@ -397,6 +430,149 @@ local function trim(f, content)
     f.strip, f.offset = strip, nil
 end
 
+-- A widget down a path of child names from a panel; nil when one is missing.
+local function at(panel, path)
+    for _, name in ipairs(path) do panel = find(panel, name) end
+    return panel
+end
+
+-- The bar in the color of the research's work, the base dark as the game's is, the texts lighter; the game's gold back
+-- for a work without a color. Each part keeps its own alpha.
+local function styleBar(bar, rgb)
+    for _, part in ipairs(BAR_IMAGES) do dress(at(bar, part.path), "bar " .. part.path[#part.path], rgb, part.k) end
+    for _, path in ipairs(BAR_TEXTS) do
+        local text = at(bar, path)
+        if text then dressText(text, rgb) end
+    end
+    local fill = at(bar, FILL)
+    if fill then
+        local now = fill.FillColorAndOpacity
+        if not game.fill then game.fill = copy(now) end
+        fill:SetFillColorAndOpacity(rgb and color(rgb, 0, now.A) or game.fill)
+    end
+end
+
+-- The badge made on this bar before: the bar is the memory (a menu shown again, the mod reloaded on a kept menu).
+local function badgeOf(bar)
+    for i = 0, bar:GetChildrenCount() - 1 do
+        local c = bar:GetChildAt(i)
+        if valid(c) and c:GetFName():ToString():sub(1, #BADGE) == BADGE then return c end
+    end
+end
+local serial, TAG = 0, string.format("%x", os.time() % 0x100000) -- names: a widget tree re-creates a live widget whose name is given again
+local badgeFailed = false -- a badge that failed once is not made again
+-- The badge, in the look of a band's label: the game's own research icon widget (WBP_ResearchEffectIcon, which loads the
+-- work's icon itself in SetupIcon), BADGE_ICON px, then the band's "Lv." and number texts (their class, font, color and
+-- the "Lv." word, which the game translates). On the bar's left, on the line of its texts. nil when the tree has no band
+-- to copy. Made in the loop, never in a hook.
+local function makeBadge(f, bar)
+    local band
+    f.tree.LvBlocks:ForEach(function(_, element) if not band then band = element:get() end end)
+    local root = valid(band) and valid(band.WidgetTree) and band.WidgetTree.RootWidget or nil
+    local row = find(find(root, "Canvas_Icon"), "HorizontalBox_0")
+    local word, number = find(row, "BP_PalTextBlock_C"), find(row, "BP_PalTextBlock_Level")
+    local icon = valid(band) and band.WBP_ResearchEffectIcon
+    if not (word and number and valid(icon)) then return nil end
+    serial = serial + 1
+    local tag, widgets = TAG .. "_" .. serial, f.widgets
+    local box = StaticConstructObject(StaticFindObject(HORIZONTAL), widgets, FName(BADGE .. tag))
+    local size = StaticConstructObject(StaticFindObject(SIZEBOX), widgets, FName("SizeBox_PalishedResearch_" .. tag))
+    local picture = StaticFindObject(WIDGETS):Create(f.menu, icon:GetClass(), f.menu:GetOwningPlayer())
+    assert(valid(box) and valid(size) and valid(picture), "could not make the research bar's badge")
+    size:SetWidthOverride(BADGE_ICON)
+    size:SetHeightOverride(BADGE_ICON)
+    size:AddChild(picture)
+    box:AddChildToHorizontalBox(size):SetVerticalAlignment(CENTER)
+    for i, from in ipairs({word, number}) do
+        local text = StaticConstructObject(from:GetClass(), widgets, FName((i == 1 and "Text_PalishedResearchLv_" or "Text_PalishedResearchLevel_") .. tag))
+        assert(valid(text), "could not make the research bar's level")
+        text:SetFont(from.Font)
+        pcall(function() text.FontSizeOverride_VeryLarge = from.FontSizeOverride_VeryLarge end) -- the game's large-text option
+        text:SetColorAndOpacity(from.ColorAndOpacity)
+        if i == 1 then text:SetText(from:GetText()) end
+        local slot, pad = box:AddChildToHorizontalBox(text), from.Slot.Padding
+        slot:SetVerticalAlignment(CENTER)
+        slot:SetPadding({Left = i == 1 and GAP or pad.Left, Top = pad.Top, Right = pad.Right, Bottom = pad.Bottom})
+    end
+    local slot = bar:AddChildToCanvas(box)
+    slot:SetAnchors({Minimum = {X = 0, Y = 0.5}, Maximum = {X = 0, Y = 0.5}})
+    slot:SetAlignment({X = 0, Y = 0.5})
+    slot:SetAutoSize(true)
+    slot:SetPosition({X = BADGE_X, Y = BADGE_Y})
+    box:SetVisibility(CLICKLESS)
+    log("Research colors: badge made on the research bar")
+    return box
+end
+-- The badge for one research: its work's icon in the work's color (the game's gold for a work without one), its level.
+local function setBadge(box, work, rank, rgb)
+    local size, word, number = box:GetChildAt(0), box:GetChildAt(1), box:GetChildAt(2)
+    local picture = valid(size) and size:GetChildAt(0)
+    if valid(picture) then
+        picture:SetupIcon(work, 0)
+        local want = rgb and color(rgb, 0, 1) or game.icon
+        if want then picture:SetColorAndOpacity(want) end
+    end
+    if valid(number) then number:SetText(FText(tostring(rank))) end
+    for _, text in ipairs({word, number}) do if valid(text) then dressText(text, rgb) end end
+    box:SetVisibility(type(rank) == "number" and rank > 0 and CLICKLESS or HIDDEN)
+end
+
+-- The research in progress, as the menu's own model gives it (UpdateCurrentResearchProgress reads the same): its id, nil
+-- when none; its work, the tree it belongs to; the work level it needs, which its band's label says ("Lv.5": a Pal at work
+-- level 5), Growing Grounds' colours too (their rows ask for level 8). The id alone when it is `known`.
+local function current(menu, known)
+    local model = menu.LabModel
+    if not valid(model) then return nil end
+    local id = model:GetCurrentProgressingResearchID()
+    local key = id:ToString()
+    if key == "None" or key == known then return key ~= "None" and key or nil end
+    local info = model:GetResearchInfo(id)
+    return key, info.MasterData.LabCategoryWorkSuitability, info.RequiredWorkSuitabilityRank
+end
+
+-- The bar while a research runs: it fades out over the scroll's last FADE px, so the last band is not under it, and takes
+-- no clicks or wheel (the game's own panels in it would take them from the nodes and the scroll box under it). With the
+-- colors, the research's work and level, read every PEEK looks, give its style and badge.
+local function barLook(f, box, offset)
+    local bar = f.bar
+    if bar:GetVisibility() == SHOWN then bar:SetVisibility(CLICKLESS) end
+    local farthest, alpha = box:GetScrollOffsetOfEnd(), 1
+    if farthest > 0 then alpha = math.min(math.max((farthest - offset) / FADE, 0), 1) end
+    if alpha ~= f.alpha then
+        f.alpha = alpha
+        bar:SetRenderOpacity(alpha)
+    end
+    if not (options.colors and f.menu) then return end
+    f.peek = f.peek - 1
+    if f.peek > 0 then return end
+    f.peek = PEEK
+    local ok, key, work, rank = pcall(current, f.menu, f.research)
+    if not ok then
+        once("Research colors: the research in progress could not be read: " .. tostring(key))
+        key = nil
+    end
+    if key == f.research then return end
+    f.research = key
+    if not key then return end
+    -- the style and the badge each on their own: a failure is one line and leaves the fade, the grid and the other running
+    local rgb = ICONS[work]
+    local styled, err = pcall(styleBar, bar, rgb)
+    if not styled then once("ERROR research colors: research bar: " .. tostring(err)) end
+    local badge
+    if not badgeFailed then
+        local made, result = pcall(function()
+            local b = badgeOf(bar) or makeBadge(f, bar)
+            if b then setBadge(b, work, rank, rgb) end
+            return b
+        end)
+        if made then badge = result else
+            badgeFailed = true -- not tried again this session: a half-made badge each time would pile up
+            once("ERROR research colors: research bar badge, left out: " .. tostring(result))
+        end
+    end
+    once("Research colors: research bar of work " .. tostring(work) .. ", Lv." .. tostring(rank) .. (badge and "" or ", no badge"))
+end
+
 -- One look at the tree. The grid fills Canvas_Tree as the tree does, so the scroll box's height (its content's height,
 -- less the strip, less the farthest scroll) is the grid's: a shift of the UV region by u moves the tiled pattern by u
 -- times the grid's height (seen in game on 2026-12-12). The loader reads no geometry (GetCachedGeometry gives 0 x 0).
@@ -421,11 +597,20 @@ local function look()
     local content = box:GetChildAt(0)
     if not valid(content) then return stop() end
     trim(f, content)
+    local offset -- the scroll, read once a look when the bar or the grid needs it
+    if valid(f.bar) then
+        if f.bar:GetVisibility() == HIDDEN then -- no research: the next one is read at once
+            f.research, f.peek = nil, 0
+        else
+            offset = box:GetScrollOffset()
+            barLook(f, box, offset)
+        end
+    end
     if not options.parallax then return end
     local now = clock(f.tree)
     local dt = f.last and math.min(math.max(now - f.last, 0), LONGEST) or TICK / 1000
     f.last = now
-    local offset = box:GetScrollOffset()
+    offset = offset or box:GetScrollOffset()
     if offset ~= f.offset then
         f.offset = offset
         local farthest, target = box:GetScrollOffsetOfEnd(), 0
@@ -471,10 +656,23 @@ local function follow(tree)
     -- on drifting from where it is and eases from its last place to the new tree's scroll.
     local ok, size = pcall(function() return canvas.Slot:GetSize().X end)
     local last = followed and followed.grid == grid and followed or nil
+    -- the research bar, and the menu that holds it (the outer of its widget tree, the outer of its widgets): its model
+    -- names the research, its tree makes the badge
+    local bar = child(canvas, BAR)
+    local widgets = valid(bar) and canvas:GetOuter() or nil
+    local menu = valid(widgets) and widgets:GetOuter() or nil
+    if not (valid(menu) and menu:GetClass():GetFName():ToString() == MENU) then
+        if valid(bar) and options.colors then
+            once("Research colors: the research bar's menu not found (outer " .. (valid(menu) and menu:GetClass():GetFName():ToString()
+                or valid(widgets) and widgets:GetClass():GetFName():ToString() or "none") .. "): no style, no badge")
+        end
+        menu = nil
+    end
     followed = {tree = tree, grid = grid, box = box, offset = nil, strip = nil, target = 0, u = last and last.u,
         drift = last and last.drift or 0, last = last and last.last, width = ok and type(size) == "number" and size > 0 and size or WIDTH,
         height = last and last.height or HEIGHT, seen = false, unseen = 0,
-        painted = options.colors and box:GetChildrenCount() or nil} -- the bands as the hook's paint found them
+        painted = options.colors and box:GetChildrenCount() or nil, -- the bands as the hook's paint found them
+        bar = bar, menu = menu, widgets = menu and widgets, alpha = nil, research = nil, peek = 0}
     if handle == nil then
         handle = LoopInGameThreadWithDelay(TICK, tick)
         once("Research colors: following the tree's scroll")

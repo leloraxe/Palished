@@ -74,6 +74,11 @@ local function band(alpha,icon)
     function b.WBP_ResearchEffectIcon:SetColorAndOpacity(c) E.iconWrites=E.iconWrites+1;full(c);self.ColorAndOpacity=rgba(c) end
     -- its widget tree: the line under it and its "Lv." and number, which are no variables of the band
     b.line=image('Image_LvLine',LINE_GOLD);b.lv,b.number=text('BP_PalTextBlock_C',1),text('BP_PalTextBlock_Level',1)
+    -- the label's look, which the research bar's badge copies: "Lv." bold 10 (the game's word), the number medium 14, a
+    -- pixel up
+    b.lv.Font,b.lv.Slot,b.lv.FontSizeOverride_VeryLarge={TypefaceFontName='Bold',Size=10},{Padding={Left=0,Top=0,Right=0,Bottom=0}},12
+    function b.lv:GetText() return {text='Lv.'} end
+    b.number.Font,b.number.Slot,b.number.FontSizeOverride_VeryLarge={TypefaceFontName='Medium',Size=14},{Padding={Left=0,Top=-1,Right=0,Bottom=0}},16
     b.WidgetTree=obj({RootWidget=panel('CanvasPanel',{named({},'Spacer'),b.Image_Base,b.line,
         panel('Canvas_Icon',{b.WBP_ResearchEffectIcon,panel('HorizontalBox_0',{b.lv,b.number})})})})
     return b
@@ -117,6 +122,88 @@ local function node()
     n.Image_Progress_Rotate_L=obj({Brush={TintColor={SpecifiedColor=rgba(RING_GOLD)}}})
     function n.Image_Progress_Rotate_L:InvalidateLayoutAndVolatility() E.ringWrites=E.ringWrites+1 end
     return n
+end
+
+-- the research bar's badge as the module makes it: the game's research icon widget, a size box, a box and two texts
+local function researchWidget()
+    local w=named({ColorAndOpacity={R=1,G=1,B=1,A=1}},'WBP_ResearchEffectIcon_C_0','WBP_ResearchEffectIcon_C')
+    function w:SetupIcon(work,sub) self.work,self.sub=work,sub;E.barSets=E.barSets+1 end
+    function w:SetColorAndOpacity(c) full(c);self.ColorAndOpacity=rgba(c) end
+    return w
+end
+local function slotted(w)
+    local s={};function s:SetVerticalAlignment(v) self.v=v end;function s:SetPadding(p) self.pad=p end
+    w.Slot=s;return s
+end
+local function hbox(n)
+    local b=named({children={}},n,'HorizontalBox')
+    function b:GetChildrenCount() return #self.children end
+    function b:GetChildAt(i) return self.children[i+1] end
+    function b:AddChildToHorizontalBox(w) self.children[#self.children+1]=w;return slotted(w) end
+    function b:SetVisibility(v) self.visibility=v end
+    return b
+end
+local function sizebox(n)
+    local b=named({children={}},n,'SizeBox')
+    function b:GetChildrenCount() return #self.children end
+    function b:GetChildAt(i) return self.children[i+1] end
+    function b:SetWidthOverride(x) self.w=x end
+    function b:SetHeightOverride(x) self.h=x end
+    function b:AddChild(w) assert(#self.children==0,'one child');self.children[1]=w end
+    return b
+end
+local function madeText(n)
+    local t=named({ColorAndOpacity={SpecifiedColor={R=0,G=0,B=0,A=0}}},n,'BP_PalTextBlock_C')
+    function t:SetFont(f) self.Font=f end
+    function t:SetText(x) self.Text=x;E.barSets=E.barSets+1 end
+    function t:SetColorAndOpacity(c) self.ColorAndOpacity={SpecifiedColor=rgba(c.SpecifiedColor)} end
+    return t
+end
+-- the menu's "Research in progress" bar as the game builds it (WBP_ResearchMenu, read in the pak on 2026-12-13):
+-- collapsed until a research runs, in the game's gold, each part with its own alpha
+local BAR_BASE,BAR_FRAME,GAUGE_BACK={R=0.072,G=0.059,B=0.007,A=0.75},{R=1,G=0.863,B=0.202,A=0.4},{R=0,G=0,B=0,A=0.6}
+local function progressBar()
+    local p={}
+    p.base,p.frame,p.label=image('Image_ProgressBase',BAR_BASE),image('Image_ProgressFrame',BAR_FRAME),image('Image_114',LINE_GOLD)
+    p.title,p.name=text('Text_Progress',1),text('Text_ResearchName',1)
+    p.back,p.line=image('Image_ProgressGauge_Back',GAUGE_BACK),image('Image_ProgressGauge_Line',LINE_GOLD)
+    p.fill=named({FillColorAndOpacity=rgba(LINE_GOLD)},'ProgressBar_Progress','ProgressBar')
+    function p.fill:SetFillColorAndOpacity(c) full(c);self.FillColorAndOpacity=rgba(c);E.barSets=E.barSets+1 end
+    for _,w in ipairs({p.base,p.frame,p.label,p.title,p.name,p.back,p.line}) do -- each write to the bar's look counted
+        local set=w.SetColorAndOpacity;function w:SetColorAndOpacity(c) E.barSets=E.barSets+1;set(self,c) end
+    end
+    local bar=panel('Canvas_Progress',{p.base,p.frame,panel('HorizontalBox_0',{panel('Overlay_Progress',{p.label,p.title}),
+        named({},'Spacer_76','Spacer'),p.name}),panel('Canvas_ProgressGauge',{p.back,p.line,p.fill})})
+    bar.visibility,bar.opacity,bar.opacities,bar.vis=1,1,0,0
+    function bar:GetVisibility() return self.visibility end
+    function bar:SetVisibility(v) self.visibility=v;self.vis=self.vis+1 end
+    function bar:SetRenderOpacity(a) self.opacity=a;self.opacities=self.opacities+1 end
+    function bar:AddChildToCanvas(w)
+        self.children[#self.children+1]=w
+        local s={};function s:SetAnchors(a) self.anchors=a end;function s:SetAlignment(a) self.align=a end
+        function s:SetAutoSize(b) self.auto=b end;function s:SetPosition(x) self.at=x end
+        w.Slot=s;return s
+    end
+    p.bar=bar
+    return p
+end
+-- the menu around a tree: the outer of the widget tree that is Canvas_Tree's outer; its model names the research
+local function menuOf(t,p)
+    local canvas=t:GetParent();table.insert(canvas.children,p.bar)
+    E.player=obj({})
+    local m=named({ids=0,infos=0},'WBP_ResearchMenu_C_1','WBP_ResearchMenu_C')
+    function m:GetOwningPlayer() return E.player end
+    E.menu,E.widgetTree=m,named({},'WidgetTree','WidgetTree')
+    function E.widgetTree:GetOuter() return m end
+    function canvas:GetOuter() return E.widgetTree end
+    m.LabModel=obj({})
+    function m.LabModel:GetCurrentProgressingResearchID() m.ids=m.ids+1;return fname(m.research and m.research.id or 'None') end
+    function m.LabModel:GetResearchInfo(id)
+        m.infos=m.infos+1;assert(id:ToString()==m.research.id,'the research in progress')
+        if m.research.broken then error('struct return unreadable') end
+        return {ResearchId=id,MasterData={LabCategoryWorkSuitability=m.research.work},RequiredWorkSuitabilityRank=m.research.rank,bCompleted=false}
+    end
+    return m
 end
 
 -- a tree as the game builds it: its seven bands listed in LvBlocks (the loader's array: ForEach, place from 1, entry by
@@ -169,7 +256,7 @@ local function lumber(work,grid) work=work or 7;return tree(work,seven(RESEARCH[
 
 local function load(opts)
     opts=opts or {}
-    E={now=100,clockReads=0,jobs={},logs={},writes=0,iconWrites=0,barWrites=0,sets=0,nodeSets=0,ringWrites=0,invalidates=0,reads=0,pads=0,created={},clears=0,loaded=opts.loaded~=false,registers=0,loops={}}
+    E={made={},barSets=0,now=100,clockReads=0,jobs={},logs={},writes=0,iconWrites=0,barWrites=0,sets=0,nodeSets=0,ringWrites=0,invalidates=0,reads=0,pads=0,created={},clears=0,loaded=opts.loaded~=false,registers=0,loops={}}
     print=function(s) E.logs[#E.logs+1]=tostring(s):gsub('\n$','') end
     -- nothing of /Game is looked up or loaded, in the hook or out of it (17-27 ms each, JEU.md); the rendering library only
     local lib={}
@@ -188,9 +275,31 @@ local function load(opts)
     function lib:EndDrawCanvasToRenderTarget(_,context) assert(context.RenderTarget==E.drawing);E.drawing=nil end
     -- the game's real-time clock, which the loop reads; a tick of the fake loop is 33 ms of it
     local statics=obj({});function statics:GetRealTimeSeconds(ctx) assert(ctx.ResearchType,'the tree as world');E.clockReads=E.clockReads+1;return E.now end
+    -- the research bar's badge: two UMG classes and the widget library, /Script objects (cheap); widgets made in the
+    -- menu's widget tree, each name given once
+    local classes={['/Script/UMG.HorizontalBox']=class('HorizontalBox'),['/Script/UMG.SizeBox']=class('SizeBox')}
+    local widgets=obj({})
+    function widgets:Create(owner,cls,player)
+        assert(owner==E.menu and player==E.player,'made for the menu and its player')
+        if E.noCreate then return nil end
+        assert(cls:GetFName():ToString()=='WBP_ResearchEffectIcon_C','the game\'s research icon widget');return researchWidget()
+    end
     StaticFindObject=function(path)
         if path=='/Script/Engine.Default__GameplayStatics' then return statics end
+        if classes[path] then return classes[path] end
+        if path=='/Script/UMG.Default__WidgetBlueprintLibrary' then return widgets end
         assert(path==RENDERING,'unexpected find '..path);return lib
+    end
+    FName=function(s) return fname(s) end
+    FText=function(s) return {text=s} end
+    E.names={}
+    StaticConstructObject=function(cls,outer,name)
+        assert(outer==E.widgetTree,'in the menu\'s widget tree')
+        local n=name:ToString();assert(not E.names[n],'a name given once: '..n);E.names[n]=true
+        local kind=cls:GetFName():ToString()
+        E.made[#E.made+1]=n
+        if kind=='HorizontalBox' then return hbox(n) elseif kind=='SizeBox' then return sizebox(n) end
+        assert(kind=='BP_PalTextBlock_C','unexpected class '..kind);return madeText(n)
     end
     LoadAsset=function(path) error('unexpected load '..path) end
     NotifyOnNewObject=function(path,fn) assert(path==PATH);E.notify=fn end
@@ -553,5 +662,121 @@ do
     assert(E.registers==6 and not E.hook,'at most six tries when the class never loads')
 end
 
+-- 11. the "Research in progress" bar (PK: "make it fade out when reaching the buttom, make it the style of what is being
+-- researched and add details such has the icon, the Lv."): left alone while no research runs; once the game shows it,
+-- it takes no clicks or wheel, fades out over the scroll's last 100 px (written only when it changes), and takes the
+-- color of the research's work, not the shown tree's: the base dark as the game's, frames, line and fill, texts lighter,
+-- the gauge's back black. A badge on its left in a band label's look: the game's research icon widget for the work, in
+-- its color, 28 px, then the band's "Lv." (its word, font and large-text size) and the level in the number's font. The
+-- research is read every 15 looks, its details only when it changes; a work without a color gets the game's gold back;
+-- the badge is made once and found again on a menu shown again; an unknown level hides it; an unreadable research is
+-- one log line, and the bar still fades
+do
+    load();run()
+    local t=lumber(7);local p=progressBar();local m=menuOf(t,p);construct(t);run()
+    tick();tick()
+    assert(p.bar.vis==0 and p.bar.opacities==0 and m.ids==0 and #E.made==0,'no research: the bar left alone, nothing read')
+    m.research={id='Handiwork_5',work=5,rank=5};p.bar.visibility=4;tick() -- Handiwork, while Lumbering is shown
+    assert(p.bar.visibility==3,'no clicks or wheel')
+    assert(p.bar.opacity==1 and p.bar.opacities==1,'at the top of the scroll: shown whole, written once')
+    assert(m.ids==1 and m.infos==1,'the research read at once')
+    local b=p.base.ColorAndOpacity
+    for i,k in ipairs({'R','G','B'}) do assert(close(b[k],linear(ICONS[5][i])*0.072),'the base: Handiwork as dark as the game\'s gold') end
+    assert(close(b.A,0.75))
+    assert(shows(p.frame.ColorAndOpacity,5,0.4) and shows(p.label.ColorAndOpacity,5,1) and shows(p.line.ColorAndOpacity,5,1)
+        and shows(p.fill.FillColorAndOpacity,5,1),'frames, line and fill in Handiwork\'s color, alphas kept')
+    assert(same(p.back.ColorAndOpacity,GAUGE_BACK),'the gauge\'s back stays black')
+    local function lit(x,work,alpha)
+        local c,rgb=x.ColorAndOpacity.SpecifiedColor,ICONS[work]
+        for i,k in ipairs({'R','G','B'}) do if not close(c[k],linear(rgb[i]+(255-rgb[i])*0.5)) then return false end end
+        return close(c.A,alpha)
+    end
+    assert(lit(p.title,5,1) and lit(p.name,5,1),'the texts lighter')
+    assert(#p.bar.children==5,'one badge')
+    local badge=p.bar.children[5];local s=badge.Slot
+    assert(badge:GetFName():ToString():find('^HorizontalBox_PalishedResearch_') and badge.visibility==3)
+    assert(s.anchors.Minimum.X==0 and s.anchors.Maximum.X==0 and s.anchors.Minimum.Y==0.5 and s.anchors.Maximum.Y==0.5
+        and s.align.X==0 and s.align.Y==0.5 and s.auto==true and s.at.X==10 and s.at.Y==-6,'on the bar\'s left, on the line of its texts')
+    local size,word,number=badge.children[1],badge.children[2],badge.children[3]
+    assert(size.w==28 and size.h==28 and size.Slot.v==2,'a 28 px icon')
+    local icon=size.children[1]
+    assert(icon.work==5 and icon.sub==0 and shows(icon.ColorAndOpacity,5,1),'the Handiwork icon in its color')
+    assert(word.Text.text=='Lv.' and word.Font.TypefaceFontName=='Bold' and word.Font.Size==10 and word.FontSizeOverride_VeryLarge==12
+        and word.Slot.pad.Left==6 and word.Slot.v==2,'the band\'s "Lv.", 6 px after the icon')
+    assert(number.Text.text=='5' and number.Font.Size==14 and number.FontSizeOverride_VeryLarge==16 and number.Slot.pad.Top==-1
+        and number.Slot.pad.Left==0 and number.Slot.v==2,'the level in the number\'s font')
+    assert(lit(word,5,1) and lit(number,5,1),'the badge\'s texts lighter')
+    assert(#E.made==4 and logged('Research colors: badge made on the research bar')==1 and logged('Research colors: research bar of work 5, Lv.5')==1)
+    -- the scroll: 514 at the farthest
+    t.ScrollBox.offset=464;tick();assert(close(p.bar.opacity,0.5) and p.bar.opacities==2,'50 px from the end: half')
+    tick();assert(p.bar.opacities==2,'the same scroll: not written again')
+    t.ScrollBox.offset=514;tick();assert(p.bar.opacity==0 and p.bar.opacities==3,'at the end: gone')
+    t.ScrollBox.offset=300;tick();assert(p.bar.opacity==1 and p.bar.opacities==4,'scrolled up: back')
+    -- the same research: its id read every 15 looks, its details not again, nothing written
+    local ids,infos,sets=m.ids,m.infos,E.barSets;for _=1,30 do tick() end
+    assert(m.ids==ids+2 and m.infos==infos and E.barSets==sets,'two reads of the id in 30 looks, no details, nothing written')
+    -- another research, of a work without a color: the game's gold back, the badge's icon and level follow
+    m.research={id='Anyone_2',work=14,rank=2};for _=1,15 do tick() end
+    assert(same(p.base.ColorAndOpacity,BAR_BASE) and same(p.frame.ColorAndOpacity,BAR_FRAME) and same(p.label.ColorAndOpacity,LINE_GOLD)
+        and same(p.line.ColorAndOpacity,LINE_GOLD) and same(p.fill.FillColorAndOpacity,LINE_GOLD),'the game\'s gold back')
+    local c=p.name.ColorAndOpacity.SpecifiedColor;assert(close(c.R,1) and close(c.G,0.863) and close(c.A,1),'its text gold')
+    assert(icon.work==14 and same(icon.ColorAndOpacity,ICON_GOLD) and number.Text.text=='2' and #E.made==4,'the badge followed, not made again')
+    -- the research done: the game collapses the bar; nothing read or written; the next one is read at once
+    p.bar.visibility=1;local vis,ops=p.bar.vis,p.bar.opacities;ids=m.ids;tick();tick()
+    assert(p.bar.vis==vis and p.bar.opacities==ops and m.ids==ids,'a collapsed bar: left alone')
+    m.research={id='GG_Color_Violet',work=5,rank=8};p.bar.visibility=4;tick()
+    assert(number.Text.text=='8' and icon.work==5 and shows(p.frame.ColorAndOpacity,5,0.4),'Growing Grounds\' colour: Lv.8, at once')
+    -- the menu shown again: the badge found on the bar, not made again
+    construct(t);run();tick();assert(#E.made==4 and #p.bar.children==5,'found again')
+    -- a level not known: the badge hidden; an unreadable research: one line, the bar still fades
+    m.research={id='Odd',work=5,rank=0};for _=1,15 do tick() end;assert(badge.visibility==1,'no level: no badge')
+    m.research={id='Broken',work=5,rank=3,broken=true};for _=1,30 do tick() end
+    assert(logged('Research colors: the research in progress could not be read: ')==1,'one line')
+    t.ScrollBox.offset=514;tick();assert(p.bar.opacity==0 and live()==1,'still fading, the loop alive')
+end
+
+-- 11b. colors off: the bar still fades and takes no clicks; nothing read, nothing made, the game's gold
+do
+    load({options={colors=false,parallax=true}});run()
+    local t=lumber(7);local p=progressBar();local m=menuOf(t,p);construct(t);run()
+    m.research={id='Handiwork_5',work=5,rank=5};p.bar.visibility=4;tick()
+    assert(p.bar.visibility==3 and p.bar.opacity==1 and m.ids==0 and #E.made==0 and same(p.frame.ColorAndOpacity,BAR_FRAME),'faded only')
+    t.ScrollBox.offset=514;tick();assert(p.bar.opacity==0)
+end
+
+-- 11c. parallax off: the scroll is read for the bar alone, only while it is shown
+do
+    load({options={colors=true,parallax=false}});run()
+    local t=lumber(7);local p=progressBar();local m=menuOf(t,p);construct(t);run();tick();tick()
+    assert(E.reads==0,'no research: no scroll read')
+    m.research={id='Handiwork_5',work=5,rank=5};p.bar.visibility=4;t.ScrollBox.offset=514;tick()
+    assert(E.reads==1 and p.bar.opacity==0 and E.invalidates==0,'one read, the bar gone at the end, no grid moved')
+end
+
+-- 11d. a badge the game refuses (no widget made): one line, the bar still styled and still fading, the loop alive; not
+-- tried again for the next research, nor after a TreeConstruct
+do
+    load();run()
+    local t=lumber(7);local p=progressBar();local m=menuOf(t,p);construct(t);run()
+    E.noCreate=true;m.research={id='Handiwork_5',work=5,rank=5};p.bar.visibility=4;tick()
+    assert(logged('ERROR research colors: research bar badge, left out: ')==1 and live()==1,'one line, the loop alive')
+    assert(shows(p.frame.ColorAndOpacity,5,0.4),'the bar styled all the same')
+    t.ScrollBox.offset=514;tick();assert(p.bar.opacity==0,'and still fading')
+    local made=#E.made;m.research={id='Mining_3',work=8,rank=3};for _=1,15 do tick() end;construct(t);run();tick()
+    assert(#E.made==made and live()==1 and shows(p.frame.ColorAndOpacity,8,0.4),'no other try; the next research styled')
+    assert(logged('Research colors: research bar of work 8, Lv.3, no badge')==1)
+end
+
+-- 11e. the menu not found from the bar (the widget tree's outer is something else): one line; the bar fades, nothing read
+do
+    load();run()
+    local t=lumber(7);local p=progressBar();local m=menuOf(t,p)
+    function E.widgetTree:GetOuter() return named({},'Other','UserWidget') end
+    construct(t);run();construct(t)
+    m.research={id='Handiwork_5',work=5,rank=5};p.bar.visibility=4;t.ScrollBox.offset=514;tick()
+    assert(logged("Research colors: the research bar's menu not found (outer UserWidget): no style, no badge")==1,'one line')
+    assert(p.bar.opacity==0 and p.bar.visibility==3 and m.ids==0 and #E.made==0,'faded and clickless, nothing read or made')
+end
+
 print=realprint
-print('PASS: research lab: bands in the work\'s icon color with their own alpha (the game\'s seven and an added eighth, also one added after the hook), icons brighter by level up to the last in the work\'s color, header row and lines, another child untouched, a reused tree recolored, the nine works and gold for none; the grid\'s icon tile on one target made and set in one call, reused, waiting for the icon with bounded tries; the strip under the last band out of the scroll; the parallax loop following the scroll and stopping; both options; hooked at the class notice with bounded tries, one error line.')
+print('PASS: research lab: bands in the work\'s icon color with their own alpha (the game\'s seven and an added eighth, also one added after the hook), icons brighter by level up to the last in the work\'s color, header row and lines, another child untouched, a reused tree recolored, the nine works and gold for none; the grid\'s icon tile on one target made and set in one call, reused, waiting for the icon with bounded tries; the strip under the last band out of the scroll; the parallax loop following the scroll and stopping; the research bar fading at the scroll\'s end, taking no clicks, in its research\'s work color with a badge of its icon and level; both options; hooked at the class notice with bounded tries, one error line.')
