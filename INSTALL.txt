@@ -1,4 +1,4 @@
-Palished 1.5.0-beta — quality of life for Palworld
+Palished 1.5.1-beta — quality of life for Palworld
 
 Gameplay, where the world is hosted (your game in solo or as host, or the server):
 A missed Pal Sphere stays on the ground, one sphere for one sphere, to pick up.

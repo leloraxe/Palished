@@ -1,3 +1,14 @@
+1.5.1-beta — two equipment layouts, and Pals that reach their beds
+
+Two equipment layouts, in the Palished tab (Equipment layout, with a picture of each): Normal, the aligned columns of earlier versions; Compact, both columns raised just under the name bar and the five food slots folded two on top, three below. A config.lua from 1.5.0-beta keeps Normal.
+A game bug fixed: a Pal on its way to bed can fall asleep before it gets there, on the floor beside the bed or across the base, while the bed still counts it as its sleeper. Palished now lays that Pal on its bed with the game's own call. It acts where the world is hosted: your game in solo or as a co-op host; on a dedicated server, install the same Palished folder there too. It comes from Palatable, where it ran on the author's server; with Palatable beside Palished, Palatable keeps doing it unless its config.lua turns its bedSnap off.
+Missed spheres: the sphere now lies where your throw ended, and comes down sooner.
+The effigy and note pictures above the money no longer turn into plain squares after a while.
+The hardwood help is hidden in this version while it gets more testing.
+New setting: bedSnap (on). Equipment layout is now a choice, normal or compact. Keep your config.lua when you update.
+
+We'd love to hear how these feel in your game! Leave a comment, share your experience, or report a bug on Nexus Mods, CurseForge or GitHub so we can investigate and improve Palished together: https://github.com/leloraxe/Palished/issues
+
 1.5.0-beta — Palished becomes a quality-of-life mod: missed spheres and a dedicated ammo slot
 
 Palished now does a little more than the interface: Palatable's proven gameplay features move in, starting with two.
