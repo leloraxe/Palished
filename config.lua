@@ -15,6 +15,7 @@ return {
     compassBosses = true,           -- nearby bosses on the compass, with the map's own icon
     bedCount = true,                -- base bed count leaves out Pals that never sleep
     bedSnap = true,                 -- a game bug fixed: a Pal that falls asleep before reaching its bed is put in it (where the world is hosted)
+    stuckPals = true,               -- a game bug fixed: a base Pal stuck under a floor or under the map is put back on the ground (where the world is hosted)
     researchColors = true,          -- research lab: bands, lines, texts, scrollbar and grid in the work's color instead of gold
     researchParallax = true,        -- research lab: the grid behind the tree drifts slowly and trails half the tree's scroll
     collectionCount = "all",        -- effigies and notes above the money: "all", "compact" (one box that changes) or "off"
