@@ -494,6 +494,24 @@ do
     eq(W.assetFinds, 2, "and the item data is found again, not kept across the map change")
 end
 
+-- 15b. The list gets shorter under the ammo slot (the extra slot given back, server_slot_back.lua): the ammo slot moves to the
+-- new last slot, and the old place is never read. The loader answers a read one past the end by adding an empty place to the
+-- game's list (seen on the 1.1 server copy, 15 Dec 2026), so this list does the same, and must stay at 66.
+do
+    local F = newWorld({ config = {} })
+    local p = newPlayer(1, 67, ALL); W.players = { p }
+    setmetatable(p.array, { __index = function(t, i)
+        if type(i) == "number" and i == #t + 1 then rawset(t, i, NULL); return NULL end
+    end })
+    F.start(); ticks(3)
+    eq(table.concat(p.slots[67].A, ","), "7", "the filter is on the last of 67")
+    table.remove(p.array); table.remove(p.slots)
+    ticks(3)
+    eq(#p.array, 66, "the list stays at 66: the old place is not read")
+    eq(table.concat(p.slots[66].A, ","), "7", "the filter is on the new last slot")
+    eq(logged("^Ammo slot: player 1: the inventory shrank to 66 slots; the ammo slot moves from slot 66 to slot 65 %(.*the old slot is not there to clear%)$"), 1, "said")
+end
+
 -- 16. The extra slot fails to load: the ammo slot still starts and works, and says so.
 do
     local real = package.searchers or package.loaders

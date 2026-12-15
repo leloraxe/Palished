@@ -111,12 +111,16 @@ return function(E)
         return nil
     end
 
-    -- Slot `index`: the array is in slot order, and a slot says its own index, so one look is enough.
+    -- Slot `index`: the array is in slot order, and a slot says its own index, so one look is enough. Never a place past the
+    -- end: the loader answers that read by adding an empty place to the game's list (seen on the 1.1 server copy, 15 Dec 2026,
+    -- when the old ammo slot was looked up after the extra slot was given back).
     local function slotAt(common, index)
         local slots = common.ItemSlotArray
+        local size = #slots
+        if index < 0 or index >= size then return nil end
         local first = slots[index + 1]
         if first ~= nil and valid(first) and first.SlotIndex == index then return first end
-        for i = 1, #slots do
+        for i = 1, size do
             local s = slots[i]
             if valid(s) and s.SlotIndex == index then return s end
         end
