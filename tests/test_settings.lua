@@ -9,7 +9,7 @@ local realprint=print
 package.path=root..'Scripts/?.lua;'..package.path -- palished.lua, which main.lua and settings.lua share
 local SRC=assert(io.open(root..'Scripts/settings.lua')):read('a')
 local CONFIG=assert(io.open(root..'Scripts/config_file.lua')):read('a')
-local NAMES={'repairKeys','holdRepair','durabilityBar','unarmedTile','equipmentLayout','ammoSlot','craftRing','craftTime','compassSupplyDrops',
+local NAMES={'repairKeys','durabilityBar','unarmedTile','equipmentLayout','ammoSlot','craftRing','craftTime','compassSupplyDrops',
     'compassBosses','bedCount','collectionCount','settingsTab'}
 local logs
 local given
@@ -112,11 +112,12 @@ end
 do
     local started,keys,notices=boot({})
     assert(keys==2 and notices==1,'repair keys on')
-    for _,m in ipairs({'durability','equipment_layout','craft_ring','craft_time','supply_markers','boss_markers','bed_count','hold_repair','collection_count','settings_tab','ammo_slot','palatable_link'}) do
+    for _,m in ipairs({'durability','equipment_layout','craft_ring','craft_time','supply_markers','boss_markers','bed_count','collection_count','settings_tab','ammo_slot','palatable_link'}) do
         assert(started[m],m..' started')
     end
     assert(given.ammo_slot[2]=='link' and given.equipment_layout[2]=='ammo module','the ammo slot gets the link, the layout gets the ammo slot')
     assert(not started.hardwood,'the hardwood help: hidden since 1.5.1, never started')
+    assert(not started.hold_repair,'hold repair: retired since Palworld 1.1, never started')
     local off={};for _,n in ipairs(NAMES) do off[n]=true end
     started,keys,notices=boot(off)
     local only={};for m in pairs(started) do only[#only+1]=m end
@@ -130,8 +131,6 @@ do
     boot({});assert(given.equipment_layout[3]=='normal','normal by default')
     started=boot({layout='compact'});assert(started.equipment_layout and given.equipment_layout[3]=='compact','compact given')
     started=boot({compassBosses=true});assert(not started.boss_markers and started.bed_count,'one module off, the rest on')
-    started=boot({holdRepair=true});assert(not started.hold_repair and started.bed_count and started.durability,'hold repair is its own switch')
-    assert(given.hold_repair==nil,'not given a thing when off')
     started=boot({collectionCount=true});assert(not started.collection_count and started.bed_count,'effigies off: their module not started')
     -- Palished's section of the Mod Settings tab turns the effigies on: their module starts then, once; off again starts nothing
     local turnOn=given.settings_tab[3];assert(type(turnOn)=='function','the tab gets the way to start the effigies')

@@ -25,7 +25,7 @@ end
 -- 2. no file, a broken file, wrong values: defaults; true/false for the effigy display
 do
     local C=module()
-    put(nil);assert(C.read().craftTime==true and C.read().holdRepair==true and C.read().collectionCount=='all','no file: defaults')
+    put(nil);assert(C.read().craftTime==true and C.read().holdRepair==nil and C.read().collectionCount=='all','no file: defaults')
     put('return {');assert(C.read().bedCount==true,'broken file: defaults')
     put('return { bedCount = "no", craftRing = false, collectionCount = false }')
     local v=C.read();assert(v.bedCount==true and v.craftRing==false and v.collectionCount=='off','wrong word on, false off')
@@ -47,6 +47,7 @@ do
     put('return { equipmentLayout = false, foodLayout = "compact" }');assert(read().equipmentLayout=='normal','1.5.0-beta\'s OFF: normal')
     put('return { equipmentLayout = "normal", foodLayout = "compact" }');assert(read().equipmentLayout=='normal','a word written since wins')
     put('return { foodLayout = "game" }');assert(read().equipmentLayout=='normal' and #said==0,'old game food: normal, nothing said')
+    put('return { holdRepair = true }');local hr=read();assert(hr.holdRepair==nil and #said==0,'the hold repair line: retired since Palworld 1.1, read quietly')
     put('return { researchColors = false, researchParallax = true }');local rl=read();assert(rl.researchColors==nil and rl.researchParallax==nil and #said==0,'the research lab lines: moved to Growing Grounds, read quietly')
     put('return { hardwoodForWood = true }');local hw=read();assert(hw.hardwoodForWood==nil and #said==0,'1.5.0-beta\'s hardwood line: hidden since 1.5.1, read quietly, no value')
     put('    return {\n    equipmentLayout = true,         -- aligned columns\n    foodLayout = "compact",\n}\n')

@@ -35,7 +35,6 @@ local FILL, TOP = 1, 1 -- ESlateSizeRule Fill, EVerticalAlignment Top
 local NOTE = "changes apply the next time Palworld starts; the effigy display changes at once."
 local LABELS = {
     repairKeys = "Repair keys: R and Ctrl+R at the repair bench",
-    holdRepair = "Hold the repair key to keep repairing a structure",
     durabilityBar = "Durability bar in the weapon tile",
     unarmedTile = "Fist icon when you choose bare hands",
     equipmentLayout = "Equipment layout",
@@ -63,7 +62,7 @@ local SECTIONS = {
     {"Equipment", {"equipmentLayout", "ammoSlot", "ammoExtraSlot"}, follows = {"equipmentLayout", "settings-layout-"}, beside = true},
     {"Inventory", {"collectionCount"}, follows = {"collectionCount", "settings-effigies-"}, beside = true},
     {"Compass and map", {"compassSupplyDrops", "compassBosses"}, picture = "settings-compass"},
-    {"Base", {"holdRepair", "bedCount", "bedSnap", "stuckPals"}}, -- no picture: the label says enough (PK)
+    {"Base", {"bedCount", "bedSnap", "stuckPals"}}, -- no picture: the label says enough (PK)
     {"Pal Spheres", {"missedSpheres"}, film = {"settings-spheres-", 52}}, -- the listing's clip, 480 wide (PK, 2026-12-13)
 }
 local CENTER = 2 -- EHorizontalAlignment

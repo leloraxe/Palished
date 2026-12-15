@@ -11,7 +11,7 @@
 local Palished = require("palished")
 local M = {}
 -- the rows of the Palished tab of the Mod Settings menu
-M.NAMES = {"repairKeys", "holdRepair", "durabilityBar", "unarmedTile", "equipmentLayout", "ammoSlot", "ammoExtraSlot", "missedSpheres",
+M.NAMES = {"repairKeys", "durabilityBar", "unarmedTile", "equipmentLayout", "ammoSlot", "ammoExtraSlot", "missedSpheres",
     "craftRing", "craftTime", "compassSupplyDrops", "compassBosses", "bedCount", "bedSnap", "stuckPals",
     "collectionCount"}
 -- every switch of config.lua: the menu's, and settingsTab, which the menu does not show (it would turn itself off)
@@ -28,8 +28,9 @@ M.DISPLAYS = M.CHOICES.collectionCount
 M.SWITCHED = {collectionCount = {[true] = "all", [false] = "off"}, equipmentLayout = {[true] = "normal", [false] = "normal"}}
 -- lines read quietly and left alone: foodLayout (a test build's); hardwoodForWood, hidden in 1.5.1 (PK, 2026-12-12: the
 -- hardwood help was not ready, more tests wanted; its code stays in Scripts/, not started and not packaged); researchColors and
--- researchParallax, the research lab's colours, in no release, moved to Growing Grounds (PK, 2026-12-15)
-local RETIRED = {foodLayout = true, hardwoodForWood = true, researchColors = true, researchParallax = true}
+-- researchParallax, the research lab's colours, in no release, moved to Growing Grounds (PK, 2026-12-15); holdRepair,
+-- retired since Palworld 1.1 repairs a held structure by itself (PK, 2026-12-15: "Retire it")
+local RETIRED = {foodLayout = true, hardwoodForWood = true, researchColors = true, researchParallax = true, holdRepair = true}
 
 -- The mod's folder, from this script's own path (.../Palished/Scripts/config_file.lua).
 function M.path()
