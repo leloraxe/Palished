@@ -1,6 +1,8 @@
--- The ammo slot in the equipment screen, when the server runs Palatable with its ammo slot on.
--- Palatable's server reserves one slot of the player's Common container for ammo (the slot index travels in the
--- handshake record, palatable_link.lua). The game keeps and counts ammo in Common only, so that slot is an ordinary
+-- The ammo slot in the equipment screen, when the server runs Palatable or Palished with its ammo slot on.
+-- The server reserves one slot of the player's Common container for ammo (the slot index travels in the
+-- handshake record, palatable_link.lua): Palatable's is a real index (0), Palished's is AMMO_LAST (palished.lua), "the
+-- last slot of this player's Common container", which commonSlot turns into an index from the container's own size
+-- (the server moves its slot when the container grows, and the button follows at the next bind). The game keeps and counts ammo in Common only, so that slot is an ordinary
 -- slot of the inventory grid; this module shows it where the player expects it: a sixth section of the equipment
 -- screen's right column under the Sphere Module, with a title and one slot button bound to that slot, and takes the
 -- slot's button out of the grid so that it is not drawn twice. The screen binds its own slots the same way (see
@@ -67,17 +69,29 @@ local function guarded(fn, ...)
     if ok then return result end
 end
 
--- The player's Common slot `index`, from the game's own inventory data; nil when the container has no such slot yet.
+-- How a record's slot index reads in the log: "last" for AMMO_LAST, with the slot's own index when a slot is given
+-- ("last (41)"), else the number.
+local function named(index, slot)
+    if index ~= Palished.AMMO_LAST then return tostring(index) end
+    local ok, at = pcall(function() return slot.SlotIndex end)
+    return ok and type(at) == "number" and ("last (" .. at .. ")") or "last"
+end
+
+-- The player's Common slot `index` (AMMO_LAST: the last one), from the game's own inventory data; nil when the container
+-- has no such slot yet.
 local function commonSlot(window, index)
     local utility = StaticFindObject(UTILITY)
     local inventory = utility:GetLocalInventoryData(window)
     if not valid(inventory) then return end
     local common = utility:GetItemContainerManager(window):GetContainer(inventory.MyInventoryInfo.CommonContainerId)
     if not valid(common) then return end
-    if index >= common:Num() then
-        once("Ammo slot: the Common container has " .. common:Num() .. " slots, none at index " .. index .. "; nothing drawn")
+    local size = common:Num()
+    local at = index == Palished.AMMO_LAST and size - 1 or index
+    if at < 0 or at >= size then
+        once("Ammo slot: the Common container has " .. size .. " slots, none at index " .. named(index) .. "; nothing drawn")
         return
     end
+    index = at
     local slot = common:Get(index)
     if valid(slot) then return slot end
 end
@@ -232,7 +246,7 @@ local function hideGrid(entry, slot)
     end
     if entry.grid ~= state then
         entry.grid = state
-        log("Ammo slot: Common slot " .. entry.index .. " in the inventory grid: " .. state)
+        log("Ammo slot: Common slot " .. named(entry.index, slot) .. " in the inventory grid: " .. state)
     end
 end
 
@@ -256,7 +270,7 @@ local function hideList(list)
     if seen.state ~= state then
         seen.state = state
         local outer = list:GetOuter()
-        log("Ammo slot: Common slot " .. index .. " in an inventory list of "
+        log("Ammo slot: Common slot " .. named(index, slot) .. " in an inventory list of "
             .. (valid(outer) and outer:GetFName():ToString() or "a screen") .. ": " .. state)
     end
 end
@@ -272,7 +286,7 @@ local function refresh(entry, walk)
     local target = entry.button.MyItemSlotWidget.targetSlot
     if not valid(target) or target:GetAddress() ~= slot:GetAddress() then
         entry.button:Setup(slot)
-        log("Ammo slot: button bound to Common slot " .. entry.index)
+        log("Ammo slot: button bound to Common slot " .. named(entry.index, slot))
         walk = true
     end
     if walk then hideGrid(entry, slot) end
@@ -324,7 +338,7 @@ local function build(window)
         button:Setup(slot)
         entry = {window = window, box = box, button = button, index = index}
         register(key, entry)
-        log("Ammo slot: section built under the Sphere Module, button bound to Common slot " .. index
+        log("Ammo slot: section built under the Sphere Module, button bound to Common slot " .. named(index, slot)
             .. " (" .. describe(slot) .. "), drag and drop " .. (button.IsEnableDragDrop and "on" or "off"))
         fresh = true
     elseif not entry or not valid(entry.window) or entry.button:GetAddress() ~= button:GetAddress() then
@@ -370,7 +384,7 @@ local function choose(entry)
     local slot = commonSlot(window, entry.index)
     if not slot then return end
     window.Model.InventoryModel:SelectItemSlot(slot:GetSlotId(), 0)
-    log("Ammo slot: click on the ammo slot, SelectItemSlot(Common slot " .. entry.index .. ", 0) called")
+    log("Ammo slot: click on the ammo slot, SelectItemSlot(Common slot " .. named(entry.index, slot) .. ", 0) called")
 end
 
 -- Right-click on an ammo stack of the grid (PK, 6 Dec 2026: "when i right click on a piece of armor, it snap to the

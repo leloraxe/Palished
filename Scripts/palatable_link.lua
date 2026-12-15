@@ -55,7 +55,7 @@ end
 local function announce(record)
     local v = record.version
     once(string.format("Palatable link: server runs Palatable %d.%d.%d, ammo slot = %s", v[1], v[2], v[3],
-        record.ammoSlot and ("Common slot " .. record.ammoSlot) or "off"))
+        record.ammoSlot and ("Common slot " .. (record.ammoSlot == Palished.AMMO_LAST and "last" or record.ammoSlot)) or "off"))
 end
 
 -- The record the server publishes, or nil. `given` is any valid game object (the equipment screen, say) to start the

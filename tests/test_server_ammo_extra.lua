@@ -266,7 +266,7 @@ do
     local p = newPlayer(1, 66, ALL); put(p, 0, "Arrow", 30); W.players = { p }
     check(F.start(), "the ammo slot starts"); ticks(200)
     eq(#p.array, 66, "66 slots stay 66"); eq(p.recounts, 0, "the game's count is not called"); eq(valueWrites(), 0, "no pouch value is written")
-    eq(p.scans, 0, "the key items are not even read"); eq(table.concat(p.slots[1].A, ","), "7", "the filter is written as before")
+    eq(p.scans, 0, "the key items are not even read"); eq(table.concat(p.slots[66].A, ","), "7", "the filter is written as before, on the last slot")
     eq(logged("one slot more") + logged("inventory slots"), 0, "and nothing is said about an extra slot")
 end
 
@@ -290,8 +290,14 @@ do
     eq(raised, 1, "during the count exactly one pouch was worth one slot more"); eq(valueWrites(), 2, "two writes: up, and back")
     eq(layout(p), before, "no stack moved: every item is in the slot it was in")
     eq(p.slots[67].index, 66, "the new slot is the last one"); eq(p.slots[67].count, 0, "and empty")
-    eq(table.concat(p.slots[1].A, ","), "7", "slot 0 is still the ammo slot"); eq(#p.slots[67].writes, 0, "the new slot gets no filter")
-    for i = 2, 67 do eq(#p.slots[i].writes, 0, "no other slot is written") end
+    -- the ammo slot is the last one: at the next look the filter moves from slot 65 to the new last slot, 66, and is cleared on 65
+    eq(table.concat(p.slots[66].A, ","), "7", "until the next look the old last slot is still the ammo slot"); eq(#p.slots[67].writes, 0, "the new slot has no filter yet")
+    ticks(1)
+    eq(table.concat(p.slots[67].A, ","), "7", "the new last slot is the ammo slot"); eq(table.concat(p.slots[66].A, ","), "", "the old one is cleared")
+    eq(#p.slots[67].writes, 1, "one write on the new slot"); eq(#p.slots[66].writes, 2, "two on the old: the filter, then the clear")
+    for i = 1, 65 do eq(#p.slots[i].writes, 0, "no other slot is written") end
+    eq(layout(p), before, "still no stack moved: the Stone in slot 65 stays in the old ammo slot, which takes anything now")
+    eq(logged("^Ammo slot: player 1: the inventory grew to 67 slots; the ammo slot moves from slot 65 to slot 66 "), 1, "the move is said")
     eq(logged("^Ammo slot: player 1 went from 66 to 67 inventory slots: one more than the 66 the game gives him %(42 %+ 24 from 4 pouches%), so the ammo slot takes none of them$"), 1, "said, with the count")
     eq(F.extra.grown, 1, "counted")
     -- 3. Stable: an hour later nothing more was asked of the game and nothing more is said.
@@ -497,7 +503,7 @@ do
         local F = newWorld()
         local p = newPlayer(1, 66, ALL); put(p, 0, "Arrow", 3); W.players = { p }
         check(F.start(), "the ammo slot starts without it"); ticks(10)
-        eq(table.concat(p.slots[1].A, ","), "7", "the filter is written"); eq(#p.array, 66, "no slot added"); eq(p.recounts, 0, "no call")
+        eq(table.concat(p.slots[66].A, ","), "7", "the filter is written on the last slot"); eq(#p.array, 66, "no slot added"); eq(p.recounts, 0, "no call")
         eq(logged("^Ammo slot: the extra slot could not be loaded %(.*no ammo_extra in this build.*%); the ammo slot stays one of the slots the game gives$"), 1, "said")
     end)
     real[2] = saved

@@ -868,5 +868,62 @@ do
     check(registers[CHANGED] == 1, "a hooked path is tried once")
 end
 
+-- 20. AMMO_LAST (4094), what Palished's own server sends: "the last slot of this player's Common container". The button,
+--     the grid, the other lists, the click and the right-click snap all use the container's last slot; a real index
+--     (Palatable's 0) still names its own slot.
+do
+    local LAST = {version = {0, 2, 0}, ammoSlot = 4094}
+    local M, link = load({record = LAST}); local w = screen(); common.slots[41].item = "Bullet_Rifle"; common.slots[41].StackCount = 60
+    open(M, w)
+    local button = M.button(w)
+    check(boxesIn(w) == 1 and button.MyItemSlotWidget.targetSlot == common.slots[41], "4094: the button is bound to the last slot (41 of 42)")
+    check(logged("section built under the Sphere Module, button bound to Common slot last (41) (Bullet_Rifle x60)") == 1, "the built line says last (41), not 4094")
+    check(w.gridButtons[41].vis == 1 and w.gridButtons[0].vis == 0, "the last slot is hidden in the grid, slot 0 is not")
+    check(logged("Ammo slot: Common slot last (41) in the inventory grid: hidden (1 of 43 list buttons)") == 1, "grid line says last (41)")
+    check(logged("4094") == 0, "4094 is never written in a log line")
+    -- a click
+    hooks[CLICKED]({get = function() return button end}); advance(10)
+    check(#w.selected == 1 and w.selected[1].id.SlotIndex == 41 and w.selected[1].id.Container == "common", "a click selects the last slot")
+    -- another screen's list
+    local chest = screen(); local list = chest.WBP_PalPlayerInventoryScrollList
+    hooks[LIST .. ":Setup"]({get = function() return list end}); advance(1)
+    check(chest.gridButtons[41].vis == 1 and chest.gridButtons[0].vis ~= 1, "a chest's list hides the last slot, not slot 0")
+    check(logged("Ammo slot: Common slot last (41) in an inventory list of") == 1, "list line says last (41)")
+    -- the container grew (the extra slot, a pouch): the button follows to the new last slot at the next bind
+    common.slots[42] = makeSlot(42, "common"); function common:Num() return 43 end
+    check(M.build(w) == button and button.MyItemSlotWidget.targetSlot == common.slots[42], "the container grew: bound to the new last slot")
+    check(logged("Ammo slot: button bound to Common slot last (42)") == 1, "said once, last (42)")
+    hooks[CHANGED]({}); advance(200)
+    check(button.MyItemSlotWidget.targetSlot == common.slots[42], "a container update keeps it")
+    hooks[CLICKED]({get = function() return button end}); advance(10)
+    check(#w.selected == 2 and w.selected[2].id.SlotIndex == 42, "a click selects the new last slot")
+end
+
+do -- right-click snap into the last slot
+    local M = load({record = {version = {0, 2, 0}, ammoSlot = 4094}}); local w = screen(); open(M, w)
+    lift.model, lift.held, lift.swapHands = true, nil, true
+    for i = 0, common:Num() - 1 do common.slots[i].item, common.slots[i].StackCount = nil, 0 end
+    local function rclick(b) hooks[EQUIP]({get = function() return b end}); advance(10) end
+    common.slots[7].item, common.slots[7].StackCount = "Arrow", 20
+    rclick(w.gridButtons[7])
+    check(common.slots[41].item == "Arrow" and common.slots[41].StackCount == 20 and not common.slots[7].item and not lift.held, "right-click puts the stack into the last slot")
+    check(logged("Ammo slot: right-click put Arrow x20 from Common slot 7 into the ammo slot (it held empty)") == 1, "move line")
+    common.slots[3].item, common.slots[3].StackCount = "Arrow", 4
+    rclick(w.gridButtons[3])
+    check(common.slots[41].StackCount == 24 and not common.slots[3].item, "the same ammo merges in the last slot")
+    common.slots[5].item, common.slots[5].StackCount = "Wood", 10
+    rclick(w.gridButtons[5]); check(common.slots[5].item == "Wood" and common.slots[41].StackCount == 24, "not ammo: left alone")
+    rclick(w.gridButtons[41]); check(common.slots[41].StackCount == 24, "the ammo slot itself: left alone")
+    lift.model = nil
+end
+
+do -- a record with a real index still names its own slot; no slot at all says "last" in the log
+    local M = load({record = {version = {0, 2, 0}, ammoSlot = 0}}); local w = screen(); open(M, w)
+    check(M.button(w).MyItemSlotWidget.targetSlot == common.slots[0] and w.gridButtons[0].vis == 1 and w.gridButtons[41].vis == 0, "record 0: slot 0 as before")
+    check(logged("button bound to Common slot 0 (") == 1, "and said as 0")
+    local M2 = load({size = 0, record = {version = {0, 2, 0}, ammoSlot = 4094}}); local w2 = screen(); open(M2, w2); advance(2000)
+    check(boxesIn(w2) == 0 and logged("the Common container has 0 slots, none at index last; nothing drawn") == 1, "an empty container: nothing drawn, said once, as last")
+end
+
 print = realprint
 print("test_ammo_slot: " .. checks .. " checks passed")

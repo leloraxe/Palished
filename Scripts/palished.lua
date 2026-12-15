@@ -10,6 +10,11 @@ local M = {}
 -- Settings tab shows it above Palished's section.
 M.VERSION = "1.5.1-beta"
 
+-- In the link's ammo slot index (palatable_wire.lua, 0..4094): "the last slot of each player's Common container". Sent by
+-- Palished's own server part (server_ammo.lua), which reserves each player's last slot; Palatable sends a real index (0).
+-- The wire is not changed: 4094 is the highest index it carries, and no container has that many slots.
+M.AMMO_LAST = 4094
+
 -- ESlateVisibility, as the engine takes it in SetVisibility and gives it from GetVisibility.
 M.Visibility = {Visible = 0, Collapsed = 1, Hidden = 2, HitTestInvisible = 3, SelfHitTestInvisible = 4}
 

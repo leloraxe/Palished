@@ -42,7 +42,7 @@ return function(E)
     local function describe(features, slot)
         local parts = {}
         for name in pairs(W.FEATURES) do
-            if features[name] then parts[#parts + 1] = name .. (name == "ammoSlot" and (" (slot " .. tostring(slot) .. ")") or "") end
+            if features[name] then parts[#parts + 1] = name .. (name == "ammoSlot" and (" (slot " .. (slot == require("palished").AMMO_LAST and "last" or tostring(slot)) .. ")") or "") end
         end
         table.sort(parts)
         return #parts > 0 and table.concat(parts, ", ") or "no feature"

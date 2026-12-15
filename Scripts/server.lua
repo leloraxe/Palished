@@ -1,5 +1,5 @@
 -- Palished's server part (brought over from Palatable, 2026-12-11): what acts where the world is hosted, the dedicated
--- server or the game of a solo or co-op host. A missed Pal Sphere stays on the ground (server_spheres.lua), slot 0 of
+-- server or the game of a solo or co-op host. A missed Pal Sphere stays on the ground (server_spheres.lua), the last slot of
 -- each inventory takes only ammo (server_ammo.lua), one slot more so that it takes none of the player's
 -- (server_ammo_extra.lua), and the link that tells the players' games the server runs the ammo slot (server_link.lua).
 -- And a Pal that sleeps away from its bed is laid on it (server_beds.lua, brought over on 2026-12-12), and a base Pal stuck

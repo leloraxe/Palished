@@ -1,13 +1,13 @@
 -- The ammo slot as one slot MORE: each player's Common inventory container gets one slot beyond what the game gives
--- him (42 plus his pouches), so that slot 0, the ammo slot, takes none of his own. Server side, called by ammo_slot.lua.
+-- him (42 plus his pouches), so that the ammo slot, his LAST slot, takes none of his own. Server side, called by server_ammo.lua.
 -- Why this way: a slot the game saves and sends to the players is made by the game's own code only
 -- (UPalContainerBase::RequestExtendSlotNum_ServerInternal, read in the 1.0.5 executable), and nothing a Lua mod can
 -- call reaches it but the count of the pouches: PalPlayerInventoryData:OnUpdateEssentialContainer counts 42 plus
 -- FloatValue1 of each kind of pouch among the player's key items, and makes his inventory that big when it is
 -- smaller. So, for a player whose inventory is not yet one more than that count, one of the pouches he owns is worth
 -- one slot more for the time of that one call, and has its value back before anything else runs (all of this is on
--- the game thread). The game makes the slot, at the end of the inventory; nothing is moved and slot 0 stays the ammo
--- slot. ONE WAY: the game never takes a slot back; only a world backup does.
+-- the game thread). The game makes the slot, at the end of the inventory; nothing is moved, and that new last slot becomes the
+-- ammo slot (server_ammo.lua moves the filter to it at its next look, and clears the old one). ONE WAY: the game never takes a slot back; only a world backup does.
 -- A player who owns no pouch has nothing the count can be raised with: his ammo slot stays one of his 42 slots
 -- until he owns one. A new pouch makes the game count again without the extra slot; the next look adds it again.
 return function(E)

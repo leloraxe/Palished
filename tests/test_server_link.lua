@@ -149,6 +149,19 @@ do
     check(not pcall(L.offer, "ammoSlot", "0"), "a string is refused")
     check(L.offer("ammoSlot", 0), "slot 0 is accepted")
     check(L.offer("hardwood"), "hardwood is a bare bit: it needs no slot index")
+    check(L.offer("ammoSlot", 4094), "4094 (AMMO_LAST, the last slot of each player) is the highest slot the wire carries, and is accepted")
+end
+
+-- 0c. Palished's own server offers AMMO_LAST (4094): it is published, and a client reads it back as slot 4094, not as "no slot".
+do
+    local L = newWorld()
+    L.start(); L.offer("ammoSlot", 4094); ticks(1)
+    local made = ours()
+    eq(#made, 1, "one component of ours")
+    local r = record(made[1])
+    check(r and r.features.ammoSlot and r.ammoSlot == 4094, "the record says ammo slot 4094 (AMMO_LAST)"); eq(r.revision, 0, "revision 0")
+    eq(Wire.NO_SLOT, 4095, "the wire is unchanged: 4095 is still the no-slot value")
+    L.offer("ammoSlot", 4094); ticks(3); eq(record(made[1]).revision, 0, "the same offer again changes nothing")
 end
 
 -- 0b. Hardwood alone, then the ammo slot too: each change is a new revision, and a repeat changes nothing.
