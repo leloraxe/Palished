@@ -509,7 +509,7 @@ do
     ticks(3)
     eq(#p.array, 66, "the list stays at 66: the old place is not read")
     eq(table.concat(p.slots[66].A, ","), "7", "the filter is on the new last slot")
-    eq(logged("^Ammo slot: player 1: the inventory shrank to 66 slots; the ammo slot moves from slot 66 to slot 65 %(.*the old slot is not there to clear%)$"), 1, "said")
+    eq(logged("^Ammo slot: player 1: the inventory shrank to 66 slots; the ammo slot moves from slot 66 to slot 65 %(the old slot is not there to clear%)$"), 1, "said")
 end
 
 -- 16. The extra slot fails to load: the ammo slot still starts and works, and says so.

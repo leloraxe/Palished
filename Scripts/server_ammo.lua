@@ -213,8 +213,10 @@ return function(E)
         P.rewrites, P.failedAt, P.foreign = 0, nil, nil
         P.saidGiveUp, P.saidFail, P.saidNoSlot = nil, nil, nil
         P.saidStart = true
-        log(string.format("Ammo slot: player %d: the inventory %s to %d slots; the ammo slot moves from slot %d to slot %d (ammo already in slot %d stays there until the player moves it; %s)",
-            P.n, new > old and "grew" or "shrank", size, old, new, old, cleared))
+        -- A slot that is gone keeps nothing (the extra slot is given back only empty, server_slot_back.lua).
+        local kept = was and string.format("ammo already in slot %d stays there until the player moves it; ", old) or ""
+        log(string.format("Ammo slot: player %d: the inventory %s to %d slots; the ammo slot moves from slot %d to slot %d (%s%s)",
+            P.n, new > old and "grew" or "shrank", size, old, new, kept, cleared))
     end
 
     -- The player's ammo slot is his last Common slot, read at each tick.
