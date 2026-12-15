@@ -2,7 +2,9 @@
 -- The list is the map's own (DT_BossSpawnerLoactionData, read as WBP_Map_Base "Setup Boss Icon" does); each boss
 -- in range gets the map's WBP_Map_IconBoss, so it shows exactly what the map shows: "?" while its place is hidden,
 -- the boss's picture once found, the game's blue check once defeated. A horned-skull badge (the game's
--- T_icon_compass_boss) sits at the check's corner while the boss is found and not defeated.
+-- T_icon_compass_boss) sits at the check's corner while the boss is found and not defeated. Palworld 1.1 removed that
+-- picture from the game (in the 1.0.5 paks, not in 1.1's: read 2026-12-15; the game's own boss widgets never used it):
+-- without it the icons show with no badge, the rest unchanged, said once per world.
 -- The compass places it: the icon goes into its CustomMarkerMap, whose entries the compass shows within their own
 -- distance (GetVisibleIcons, every second) and slides along the bar (Update Icon). The distance is the
 -- fast-travel statue's: DT_LocationUIData gives PointFastTravel a displayLength of 300 m.
@@ -46,6 +48,17 @@ local function game(path)
     assert(valid(o), "Unavailable: " .. path)
     kept[path] = o
     return o
+end
+-- The badge's picture, or nil when this game version has none (Palworld 1.1): an icon is then made without a badge.
+local noSkull = false
+local function skull()
+    if noSkull then return nil end
+    local o = kept[SKULL]
+    if valid(o) then return o end
+    o = LoadAsset(SKULL)
+    if valid(o) then kept[SKULL] = o; return o end
+    noSkull = true
+    log("Compass: the boss badge's picture (T_icon_compass_boss) is not in this game version; boss icons show without it")
 end
 local function asset(path) -- /Script objects: found by path without that cost
     local o = StaticFindObject(path)
@@ -111,7 +124,7 @@ local function refresh(m)
     local hidden = m.icon.Image_HiddenLocation:GetVisibility() ~= Visibility.Collapsed
     local mark = not done and not hidden
     if m.mark ~= mark then
-        m.badge:SetVisibility(mark and Visibility.HitTestInvisible or Visibility.Collapsed)
+        if m.badge then m.badge:SetVisibility(mark and Visibility.HitTestInvisible or Visibility.Collapsed) end
         m.mark = mark
     end
     m.done = done -- the defeat record is kept for good: the icon is not asked again
@@ -147,18 +160,21 @@ local function make(i)
         FName(b.character), FName(b.name), b.at, FName(b.map or "None"))
     icon:SetRenderScale({X=SCALE, Y=SCALE})
     icon:SetVisibility(Visibility.HitTestInvisible)
-    -- the badge, at the place and size of the map icon's own check
-    local check = icon.Image_ClearMark
-    image = valid(image) and image or StaticFindObject(IMAGE)
-    local badge = StaticConstructObject(image, icon.WidgetTree, FName("PalishedBossBadge"))
-    assert(valid(badge), "Could not create the boss badge")
-    m.badge = badge
+    -- the badge, at the place and size of the map icon's own check, when the game has its picture
     -- The texture is held only by our badges: the game collects it at the title screen and once every badge is given
     -- back. A dead handle here would write into freed memory (client crashes of 2026-11-28), so it is taken again.
-    badge:SetBrushFromTexture(game(SKULL), false)
-    badge:SetVisibility(Visibility.Collapsed)
-    local corner, place = check:GetParent():AddChildToCanvas(badge), check.Slot
-    corner:SetLayout(place:GetLayout())
+    local texture = skull()
+    if texture then
+        local check = icon.Image_ClearMark
+        image = valid(image) and image or StaticFindObject(IMAGE)
+        local badge = StaticConstructObject(image, icon.WidgetTree, FName("PalishedBossBadge"))
+        assert(valid(badge), "Could not create the boss badge")
+        m.badge = badge
+        badge:SetBrushFromTexture(texture, false)
+        badge:SetVisibility(Visibility.Collapsed)
+        local corner, place = check:GetParent():AddChildToCanvas(badge), check.Slot
+        corner:SetLayout(place:GetLayout())
+    end
     refresh(m)
     log("Compass: boss icon made for " .. b.name .. (random.character and " (randomizer: " .. random.character .. ")" or "")
         .. (m.done and " (defeated)" or m.mark and "" or " (hidden)") .. " in "
@@ -207,7 +223,7 @@ local function adopt(o)
     compass, made, failure = o, {}, nil
     utility = utility or asset(UTILITY)
     widgets = widgets or asset(WIDGETS)
-    game(SKULL)
+    skull() -- loaded here, out of the game's call; nil on Palworld 1.1
     bosses = bosses or read(o)
     guarded()
 end
@@ -236,7 +252,7 @@ end
 return function(later)
     defer = later
     RegisterLoadMapPreHook(function()
-        kept, image = {}, nil -- handles of the world being left (JEU.md)
+        kept, image, noSkull = {}, nil, false -- handles of the world being left (JEU.md)
     end)
     NotifyOnNewObject(COMPASS, function(o)
         installHook() -- the class exists once its first compass does: before that compass's Setup

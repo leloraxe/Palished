@@ -335,7 +335,23 @@ do
     E.hooks[COMPASS..':Setup']({get=function() return compass(0x10) end});advance(0);assert(logged('ERROR')==0,'class default left alone')
 end
 
+-- 9. Palworld 1.1 has no T_icon_compass_boss: icons are made without a badge, said once per world, no error;
+--    the "?", the picture and the defeat check still come from the map icon
+do
+    load();E.found[SKULL]=nil;walk(0);local c=compass();E.notify[COMPASS](c);advance(1500)
+    local h=holders(c)[1];assert(h and iconOf(h),'icon made without the picture ('..tostring(E.logs[#E.logs])..')')
+    assert(iconOf(h).Image_ClearMark.parent.children[2]==nil,'no badge')
+    assert(logged("Compass: the boss badge's picture (T_icon_compass_boss) is not in this game version; boss icons show without it")==1,'said once')
+    walk(60);advance(1500);assert(#holders(c)==2,'a second icon made too')
+    assert(logged('is not in this game version')==1 and logged('ERROR')==0,'not said again, no error')
+    E.defeated.field_A_BOSS=true;advance(1000)
+    local a;for _,x in ipairs(holders(c)) do if iconOf(x).boss.spawner=='field_A_BOSS' then a=x end end -- the compass's map has no order
+    assert(a and iconOf(a).Image_ClearMark.visibility==4 and logged('ERROR')==0,'the defeat check still shows')
+    E.mapHook();E.found[SKULL]=E.skull;walk(0);local d=compass();E.notify[COMPASS](d);advance(1500)
+    assert(badgeOf(holders(d)[1]),'a world load asks again: a game with the picture gets its badge')
+end
+
 print=realprint
 print('PASS: icons put in the compass own Setup; map list once, oil rigs out; made within 350 m on the same layer, given back beyond 450 m; compass told 300 m;'
     ..' map icon with its SetBoss arguments, 0.75 in the picture box; skull only on a found boss not defeated; defeated asked no more;'
-    ..' new compass, dead holder, error, no map data, no player; a collected skull texture is taken again.')
+    ..' new compass, dead holder, error, no map data, no player; a collected skull texture is taken again; with no skull picture (Palworld 1.1) icons come without a badge.')
