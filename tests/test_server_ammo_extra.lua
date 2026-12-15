@@ -278,7 +278,7 @@ do
     W.players = { p }
     local before = layout(p)
     check(F.start(), "starts"); eq(#W.loops, 1, "still one loop")
-    eq(logged("^Ammo slot: the extra slot is on: each player's inventory gets one slot more than the game gives %(ONE WAY: the game never takes a slot back, only a world backup does%)$"), 1, "said at start, with the warning")
+    eq(logged("^Ammo slot: the extra slot is on: each player's inventory gets one slot more than the game gives %(turn ammoExtraSlot off to give it back%)$"), 1, "said at start, with the warning")
     ticks(2); eq(#p.array, 66, "not at once: the pouch change of the same start gets to write its values first")
     ticks(1)
     eq(#p.array, 67, "66 slots become 67"); eq(p.recounts, 1, "by one call of the game's own count")

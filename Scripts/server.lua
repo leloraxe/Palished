@@ -4,6 +4,7 @@
 -- (server_ammo_extra.lua), and the link that tells the players' games the server runs the ammo slot (server_link.lua).
 -- And a Pal that sleeps away from its bed is laid on it (server_beds.lua, brought over on 2026-12-12), and a base Pal stuck
 -- under a floor, under the map or in the pile at the Palbox is put back on the ground (server_rescue.lua, 2026-12-13).
+-- With ammoExtraSlot turned off, the extra slot is given back (server_slot_back.lua, 2026-12-15).
 -- Each module asks the game whether this machine is the server and stays idle when it is not: in the game of a player
 -- who joins a server, this part does nothing.
 -- Palatable, the mod these come from, runs the same features. With Palatable enabled beside Palished, Palatable keeps
@@ -67,7 +68,7 @@ end
 function S.settings(settings)
     return {
         spheres = { enabled = settings.missedSpheres == true, roll = false, waitMs = 100, restSpeed = 100, rollSeconds = 4 },
-        ammoSlot = { enabled = settings.ammoSlot == true, extraSlot = settings.ammoExtraSlot == true },
+        ammoSlot = { enabled = settings.ammoSlot == true, extraSlot = settings.ammoExtraSlot == true, giveBack = settings.ammoExtraSlot == false },
         beds = { enabled = settings.bedSnap == true, sweepSeconds = 5, distance = 150, confirmSweeps = 2, maxTries = 3 },
         rescue = { enabled = settings.stuckPals == true, sweepSeconds = 5, stuckSeconds = 45, buriedSeconds = 10, moveTolerance = 100,
             cooldownSeconds = 120, maxPerWindow = 3, windowSeconds = 600, restSeconds = 3600, spawnRadius = 250, spreadRadius = 600,
@@ -78,13 +79,17 @@ end
 -- Starts the part: returns false and why when it stays off, else true (its modules start a second later, on the game thread).
 function S.start(settings, root)
     local cfg = S.settings(settings)
-    if not cfg.spheres.enabled and not cfg.ammoSlot.enabled and not cfg.beds.enabled and not cfg.rescue.enabled then
+    if not cfg.spheres.enabled and not cfg.ammoSlot.enabled and not cfg.ammoSlot.giveBack and not cfg.beds.enabled and not cfg.rescue.enabled then
         return false, "missed spheres, ammo slot, Pal beds and Pal rescue are off in config.lua"
     end
     local mods = root and root:match("^(.*[/\\])[^/\\]+[/\\]?$")
     local log, safe = Palished.log, Palished.safe
     if mods and S.palatableBeside(mods) then
-        cfg.ammoSlot.enabled, cfg.ammoSlot.extraSlot = false, false
+        -- Palatable's pouches give slots of their own: a count cannot tell Palished's extra slot from theirs, so nothing is given back.
+        if cfg.ammoSlot.giveBack then
+            log("Server part: ammoExtraSlot is off, but with Palatable beside Palished the extra slot is not given back (Palatable's pouches give slots of their own)")
+        end
+        cfg.ammoSlot.enabled, cfg.ammoSlot.extraSlot, cfg.ammoSlot.giveBack = false, false, false
         if cfg.spheres.enabled and S.palatableRuns(mods, "spheres") then cfg.spheres.enabled = false end
         if cfg.beds.enabled and S.palatableRuns(mods, "bedSnap") then cfg.beds.enabled = false end
         if cfg.rescue.enabled and S.palatableRuns(mods, "rescue") then cfg.rescue.enabled = false end
@@ -120,6 +125,8 @@ function S.start(settings, root)
     local hasAmmo, ammo = make("server_ammo", { link = hasLink and link or nil })
     local hasBeds, beds = make("server_beds")
     local hasRescue, rescue = make("server_rescue")
+    local hasBack, back = nil, nil
+    if cfg.ammoSlot.giveBack then hasBack, back = make("server_slot_back") end
     -- The loops start from the game thread; the ammo slot offers its feature to the link before the link's first look.
     E.later(1000, function()
         local parts = {}
@@ -134,6 +141,7 @@ function S.start(settings, root)
         if cfg.ammoSlot.enabled then run("link", hasLink, link) end
         run("Pal beds", hasBeds, beds)
         run("Pal rescue", hasRescue, rescue)
+        if cfg.ammoSlot.giveBack then run("extra slot given back", hasBack, back) end
         log("Server part loaded: " .. table.concat(parts, ", ") .. " (each stays idle on a machine that is not the server)")
     end)
     return true

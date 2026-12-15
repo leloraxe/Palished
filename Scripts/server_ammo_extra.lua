@@ -7,7 +7,8 @@
 -- smaller. So, for a player whose inventory is not yet one more than that count, one of the pouches he owns is worth
 -- one slot more for the time of that one call, and has its value back before anything else runs (all of this is on
 -- the game thread). The game makes the slot, at the end of the inventory; nothing is moved, and that new last slot becomes the
--- ammo slot (server_ammo.lua moves the filter to it at its next look, and clears the old one). ONE WAY: the game never takes a slot back; only a world backup does.
+-- ammo slot (server_ammo.lua moves the filter to it at its next look, and clears the old one). The game never takes a slot
+-- back by itself: turning ammoExtraSlot off does (server_slot_back.lua).
 -- A player who owns no pouch has nothing the count can be raised with: his ammo slot stays one of his 42 slots
 -- until he owns one. A new pouch makes the game count again without the extra slot; the next look adds it again.
 return function(E)
@@ -186,6 +187,9 @@ return function(E)
                 e.tries >= MAX_TRIES and "he is left alone until his next login" or "the next in " .. RETRY_TICKS .. " s"))
         end
     end
+
+    -- The count, for the way back (server_slot_back.lua): the same reading, so that both agree on what the game gives.
+    X.keyItemsOf, X.gameCount, X.given = keyItemsOf, gameCount, given
 
     -- A new map: the kept item data is of the old world's run of the game, and is found again.
     function X.forget() asset = nil end

@@ -17,7 +17,7 @@
 -- draws the slot under the Sphere Module; this module tells it so through the link once it started, with the index
 -- AMMO_LAST ("the last slot of each player's Common container", palished.lua; Palatable's own server sends a real index).
 -- With ammoSlot.extraSlot on, server_ammo_extra.lua has the game add one slot at the end of each inventory, so that the
--- ammo slot (the last) takes none of the slots the game gives; that part is one way and is explained there.
+-- ammo slot (the last) takes none of the slots the game gives; turning ammoExtraSlot off gives it back (server_slot_back.lua).
 return function(E)
     local valid, log = E.valid, E.log
     local cfg = E.settings.ammoSlot
@@ -416,7 +416,7 @@ return function(E)
         if not cfg.enabled then return false end
         if E.onMapLoad then E.onMapLoad(F.forget) end
         E.every(1000, F.tick)
-        if extra then log("Ammo slot: the extra slot is on: each player's inventory gets one slot more than the game gives (ONE WAY: the game never takes a slot back, only a world backup does)") end
+        if extra then log("Ammo slot: the extra slot is on: each player's inventory gets one slot more than the game gives (turn ammoExtraSlot off to give it back)") end
         -- Offered only now that everything above went well: Palished draws the slot when it reads this.
         if E.link then
             local ok, err = pcall(E.link.offer, "ammoSlot", AMMO_LAST)

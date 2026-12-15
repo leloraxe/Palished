@@ -6,7 +6,7 @@ return {
     unarmedTile = true,             -- fist icon and name when you choose bare hands
     equipmentLayout = "normal",     -- the equipment screen: "normal" (aligned columns) or "compact" (packed, food 2 then 3)
     ammoSlot = true,                -- the last inventory slot takes only ammo, shown under the Sphere Module (where the world is hosted, and in your game)
-    ammoExtraSlot = true,           -- the ammo slot is one slot MORE, so it takes none of yours. ONE WAY: the slot stays if you turn this off
+    ammoExtraSlot = true,           -- the ammo slot is one slot MORE, so it takes none of yours. Turn this off and load the world once to give that slot back
     missedSpheres = true,           -- a thrown Pal Sphere that catches nothing stays on the ground to pick up (where the world is hosted)
     craftRing = true,               -- smooth progress ring over workbenches
     craftTime = true,               -- time left on a workbench's queue
