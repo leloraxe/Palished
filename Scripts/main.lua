@@ -177,8 +177,6 @@ start(settings.craftTime, "Craft time", function() require("craft_time")(later) 
 start(settings.compassSupplyDrops, "Supply drop pictures", function() require("supply_markers")(later) end)
 start(settings.compassBosses, "Compass boss icons", function() require("boss_markers")(later) end)
 start(settings.bedCount, "Bed count", function() require("bed_count")(later) end)
-start(settings.researchColors or settings.researchParallax, "Research lab", function()
-    require("research_colors")(later, {colors = settings.researchColors, parallax = settings.researchParallax}) end)
 start(settings.holdRepair, "Hold repair", function() require("hold_repair")(later) end)
 local effigies = false -- the effigy display's module, started once: at load, or when the Palished tab of the Mod Settings menu turns it on
 local function startEffigies(mode)

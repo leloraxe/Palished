@@ -47,6 +47,7 @@ do
     put('return { equipmentLayout = false, foodLayout = "compact" }');assert(read().equipmentLayout=='normal','1.5.0-beta\'s OFF: normal')
     put('return { equipmentLayout = "normal", foodLayout = "compact" }');assert(read().equipmentLayout=='normal','a word written since wins')
     put('return { foodLayout = "game" }');assert(read().equipmentLayout=='normal' and #said==0,'old game food: normal, nothing said')
+    put('return { researchColors = false, researchParallax = true }');local rl=read();assert(rl.researchColors==nil and rl.researchParallax==nil and #said==0,'the research lab lines: moved to Growing Grounds, read quietly')
     put('return { hardwoodForWood = true }');local hw=read();assert(hw.hardwoodForWood==nil and #said==0,'1.5.0-beta\'s hardwood line: hidden since 1.5.1, read quietly, no value')
     put('    return {\n    equipmentLayout = true,         -- aligned columns\n    foodLayout = "compact",\n}\n')
     assert(C.save({equipmentLayout='normal'}));local line=get():match('\n(    equipmentLayout = "normal",%s+%-%- aligned columns)\n')
