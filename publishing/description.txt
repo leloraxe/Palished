@@ -22,7 +22,7 @@ Install in your game. On a dedicated server, put the same folder on the server t
 Updating from 1.1.2 or earlier? Delete the old mod folder and its mods-list line first; see INSTALL.txt.
 
 A small note
-Repair costs and confirmation stay vanilla. Tested on Palworld 1.0.5.102999 with UE4SS 2281fa31 through Proton/Wine. Other game versions and UI mods may need adjustments.
+Repair costs and confirmation stay vanilla. Tested on Palworld 1.1 with UE4SS Palworld 4.0.0 through Proton/Wine (one loader only: two loaders crash the game). Other game versions and UI mods may need adjustments.
 
 Share your experience
 We’d love to hear which little details make a difference for you! Leave a comment, share your experience, or report a bug so we can investigate and improve Palished together.

@@ -1,3 +1,16 @@
+1.6.0-beta — made for Palworld 1.1, and stuck Pals put back on the ground
+
+Made for Palworld 1.1, tested with UE4SS Palworld 4.0.0.
+A game bug fixed: a base Pal stuck under a floor, under the map, or piled at the Palbox where Pals appear is put back on the ground after a short wait (10 s when it is buried, 45 s otherwise). Like the beds, it acts where the world is hosted: your game in solo or as a co-op host; on a dedicated server, install the same Palished folder there too. It comes from Palatable, where it ran on the author's server.
+The ammo slot moved to the end of your inventory: it is now your last slot, the extra one Palished adds, so if you ever remove Palished, nothing in your inventory shifts. Ammo already in your first slot stays there: right-click it once in the inventory to put it in the ammo slot. If something else sits in your last slot, move it out once.
+Compass bosses work again on Palworld 1.1: the game removed the skull picture Palished put on a found boss, so the icons now show without it. The "?", the portrait and the defeat check are unchanged.
+Hold the repair key: retired, since Palworld 1.1 now repairs a held structure by itself.
+The Pal Spheres section of the Palished tab shows a short clip of a missed sphere.
+Coming next: a way to give the extra inventory slot back, for players who leave Palished.
+New setting: stuckPals (on). Keep your config.lua when you update.
+
+We'd love to hear how these feel in your game! Leave a comment, share your experience, or report a bug on Nexus Mods, CurseForge or GitHub so we can investigate and improve Palished together: https://github.com/leloraxe/Palished/issues
+
 1.5.1-beta — two equipment layouts, and Pals that reach their beds
 
 Two equipment layouts, in the Palished tab (Equipment layout, with a picture of each): Normal, the aligned columns of earlier versions; Compact, both columns raised just under the name bar and the five food slots folded two on top, three below. A config.lua from 1.5.0-beta keeps Normal. Thanks to GGzPalz on Nexus, who showed us their packed food slots: Compact comes from them.

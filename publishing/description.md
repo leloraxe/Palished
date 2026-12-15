@@ -48,8 +48,8 @@ A supply drop shows what really fell on your compass: a bandit crate or a meteor
 4. Restart the game.
 
 Updating from 1.1.2 or earlier? Delete the old mod folder and its mods-list line
-first; see `INSTALL.txt`. Tested on Palworld 1.0.5.102999 with UE4SS 2281fa31
-through Proton/Wine; other versions and UI mods may need adjustments.
+first; see `INSTALL.txt`. Tested on Palworld 1.1 with UE4SS Palworld 4.0.0
+through Proton/Wine (one loader only: two loaders crash the game); other versions and UI mods may need adjustments.
 
 ## Share your experience
 
