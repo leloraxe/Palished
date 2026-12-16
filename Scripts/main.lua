@@ -168,7 +168,9 @@ start(settings.durabilityBar or settings.unarmedTile, "HUD", function() require(
 local ammo -- ammo_slot's module, or nil: the screen is then the game's own
 start(settings.ammoSlot, "Ammo slot", function() ammo = require("ammo_slot")(later, require("palatable_link").start()) end)
 -- Hardwood for wood (hardwood.lua) is hidden since 1.5.1: not started, not packaged, no row, no config line (PK, 2026-12-12:
--- not ready, more tests wanted). To bring it back: its name in config_file.lua's NAMES, its row, its line, its start here.
+-- not ready, more tests wanted). Its files left the repo on 2026-12-15; the last version is in git (git show aa27ccd:Scripts/hardwood.lua,
+-- hardwood_craft.lua, hardwood_rows.lua and their tests). To bring it back: those files, its name in config_file.lua's NAMES,
+-- its row, its line, its start here.
 -- The equipment screen: "normal" or "compact", always one of them (PK, 2026-12-12: "Normal et Compact").
 start(true, "Equipment layout",
     function() require("equipment_layout")(later, ammo, settings.equipmentLayout) end)
@@ -178,7 +180,8 @@ start(settings.compassSupplyDrops, "Supply drop pictures", function() require("s
 start(settings.compassBosses, "Compass boss icons", function() require("boss_markers")(later) end)
 start(settings.bedCount, "Bed count", function() require("bed_count")(later) end)
 -- Hold repair (hold_repair.lua) is retired since Palworld 1.1, which repairs a held structure by itself (PK, 2026-12-15:
--- "Retire it"): not started, not packaged, no row, no config line. To bring it back: as for the hardwood help above.
+-- "Retire it"): not started, not packaged, no row, no config line; its file left the repo on 2026-12-15 (git show
+-- aa27ccd:Scripts/hold_repair.lua). To bring it back: as for the hardwood help above.
 local effigies = false -- the effigy display's module, started once: at load, or when the Palished tab of the Mod Settings menu turns it on
 local function startEffigies(mode)
     if effigies or mode == "off" then return end
