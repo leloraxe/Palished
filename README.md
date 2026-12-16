@@ -4,6 +4,28 @@
 
 Quality-of-life details for a smoother day in Palworld: interface improvements, and since 1.5.0 a few gameplay changes.
 
+## How to install
+
+![How to install Palished: five steps and where each file goes](assets/showcase/install-palished.png)
+
+You need **Palworld 1.1 on Steam** and a free mod loader, **UE4SS for Palworld 4.0.0**. It is not in this download.
+
+1. **Close Palworld.**
+2. **Open your Palworld folder.** In Steam, right-click Palworld, then **Manage**, then **Browse local files**.
+3. **Get UE4SS, once for all your mods.** Mods already work in your game? Skip this step. If not, download **UE4SS-Palworld.zip** from [UE4SS for Palworld 4.0.0](https://github.com/Okaetsu/RE-UE4SS/releases/tag/palworld-4.0.0), open `Pal` › `Binaries` › `Win64`, and unzip it there. You now see `dwmapi.dll` and a `ue4ss` folder.
+4. **Drop the `Palished` folder into `Pal` › `Binaries` › `Win64` › `ue4ss` › `Mods`.**
+5. **Start Palworld.** Load your own world: an Ammo box is in your inventory.
+
+**Only ONE UE4SS.** Two loaders crash the game. We test with the UE4SS from step 3. If you use the Steam Workshop UE4SS instead, put the `Palished` folder in `Mods` › `NativeMods` › `UE4SS` › `Mods`. We have not tested that one yet.
+
+**Ctrl+R also reloads every mod** if UE4SS hot reload is on: set `EnableHotReloadSystem = 0` in `ue4ss` › `UE4SS-settings.ini` (Palished uses Ctrl+R for Repair All).
+
+**Server or co-op host?** Put the same Palished folder there too, for spheres, ammo slot, beds and stuck Pals.
+
+**To remove it:** close Palworld and delete the `Palished` folder. Your inventory keeps its one extra slot as an ordinary slot: nothing is lost.
+
+**Stuck?** Tell us on [Nexus](https://www.nexusmods.com/palworld/mods/6048?tab=posts), [CurseForge](https://www.curseforge.com/palworld/lua-code-mods/palished) or [GitHub](https://github.com/leloraxe/Palished/issues): every report helps.
+
 **Gameplay** (where the world is hosted: your own game in solo or as a co-op host, or the dedicated server):
 
 - **A missed Pal Sphere stays on the ground.** A thrown sphere that catches nothing is lost in the game. With Palished, where it stops bouncing one sphere of the same kind lies on the ground, to pick up again. One sphere for one sphere; a capture still uses its sphere up. A sphere thrown into the void is lost as before.
@@ -33,15 +55,11 @@ Quality-of-life details for a smoother day in Palworld: interface improvements, 
 
 Repair shortcuts only act in the repair-bench menu; Disabled buttons remain disabled, the pending-repair overlay blocks repeat requests, and the game/server keeps its normal repair costs. The HUD reads durability; it does not change it. The craft ring, the craft time, the compass and map icons, the bed count and the effigy count only change what is drawn: crafting, supply drops, bosses, Pals, beds, effigies, research and rewards stay the game's.
 
-## Install
+## Install details
 
-**Install it in your own game.** For the missed spheres, the ammo slot, the beds and stuck Pals on a **dedicated server**, install the same folder on the server too (`Pal/Binaries/Win64/ue4ss/Mods` of the server), then restart it: there Palished runs only these server features (spheres, ammo slot, beds, stuck Pals), and a player without Palished still gets the spheres back and an ordinary slot that holds ammo. In solo or as a co-op host, your own game is the server: nothing more to install. Requires a compatible [UE4SS Experimental (Palworld)](https://www.nexusmods.com/palworld/mods/2237) installation. UE4SS is not bundled. The loader must provide `ExecuteInGameThreadWithDelay` and `LoopInGameThreadWithDelay` (available in the tested Palworld fork **2281fa31**); otherwise Palished stops at load with a message in the log. The craft ring and the craft time also need `CancelDelayedAction` from the same fork; without it only those two are left out, with a line in the log.
+**Install it in your own game.** For the missed spheres, the ammo slot, the beds and stuck Pals on a **dedicated server**, install the same folder on the server too (`Pal/Binaries/Win64/ue4ss/Mods` of the server), then restart it: there Palished runs only these server features (spheres, ammo slot, beds, stuck Pals), and a player without Palished still gets the spheres back and an ordinary slot that holds ammo. In solo or as a co-op host, your own game is the server: nothing more to install. The loader must provide `ExecuteInGameThreadWithDelay` and `LoopInGameThreadWithDelay` (available in the tested Palworld fork **2281fa31**); otherwise Palished stops at load with a message in the log. The craft ring and the craft time also need `CancelDelayedAction` from the same fork; without it only those two are left out, with a line in the log.
 
-1. Close Palworld. Extract the `Palished` folder into your existing UE4SS `Mods` folder, usually `Pal/Binaries/Win64/ue4ss/Mods/`. Keep its `Icons` and `Pictures` folders beside `Scripts`: the compass, notes and settings pictures are read from them.
-2. Use the loader you already have. For a Workshop-installed UE4SS loader, its mod folder may instead be `Mods/NativeMods/UE4SS/Mods/`.
-3. Keep the included `enabled.txt`. If your loader uses an explicit mods list, enable `Palished` there without replacing the other entries.
-4. UE4SS hot reload uses Ctrl+R by default, which conflicts with Repair All. In your existing `UE4SS-settings.ini`, set `EnableHotReloadSystem = 0`, or change `HotReloadKey`.
-5. Restart Palworld. Open a repair bench to use R or Ctrl+R; equip a tool to see its durability; work at a bench to see the ring and the time left.
+Keep the included `enabled.txt`. If your loader uses an explicit mods list, enable `Palished` there without replacing the other entries.
 
 **Turning a feature off:** in Settings, open **Mod Settings** (left column, under Controls), then the **Palished** tab, turn the feature off and apply; or open `config.lua` in the `Palished` folder and set that feature's line to `false`. Either way the change applies the next time Palworld starts, except the effigy display, which changes at once. A missing line keeps the feature on. Keep your `config.lua` when you update.
 
