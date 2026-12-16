@@ -21,8 +21,10 @@ UE4SS-settings.ini (Palished uses Ctrl+R for Repair All).
 
 Server or co-op host? Put the same Palished folder there too, for spheres, ammo slot, beds and stuck Pals.
 
-To remove it: close Palworld and delete the Palished folder. Your inventory keeps its one extra slot as an
-ordinary slot: nothing is lost.
+To remove it: close Palworld and delete the Palished folder. Want the game's normal inventory size back first?
+In Settings › Mod Settings › Palished, turn off "Ammo slot is one slot more", restart Palworld and load your
+own world once (on a dedicated server: ammoExtraSlot = false in its config.lua, then restart it). Otherwise
+your inventory keeps its one extra slot as an ordinary slot: nothing is lost.
 
 Stuck? Tell us on Nexus (https://www.nexusmods.com/palworld/mods/6048?tab=posts), CurseForge
 (https://www.curseforge.com/palworld/lua-code-mods/palished) or GitHub
