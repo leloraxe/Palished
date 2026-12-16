@@ -11,6 +11,7 @@
 -- back by itself: turning ammoExtraSlot off does (server_slot_back.lua).
 -- A player who owns no pouch has nothing the count can be raised with: his ammo slot stays one of his 42 slots
 -- until he owns one. A new pouch makes the game count again without the extra slot; the next look adds it again.
+local Palished = require("palished")
 return function(E)
     local valid, log = E.valid, E.log
     local ASSET = "/Game/Pal/DataAsset/Item/DA_StaticItemDataAsset.DA_StaticItemDataAsset"
@@ -25,19 +26,7 @@ return function(E)
     local asset = nil                 -- the item data, kept between looks and forgotten at each new map: finding it
                                       -- takes 3.5 ms of the server's game thread (measured on a copy of PK's server)
 
-    local function find(path)
-        local ok, o = pcall(StaticFindObject, path)
-        return ok and valid(o) and o or nil
-    end
-    local function value(v)
-        local ok, inner = pcall(function() return v:get() end)
-        if ok then return inner end
-        return v
-    end
-    local function key(id)
-        local g = id.ID
-        return string.format("%d:%d:%d:%d", g.A, g.B, g.C, g.D)
-    end
+    local find, value, key = Palished.find, Palished.value, Palished.guidKey
 
     -- The player's inventory data and his key item container, or nil while they are not there yet.
     local function keyItemsOf(account)

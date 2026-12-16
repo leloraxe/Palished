@@ -18,12 +18,13 @@
 -- AMMO_LAST ("the last slot of each player's Common container", palished.lua; Palatable's own server sends a real index).
 -- With ammoSlot.extraSlot on, server_ammo_extra.lua has the game add one slot at the end of each inventory, so that the
 -- ammo slot (the last) takes none of the slots the game gives; turning ammoExtraSlot off gives it back (server_slot_back.lua).
+local Palished = require("palished")
 return function(E)
     local valid, log = E.valid, E.log
     local cfg = E.settings.ammoSlot
     local ASSET = "/Game/Pal/DataAsset/Item/DA_StaticItemDataAsset.DA_StaticItemDataAsset"
     local KISMET = "/Script/Engine.Default__KismetSystemLibrary"
-    local AMMO_LAST = require("palished").AMMO_LAST
+    local AMMO_LAST = Palished.AMMO_LAST
     local AMMO = 7                    -- EPalItemTypeA::Ammo; the reserved slot is each player's last Common slot (P.slot)
     local MAX_LINES = 300             -- arrival and departure lines in one run, then one line saying the rest is not logged
     local MAX_REWRITES = 20           -- after this many rewrites for one player in one login the filter is left alone
@@ -45,38 +46,8 @@ return function(E)
     end
     F.extra = extra
 
-    local function find(path)
-        local ok, o = pcall(StaticFindObject, path)
-        return ok and valid(o) and o or nil
-    end
-    local function value(v)
-        local ok, inner = pcall(function() return v:get() end)
-        if ok then return inner end
-        return v
-    end
-    local function live(class)
-        local ok, list = pcall(FindAllOf, class)
-        if not ok or type(list) ~= "table" then return nil end
-        for _, o in ipairs(list) do
-            if valid(o) and not o:GetFullName():find("Default__", 1, true) then return o end
-        end
-        return nil
-    end
-    -- The player manager is kept between ticks (checked with IsValid) and searched for at most every 30 s: a
-    -- FindAllOf costs about 27 ms of the server's game thread (measured 2026-11-29).
-    local manager, managerAt = nil, nil
-    local function playerManager()
-        if manager ~= nil and valid(manager) then return manager end
-        local t = (E.now or os.time)()
-        if managerAt and t - managerAt < 30 then return nil end
-        managerAt = t
-        manager = live("PalPlayerManager")
-        return manager
-    end
-    local function key(id)
-        local g = id.ID
-        return string.format("%d:%d:%d:%d", g.A, g.B, g.C, g.D)
-    end
+    local find, value, key = Palished.find, Palished.value, Palished.guidKey
+    local playerManager, forgetManager = Palished.playerManager(function() return (E.now or os.time)() end)
 
     -- The item kinds, from the game's static item data: name -> EPalItemTypeA, or false for a name the data does
     -- not know (said once, and counted as "not ammo"). nil: the data is not loaded yet, try again.
@@ -409,7 +380,7 @@ return function(E)
     -- A new map: the player manager of the old world is forgotten and searched again 30 s later at the earliest;
     -- "is this the server" is asked again; every container is new, so what was seen is seen again from a clean slate.
     function F.forget()
-        manager, managerAt, authority = nil, (E.now or os.time)(), nil
+        forgetManager(); authority = nil
         for _, P in pairs(players) do fresh(P); P.commonAt = nil end
         if extra then extra.forget() end
     end

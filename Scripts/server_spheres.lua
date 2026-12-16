@@ -68,6 +68,7 @@
 -- Lost as before, or as a price of all this: a sphere that never touches anything (thrown into the void); a
 -- sphere whose copy on the server touched a Pal that the thrower's own copy missed (the server's copy removes
 -- itself there, and nothing says where the sphere would have ended).
+local Palished = require("palished")
 return function(E)
     local valid, log = E.valid, E.log
     local cfg = E.settings.spheres
@@ -105,16 +106,7 @@ return function(E)
     local gameLimit  -- the game's own bounce limit, read before `roll` writes over it
     local classSearchedAt -- when the class of a thrown sphere was last looked up without being found
 
-    local function find(path)
-        local ok, o = pcall(StaticFindObject, path)
-        return ok and valid(o) and o or nil
-    end
-    -- A map hands out a parameter wrapper: its value is behind :get().
-    local function value(v)
-        local ok, inner = pcall(function() return v:get() end)
-        if ok then return inner end
-        return v
-    end
+    local find, value = Palished.find, Palished.value -- a map hands out a parameter wrapper: its value is behind :get()
     local function once(key, line)
         if told[key] then return end
         told[key] = true

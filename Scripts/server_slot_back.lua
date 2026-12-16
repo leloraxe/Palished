@@ -13,6 +13,7 @@
 -- slot goes if that freed it; a full inventory keeps the slot until a later load.
 -- Only exactly one slot more, and only with a pouch: that is all Palished's extra slot ever makes. Another count is
 -- left alone and said once. With Palatable beside, which gives pouches slots of its own, server.lua does not start this.
+local Palished = require("palished")
 return function(E)
     local valid, log = E.valid, E.log
     local KISMET = "/Script/Engine.Default__KismetSystemLibrary"
@@ -22,39 +23,13 @@ return function(E)
     local count = E.count or require("server_ammo_extra")(E)
     local authority, players, ordinal, summarized = nil, {}, 0, false
 
-    local function find(path)
-        local ok, o = pcall(StaticFindObject, path)
-        return ok and valid(o) and o or nil
-    end
-    local function value(v)
-        local ok, inner = pcall(function() return v:get() end)
-        if ok then return inner end
-        return v
-    end
-    local function key(id)
-        local g = id.ID
-        return string.format("%d:%d:%d:%d", g.A, g.B, g.C, g.D)
-    end
+    local find, value, key = Palished.find, Palished.value, Palished.guidKey
     local function addressOf(o)
         local ok, a = pcall(function() return o:GetAddress() end)
         if ok then return a end
         return nil
     end
-    local manager, managerAt = nil, nil
-    local function playerManager()
-        if manager ~= nil and valid(manager) then return manager end
-        local t = (E.now or os.time)()
-        if managerAt and t - managerAt < 30 then return nil end
-        managerAt = t
-        local ok, list = pcall(FindAllOf, "PalPlayerManager")
-        manager = nil
-        if ok and type(list) == "table" then
-            for _, o in ipairs(list) do
-                if valid(o) and not o:GetFullName():find("Default__", 1, true) then manager = o; break end
-            end
-        end
-        return manager
-    end
+    local playerManager, forgetManager = Palished.playerManager(function() return (E.now or os.time)() end)
     local function isServer()
         if authority ~= nil then return authority end
         local mgr, kismet = playerManager(), find(KISMET)
@@ -192,7 +167,7 @@ return function(E)
 
     -- A new map: another world, or the same one loaded again; every player is looked at again.
     function B.forget()
-        manager, managerAt, authority, players, summarized = nil, (E.now or os.time)(), nil, {}, false
+        forgetManager(); authority, players, summarized = nil, {}, false
         if count.forget then count.forget() end
     end
 

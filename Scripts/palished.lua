@@ -56,6 +56,47 @@ function M.watch(path, later, install)
     later(1000, install)
 end
 
+-- An engine object by path, or nil: absent, or StaticFindObject raised.
+function M.find(path)
+    local ok, o = pcall(StaticFindObject, path)
+    return ok and valid(o) and o or nil
+end
+-- A hook parameter's value: UE4SS hands some wrapped (v:get()), some plain.
+function M.value(v)
+    local ok, inner = pcall(function() return v:get() end)
+    if ok then return inner end
+    return v
+end
+-- An id's Guid (id.ID) as one key, "A:B:C:D".
+function M.guidKey(id)
+    local g = id.ID
+    return string.format("%d:%d:%d:%d", g.A, g.B, g.C, g.D)
+end
+-- The real objects of a class (valid, never its class default object): a list, empty when there are none.
+function M.allLive(class)
+    local out = {}
+    local ok, list = pcall(FindAllOf, class)
+    if not ok or type(list) ~= "table" then return out end
+    for _, o in ipairs(list) do
+        if valid(o) and not o:GetFullName():find("Default__", 1, true) then out[#out + 1] = o end
+    end
+    return out
+end
+-- The world's player manager: a function that keeps it while it is valid and searches at most every 30 s (`now` gives
+-- seconds; a FindAllOf costs about 27 ms of the server's game thread, measured 2026-11-29), and one that forgets it at a
+-- map load, the next search 30 s later at the earliest.
+function M.playerManager(now)
+    local manager, at = nil, nil
+    return function()
+        if manager ~= nil and valid(manager) then return manager end
+        local t = now()
+        if at and t - at < 30 then return nil end
+        at = t
+        manager = M.allLive("PalPlayerManager")[1]
+        return manager
+    end, function() manager, at = nil, now() end
+end
+
 -- A child of a panel, by name (a widget that is not a variable of its screen).
 function M.child(panel, name)
     for i = 0, panel:GetChildrenCount() - 1 do

@@ -6,6 +6,7 @@
 -- Server only: a client of a server, and a game that is not the authority, publish nothing. A feature is in the
 -- record once its module offered it, which a module does only after it started without error. The game state is
 -- found once (a FindAllOf walks every object, about 27 ms on the server) and kept until the next map.
+local Palished = require("palished")
 return function(E)
     local valid, log = E.valid, E.log
     local W = require("palatable_wire")
@@ -18,10 +19,7 @@ return function(E)
     local searches, searchedAt, holdUntil, failures, said = 0, nil, nil, 0, {}
 
     local function now() return (E.now or os.time)() end
-    local function find(path)
-        local ok, o = pcall(StaticFindObject, path)
-        return ok and valid(o) and o or nil
-    end
+    local find = Palished.find
     local function sayOnce(key, text)
         if said[key] then return end
         said[key] = true
@@ -42,7 +40,7 @@ return function(E)
     local function describe(features, slot)
         local parts = {}
         for name in pairs(W.FEATURES) do
-            if features[name] then parts[#parts + 1] = name .. (name == "ammoSlot" and (" (slot " .. (slot == require("palished").AMMO_LAST and "last" or tostring(slot)) .. ")") or "") end
+            if features[name] then parts[#parts + 1] = name .. (name == "ammoSlot" and (" (slot " .. (slot == Palished.AMMO_LAST and "last" or tostring(slot)) .. ")") or "") end
         end
         table.sort(parts)
         return #parts > 0 and table.concat(parts, ", ") or "no feature"

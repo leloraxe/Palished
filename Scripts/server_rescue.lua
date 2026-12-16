@@ -23,6 +23,7 @@
 -- Cost: FindAllOf walks every object (about 27 ms of the server's game thread on PK's world, measured 2026-11-29). The
 -- bases are searched every minute and the work assignments every 30 s, never two searches in one look. While no base
 -- is found, less and less often, as for the beds: a player's game that sees no base never searches more than that.
+local Palished = require("palished")
 return function(E)
     local valid, log, cfg = E.valid, E.log, E.settings.rescue
     local now = E.now or os.time
@@ -114,20 +115,7 @@ return function(E)
 
     -- The game ------------------------------------------------------------------------------------------------------
 
-    local function find(path)
-        local ok, o = pcall(StaticFindObject, path)
-        return ok and valid(o) and o or nil
-    end
-    -- Live instances of a class: valid, and never the class default object.
-    local function live(class)
-        local out = {}
-        local ok, list = pcall(FindAllOf, class)
-        if not ok or type(list) ~= "table" then return out end
-        for _, o in ipairs(list) do
-            if valid(o) and not o:GetFullName():find("Default__", 1, true) then out[#out + 1] = o end
-        end
-        return out
-    end
+    local find, live = Palished.find, Palished.allLive
     -- A kept list, searched again when it is old and no other list was searched in this look; each object checked
     -- with IsValid where it is used.
     local function cached(class, time)

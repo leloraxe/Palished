@@ -12,6 +12,7 @@
 -- The beds are found with FindAllOf, which walks every object (about 27 ms of the server's game thread on PK's world,
 -- measured 2026-11-29): the list is kept and searched again every minute (a bed built since is seen within a minute);
 -- while there is no bed, less and less often. Each bed of the list is checked as valid where it is used.
+local Palished = require("palished")
 return function(E)
     local valid, log, cfg = E.valid, E.log, E.settings.beds
     local now = E.now or os.time
@@ -24,10 +25,7 @@ return function(E)
     local list, searchedAt, wait, empty, authority, spotClass = {}, nil, FIRST, 0, nil, nil
     local state = {} -- bed key -> { sleeper, count, tries, gaveUp }
 
-    local function find(path)
-        local ok, o = pcall(StaticFindObject, path)
-        return ok and valid(o) and o or nil
-    end
+    local find = Palished.find
 
     local function beds(time)
         if not searchedAt or time - searchedAt >= wait or time < searchedAt then
