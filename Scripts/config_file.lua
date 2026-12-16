@@ -12,7 +12,7 @@ local Palished = require("palished")
 local M = {}
 -- the rows of the Palished tab of the Mod Settings menu
 M.NAMES = {"repairKeys", "durabilityBar", "unarmedTile", "equipmentLayout", "ammoSlot", "ammoExtraSlot", "missedSpheres",
-    "craftRing", "craftTime", "compassSupplyDrops", "compassBosses", "bedCount", "bedSnap", "stuckPals",
+    "craftRing", "craftTime", "compassSupplyDrops", "compassBosses", "towerBosses", "bedCount", "bedSnap", "stuckPals",
     "collectionCount"}
 -- every switch of config.lua: the menu's, and settingsTab, which the menu does not show (it would turn itself off)
 M.ALL = {table.unpack(M.NAMES)}
@@ -21,7 +21,10 @@ M.ALL[#M.ALL + 1] = "settingsTab"
 -- 2026-12-12: "two modes, normal and compact": "normal", his aligned columns; "compact", the Nexus player's packed screen;
 -- a third, the game's own places, was dropped the same day: with the ammo slot it looked like Normal, PK: "Normal et
 -- Compact")
-M.CHOICES = {collectionCount = {"all", "compact", "off"}, equipmentLayout = {"normal", "compact"}}
+-- the tower bosses' picture on the compass and the map (PK, 2026-12-16: "offer the player to choose"): "leader", the tower
+-- leader's portrait, PK's pick; "duo", the Pal with its leader; "off"
+M.CHOICES = {collectionCount = {"all", "compact", "off"}, equipmentLayout = {"normal", "compact"},
+    towerBosses = {"leader", "duo", "off"}}
 M.DISPLAYS = M.CHOICES.collectionCount
 -- the choices that were ON/OFF switches in 1.5.0-beta, and the word each value reads as: the aligned columns turned off
 -- have no layout of their own any more, so they read as Normal

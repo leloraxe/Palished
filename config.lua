@@ -12,6 +12,7 @@ return {
     craftTime = true,               -- time left on a workbench's queue
     compassSupplyDrops = true,      -- bandit crate and meteorite pictures on the compass and the map
     compassBosses = true,           -- nearby bosses on the compass, with the map's own icon
+    towerBosses = "leader",         -- tower bosses on the compass, and on the map once beaten: "leader" (the tower's leader), "duo" (its Pal with the leader) or "off"
     bedCount = true,                -- base bed count leaves out Pals that never sleep
     bedSnap = true,                 -- a game bug fixed: a Pal that falls asleep before reaching its bed is put in it (where the world is hosted)
     stuckPals = true,               -- a game bug fixed: a base Pal stuck under a floor or under the map is put back on the ground (where the world is hosted)

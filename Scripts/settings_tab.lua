@@ -45,13 +45,15 @@ local LABELS = {
     craftTime = "Time left at workbenches",
     compassSupplyDrops = "Supply drop pictures on the compass and the map",
     compassBosses = "Nearby bosses on the compass",
+    towerBosses = "Tower bosses on the compass, and on the map once beaten",
     bedCount = "Bed count leaves out Pals that never sleep",
     bedSnap = "A Pal that falls asleep before reaching its bed is put in it", -- a game bug fixed (PK)
     stuckPals = "A Pal stuck under a floor is put back on the ground", -- a game bug fixed, like the bed
     collectionCount = "Effigies and notes above the money",
 }
 -- the words a choice row shows, in the order of config_file.lua's words for it
-local CHOICES = {collectionCount = {"All", "Compact", "Off"}, equipmentLayout = {"Normal", "Compact"}}
+local CHOICES = {collectionCount = {"All", "Compact", "Off"}, equipmentLayout = {"Normal", "Compact"},
+    towerBosses = {"Leader", "Pal + leader", "Off"}}
 -- picture: a file of Pictures/; follows: instead, the row whose choice the picture shows (Pictures/<prefix><word>.jpg, the
 -- word config.lua writes); video: instead, Pictures/<video>.mp4 over its first frame, <video>.jpg; beside: the picture on the
 -- right of the rows (PK: the small ones), else above them, centred (the wide compass)
@@ -61,7 +63,7 @@ local SECTIONS = {
     {"Workbenches", {"craftRing", "craftTime"}},
     {"Equipment", {"equipmentLayout", "ammoSlot", "ammoExtraSlot"}, follows = {"equipmentLayout", "settings-layout-"}, beside = true},
     {"Inventory", {"collectionCount"}, follows = {"collectionCount", "settings-effigies-"}, beside = true},
-    {"Compass and map", {"compassSupplyDrops", "compassBosses"}, picture = "settings-compass"},
+    {"Compass and map", {"compassSupplyDrops", "compassBosses", "towerBosses"}, picture = "settings-compass"},
     {"Base", {"bedCount", "bedSnap", "stuckPals"}}, -- no picture: the label says enough (PK)
     {"Pal Spheres", {"missedSpheres"}, video = "settings-spheres"}, -- the listing's clip, 480 wide (PK, 2026-12-13)
 }

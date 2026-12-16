@@ -178,6 +178,7 @@ start(settings.craftRing, "Craft ring", function() require("craft_ring")(later) 
 start(settings.craftTime, "Craft time", function() require("craft_time")(later) end)
 start(settings.compassSupplyDrops, "Supply drop pictures", function() require("supply_markers")(later) end)
 start(settings.compassBosses, "Compass boss icons", function() require("boss_markers")(later) end)
+start(settings.towerBosses ~= "off", "Tower boss icons", function() require("tower_markers")(later, settings.towerBosses) end)
 start(settings.bedCount, "Bed count", function() require("bed_count")(later) end)
 -- Hold repair (hold_repair.lua) is retired since Palworld 1.1, which repairs a held structure by itself (PK, 2026-12-15:
 -- "Retire it"): not started, not packaged, no row, no config line; its file left the repo on 2026-12-15 (git show
