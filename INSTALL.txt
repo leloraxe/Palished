@@ -1,5 +1,35 @@
 Palished 1.6.0-beta — quality of life for Palworld
 
+HOW TO INSTALL
+
+You need Palworld 1.1 on Steam and a free mod loader, UE4SS for Palworld 4.0.0. It is not in this download.
+
+1. Close Palworld.
+2. Open your Palworld folder. In Steam, right-click Palworld, then Manage, then Browse local files.
+3. Get UE4SS, once for all your mods. Mods already work in your game? Skip this step. If not, download
+   UE4SS-Palworld.zip from UE4SS for Palworld 4.0.0
+   (https://github.com/Okaetsu/RE-UE4SS/releases/tag/palworld-4.0.0), open Pal › Binaries › Win64, and unzip
+   it there. You now see dwmapi.dll and a ue4ss folder.
+4. Drop the Palished folder into Pal › Binaries › Win64 › ue4ss › Mods.
+5. Start Palworld. Load your own world: an Ammo box is in your inventory.
+
+Only ONE UE4SS. Two loaders crash the game. We test with the UE4SS from step 3. If you use the Steam Workshop
+UE4SS instead, put the Palished folder in Mods › NativeMods › UE4SS › Mods. We have not tested that one yet.
+
+Ctrl+R also reloads every mod if UE4SS hot reload is on: set EnableHotReloadSystem = 0 in ue4ss ›
+UE4SS-settings.ini (Palished uses Ctrl+R for Repair All).
+
+Server or co-op host? Put the same Palished folder there too, for spheres, ammo slot, beds and stuck Pals.
+
+To remove it: close Palworld and delete the Palished folder. Your inventory keeps its one extra slot as an
+ordinary slot: nothing is lost.
+
+Stuck? Tell us on Nexus (https://www.nexusmods.com/palworld/mods/6048?tab=posts), CurseForge
+(https://www.curseforge.com/palworld/lua-code-mods/palished) or GitHub
+(https://github.com/leloraxe/Palished/issues): every report helps.
+
+----------------------------------------
+
 Gameplay, where the world is hosted (your game in solo or as host, or the server):
 A missed Pal Sphere stays on the ground, one sphere for one sphere, to pick up.
 A dedicated ammo slot under the Sphere Module: your last inventory slot, one MORE than the game gives.
