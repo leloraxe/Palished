@@ -128,7 +128,6 @@ local function play(p, v)
         return
     end
     f:close()
-    local t0 = os.clock()
     local player = StaticConstructObject(StaticFindObject(MEDIA .. "MediaPlayer"), p.owner)
     local source = StaticConstructObject(StaticFindObject(MEDIA .. "FileMediaSource"), p.owner)
     local texture = StaticConstructObject(StaticFindObject(MEDIA .. "MediaTexture"), p.owner)
@@ -159,7 +158,7 @@ local function play(p, v)
         if not drawn and valid(texture) and texture:GetWidth() > 0 then
             drawn = true
             v.image:SetBrushResourceObject(texture)
-            log(string.format("Palished section: the Pal Spheres video plays (first frame %.0f ms after its opening)", (os.clock() - t0) * 1000))
+            log("Palished section: the Pal Spheres video plays")
         end
         later(LOOK, tick)
     end

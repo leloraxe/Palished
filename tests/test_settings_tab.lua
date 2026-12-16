@@ -537,7 +537,7 @@ do
     assert(pl.state=='paused' and pic.resource==nil,'the page not shown: paused; no frame drawn: the picture stays')
     w:clickLeft('game');w:clickMenu(button(w));assert(box:IsVisible(),'our page shown')
     run(500);assert(pl.state=='playing' and pic.resource==nil,'shown: it plays')
-    E.videoWidth=480;run(500);assert(pic.resource==pl.texture and logged('the Pal Spheres video plays (first frame')==1,'a frame drawn: the video in the picture, said')
+    E.videoWidth=480;run(500);assert(pic.resource==pl.texture and logged('the Pal Spheres video plays')==1,'a frame drawn: the video in the picture, said')
     run(500);assert(logged('the Pal Spheres video plays')==1,'said once')
     w:clickMenu(w.leftButtons.game);w:finish();assert(not page(w):IsVisible(),'the game\'s page')
     run(500);assert(pl.state=='paused','the page away: paused')
