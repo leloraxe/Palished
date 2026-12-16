@@ -142,7 +142,7 @@ end
 
 -- A picture file as a texture of the engine. nil, "absent" when the file cannot be opened (or is nil), nil,
 -- "refused" when the engine gives no texture. The caller keeps the texture and says what it wants of either.
-function M.importPng(context, file)
+function M.importPicture(context, file)
     local f = file and io.open(file, "rb")
     if not f then return nil, "absent" end
     f:close()

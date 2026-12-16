@@ -137,13 +137,13 @@ local lib = object({ImportFileAsTexture2D = function(_, context, path) assert(co
 function StaticFindObject(path)
     if path == "/Script/Engine.Default__KismetRenderingLibrary" then return lib end
 end
-check(P.importPng("ctx", file) == texture, "the engine's texture")
-local t, why = P.importPng("ctx", nil); check(t == nil and why == "absent", "no file")
-t, why = P.importPng("ctx", file .. ".missing"); check(t == nil and why == "absent", "a file that cannot be opened")
+check(P.importPicture("ctx", file) == texture, "the engine's texture")
+local t, why = P.importPicture("ctx", nil); check(t == nil and why == "absent", "no file")
+t, why = P.importPicture("ctx", file .. ".missing"); check(t == nil and why == "absent", "a file that cannot be opened")
 texture.alive = false
-t, why = P.importPng("ctx", file); check(t == nil and why == "refused", "the engine gives a destroyed texture")
+t, why = P.importPicture("ctx", file); check(t == nil and why == "refused", "the engine gives a destroyed texture")
 lib = nil
-t, why = P.importPng("ctx", file); check(t == nil and why == "refused", "no rendering library")
+t, why = P.importPicture("ctx", file); check(t == nil and why == "refused", "no rendering library")
 os.remove(file)
 
 -- a box slot's look given to another: Size only when asked (an overlay slot has none), from a slot or a plain table

@@ -116,7 +116,7 @@ local function picture(kind, context)
     if p and valid(p.tex) then return p.tex end
     if p and p.file == false then return nil end -- absent or refused once: not asked again this session
     local file = p and p.file or Palished.modFile("Icons", FILES[kind])
-    local tex, why = Palished.importPng(context, file)
+    local tex, why = Palished.importPicture(context, file)
     if not tex then
         pictures[kind] = {file=false}
         log("Compass: " .. (why == "absent" and FILES[kind] .. " not found next to the scripts (" .. tostring(file) .. ")"

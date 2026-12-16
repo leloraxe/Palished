@@ -14,9 +14,9 @@ local SHIPPED=assert(io.open(root..'config.lua')):read('a')
 assert(os.execute('mkdir -p "'..dir..'/Pictures"'))
 for _,name in ipairs({'settings-hud','settings-compass','settings-effigies-all','settings-effigies-compact','settings-effigies-off',
         'settings-layout-normal','settings-layout-compact'}) do
-    local f=assert(io.open(dir..'/Pictures/'..name..'.png','w'));f:write('png');f:close()
+    local f=assert(io.open(dir..'/Pictures/'..name..'.jpg','w'));f:write('jpg');f:close()
 end
-for i=1,52 do local f=assert(io.open(dir..('/Pictures/settings-spheres-%02d.png'):format(i),'w'));f:write('png');f:close() end
+for _,name in ipairs({'settings-spheres.jpg','settings-spheres.mp4'}) do local f=assert(io.open(dir..'/Pictures/'..name,'w'));f:write('x');f:close() end
 -- HARNESS BEGIN: the fake game, as the game's Blueprints do it (WBP_OptionSettings, _Tab, _TabButton, _MenuButton, read in the
 -- game's files on 2026-12-11): the left column of five designer buttons, the scroll list the pages are added to, the five pages
 -- shown and hidden by visibility, the tab bar with its three designer tabs and its Q/E icons, 'Set Tab Action', the click of a
@@ -83,6 +83,7 @@ local function text(name) local t=obj({name=name,Font={Size=18},ColorAndOpacity=
     return t end
 local function image(name) local i=obj({name=name,kind='/Script/UMG.Image',Brush={id=name},ColorAndOpacity={R=1,G=0.8}})
     function i:SetBrush(b) self.brush=b end
+    function i:SetBrushResourceObject(o) assert(o.alive,'a live texture');self.resource=o end
     function i:SetBrushFromTexture(t,match) assert(match==true,'pictures at their own size');assert(t.alive,'a live texture');self.texture=t end
     function i:SetColorAndOpacity(c) self.color=c end
     return i end
@@ -227,6 +228,7 @@ local function world(opts)
     E.buttonClass=obj({name='WBP_OptionSettings_TabButton_C'});E.menuClass=obj({name='WBP_OptionSettings_MenuButton_C'});E.menuSClass=obj({name='WBP_OptionSettings_MenuButton_S_C'})
     E.iconClass=obj({name='WBP_PalKeyGuideIcon_C'});E.textClass=obj({name='BP_PalTextBlock_C'});E.rowClass=obj({name='ListContent_C'})
     E.vertical=obj({name='VerticalBox'});E.horizontal=obj({name='HorizontalBox'});E.imageClass=obj({name='Image'});E.overlayClass=obj({name='Overlay'});E.textblock=obj({name='TextBlock'})
+    E.media={MediaPlayer=obj({name='MediaPlayer'}),FileMediaSource=obj({name='FileMediaSource'}),MediaTexture=obj({name='MediaTexture'})};E.players={}
     FName=function(s) return s end;FText=function(s) return s end
     print=function(s) E.logs[#E.logs+1]=tostring(s):gsub('\n$','') end
     E.pc=obj({})
@@ -239,7 +241,7 @@ local function world(opts)
     function layout:GetViewportSize(c) assert(c.alive);if E.noViewport then error('no viewport') end return {X=E.vpw,Y=1080} end
     function layout:GetViewportScale(c) return E.scale end
     function statics:GetRealTimeSeconds(c) assert(c.alive);if E.noRealTime then error('no real time') end return E.frame/10 end
-    function rendering:ImportFileAsTexture2D(c,file) assert(c.alive);E.imports=E.imports or {};E.imports[#E.imports+1]=file;if opts.refuse then return nil end return obj({name=file:match('([%w%-]+)%.png$')}) end
+    function rendering:ImportFileAsTexture2D(c,file) assert(c.alive);E.imports=E.imports or {};E.imports[#E.imports+1]=file;if opts.refuse then return nil end return obj({name=file:match('([%w%-]+)%.%a+$')}) end
     function widgets:Create(owner,class,pc)
         assert(owner.alive and pc==E.pc,'made for the local player');E.created=E.created+1
         if class==E.buttonClass then return tabButton('ours') end
@@ -262,6 +264,7 @@ local function world(opts)
         if p=='/Script/UMG.Image' then return E.imageClass end
         if p=='/Script/UMG.Overlay' then return E.overlayClass end
         if p=='/Script/UMG.TextBlock' then return E.textblock end
+        if p:find('^/Script/MediaAssets%.') then return assert(E.media[p:match('%.(%w+)$')],'a media class') end
         error('unexpected find '..p)
     end
     LoadAsset=function(p)
@@ -272,6 +275,22 @@ local function world(opts)
     end
     StaticConstructObject=function(class,outer,name)
         assert(outer.alive)
+        -- the media player (opened, it plays: PlayOnOpen), its file source, its texture (a width once a frame is drawn)
+        if class==E.media.MediaPlayer then
+            local pl=obj({name='player',state='new'});E.players[#E.players+1]=pl
+            function pl:SetLooping(on) self.looping=on end
+            function pl:OpenSource(src) self.source=src;if E.noOpen then return false end self.state='playing';return true end
+            function pl:Play() self.state='playing' end
+            function pl:Pause() self.state='paused' end
+            function pl:Close() self.state='closed' end
+            return pl
+        elseif class==E.media.FileMediaSource then return obj({name='source'})
+        elseif class==E.media.MediaTexture then
+            local t=obj({name='video'});E.players[#E.players].texture=t -- made after its player
+            function t:SetMediaPlayer(pl) self.player=pl end
+            function t:GetWidth() return E.videoWidth or 0 end
+            return t
+        end
         local full=outer.GetFullName and outer:GetFullName():match('^%S+%s+(.+)$');local path=full and full..'.'..name
         assert(not (path and E.named[path]),'a name taken in the window\'s tree is never constructed again (the engine would rebuild the old widget in place): '..tostring(path))
         local o
@@ -415,14 +434,14 @@ do
     -- the engine let the Compact picture go and its file is gone: that choice collapses the picture, said once; back to
     -- one that has it, shown again
     local lp=named(box,'PalishedPicture4');assert(lp.texture.name=='settings-layout-compact','Compact shown');lp.texture.alive=false
-    os.remove(dir..'/Pictures/settings-layout-compact.png')
+    os.remove(dir..'/Pictures/settings-layout-compact.jpg')
     layout:SetSelecter_String(layout.selections,0);fire(LR,layout.WBP_OptionSettings_ListContentLR)
     assert(lp.texture.name=='settings-layout-normal' and lp.visibility==4,'Normal')
     layout:SetSelecter_String(layout.selections,1);fire(LR,layout.WBP_OptionSettings_ListContentLR)
-    assert(lp.visibility==1 and logged('picture not found: '..dir..'/Pictures/settings-layout-compact.png')==1,'missing: collapsed, said')
+    assert(lp.visibility==1 and logged('picture not found: '..dir..'/Pictures/settings-layout-compact.jpg')==1,'missing: collapsed, said')
     layout:SetSelecter_String(layout.selections,0);fire(LR,layout.WBP_OptionSettings_ListContentLR)
     assert(lp.texture.name=='settings-layout-normal' and lp.visibility==4,'Normal: shown again')
-    local f=assert(io.open(dir..'/Pictures/settings-layout-compact.png','w'));f:write('png');f:close()
+    local f=assert(io.open(dir..'/Pictures/settings-layout-compact.jpg','w'));f:write('jpg');f:close()
 end
 
 -- 4. The window not ready at 100 ms: tried again at 600; never ready: said once. No title of its own: the game's text class
@@ -462,14 +481,14 @@ do
     load({minFont=12,tipsSize=16});w=appear();assert(ours(w).children[2].children[2].font==16,'already larger: kept')
     load();w=appear({noTips=true})
     assert(named(ours(w),'ModPanel_Palished_Title').text:find('Palished 1.6.0-beta: changes apply the next time',1,true),'plain note')
-    os.remove(dir..'/Pictures/settings-compass.png')
+    os.remove(dir..'/Pictures/settings-compass.jpg')
     load();w=appear()
     assert(named(ours(w),'PalishedPicture6').visibility==1 and logged('Palished section: picture not found')==1,'missing picture collapsed, said')
-    os.remove(dir..'/Pictures/settings-hud.png')
-    local file=assert(io.open(dir..'/Pictures/settings-hud.png','w'));file:write('x');file:close()
+    os.remove(dir..'/Pictures/settings-hud.jpg')
+    local file=assert(io.open(dir..'/Pictures/settings-hud.jpg','w'));file:write('x');file:close()
     load({refuse=true});w=appear()
     assert(named(ours(w),'PalishedPicture6').visibility==1 and logged('Palished section: the engine refused')>=1,'refused picture collapsed, said')
-    assert(logged('Palished section: the engine refused '..dir..'/Pictures/settings-hud.png')==1,'each refused picture said once')
+    assert(logged('Palished section: the engine refused '..dir..'/Pictures/settings-hud.jpg')==1,'each refused picture said once')
 end
 
 -- 8. Another mod's panel (its own copy of mods_tab.lua) already there: ours goes after it in the page, tabs sorted by name
@@ -505,47 +524,40 @@ do
     w3:finish();w3:clickMenu(button(w3));assert(new:IsVisible() and named(new,'ModPanel_Palished_g1'):IsVisible() and #rowsOf(named(new,'ModPanel_Palished_g1'))==15,'shown')
 end
 
--- 8. The Pal Spheres picture plays: its first frame at the opening, each other one imported the first time it shows, only while
---    the page is on screen; it loops on the frames kept, keeps the one before a missing frame, and stops with its window (another
---    window, its memory given to another object, the window closed); an error stops the picture alone
+-- 8. The Pal Spheres video: its first frame as a picture at the opening, the video in its place once it has drawn a frame;
+--    it plays only while the page is on screen and is closed with its window (the window closed, another window, its memory
+--    given to another object); a game that cannot play it, or a missing video, keeps the picture; an error stops it alone
 do
-    put(SHIPPED);load();E.imports={}
+    put(SHIPPED);load();E.imports={};E.players={};E.videoWidth=0
     local w=newWindow();w.parent=obj({name='layer'});E.notify(w);run(100)
-    local box=ours(w);local film=named(box,'PalishedPicture8')
-    local function spheres() local c=0 for _,f in ipairs(E.imports) do if f:find('settings%-spheres%-') then c=c+1 end end return c end
-    assert(film.parent==box and film.Slot.HorizontalAlignment==2 and byLabel(box,'A missed Pal Sphere').parent==box,'Pal Spheres: the picture above its row, centred')
-    assert(film.texture.name=='settings-spheres-01' and film.visibility==4 and spheres()==1,'the first frame only at the opening')
-    run(100);assert(film.texture.name=='settings-spheres-01' and spheres()==1,'the page not shown: it waits')
+    local box=ours(w);local pic=named(box,'PalishedPicture8');local pl=E.players[1]
+    assert(pic.parent==box and pic.Slot.HorizontalAlignment==2 and byLabel(box,'A missed Pal Sphere').parent==box,'Pal Spheres: the picture above its row, centred')
+    assert(pic.texture.name=='settings-spheres' and pic.visibility~=1 and pic.resource==nil,'its first frame as a picture at the opening')
+    assert(#E.players==1 and pl.source.FilePath==dir..'/Pictures/settings-spheres.mp4' and pl.looping and pl.texture.MediaPlayer==pl and pl.texture.player==pl,'the video opened, looping; its texture holds the player')
+    assert(pl.state=='paused' and pic.resource==nil,'the page not shown: paused; no frame drawn: the picture stays')
     w:clickLeft('game');w:clickMenu(button(w));assert(box:IsVisible(),'our page shown')
-    run(500);assert(film.texture.name=='settings-spheres-02' and spheres()==2,'shown: the next frame, imported then')
-    for _=3,52 do run(100) end
-    assert(film.texture.name=='settings-spheres-52' and spheres()==52 and logged('the Pal Spheres picture played once; its 52 frames imported in')==1,'played once, its cost said')
-    run(100);assert(film.texture.name=='settings-spheres-01' and spheres()==52,'it loops on the frames kept')
-    run(100);local t2=film.texture;run(100);local t3=film.texture
-    assert(t2.name=='settings-spheres-02' and t3.name=='settings-spheres-03' and spheres()==52,'frames 2 and 3, kept')
-    t2.alive=false;t3.alive=false;os.remove(dir..'/Pictures/settings-spheres-03.png') -- the engine let both go; frame 3's file gone
-    for _=1,51 do run(100) end
-    assert(film.texture.name=='settings-spheres-02' and film.texture~=t2 and film.texture.alive and spheres()==53,'a frame let go: imported again')
-    run(100);assert(film.texture.name=='settings-spheres-02' and logged('picture not found: '..dir..'/Pictures/settings-spheres-03.png')==1,'frame 3 missing: frame 2 stays, said')
-    run(100);assert(film.texture.name=='settings-spheres-04','then frame 4')
-    for _=1,52 do run(100) end;assert(film.texture.name=='settings-spheres-04' and spheres()==53,'a missing frame: not asked again in this window')
+    run(500);assert(pl.state=='playing' and pic.resource==nil,'shown: it plays')
+    E.videoWidth=480;run(500);assert(pic.resource==pl.texture and logged('the Pal Spheres video plays (first frame')==1,'a frame drawn: the video in the picture, said')
+    run(500);assert(logged('the Pal Spheres video plays')==1,'said once')
     w:clickMenu(w.leftButtons.game);w:finish();assert(not page(w):IsVisible(),'the game\'s page')
-    local held=film.texture.name;run(100);run(100);assert(film.texture.name==held,'the page away: no frame')
-    w:clickLeft('game');w:clickMenu(button(w));run(500);assert(film.texture.name~=held,'back: it moves again')
-    -- closed: its parent gone
-    w.parent=nil;held=film.texture.name;run(100);run(500);w.parent=obj({name='layer'});run(100);run(500)
-    assert(film.texture.name==held,'the window closed: it stopped')
-    -- its memory given to another object; another window
-    local w2=newWindow();w2.parent=obj({name='layer'});E.notify(w2);run(100);local box2=ours(w2);local film2=named(box2,'PalishedPicture8')
-    w2:clickLeft('game');w2:clickMenu(button(w2));run(100);assert(film2.texture.name=='settings-spheres-02','the new window\'s picture plays')
-    w2.class=obj({name='another'});held=film2.texture.name;run(100);run(500);assert(film2.texture.name==held,'another object at its address: stopped')
-    -- an error stops the picture alone
-    local w3=newWindow();E.notify(w3);run(100);local film3=named(ours(w3),'PalishedPicture8')
-    w3:clickLeft('game');w3:clickMenu(button(w3));function film3:SetBrushFromTexture() error('boom') end;run(100)
-    assert(logged('Palished section: the Pal Spheres picture stopped: ')==1 and logged('off until the game restarts')==0,'the picture alone stopped, said')
-    run(100);run(500);assert(logged('Palished section: the Pal Spheres picture stopped: ')==1,'said once, no more ticks')
-    local w4=appear();assert(ours(w4) and named(ours(w4),'PalishedPicture8').texture.name=='settings-spheres-01','the next window has its panel and picture')
-    local f=assert(io.open(dir..'/Pictures/settings-spheres-03.png','w'));f:write('png');f:close()
+    run(500);assert(pl.state=='paused','the page away: paused')
+    w:clickLeft('game');w:clickMenu(button(w));run(500);assert(pl.state=='playing','back: it plays again')
+    w.parent=nil;run(500);assert(pl.state=='closed','the window closed: the video closed')
+    w.parent=obj({name='layer'});run(500);run(500);assert(pl.state=='closed','and stays closed')
+    local w2=newWindow();w2.parent=obj({name='layer'});E.notify(w2);run(100);local p2=E.players[2]
+    w2:clickLeft('game');w2:clickMenu(button(w2));run(500);assert(p2.state=='playing','the new window\'s video plays')
+    w2.class=obj({name='another'});run(500);assert(p2.state=='closed','another object at its address: closed')
+    E.noOpen=true;local w3=newWindow();E.notify(w3);run(100);E.noOpen=nil
+    assert(named(ours(w3),'PalishedPicture8').texture.name=='settings-spheres' and logged('the game cannot play the Pal Spheres video; its picture stays')==1,'cannot play: the picture stays, said')
+    os.rename(dir..'/Pictures/settings-spheres.mp4',dir..'/Pictures/x.mp4');local n=#E.players
+    local w4=newWindow();E.notify(w4);run(100)
+    assert(#E.players==n and named(ours(w4),'PalishedPicture8').texture.name=='settings-spheres' and logged('video not found: '..dir..'/Pictures/settings-spheres.mp4; its picture stays')==1,'no video: the picture stays, said')
+    os.rename(dir..'/Pictures/x.mp4',dir..'/Pictures/settings-spheres.mp4')
+    local w5=newWindow();E.notify(w5);run(100);local p5=E.players[#E.players]
+    w5:clickLeft('game');w5:clickMenu(button(w5));function p5:Play() error('boom') end;run(500)
+    assert(logged('Palished section: the Pal Spheres video stopped: ')==1 and logged('off until the game restarts')==0 and p5.state=='closed','the video alone stopped, closed, said')
+    run(500);run(500);assert(logged('Palished section: the Pal Spheres video stopped: ')==1,'said once, no more looks')
+    local w6=appear();assert(ours(w6) and named(ours(w6),'PalishedPicture8').texture.name=='settings-spheres','the next window has its panel and picture')
 end
 
 -- the window's functions never come: each path tried 6 times at most over any number of windows, none once hooked
@@ -562,4 +574,4 @@ end
 os.execute('rm -rf "'..dir..'"')
 io.stdout:write('PASS: Palished tab: in the shared Mod Settings menu (left button, page, tab named for the mod), panel like Common, rows from config.lua and settled;'
     ..' the page and Q/E through the shared file, the game\'s left click takes it away; a change marks the window\'s Game Settings page; Apply writes config.lua (only on a change) and the'
-    ..' effigy display follows at once; no Restore to Default; the Pal Spheres picture plays, one frame imported at a time, only on screen, and stops with its window; window not ready; a failure of Palished leaves the shared menu working; map load; another mod\'s panel beside ours; bounded hook tries.\n')
+    ..' effigy display follows at once; no Restore to Default; the Pal Spheres video plays over its first frame, only on screen, and closes with its window; window not ready; a failure of Palished leaves the shared menu working; map load; another mod\'s panel beside ours; bounded hook tries.\n')

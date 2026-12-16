@@ -251,7 +251,7 @@ local function notePicture(context)
     if inHook or note == false then return end
     note = false
     local file = Palished.modFile("Icons", "collection-note.png")
-    local tex, why = Palished.importPng(context, file)
+    local tex, why = Palished.importPicture(context, file)
     if tex then note = keep(tex) or false; return note and tex or nil end
     once(why == "absent" and "Collection: collection-note.png not found next to the scripts (" .. tostring(file) .. ")"
         or "Collection: the engine refused " .. file)
