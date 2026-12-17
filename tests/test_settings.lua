@@ -40,6 +40,7 @@ do
     end
     config(shipped);local s=read()
     assert(allOn(s) and logged('[Palished] Config: every feature on; effigies all')==1,'shipped: all on')
+    assert(s.minimap=='off' and logged('[Palished] Config: every feature on; effigies all; minimap off')==1,'the minimap off as shipped, said apart from the features')
 end
 
 -- 2. no file: all on, one line

@@ -12,7 +12,10 @@ local Palished = require("palished")
 local M = {}
 -- the rows of the Palished tab of the Mod Settings menu
 M.NAMES = {"repairKeys", "durabilityBar", "unarmedTile", "equipmentLayout", "ammoSlot", "ammoExtraSlot", "missedSpheres",
-    "craftRing", "craftTime", "compassSupplyDrops", "compassBosses", "towerBosses", "collectionCount"}
+    "craftRing", "craftTime", "compassSupplyDrops", "compassBosses", "towerBosses", "collectionCount", "minimap", "minimapTurn",
+    "minimapSize", "minimapZoom", "minimapPlace", "minimapOpacity", "minimapInfo"}
+-- the minimap's settings (minimap.lua): the Palished tab applies them at once
+M.MINIMAP = {"minimap", "minimapTurn", "minimapSize", "minimapZoom", "minimapPlace", "minimapOpacity", "minimapInfo"}
 -- every switch of config.lua: the menu's, and settingsTab, which the menu does not show (it would turn itself off)
 M.ALL = {table.unpack(M.NAMES)}
 M.ALL[#M.ALL + 1] = "settingsTab"
@@ -22,8 +25,13 @@ M.ALL[#M.ALL + 1] = "settingsTab"
 -- Compact")
 -- the tower bosses' picture on the compass and the map (PK, 2026-12-16: "offer the player to choose"): "leader", the tower
 -- leader's portrait, PK's pick; "duo", the Pal with its leader; "off"
+-- the minimap (PK, 2026-12-17: "fairly customisable", north up by default, "configurable with user direction"): off as the
+-- game has none; its shape, direction, size, zoom (m from the centre to the edge), place, opacity (%) and the text under it
 M.CHOICES = {collectionCount = {"all", "compact", "off"}, equipmentLayout = {"normal", "compact"},
-    towerBosses = {"leader", "duo", "off"}}
+    towerBosses = {"leader", "duo", "off"}, minimap = {"off", "round", "square"}, minimapTurn = {"north", "turn"},
+    minimapSize = {"medium", "small", "large"}, minimapZoom = {"medium", "near", "far"},
+    minimapPlace = {"topleft", "left", "right"}, minimapOpacity = {"100", "80", "60"},
+    minimapInfo = {"both", "coordinates", "region", "off"}}
 M.DISPLAYS = M.CHOICES.collectionCount
 -- the choices that were ON/OFF switches in 1.5.0-beta, and the word each value reads as: the aligned columns turned off
 -- have no layout of their own any more, so they read as Normal

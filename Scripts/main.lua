@@ -191,4 +191,11 @@ local function startEffigies(mode)
     start(true, "Collection count", function() require("collection_count")(later, settings) end)
 end
 startEffigies(settings.collectionCount)
-start(settings.settingsTab, "Mod Settings menu", function() require("settings_tab")(later, settings, startEffigies) end)
+local minimap -- the minimap's module, started once: at load, or when the Palished tab turns it on; later changes apply at once
+local function startMinimap()
+    if minimap then minimap.apply(); return end
+    if settings.minimap == "off" then return end
+    start(true, "Minimap", function() minimap = require("minimap")(later, settings) end)
+end
+startMinimap()
+start(settings.settingsTab, "Mod Settings menu", function() require("settings_tab")(later, settings, startEffigies, startMinimap) end)
