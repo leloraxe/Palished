@@ -20,6 +20,6 @@ return {
     minimapZoom = "medium",         -- from its centre to its edge: "medium" (150 m), "near" (75 m) or "far" (300 m)
     minimapPlace = "topleft",       -- "topleft", "left" or "right" of the screen
     minimapOpacity = "100",         -- "100", "80" or "60" percent
-    minimapInfo = "both",           -- under it: "both" (region and coordinates), "coordinates", "region" or "off"
+    minimapInfo = "both",           -- "both" (the region above it, the coordinates on it), "coordinates", "region" or "off"
     settingsTab = true,             -- the Palished tab of the Mod Settings menu in Settings, left column (false: edit this file instead)
 }

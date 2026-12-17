@@ -53,7 +53,7 @@ local LABELS = {
     minimapZoom = "Zoom, centre to edge",
     minimapPlace = "Place on the screen",
     minimapOpacity = "Opacity",
-    minimapInfo = "Under the minimap",
+    minimapInfo = "Minimap text",
 }
 -- the words a choice row shows, in the order of config_file.lua's words for it
 local CHOICES = {collectionCount = {"All", "Compact", "Off"}, equipmentLayout = {"Normal", "Compact"},

@@ -75,7 +75,7 @@ local UTILITY = "/Script/Pal.Default__PalUtility"
 local MATERIALS = "/Script/Engine.Default__KismetMaterialLibrary"
 local UMG = "/Script/UMG."
 local ICON, ARROW, MOST = 20, 26, 48 -- an icon's side, the arrow's, the most icons shown
-local INFO = 40 -- room under the panel for the region and the coordinates
+local TITLE = 20 -- room over the panel for the region's name
 
 -- A point of the world on a map's picture, 0..1 each way (WorldLocationToWidgetOffset).
 function M.uv(map, x, y)
@@ -210,7 +210,7 @@ local function canvasOf(hud)
 end
 
 -- The panel on a HUD: holder (place, opacity) > box (the mask) > clip > world (turns) > layer (moves) > picture, fog, icons;
--- the arrow in the clip; the frame, the N and the info over the box, in the holder.
+-- the arrow in the clip; the frame, the N and the coordinates over the box, the region above it, in the holder.
 local function build(hud)
     drop()
     local l = M.layout(settings)
@@ -231,7 +231,7 @@ local function build(hud)
         hs:SetAnchors({Minimum = l.place.anchor, Maximum = l.place.anchor})
         hs:SetAlignment(l.place.align)
         hs:SetPosition(l.place.at)
-        hs:SetSize({X = S, Y = S + INFO})
+        hs:SetSize({X = S, Y = S})
         p.holder:SetRenderOpacity(l.opacity)
         p.holder:SetVisibility(Visibility.Collapsed) -- shown by the first step that knows the map
         p.box = make(tree, "RetainerBox", "Box")
@@ -258,27 +258,35 @@ local function build(hud)
         local frame = make(tree, "Image", "Frame")
         put(p.holder, frame, 0, 0, S, S, 2)
         frame:SetBrushFromTexture(picture(pc, l.round and "minimap-round-frame.png" or "minimap-square-frame.png"), false)
-        -- the texts take the game's region-name font (its place-name banner), smaller (as durability.lua does)
+        -- the texts take the game's font from its place-name banner, in the plainer weights its HUD numbers use (the
+        -- banner's Black, thick outline, reads oddly small), with a thin outline to stay readable over the map
         for _, w in ipairs(FindAllOf("WBP_IngamePlaceName_C") or {}) do
             if live(w) and valid(w.Text_RegionName) then p.place = w end
         end
-        local function text(part, size)
+        local function text(part, size, face)
             local t = make(tree, "TextBlock", part)
             if p.place then
                 t:SetFont(p.place.Text_RegionName.Font)
-                t.Font.Size = size; t.Font.FontMaterial = nil; t:SetFont(t.Font)
+                t.Font.Size = size; t.Font.FontMaterial = nil; t.Font.TypefaceFontName = FName(face)
+                t.Font.OutlineSettings.OutlineSize = 1
+                t:SetFont(t.Font)
             end
-            t:SetShadowColorAndOpacity({R = 0, G = 0, B = 0, A = 0.9})
+            t:SetShadowColorAndOpacity({R = 0, G = 0, B = 0, A = 0.5})
             t:SetShadowOffset({X = 1, Y = 1})
             t:SetJustification(1) -- ETextJustify Center
             return t
         end
-        p.north = text("North", 12)
+        local least = Palished.minFontSize(hud) -- the game's own smallest-text option
+        p.north = text("North", 12, "Bold")
         p.north:SetText(FText("N"))
         p.northSlot = put(p.holder, p.north, S / 2 - 10, -4, 20, 20, 3)
-        if l.region or l.coords then
-            p.info = text("Info", math.min(math.max(12, Palished.minFontSize(hud)), 14))
-            put(p.holder, p.info, -40, S + 2, S + 80, INFO, 3)
+        if l.region then
+            p.title = text("Region", math.min(math.max(13, least), 16), "Bold")
+            put(p.holder, p.title, -40, -TITLE - 2, S + 80, TITLE, 3)
+        end
+        if l.coords then -- on the panel, above the band the N goes round when the panel turns
+            p.coords = text("Coords", math.min(math.max(10, least), 14), "Medium")
+            put(p.holder, p.coords, 0, S - 38, S, 18, 3)
         end
     end)
     if not ok then
@@ -457,16 +465,13 @@ local function step()
     end
     local arrow = me:K2_GetActorRotation().Yaw - turn
     if P.arrowAngle ~= arrow then P.arrow:SetRenderTransformAngle(arrow); P.arrowAngle = arrow end
-    if P.info then
-        if l.region and slow and P.place and live(P.place) then
-            local r = P.place.Text_RegionName:GetText():ToString()
-            if r ~= "" and r ~= "TEXT" then P.region = r end
-        end
-        local lines = {}
-        if l.region and P.region then lines[#lines + 1] = P.region end
-        if l.coords then lines[#lines + 1] = M.coords(at.X, at.Y) end
-        local text = table.concat(lines, "\n")
-        if P.text ~= text then P.info:SetText(FText(text)); P.text = text end
+    if P.title and slow and P.place and live(P.place) then
+        local r = P.place.Text_RegionName:GetText():ToString()
+        if r ~= "" and r ~= "TEXT" and r ~= P.region then P.title:SetText(FText(r)); P.region = r end
+    end
+    if P.coords then
+        local c = M.coords(at.X, at.Y)
+        if P.text ~= c then P.coords:SetText(FText(c)); P.text = c end
     end
 end
 -- An error, said once while it stays the same.

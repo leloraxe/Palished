@@ -5,7 +5,7 @@
 -- one, a far one left out), custom markers with their own picture, other players following them, not you; a move writes
 -- the layer's place alone; hidden while the world map is open and where the game knows no map (said once); + and - step the
 -- zoom within its steps; the view that turns with you turns the layer, keeps the icons upright and puts the N where north
--- is; the region and coordinates under it; the settings applied at once (redrawn, or taken away); a map load forgets all;
+-- is; the region above it and the coordinates on it; the settings applied at once (redrawn, or taken away); a map load forgets all;
 -- an error said once and the panel taken away, with no widget left behind by a panel that failed half made.
 local root=arg[1] or './'
 package.path=root..'Scripts/?.lua;'..package.path
@@ -196,8 +196,10 @@ do
     local writes=layer.Slot.writes;E.pc.Pawn.at.X=E.pc.Pawn.at.X+50;step()
     check(layer.Slot.writes==writes+1,'moved: the layer placed again')
     E.pc.Pawn.at.X=E.pc.Pawn.at.X+1;step();check(layer.Slot.writes==writes+1,'a tenth of a unit is not a move')
-    -- the info: region and coordinates
-    local info=find(holder,'Info');check(info.text==M.coords(E.pc.Pawn.at.X,E.pc.Pawn.at.Y),'coordinates; no region known yet')
+    -- the texts: the region above the panel, the coordinates on it
+    local coords=find(holder,'Coords');check(coords.text==M.coords(E.pc.Pawn.at.X,E.pc.Pawn.at.Y),'the coordinates')
+    local region=find(holder,'Region');check(region and region.text==nil and region.Slot.position.Y<0,'the region\'s place above the panel, empty while no region is known')
+    check(coords.Slot.position.Y>0 and coords.Slot.position.Y+coords.Slot.size.Y<=236-20,'the coordinates on the panel, clear of the N\'s band')
 end
 
 -- 4. icons: near places, a hidden one and a far one left out; markers; other players; a move writes no icon
@@ -284,7 +286,7 @@ do
     check(find(holder,'Arrow').angle==30,'the arrow: the character against the view')
     local n=find(holder,'North').Slot.position;check(math.abs(n.X-(90-80-10))<1e-6 and math.abs(n.Y-(90-10))<1e-6,'N on the left: north, facing east')
     local turns=find(holder,'World').turns;step(5);check(find(holder,'World').turns==turns,'the same view: nothing written')
-    check(find(holder,'Info').text:match('^%-?%d+, %-?%d+$'),'coordinates alone')
+    check(find(holder,'Coords').text:match('^%-?%d+, %-?%d+$') and not find(holder,'Region'),'coordinates alone')
 end
 
 -- 8. the settings: turned off at once, on again at once

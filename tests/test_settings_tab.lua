@@ -415,7 +415,7 @@ do
     local mini,zoom,place=byLabel(box,'Minimap ('),byLabel(box,'Zoom, centre to edge'),byLabel(box,'Place on the screen')
     assert(mini and mini.parent==box and mini.WBP_OptionSettings_ListContentLR.Current==0 and table.concat(mini.selections,'|')=='Off|Round|Square','the minimap row: Off shown')
     assert(table.concat(zoom.selections,'|')=='150 m|75 m|300 m' and table.concat(place.selections,'|')=='Top left|Left|Right','zoom and place: their words')
-    assert(table.concat(byLabel(box,'Under the minimap').selections,'|')=='Region and coordinates|Coordinates|Region|Nothing' and byLabel(box,'Top of the minimap').selections[2]=='Your view','info and direction')
+    assert(table.concat(byLabel(box,'Minimap text').selections,'|')=='Region and coordinates|Coordinates|Region|Nothing' and byLabel(box,'Top of the minimap').selections[2]=='Your view','info and direction')
     mini:SetSelecter_String(mini.selections,1);zoom:SetSelecter_String(zoom.selections,1)
     -- the player\'s choices, then the game applies; each picture follows its own row
     local layout=byLabel(box,'Equipment layout');assert(layout and layout.parent.name=='PalishedRows4' and layout.WBP_OptionSettings_ListContentLR.Current==0 and table.concat(layout.selections,'|')=="Normal|Compact",'the layout row: two words, Normal shown')
