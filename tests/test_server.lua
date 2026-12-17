@@ -125,6 +125,8 @@ do
     local realOpen = io.open
     io.open = function(path, mode)
         if path:find("PalServer%-Win64%-Shipping%-Cmd%.exe$") then return { close = function() end } end
+        -- the checkout's own neighbours are not a server's Mods folder: a Palatable beside it would stand the part down
+        if path:find("[/\\]Palatable[/\\]enabled%.txt$") or path:find("[/\\]mods%.txt$") then return nil end
         return realOpen(path, mode)
     end
     local keys = 0
