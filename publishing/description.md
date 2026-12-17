@@ -21,7 +21,7 @@ You need **Palworld 1.1 on Steam** and a free mod loader, **UE4SS for Palworld 4
 
 **Ctrl+R also reloads every mod** if UE4SS hot reload is on: set `EnableHotReloadSystem = 0` in `ue4ss` › `UE4SS-settings.ini` (Palished uses Ctrl+R for Repair All).
 
-**Server or co-op host?** Put the same Palished folder there too, for spheres, ammo slot, beds and stuck Pals.
+**Server or co-op host?** Put the same Palished folder there too, for spheres and the ammo slot.
 
 **To remove it:** close Palworld and delete the `Palished` folder. Your inventory keeps its one extra slot as an ordinary slot: nothing is lost.
 

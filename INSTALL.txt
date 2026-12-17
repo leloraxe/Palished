@@ -19,7 +19,7 @@ UE4SS instead, put the Palished folder in Mods › NativeMods › UE4SS › Mods
 Ctrl+R also reloads every mod if UE4SS hot reload is on: set EnableHotReloadSystem = 0 in ue4ss ›
 UE4SS-settings.ini (Palished uses Ctrl+R for Repair All).
 
-Server or co-op host? Put the same Palished folder there too, for spheres, ammo slot, beds and stuck Pals.
+Server or co-op host? Put the same Palished folder there too, for spheres and the ammo slot.
 
 To remove it: close Palworld and delete the Palished folder. Want the game's normal inventory size back first?
 In Settings › Mod Settings › Palished, turn off "Ammo slot is one slot more", restart Palworld and load your
@@ -37,8 +37,8 @@ A missed Pal Sphere stays on the ground, one sphere for one sphere, to pick up.
 A dedicated ammo slot under the Sphere Module: your last inventory slot, one MORE than the game gives.
 To give that extra slot back before you remove Palished: set ammoExtraSlot = false and load the world once
 (not while Palatable runs beside Palished). Removed without that, the slot stays as an ordinary slot.
-Game bug fixed: a Pal that falls asleep before reaching its bed is put in it.
-Game bug fixed: a base Pal stuck under a floor or under the map is put back on the ground.
+Pal beds, stuck Pals and the bed count moved to Growing Grounds 0.2.9-beta
+(https://www.nexusmods.com/palworld/mods/6047): update both mods together.
 
 Interface:
 
@@ -51,7 +51,6 @@ The craft ring over a workbench glides between the game's progress updates.
 A workbench's panel shows the time left on its whole queue, every second.
 On the compass, a supply drop shows a bandit crate or a meteorite.
 On the compass, bosses within 300 m show the world map's own icon.
-The base bed count leaves out Pals that never sleep (Insomnia, Dark Pals).
 Above the money in the inventory: effigies of each kind and notes picked up,
 out of the world's total, and Mimog effigies earned (all, compact or off).
 On the world map too, a supply drop shows a bandit crate or a meteorite.
@@ -66,10 +65,10 @@ A missing line keeps the feature on. Keep your config.lua when updating.
 
 Install it in your own game. On a DEDICATED SERVER, also put the same Palished
 folder in the server's Pal/Binaries/Win64/ue4ss/Mods and restart it: there it
-runs only the missed spheres, the ammo slot, the beds and the stuck-Pal rescue.
+runs only the missed spheres and the ammo slot.
 In solo or as a co-op host, your own game is the server. With Palatable beside
-it, Palatable keeps the ammo slot (and the spheres, the beds and the rescue
-unless its config.lua turns them off).
+it, Palatable keeps the ammo slot (and the spheres unless its config.lua turns
+them off).
 Compatible UE4SS for Palworld is required, not bundled.
 The loader must provide ExecuteInGameThreadWithDelay and
 LoopInGameThreadWithDelay (UE4SS Palworld 4.0.0 has them, as did the fork 2281fa31);

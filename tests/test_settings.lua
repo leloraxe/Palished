@@ -10,7 +10,7 @@ package.path=root..'Scripts/?.lua;'..package.path -- palished.lua, which main.lu
 local SRC=assert(io.open(root..'Scripts/settings.lua')):read('a')
 local CONFIG=assert(io.open(root..'Scripts/config_file.lua')):read('a')
 local NAMES={'repairKeys','durabilityBar','unarmedTile','equipmentLayout','ammoSlot','craftRing','craftTime','compassSupplyDrops',
-    'compassBosses','bedCount','collectionCount','settingsTab'}
+    'compassBosses','collectionCount','settingsTab'}
 local logs
 local given
 local function capture() logs={};print=function(s) logs[#logs+1]=tostring(s):gsub('\n$','') end end
@@ -47,11 +47,11 @@ do config(nil);local s=read();assert(allOn(s) and logged('config.lua not found')
 
 -- 3. one feature off; a missing line stays on; a wrong value stays on and is named; an unknown name is named
 do
-    config('return { compassBosses = false, bedCount = "no", craftRing = false, shiny = true }')
+    config('return { compassBosses = false, craftTime = "no", craftRing = false, shiny = true }')
     local s=read()
     assert(s.compassBosses==false and s.craftRing==false,'false turns off')
-    assert(s.bedCount==true and s.repairKeys==true,'wrong value and missing line stay on')
-    assert(logged('Config: bedCount must be true or false; kept on')==1 and logged('unknown setting shiny')==1)
+    assert(s.craftTime==true and s.repairKeys==true,'wrong value and missing line stay on')
+    assert(logged('Config: craftTime must be true or false; kept on')==1 and logged('unknown setting shiny')==1)
     assert(logged('Config: off: craftRing, compassBosses')==1,'the off list, in feature order')
 end
 
@@ -112,12 +112,13 @@ end
 do
     local started,keys,notices=boot({})
     assert(keys==2 and notices==1,'repair keys on')
-    for _,m in ipairs({'durability','equipment_layout','craft_ring','craft_time','supply_markers','boss_markers','bed_count','collection_count','settings_tab','ammo_slot','palatable_link'}) do
+    for _,m in ipairs({'durability','equipment_layout','craft_ring','craft_time','supply_markers','boss_markers','collection_count','settings_tab','ammo_slot','palatable_link'}) do
         assert(started[m],m..' started')
     end
     assert(given.ammo_slot[2]=='link' and given.equipment_layout[2]=='ammo module','the ammo slot gets the link, the layout gets the ammo slot')
     assert(not started.hardwood,'the hardwood help: hidden since 1.5.1, never started')
     assert(not started.hold_repair,'hold repair: retired since Palworld 1.1, never started')
+    assert(not started.bed_count,'the bed count: moved to Growing Grounds 0.2.9-beta, never started')
     local off={};for _,n in ipairs(NAMES) do off[n]=true end
     started,keys,notices=boot(off)
     local only={};for m in pairs(started) do only[#only+1]=m end
@@ -130,8 +131,8 @@ do
     -- the layout's module gets the word: normal or compact
     boot({});assert(given.equipment_layout[3]=='normal','normal by default')
     started=boot({layout='compact'});assert(started.equipment_layout and given.equipment_layout[3]=='compact','compact given')
-    started=boot({compassBosses=true});assert(not started.boss_markers and started.bed_count,'one module off, the rest on')
-    started=boot({collectionCount=true});assert(not started.collection_count and started.bed_count,'effigies off: their module not started')
+    started=boot({compassBosses=true});assert(not started.boss_markers and started.craft_time,'one module off, the rest on')
+    started=boot({collectionCount=true});assert(not started.collection_count and started.craft_time,'effigies off: their module not started')
     -- Palished's section of the Mod Settings tab turns the effigies on: their module starts then, once; off again starts nothing
     local turnOn=given.settings_tab[3];assert(type(turnOn)=='function','the tab gets the way to start the effigies')
     turnOn('off');assert(not started.collection_count,'off: still nothing')

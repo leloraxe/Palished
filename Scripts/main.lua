@@ -179,7 +179,8 @@ start(settings.craftTime, "Craft time", function() require("craft_time")(later) 
 start(settings.compassSupplyDrops, "Supply drop pictures", function() require("supply_markers")(later) end)
 start(settings.compassBosses, "Compass boss icons", function() require("boss_markers")(later) end)
 start(settings.towerBosses ~= "off", "Tower boss icons", function() require("tower_markers")(later, settings.towerBosses) end)
-start(settings.bedCount, "Bed count", function() require("bed_count")(later) end)
+-- The bed count (bed_count.lua) moved to Growing Grounds 0.2.9-beta with the rest of the base care (PK, 2026-12-16): Growing
+-- Grounds runs it once this file starts it no more. Its last version: git show ca63bc2:Scripts/bed_count.lua.
 -- Hold repair (hold_repair.lua) is retired since Palworld 1.1, which repairs a held structure by itself (PK, 2026-12-15:
 -- "Retire it"): not started, not packaged, no row, no config line; its file left the repo on 2026-12-15 (git show
 -- aa27ccd:Scripts/hold_repair.lua). To bring it back: as for the hardwood help above.

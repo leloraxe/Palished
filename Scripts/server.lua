@@ -2,16 +2,15 @@
 -- server or the game of a solo or co-op host. A missed Pal Sphere stays on the ground (server_spheres.lua), the last slot of
 -- each inventory takes only ammo (server_ammo.lua), one slot more so that it takes none of the player's
 -- (server_ammo_extra.lua), and the link that tells the players' games the server runs the ammo slot (server_link.lua).
--- And a Pal that sleeps away from its bed is laid on it (server_beds.lua, brought over on 2026-12-12), and a base Pal stuck
--- under a floor, under the map or in the pile at the Palbox is put back on the ground (server_rescue.lua, 2026-12-13).
+-- The base care that was here, a Pal laid on its bed and a stuck Pal put back on the ground, moved to Growing Grounds
+-- 0.2.9-beta (PK, 2026-12-16: "the bed, unstuck and everything is migrated related to the base").
 -- With ammoExtraSlot turned off, the extra slot is given back (server_slot_back.lua, 2026-12-15).
 -- Each module asks the game whether this machine is the server and stays idle when it is not: in the game of a player
 -- who joins a server, this part does nothing.
 -- Palatable, the mod these come from, runs the same features. With Palatable enabled beside Palished, Palatable keeps
--- the ammo slot and the link (no two links write the record), and keeps the spheres, the beds and the rescue unless its
--- own config.lua turns them off (spheres = { enabled = false }, bedSnap = { enabled = false }, rescue = { enabled = false }):
--- no sphere comes back twice, no Pal is laid or moved twice. Settings are Palished's config.lua: missedSpheres, ammoSlot,
--- ammoExtraSlot, bedSnap, stuckPals.
+-- the ammo slot and the link (no two links write the record), and keeps the spheres unless its own config.lua turns
+-- them off (spheres = { enabled = false }): no sphere comes back twice. Settings are Palished's config.lua: missedSpheres,
+-- ammoSlot, ammoExtraSlot.
 local Palished = require("palished")
 local LINK_VERSION = { 0, 4, 0 } -- the record's version: major 0, the one the wire and Palished's reader accept
 local S = {}
@@ -32,9 +31,9 @@ function S.palatableBeside(mods, open)
     return false
 end
 
--- Whether Palatable, beside, runs one of its features itself ("spheres", "bedSnap", "rescue"): true unless its config.lua
--- says <feature> = { enabled = false }. A file that cannot be read counts as on, as Palatable's default is: two mods never
--- both give a sphere back, lay a Pal on its bed or move a stuck Pal.
+-- Whether Palatable, beside, runs one of its features itself ("spheres"): true unless its config.lua says
+-- <feature> = { enabled = false }. A file that cannot be read counts as on, as Palatable's default is: two mods never
+-- both give a sphere back.
 function S.palatableRuns(mods, feature, load)
     load = load or loadfile
     local chunk = load(mods .. "Palatable" .. mods:sub(-1) .. "config.lua", "t", {})
@@ -63,24 +62,19 @@ function S.dedicated(root, open)
 end
 
 -- The settings the modules were written for, from Palished's switches. The rolling sphere's timings keep Palatable's values; the wait before
--- a missed sphere is put down is a third of Palatable's (100 ms for 300: see server_spheres.lua). The beds and the rescue keep
--- Palatable's numbers.
+-- a missed sphere is put down is a third of Palatable's (100 ms for 300: see server_spheres.lua).
 function S.settings(settings)
     return {
         spheres = { enabled = settings.missedSpheres == true, roll = false, waitMs = 100, restSpeed = 100, rollSeconds = 4 },
         ammoSlot = { enabled = settings.ammoSlot == true, extraSlot = settings.ammoExtraSlot == true, giveBack = settings.ammoExtraSlot == false },
-        beds = { enabled = settings.bedSnap == true, sweepSeconds = 5, distance = 150, confirmSweeps = 2, maxTries = 3 },
-        rescue = { enabled = settings.stuckPals == true, sweepSeconds = 5, stuckSeconds = 45, buriedSeconds = 10, moveTolerance = 100,
-            cooldownSeconds = 120, maxPerWindow = 3, windowSeconds = 600, restSeconds = 3600, spawnRadius = 250, spreadRadius = 600,
-            remoteDistance = 1500 },
     }
 end
 
 -- Starts the part: returns false and why when it stays off, else true (its modules start a second later, on the game thread).
 function S.start(settings, root)
     local cfg = S.settings(settings)
-    if not cfg.spheres.enabled and not cfg.ammoSlot.enabled and not cfg.ammoSlot.giveBack and not cfg.beds.enabled and not cfg.rescue.enabled then
-        return false, "missed spheres, ammo slot, Pal beds and Pal rescue are off in config.lua"
+    if not cfg.spheres.enabled and not cfg.ammoSlot.enabled and not cfg.ammoSlot.giveBack then
+        return false, "missed spheres and ammo slot are off in config.lua"
     end
     local mods = root and root:match("^(.*[/\\])[^/\\]+[/\\]?$")
     local log, safe = Palished.log, Palished.safe
@@ -91,15 +85,9 @@ function S.start(settings, root)
         end
         cfg.ammoSlot.enabled, cfg.ammoSlot.extraSlot, cfg.ammoSlot.giveBack = false, false, false
         if cfg.spheres.enabled and S.palatableRuns(mods, "spheres") then cfg.spheres.enabled = false end
-        if cfg.beds.enabled and S.palatableRuns(mods, "bedSnap") then cfg.beds.enabled = false end
-        if cfg.rescue.enabled and S.palatableRuns(mods, "rescue") then cfg.rescue.enabled = false end
-        local taken = {}
-        if cfg.spheres.enabled then taken[#taken + 1] = "missed spheres" end
-        if cfg.beds.enabled then taken[#taken + 1] = "Pal beds" end
-        if cfg.rescue.enabled then taken[#taken + 1] = "Pal rescue" end
-        if #taken == 0 then return false, "Palatable is enabled beside Palished and runs these features itself" end
+        if not cfg.spheres.enabled then return false, "Palatable is enabled beside Palished and runs these features itself" end
         log("Server part: Palatable is enabled beside Palished and keeps the ammo slot and its link; its config.lua turns off "
-            .. table.concat(taken, ", ", 1, #taken - 1) .. (#taken > 1 and " and " or "") .. taken[#taken] .. ", so Palished runs them")
+            .. "missed spheres, so Palished runs them")
     end
     local forgetters = {}
     local mapLoadKnown = false
@@ -123,8 +111,6 @@ function S.start(settings, root)
     local hasSpheres, spheres = make("server_spheres")
     local hasLink, link = make("server_link")
     local hasAmmo, ammo = make("server_ammo", { link = hasLink and link or nil })
-    local hasBeds, beds = make("server_beds")
-    local hasRescue, rescue = make("server_rescue")
     local hasBack, back = nil, nil
     if cfg.ammoSlot.giveBack then hasBack, back = make("server_slot_back") end
     -- The loops start from the game thread; the ammo slot offers its feature to the link before the link's first look.
@@ -139,8 +125,6 @@ function S.start(settings, root)
         run("missed spheres", hasSpheres, spheres)
         run("ammo slot", hasAmmo, ammo)
         if cfg.ammoSlot.enabled then run("link", hasLink, link) end
-        run("Pal beds", hasBeds, beds)
-        run("Pal rescue", hasRescue, rescue)
         if cfg.ammoSlot.giveBack then run("extra slot given back", hasBack, back) end
         log("Server part loaded: " .. table.concat(parts, ", ") .. " (each stays idle on a machine that is not the server)")
     end)

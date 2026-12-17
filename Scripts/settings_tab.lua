@@ -46,9 +46,6 @@ local LABELS = {
     compassSupplyDrops = "Supply drop pictures on the compass and the map",
     compassBosses = "Nearby bosses on the compass",
     towerBosses = "Tower bosses on the compass, and on the map once beaten",
-    bedCount = "Bed count leaves out Pals that never sleep",
-    bedSnap = "A Pal that falls asleep before reaching its bed is put in it", -- a game bug fixed (PK)
-    stuckPals = "A Pal stuck under a floor is put back on the ground", -- a game bug fixed, like the bed
     collectionCount = "Effigies and notes above the money",
 }
 -- the words a choice row shows, in the order of config_file.lua's words for it
@@ -64,7 +61,7 @@ local SECTIONS = {
     {"Equipment", {"equipmentLayout", "ammoSlot", "ammoExtraSlot"}, follows = {"equipmentLayout", "settings-layout-"}, beside = true},
     {"Inventory", {"collectionCount"}, follows = {"collectionCount", "settings-effigies-"}, beside = true},
     {"Compass and map", {"compassSupplyDrops", "compassBosses", "towerBosses"}, picture = "settings-compass"},
-    {"Base", {"bedCount", "bedSnap", "stuckPals"}}, -- no picture: the label says enough (PK)
+    -- "Base" (bed count, bed snap, stuck Pals) left with the base care for Growing Grounds 0.2.9-beta (PK, 2026-12-16)
     {"Pal Spheres", {"missedSpheres"}, video = "settings-spheres"}, -- the listing's clip, 480 wide (PK, 2026-12-13)
 }
 local CENTER = 2 -- EHorizontalAlignment

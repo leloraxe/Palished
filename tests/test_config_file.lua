@@ -26,9 +26,9 @@ end
 do
     local C=module()
     put(nil);assert(C.read().craftTime==true and C.read().holdRepair==nil and C.read().collectionCount=='all','no file: defaults')
-    put('return {');assert(C.read().bedCount==true,'broken file: defaults')
-    put('return { bedCount = "no", craftRing = false, collectionCount = false }')
-    local v=C.read();assert(v.bedCount==true and v.craftRing==false and v.collectionCount=='off','wrong word on, false off')
+    put('return {');assert(C.read().compassBosses==true,'broken file: defaults')
+    put('return { compassBosses = "no", craftRing = false, collectionCount = false }')
+    local v=C.read();assert(v.compassBosses==true and v.craftRing==false and v.collectionCount=='off','wrong word on, false off')
     put('return { collectionCount = "compact" }');assert(C.read().collectionCount=='compact','a display word')
     put('return { collectionCount = "most" }');assert(C.read().collectionCount=='all','a wrong word: all')
     -- the equipment layout: a word; the switch it was in 1.5.0-beta reads as Normal, ON or OFF (the game's places are
@@ -49,6 +49,7 @@ do
     put('return { foodLayout = "game" }');assert(read().equipmentLayout=='normal' and #said==0,'old game food: normal, nothing said')
     put('return { holdRepair = true }');local hr=read();assert(hr.holdRepair==nil and #said==0,'the hold repair line: retired since Palworld 1.1, read quietly')
     put('return { researchColors = false, researchParallax = true }');local rl=read();assert(rl.researchColors==nil and rl.researchParallax==nil and #said==0,'the research lab lines: moved to Growing Grounds, read quietly')
+    put('return { bedCount = true, bedSnap = false, stuckPals = true }');local bc=read();assert(bc.bedCount==nil and bc.bedSnap==nil and bc.stuckPals==nil and #said==0,'the base care lines: moved to Growing Grounds, read quietly')
     put('return { hardwoodForWood = true }');local hw=read();assert(hw.hardwoodForWood==nil and #said==0,'1.5.0-beta\'s hardwood line: hidden since 1.5.1, read quietly, no value')
     put('    return {\n    equipmentLayout = true,         -- aligned columns\n    foodLayout = "compact",\n}\n')
     assert(C.save({equipmentLayout='normal'}));local line=get():match('\n(    equipmentLayout = "normal",%s+%-%- aligned columns)\n')
@@ -59,7 +60,7 @@ end
 -- 3. writing into the shipped file: only the values change, comments stay in their column, other lines stay
 do
     put(shipped);local C=module()
-    assert(C.save({craftRing=false,collectionCount='compact',bedCount=true}))
+    assert(C.save({craftRing=false,collectionCount='compact',compassBosses=true}))
     local text=get()
     assert(not io.open(dir..'/config.lua.new'),'the temporary file is gone')
     local before,after={},{}
@@ -76,7 +77,7 @@ do
             assert(after[i]==l,'line kept: '..l)
         end
     end
-    local v=C.read();assert(v.craftRing==false and v.collectionCount=='compact' and v.bedCount==true and v.repairKeys==true,'reads back')
+    local v=C.read();assert(v.craftRing==false and v.collectionCount=='compact' and v.compassBosses==true and v.repairKeys==true,'reads back')
     -- a value longer than the room before the comment: one space, never glued
     put('return {\n    a = true, -- c\n    collectionCount = true, -- d\n}\n')
     assert(C.save({collectionCount='compact'}));assert(get():find('collectionCount = "compact", %-%- d'),'one space before the comment')
@@ -86,10 +87,10 @@ end
 do
     local C=module()
     put('-- mine\nreturn {\n    craftRing = true,\n}\n')
-    assert(C.save({craftRing=false,bedCount=false}))
+    assert(C.save({craftRing=false,compassBosses=false}))
     local text=get();assert(text:find('-- mine',1,true) and text:find('craftRing = false,',1,true),'kept and changed')
-    assert(text:find('    bedCount = false,\n}',1,true),'missing line added before the brace')
-    assert(C.read().bedCount==false,'reads back')
+    assert(text:find('    compassBosses = false,\n}',1,true),'missing line added before the brace')
+    assert(C.read().compassBosses==false,'reads back')
     put(nil);assert(C.save({craftTime=false,collectionCount='off'}))
     text=get();assert(text:find('Mod Settings menu',1,true) and text:find('craftTime = false,',1,true),'a whole file')
     local v=C.read();assert(v.craftTime==false and v.collectionCount=='off' and v.repairKeys==true,'reads back')
@@ -106,10 +107,10 @@ do
     assert(text:find('craftRing = false, %-%- mine'),'comma and comment: '..text)
     assert(C.read().craftRing==false,'reads back')
     put('return {\n    craftRing = false,\n    settingsTab = true\n}\n')
-    assert(C.save({bedCount=false}))
-    text=get();assert(text:find('settingsTab = true,\n    bedCount = false,\n}',1,true),'the line before gets its comma: '..text)
+    assert(C.save({compassBosses=false}))
+    text=get();assert(text:find('settingsTab = true,\n    compassBosses = false,\n}',1,true),'the line before gets its comma: '..text)
     local ok,v=pcall(function() return assert(loadfile(dir..'/config.lua'))() end)
-    assert(ok and v.settingsTab==true and v.bedCount==false and v.craftRing==false,'the file still reads')
+    assert(ok and v.settingsTab==true and v.compassBosses==false and v.craftRing==false,'the file still reads')
 end
 
 os.execute('rm -rf "'..dir..'"')

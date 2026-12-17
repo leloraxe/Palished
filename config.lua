@@ -13,9 +13,6 @@ return {
     compassSupplyDrops = true,      -- bandit crate and meteorite pictures on the compass and the map
     compassBosses = true,           -- nearby bosses on the compass, with the map's own icon
     towerBosses = "leader",         -- tower bosses on the compass, and on the map once beaten: "leader" (the tower's leader), "duo" (its Pal with the leader) or "off"
-    bedCount = true,                -- base bed count leaves out Pals that never sleep
-    bedSnap = true,                 -- a game bug fixed: a Pal that falls asleep before reaching its bed is put in it (where the world is hosted)
-    stuckPals = true,               -- a game bug fixed: a base Pal stuck under a floor or under the map is put back on the ground (where the world is hosted)
     collectionCount = "all",        -- effigies and notes above the money: "all", "compact" (one box that changes) or "off"
     settingsTab = true,             -- the Palished tab of the Mod Settings menu in Settings, left column (false: edit this file instead)
 }
