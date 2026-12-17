@@ -1,4 +1,4 @@
-Palished 1.6.0-beta — quality of life for Palworld
+Palished 1.7.0-beta — quality of life for Palworld
 
 HOW TO INSTALL
 
@@ -51,6 +51,8 @@ The craft ring over a workbench glides between the game's progress updates.
 A workbench's panel shows the time left on its whole queue, every second.
 On the compass, a supply drop shows a bandit crate or a meteorite.
 On the compass, bosses within 300 m show the world map's own icon.
+Tower bosses show their own icon: on the compass near a tower, and on the
+world map once beaten (Leader, Pal + leader or Off).
 Above the money in the inventory: effigies of each kind and notes picked up,
 out of the world's total, and Mimog effigies earned (all, compact or off).
 On the world map too, a supply drop shows a bandit crate or a meteorite.

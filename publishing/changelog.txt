@@ -1,3 +1,13 @@
+1.7.0-beta — tower boss icons, and base care moves to Growing Grounds
+
+Tower bosses get their own icon instead of the tower picture: on the compass when you come near a tower, and on the world map once you have beaten that boss, with the game's blue check. Tower bosses in the Palished tab picks the picture: Leader (Zoe, Lily, Axel…), Pal + leader (Grizzbolt with Zoe…) or Off.
+The bed fix, the stuck-Pal rescue and the bed count moved to Growing Grounds 0.2.9-beta, with the rest of the base care: https://www.nexusmods.com/palworld/mods/6047. Please update both mods together: with this Palished and an older Growing Grounds, neither runs them until Growing Grounds is updated. Without Growing Grounds, these three are gone.
+Turning off "Ammo slot is one slot more" now gives that extra slot back: turn it off, restart Palworld and load your own world once (on a dedicated server: ammoExtraSlot = false in its config.lua, then restart it). Not while Palatable runs beside Palished.
+A lighter download, about 1 MB instead of 4 MB: the Pal Spheres clip is now a short video, and the settings pictures are JPEG.
+New setting: towerBosses ("leader"). Gone from Palished: bedCount, bedSnap and stuckPals; their lines in your config.lua are left alone. Keep your config.lua when you update.
+
+We'd love to hear how these feel in your game! Leave a comment, share your experience, or report a bug on Nexus Mods, CurseForge or GitHub so we can investigate and improve Palished together: https://github.com/leloraxe/Palished/issues
+
 1.6.0-beta — made for Palworld 1.1, and stuck Pals put back on the ground
 
 Made for Palworld 1.1, tested with UE4SS Palworld 4.0.0.

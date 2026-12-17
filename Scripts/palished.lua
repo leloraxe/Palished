@@ -8,7 +8,7 @@ local M = {}
 
 -- The version of the mod: the one place it is written. tools/package.py reads it for the name of the zip, and the Mod
 -- Settings tab shows it above Palished's section.
-M.VERSION = "1.6.0-beta"
+M.VERSION = "1.7.0-beta"
 
 -- In the link's ammo slot index (palatable_wire.lua, 0..4094): "the last slot of each player's Common container". Sent by
 -- Palished's own server part (server_ammo.lua), which reserves each player's last slot; Palatable sends a real index (0).
