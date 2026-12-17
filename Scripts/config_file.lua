@@ -29,7 +29,7 @@ M.ALL[#M.ALL + 1] = "settingsTab"
 -- game has none; its shape, direction, size, zoom (m from the centre to the edge), place, opacity (%) and the text under it
 M.CHOICES = {collectionCount = {"all", "compact", "off"}, equipmentLayout = {"normal", "compact"},
     towerBosses = {"leader", "duo", "off"}, minimap = {"off", "round", "square"}, minimapTurn = {"north", "turn"},
-    minimapSize = {"medium", "small", "large"}, minimapZoom = {"medium", "near", "far"},
+    minimapSize = {"medium", "large", "xlarge", "xsmall", "small"}, minimapZoom = {"medium", "near", "far"},
     minimapPlace = {"topleft", "left", "right"}, minimapOpacity = {"100", "80", "60"},
     minimapInfo = {"both", "coordinates", "region", "off"}}
 M.DISPLAYS = M.CHOICES.collectionCount

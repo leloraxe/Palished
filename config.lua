@@ -16,7 +16,7 @@ return {
     collectionCount = "all",        -- effigies and notes above the money: "all", "compact" (one box that changes) or "off"
     minimap = "off",                -- a minimap on the HUD: "off", "round" or "square"; + and - zoom while you play
     minimapTurn = "north",          -- the minimap's top: "north", or "turn" with your view
-    minimapSize = "medium",         -- "medium", "small" or "large"
+    minimapSize = "medium",         -- "medium", "large", "xlarge", "xsmall" or "small"
     minimapZoom = "medium",         -- from its centre to its edge: "medium" (150 m), "near" (75 m) or "far" (300 m)
     minimapPlace = "topleft",       -- "topleft", "left" or "right" of the screen
     minimapOpacity = "100",         -- "100", "80" or "60" percent

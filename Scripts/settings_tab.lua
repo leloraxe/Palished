@@ -58,7 +58,7 @@ local LABELS = {
 -- the words a choice row shows, in the order of config_file.lua's words for it
 local CHOICES = {collectionCount = {"All", "Compact", "Off"}, equipmentLayout = {"Normal", "Compact"},
     towerBosses = {"Leader", "Pal + leader", "Off"}, minimap = {"Off", "Round", "Square"},
-    minimapTurn = {"North", "Your view"}, minimapSize = {"Medium", "Small", "Large"}, minimapZoom = {"150 m", "75 m", "300 m"},
+    minimapTurn = {"North", "Your view"}, minimapSize = {"Medium", "Large", "Extra large", "Extra small", "Small"}, minimapZoom = {"150 m", "75 m", "300 m"},
     minimapPlace = {"Top left", "Left", "Right"}, minimapOpacity = {"100%", "80%", "60%"},
     minimapInfo = {"Region and coordinates", "Coordinates", "Region", "Nothing"}}
 -- picture: a file of Pictures/; follows: instead, the row whose choice the picture shows (Pictures/<prefix><word>.jpg, the

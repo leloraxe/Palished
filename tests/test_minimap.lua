@@ -157,7 +157,7 @@ do
     x,y=M.offset(1,0,90);check(math.abs(x+1)<1e-9 and math.abs(y)<1e-9,'facing east, north is left')
     check(M.layout(settings({minimap='off'}))==nil,'off: no layout')
     local l=M.layout(settings({minimapSize='huge',minimapZoom='x',minimapPlace='y',minimapOpacity='5',minimapInfo='region'}))
-    check(l.round and not l.turn and l.size==236 and l.range==15000 and l.place==M.PLACES.topleft and l.opacity==1 and l.region and not l.coords,'wrong words: the defaults')
+    check(l.round and not l.turn and l.size==260 and l.range==15000 and l.place==M.PLACES.topleft and l.opacity==1 and l.region and not l.coords,'wrong words: the defaults')
     check(M.markerTexture(3):find('T_icon_compass_03',1,true) and M.markerTexture(99):find('T_icon_compass_00',1,true),'a marker\'s picture by its type')
     check(logged('[Palished] Loaded: minimap, off')==1,'load line, off')
 end
@@ -172,23 +172,23 @@ end
 -- 3. on: the panel, hidden until the first step; the picture, no fog yet; the layer around the player
 do
     load(settings())
-    check(logged('Loaded: minimap (round, north up, 236 wide, 150 m; + and - zoom)')==1,'load line')
+    check(logged('Loaded: minimap (round, north up, 260 wide, 150 m; + and - zoom)')==1,'load line')
     local hud=world()
     check(#hud.root.children==1,'one panel, in the live HUD, not the template')
     local holder=hud.root.children[1]
-    check(holder.Slot.anchors.Minimum.X==0 and holder.Slot.position.X==32 and holder.Slot.size.X==236 and holder.opacity==1 and holder.visibility==1,'top left, 236 wide, hidden at first')
+    check(holder.Slot.anchors.Minimum.X==0 and holder.Slot.position.X==32 and holder.Slot.size.X==260 and holder.opacity==1 and holder.visibility==1,'top left, 260 wide, hidden at first')
     local box=find(holder,'Box');check(box.target=='Target' and box.effect.parent:find('MI_UI_RetainerMask_00',1,true) and box.effect.params.Mask.file=='minimap-round.png','the round mask')
     check(find(holder,'Frame').texture.file=='minimap-round-frame.png','its frame')
-    check(logged('Minimap: drawn on the HUD (round, north up, 236 wide, 150 m)')==1,'said')
+    check(logged('Minimap: drawn on the HUD (round, north up, 260 wide, 150 m)')==1,'said')
     E.pc.Pawn=pawn(1000,-2000,30)
     step()
     check(holder.visibility==3,'shown once the map is known')
     local image,fog,layer=find(holder,'Picture'),find(holder,'Fog'),find(holder,'Layer')
     check(image.texture.path:find('T_WorldMap',1,true) and fog.visibility==1,'the map\'s picture; no fog yet')
-    local M=E.module;local map=M.MAPS.MainMap;local side=(map.maxX-map.minX)*236/30000
+    local M=E.module;local map=M.MAPS.MainMap;local side=(map.maxX-map.minX)*260/30000
     check(math.abs(layer.Slot.size.X-side)<1e-6 and math.abs(image.Slot.size.X-side)<1e-6,'the layer: the whole map at 150 m')
     local u,v=M.uv(map,100000,-200000)
-    check(math.abs(layer.Slot.position.X-(118-u*side))<1e-6 and math.abs(layer.Slot.position.Y-(118-v*side))<1e-6,'the player at the centre')
+    check(math.abs(layer.Slot.position.X-(130-u*side))<1e-6 and math.abs(layer.Slot.position.Y-(130-v*side))<1e-6,'the player at the centre')
     check(find(holder,'Arrow').angle==30,'the arrow: the character\'s yaw')
     -- the fog, once the game has made it: asked at the slow steps
     E.rt=obj({});step(28);check(fog.visibility==1,'not asked between slow steps')
@@ -201,7 +201,7 @@ do
     -- the texts: the region above the panel, the coordinates on it
     local coords=find(holder,'Coords');check(coords.text==M.coords(E.pc.Pawn.at.X,E.pc.Pawn.at.Y),'the coordinates')
     local region=find(holder,'Region');local fit=find(holder,'Title');check(region and region.text==nil and fit.content==region and fit.stretch==3 and fit.direction==1 and fit.Slot.position.Y<0 and fit.Slot.position.X>=-24,'the region above the panel, in a box that shrinks a long name to fit, empty while no region is known')
-    check(coords.Slot.position.Y>0 and coords.Slot.position.Y+coords.Slot.size.Y<=236-20,'the coordinates on the panel, clear of the N\'s band')
+    check(coords.Slot.position.Y>0 and coords.Slot.position.Y+coords.Slot.size.Y<=260-20,'the coordinates on the panel, clear of the N\'s band')
 end
 
 -- 4. icons: near places, a hidden one and a far one left out; markers; other players; a move writes no icon
@@ -218,7 +218,7 @@ do
     local seen={};for _,i in ipairs(icons) do seen[i.texture.path:match('T_icon_compass_[%w]+')]=i end
     check(seen.T_icon_compass_FTtower and seen.T_icon_compass_camp and seen.T_icon_compass_03,'each its own picture')
     check(seen.T_icon_compass_FTtower.parent==layer,'icons on the layer')
-    local M=E.module;local map=M.MAPS.MainMap;local side=(map.maxX-map.minX)*236/30000;local u,v=M.uv(map,10000,0)
+    local M=E.module;local map=M.MAPS.MainMap;local side=(map.maxX-map.minX)*260/30000;local u,v=M.uv(map,10000,0)
     check(math.abs(seen.T_icon_compass_FTtower.Slot.position.X-(math.floor(u*side*10+0.5)/10-10))<1e-6,'placed where the map has it')
     -- later places, from the game's notice; a move writes no icon
     E.notify['/Script/Pal.PalLocationPoint_Supply'](point(-80,-80))
@@ -261,16 +261,16 @@ do
     E.all.PalLocationPointFastTravel={point(50,0)}
     local hud=world();step()
     local holder=hud.root.children[1];local layer=find(holder,'Layer');local M=E.module;local map=M.MAPS.MainMap
-    check(math.abs(layer.Slot.size.X-(map.maxX-map.minX)*236/15000)<1e-6,'near: 75 m')
-    E.keys[Key.OEM_PLUS]();step();check(math.abs(layer.Slot.size.X-(map.maxX-map.minX)*236/15000)<1e-6,'75 m is the nearest')
+    check(math.abs(layer.Slot.size.X-(map.maxX-map.minX)*260/15000)<1e-6,'near: 75 m')
+    E.keys[Key.OEM_PLUS]();step();check(math.abs(layer.Slot.size.X-(map.maxX-map.minX)*260/15000)<1e-6,'75 m is the nearest')
     E.keys[Key.OEM_MINUS]();E.keys[Key.SUBTRACT]();step()
-    check(math.abs(layer.Slot.size.X-(map.maxX-map.minX)*236/30000)<1e-6,'two presses: 150 m')
+    check(math.abs(layer.Slot.size.X-(map.maxX-map.minX)*260/30000)<1e-6,'two presses: 150 m')
     local ft;for _,i in ipairs(all(holder,'Icon')) do if i.visibility==3 then ft=i end end
     local u=M.uv(map,5000,0);check(ft and math.abs(ft.Slot.position.X-(math.floor(u*layer.Slot.size.X*10+0.5)/10-10))<1e-6,'the icon placed again for the zoom')
-    E.keys[Key.ADD]();step();check(math.abs(layer.Slot.size.X-(map.maxX-map.minX)*236/20000)<1e-6,'+: 100 m')
+    E.keys[Key.ADD]();step();check(math.abs(layer.Slot.size.X-(map.maxX-map.minX)*260/20000)<1e-6,'+: 100 m')
     -- the settings applied: the setting's zoom again
     E.api.apply();step()
-    local again=hud.root.children[1];check(again~=holder and holder.removed and math.abs(find(again,'Layer').Slot.size.X-(map.maxX-map.minX)*236/15000)<1e-6,'applied: redrawn, the setting\'s zoom')
+    local again=hud.root.children[1];check(again~=holder and holder.removed and math.abs(find(again,'Layer').Slot.size.X-(map.maxX-map.minX)*260/15000)<1e-6,'applied: redrawn, the setting\'s zoom')
 end
 
 -- 7. the view that turns with you: the layer turns, the icons stay upright, the N where north is, the arrow from the view
@@ -280,13 +280,13 @@ do
     E.pc.ControlRotation.Yaw=90;E.pc.Pawn.yaw=120
     local hud=world();step()
     local holder=hud.root.children[1]
-    check(holder.Slot.anchors.Minimum.X==1 and holder.Slot.align.X==1 and holder.Slot.size.X==180 and holder.opacity==0.8,'right, small, 80 %')
+    check(holder.Slot.anchors.Minimum.X==1 and holder.Slot.align.X==1 and holder.Slot.size.X==210 and holder.opacity==0.8,'right, small, 80 %')
     check(find(holder,'Box').effect.params.Mask.file=='minimap-square.png' and find(holder,'Frame').texture.file=='minimap-square-frame.png','the square mask and frame')
     check(find(holder,'World').angle==-90,'the layer turned: your view up')
     local icon;for _,i in ipairs(all(holder,'Icon')) do if i.visibility==3 then icon=i end end
     check(icon and icon.angle==90,'the icon upright')
     check(find(holder,'Arrow').angle==30,'the arrow: the character against the view')
-    local n=find(holder,'North').Slot.position;check(math.abs(n.X-(90-80-10))<1e-6 and math.abs(n.Y-(90-10))<1e-6,'N on the left: north, facing east')
+    local n=find(holder,'North').Slot.position;check(math.abs(n.X-(105-95-10))<1e-6 and math.abs(n.Y-(105-10))<1e-6,'N on the left: north, facing east')
     local turns=find(holder,'World').turns;step(5);check(find(holder,'World').turns==turns,'the same view: nothing written')
     check(find(holder,'Coords').text:match('^%-?%d+, %-?%d+$') and not find(holder,'Region'),'coordinates alone')
 end

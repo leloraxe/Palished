@@ -29,7 +29,9 @@ local log, once = Palished.logger()
 
 local M = {}
 M.TICK, M.SLOW = 33, 1000 -- ms
-M.SIZES = {small = 180, medium = 236, large = 300} -- the panel's side, in the HUD's units
+-- the panel's side, in the HUD's units: medium a little larger than at first (PK, 17 Dec: "slighly increase the size of the
+-- minimap by default. but remember, the minimap must be highly configurable"), five sizes 50 apart
+M.SIZES = {xsmall = 160, small = 210, medium = 260, large = 310, xlarge = 360}
 M.ZOOMS = {near = 7500, medium = 15000, far = 30000} -- cm from the centre to the edge, at the start of a game
 -- what + and - step through: the game's map picture is sharp down to 150 m and soft at 75 m (four times blurred at 50 m,
 -- in the sandbox), so 75 m is the nearest
