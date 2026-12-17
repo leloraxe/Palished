@@ -54,13 +54,16 @@ local LABELS = {
     minimapPlace = "Place on the screen",
     minimapOpacity = "Opacity",
     minimapInfo = "Minimap text",
+    minimapEffigies = "Effigies",
+    minimapPals = "Pals",
 }
 -- the words a choice row shows, in the order of config_file.lua's words for it
 local CHOICES = {collectionCount = {"All", "Compact", "Off"}, equipmentLayout = {"Normal", "Compact"},
     towerBosses = {"Leader", "Pal + leader", "Off"}, minimap = {"Off", "Round", "Square"},
     minimapTurn = {"North", "Your view"}, minimapSize = {"Medium", "Large", "Extra large", "Extra small", "Small"}, minimapZoom = {"150 m", "75 m", "300 m"},
     minimapPlace = {"Top left", "Left", "Right"}, minimapOpacity = {"100%", "80%", "60%"},
-    minimapInfo = {"Region and coordinates", "Coordinates", "Region", "Nothing"}}
+    minimapInfo = {"Region and coordinates", "Coordinates", "Region", "Nothing"}, minimapEffigies = {"Off", "Hidden until picked up"},
+    minimapPals = {"Off", "Wild Pals"}}
 -- picture: a file of Pictures/; follows: instead, the row whose choice the picture shows (Pictures/<prefix><word>.jpg, the
 -- word config.lua writes); video: instead, Pictures/<video>.mp4 over its first frame, <video>.jpg; beside: the picture on the
 -- right of the rows (PK: the small ones), else above them, centred (the wide compass)
@@ -71,7 +74,8 @@ local SECTIONS = {
     {"Equipment", {"equipmentLayout", "ammoSlot", "ammoExtraSlot"}, follows = {"equipmentLayout", "settings-layout-"}, beside = true},
     {"Inventory", {"collectionCount"}, follows = {"collectionCount", "settings-effigies-"}, beside = true},
     {"Compass and map", {"compassSupplyDrops", "compassBosses", "towerBosses"}, picture = "settings-compass"},
-    {"Minimap", {"minimap", "minimapTurn", "minimapSize", "minimapZoom", "minimapPlace", "minimapOpacity", "minimapInfo"}},
+    {"Minimap", {"minimap", "minimapTurn", "minimapSize", "minimapZoom", "minimapPlace", "minimapOpacity", "minimapInfo",
+        "minimapEffigies", "minimapPals"}},
     -- "Base" (bed count, bed snap, stuck Pals) left with the base care for Growing Grounds 0.2.9-beta (PK, 2026-12-16)
     {"Pal Spheres", {"missedSpheres"}, video = "settings-spheres"}, -- the listing's clip, 480 wide (PK, 2026-12-13)
 }

@@ -316,7 +316,7 @@ local APPLY,RESET,SETUP=PAGE..':ApplySettings',WINDOW..':ResetInnerSettingWidget
 local function load(opts)
     opts=opts or {}
     world(opts)
-    E.jobs={};E.registers={};E.shared={collectionCount=opts.mode or 'all',minimap='off',minimapTurn='north',minimapSize='medium',minimapZoom='medium',minimapPlace='topleft',minimapOpacity='100',minimapInfo='both'};E.turnedOn={};E.minimaps=0
+    E.jobs={};E.registers={};E.shared={collectionCount=opts.mode or 'all',minimap='off',minimapTurn='north',minimapSize='medium',minimapZoom='medium',minimapPlace='topleft',minimapOpacity='100',minimapInfo='both',minimapEffigies='off',minimapPals='off'};E.turnedOn={};E.minimaps=0
     RegisterHook=function(p,fn)
         E.registers[p]=(E.registers[p] or 0)+1
         if E.unloaded then error('no UFunction '..p) end -- the loader refuses a function whose package is not loaded
@@ -341,7 +341,7 @@ local function byLabel(box,start) for _,r in ipairs(rowsOf(box)) do if r.BP_PalT
 local function titles(box) local t={} for _,c in ipairs(box.children) do if c.name and c.name:find('^PalishedSection') then t[#t+1]=c.text end end return table.concat(t,',') end
 local function appear(opts) local w=newWindow(opts);E.notify(w);run(100);return w end
 
--- 1. The window made: the left button, the page and our panel, collapsed, with its note and twenty rows filled from
+-- 1. The window made: the left button, the page and our panel, collapsed, with its note and twenty-two rows filled from
 --    config.lua; our tab in row 1; every hook of the shared menu and of ours registered once
 do
     put((SHIPPED:gsub('craftRing = true,','craftRing = false,'):gsub('collectionCount = "all",','collectionCount = "compact",')))
@@ -363,7 +363,7 @@ do
     assert(named(box,'PalishedPicture6').parent==box and named(box,'PalishedPicture6').Slot.HorizontalAlignment==2,'compass: above its rows, centred')
     assert(named(box,'PalishedPicture6').texture.name=='settings-compass','compass picture')
     assert(not named(box,'PalishedPicture1') and not named(box,'PalishedPicture3') and not named(box,'PalishedPicture7'),'no picture where the words are enough')
-    local rows=rowsOf(box);assert(#rows==20,'twenty rows')
+    local rows=rowsOf(box);assert(#rows==22,'twenty-two rows')
     local tower=byLabel(box,'Tower bosses');assert(tower and tower.parent==box and tower.WBP_OptionSettings_ListContentLR.Current==0 and table.concat(tower.selections,'|')=='Leader|Pal + leader|Off','the tower boss row: three words, Leader shown, in the compass section')
     assert(not byLabel(box,"Research lab in each work's color") and not byLabel(box,'Research lab background in motion'),'no research lab rows: moved to Growing Grounds')
     assert(not byLabel(box,'Hardwood stands in'),'no hardwood row: hidden since 1.5.1')
@@ -417,6 +417,8 @@ do
     assert(table.concat(zoom.selections,'|')=='150 m|75 m|300 m' and table.concat(place.selections,'|')=='Top left|Left|Right','zoom and place: their words')
     assert(table.concat(byLabel(box,'Minimap text').selections,'|')=='Region and coordinates|Coordinates|Region|Nothing' and byLabel(box,'Top of the minimap').selections[2]=='Your view','info and direction')
     assert(table.concat(byLabel(box,'Size').selections,'|')=='Medium|Large|Extra large|Extra small|Small','five sizes, larger to the right')
+    local function exact(label) for _,r in ipairs(rowsOf(box)) do if r.BP_PalTextBlock_Name.text==label then return r end end end
+    assert(table.concat(exact('Effigies').selections,'|')=='Off|Hidden until picked up' and table.concat(exact('Pals').selections,'|')=='Off|Wild Pals','effigies and Pals, off first')
     mini:SetSelecter_String(mini.selections,1);zoom:SetSelecter_String(zoom.selections,1)
     -- the player\'s choices, then the game applies; each picture follows its own row
     local layout=byLabel(box,'Equipment layout');assert(layout and layout.parent.name=='PalishedRows4' and layout.WBP_OptionSettings_ListContentLR.Current==0 and table.concat(layout.selections,'|')=="Normal|Compact",'the layout row: two words, Normal shown')
@@ -518,7 +520,7 @@ end
 do
     load();local w=appear()
     local w2=newWindow({address=w.address});E.notify(w2);run(100)
-    assert(ours(w2) and #rowsOf(ours(w2))==20 and #row1(w2).children==1,'a new window at an old address: its page has the panel')
+    assert(ours(w2) and #rowsOf(ours(w2))==22 and #row1(w2).children==1,'a new window at an old address: its page has the panel')
     local rows2=rowsOf(ours(w2));rows2[1].WBP_OptionSettings_ListContentSwitch.CurrentIsOn=false;fire(APPLY,w2.GameSettings)
     assert(logged('config.lua saved')==1 and get():find('    repairKeys = false,',1,true),'Apply reads the rows of the new window')
     -- the game builds its pages again: the scroll list cleared, the five added; the reset hook; the panel is made in the new page
@@ -527,9 +529,9 @@ do
     for _,x in ipairs({w3.GraphicSettings,w3.AudioSettings,w3.GameSettings,w3.OtherSettings,w3.KeySettings}) do w3.WBP_PalCommonScrollList:AddWidget(x);x:SetVisibility(1) end
     fire(RESET,w3);run(100);run(500)
     local new;for _,c in ipairs(w3.scroll.children) do if c.name:find('^ModSettingsPage') then new=c end end
-    assert(new and new~=old and named(new,'ModPanel_Palished_g1') and #rowsOf(new)==20,'a new page with Palished\'s panel in it')
+    assert(new and new~=old and named(new,'ModPanel_Palished_g1') and #rowsOf(new)==22,'a new page with Palished\'s panel in it')
     assert(#row1(w3).children==1 and row1(w3).children[1].visibility==4,'one tab, visible')
-    w3:finish();w3:clickMenu(button(w3));assert(new:IsVisible() and named(new,'ModPanel_Palished_g1'):IsVisible() and #rowsOf(named(new,'ModPanel_Palished_g1'))==20,'shown')
+    w3:finish();w3:clickMenu(button(w3));assert(new:IsVisible() and named(new,'ModPanel_Palished_g1'):IsVisible() and #rowsOf(named(new,'ModPanel_Palished_g1'))==22,'shown')
 end
 
 -- 8. The Pal Spheres video: its first frame as a picture at the opening, the video in its place once it has drawn a frame;

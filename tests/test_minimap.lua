@@ -12,7 +12,7 @@ package.path=root..'Scripts/?.lua;'..package.path
 local SRC=assert(io.open(root..'Scripts/minimap.lua')):read('a')
 local dir=os.tmpname();os.remove(dir);assert(os.execute('mkdir -p "'..dir..'/Scripts" "'..dir..'/Icons"'))
 local function touch(name) local f=assert(io.open(dir..'/Icons/'..name,'w'));f:write('png');f:close() end
-for _,n in ipairs({'minimap-round.png','minimap-square.png','minimap-round-frame.png','minimap-square-frame.png'}) do touch(n) end
+for _,n in ipairs({'minimap-round.png','minimap-square.png','minimap-round-frame.png','minimap-square-frame.png','minimap-effigy.png','minimap-check.png','minimap-pal.png','minimap-alpha.png'}) do touch(n) end
 local realprint=print
 local checks=0
 local function check(c,m) checks=checks+1;if not c then error(m,2) end end
@@ -50,6 +50,7 @@ local function widget(class,t)
     function t:AddChildToCanvas(w) assert(self.class=='CanvasPanel');self.children[#self.children+1]=w;w.parent=self;w.Slot=slot();return w.Slot end
     function t:SetBrushFromTexture(tex) self.texture=tex end
     function t:SetBrushFromMaterial(m) self.material=m end
+    function t:SetColorAndOpacity(c) self.tint=c end
     function t:SetFont(f) self.Font={Size=f.Size,FontMaterial=f.FontMaterial} end
     function t:SetShadowColorAndOpacity() end
     function t:SetShadowOffset() end
@@ -85,6 +86,16 @@ local function pawn(x,y,yaw)
     function p:K2_GetActorRotation() return {Yaw=self.yaw} end
     return p
 end
+local function relic(x,y,kind,picked,n)
+    local r=obj({RelicType=kind,bPickedInClient=picked==true,LevelObjectInstanceId={A=n,B=0,C=-1,D=255}})
+    function r:K2_GetActorLocation() return {X=x*100,Y=y*100,Z=0} end
+    return r
+end
+local function pal(x,y,id,wild)
+    local p=pawn(x,y);p.wild=wild~=false
+    p.CharacterParameterComponent={IndividualParameter={SaveParameter={CharacterID=name(id)}}}
+    return p
+end
 local function logged(s) local n=0;for _,l in ipairs(E.logs) do if l:find(s,1,true) then n=n+1 end end return n end
 local function jobs() -- the timers due, in order
     while #E.jobs>0 do local j=table.remove(E.jobs,1);j() end
@@ -99,7 +110,7 @@ local function load(s)
     FText=function(x) return x end
     Key={OEM_PLUS=1,OEM_MINUS=2,ADD=3,SUBTRACT=4}
     RegisterKeyBind=function(k,fn) E.keys[k]=fn end
-    LoadAsset=function(path) E.loads=(E.loads or 0)+1;return obj({path=path}) end
+    LoadAsset=function(path) E.loads=(E.loads or 0)+1;if path:find('T_Ghost_',1,true) then return nil end return obj({path=path}) end
     NotifyOnNewObject=function(path,fn) assert(not E.notify[path]);E.notify[path]=fn end
     RegisterLoadMapPreHook=function(fn) E.preload=fn end
     LoopInGameThreadWithDelay=function(ms,fn) assert(ms==33 and not E.tick);E.tick=fn end
@@ -113,6 +124,14 @@ local function load(s)
     function utility:GetLocalPlayerController() return E.pc end
     function utility:GetLocalWorldMapData() return data end
     function utility:GetLocationManager() return manager end
+    function utility:IsWildNPC(p) return p.wild==true end
+    function utility:GetLocalRecordData() -- the effigies picked up before, by kind
+        local rec={}
+        for kind,ids in pairs(E.record or {}) do
+            rec['RelicObtainForInstanceFlag_'..kind]={Items={ForEach=function(_,fn) for _,id in ipairs(ids) do fn(nil,{get=function() return {Key=name(id),Value=true} end}) end end}}
+        end
+        return setmetatable(rec,{__index=function(_,k) error('no property '..k) end})
+    end
     local materials=obj({})
     function materials:CreateDynamicMaterialInstance(_,parent) local m=obj({parent=parent.path,params={}});function m:SetTextureParameterValue(n,v) self.params[n:ToString()]=v end return m end
     local rendering=obj({})
@@ -227,7 +246,7 @@ do
     check(seen.T_icon_compass_FTtower.Slot.writes==writes,'a move: the icons stay on the layer')
     local n=0;for _,i in ipairs(all(holder,'Icon')) do if i.visibility==3 then n=n+1 end end
     check(n==4,'the supply drop the game made, shown')
-    check(E.searches==9,'searched at the start alone: eight kinds of object, and the region\'s font ('..E.searches..')')
+    check(E.searches==11,'searched at the start alone: ten kinds of object, and the region\'s font ('..E.searches..')')
     -- another player follows; you are not shown
     local mate=pawn(30,30);E.notify['/Script/Pal.PalPlayerCharacter'](mate);E.notify['/Script/Pal.PalPlayerCharacter'](E.pc.Pawn)
     step()
@@ -291,6 +310,81 @@ do
     check(find(holder,'Coords').text:match('^%-?%d+, %-?%d+$') and not find(holder,'Region'),'coordinates alone')
 end
 
+-- 7b. effigies: a "?" until picked up, then the kind's picture greyed with a check (by its own flag, or the record for one
+-- picked up before); one picked up while you look; the check at the icon's bottom right on the screen when the view turns;
+-- off by default
+do
+    local function relics() return {relic(20,0,0,false,1),relic(0,30,3,true,2),relic(-25,0,1,false,3),relic(500,0,0,false,4)} end
+    load(settings());E.all.PalLevelObjectRelic=relics()
+    local hud=world();step()
+    check(#all(hud.root.children[1],'Icon')==0,'off by default: no effigy')
+    load(settings({minimapEffigies='secret'}));local rs=relics();E.all.PalLevelObjectRelic=rs
+    E.record={HungerReduction={string.format('%08X%08X%08X%08X',3,0,0xffffffff,255)}}
+    hud=world();step()
+    local holder=hud.root.children[1]
+    check(logged('Loaded: minimap (round, north up, 260 wide, 150 m, effigies; + and - zoom)')==1,'said in the load line')
+    local function shown()
+        local by={}
+        for _,i in ipairs(all(holder,'Icon')) do if i.visibility==3 then by[i.texture.file or i.texture.path:match('T_itemicon_Relic[_%d]*')]=i end end
+        return by
+    end
+    local by=shown()
+    check(by['minimap-effigy.png'] and by.T_itemicon_Relic_03 and by.T_itemicon_Relic_01 and not by.T_itemicon_Relic,'a "?" for the one not picked up; the kind\'s picture for those picked up, by flag or by record; the far one left out')
+    check(by.T_itemicon_Relic_03.tint.R==0.5 and (by['minimap-effigy.png'].tint or {R=1}).R==1,'picked up: greyed; the "?" in its own colours')
+    local checks={};for _,c in ipairs(all(holder,'Check')) do if c.visibility==3 then checks[#checks+1]=c end end
+    check(#checks==2 and checks[1].texture.file=='minimap-check.png','a check on each one picked up')
+    local icon=by.T_itemicon_Relic_03;local c
+    for _,k in ipairs(checks) do if math.abs(k.Slot.position.Y-(icon.Slot.position.Y+10+6-5))<1e-6 and math.abs(k.Slot.position.X-(icon.Slot.position.X+10+6-5))<1e-6 then c=k end end
+    check(c,'the check at its bottom right')
+    rs[1].bPickedInClient=true;step(30)
+    by=shown()
+    check(by.T_itemicon_Relic and not by['minimap-effigy.png'],'picked up now: its picture')
+    -- the view that turns: the check stays at the bottom right on the screen, upright
+    load(settings({minimapEffigies='secret',minimapTurn='turn'}));E.all.PalLevelObjectRelic={relic(0,30,3,true,2)}
+    E.pc.ControlRotation.Yaw=90;hud=world();step()
+    holder=hud.root.children[1]
+    local i;for _,x in ipairs(all(holder,'Icon')) do if x.visibility==3 then i=x end end
+    local k=find(holder,'Check')
+    check(math.abs(k.Slot.position.X-(i.Slot.position.X+10-6-5))<1e-6 and math.abs(k.Slot.position.Y-(i.Slot.position.Y+10+6-5))<1e-6,'turned back on the layer')
+    check(k.angle==90 and i.angle==90,'upright')
+    E.pc.ControlRotation.Yaw=0;step()
+    check(math.abs(k.Slot.position.X-(i.Slot.position.X+10+6-5))<1e-6 and k.angle==0,'the view turned back')
+end
+
+-- 7c. wild Pals: their portraits on a ring, an alpha's larger with the red ring; a party or base Pal left out, a far one
+-- too; one with no portrait has its ring alone (said once); they follow the Pal at each step; a Pal gone, hidden; a Pal
+-- the game makes later, and one whose id comes later
+do
+    load(settings({minimapPals='wild'}))
+    local lamb,alpha,mine,ghost=pal(20,0,'SheepBall'),pal(-20,0,'BOSS_Anubis'),pal(5,5,'Anubis',false),pal(0,-20,'Ghost')
+    E.all.PalMonsterCharacter={lamb,alpha,mine,ghost,pal(900,0,'SheepBall')}
+    local hud=world();step()
+    local holder=hud.root.children[1]
+    local by={};for _,i in ipairs(all(holder,'Icon')) do if i.visibility==3 then by[i.texture.file or i.texture.path:match('T_[%w_]+_icon_normal')]=i end end
+    check(by.T_SheepBall_icon_normal and by.T_Anubis_icon_normal and by['minimap-pal.png'],'the wild ones: their portraits, the alpha\'s without BOSS_, a ring for one with none')
+    local n=0;for _ in pairs(by) do n=n+1 end;check(n==3,'yours and the far one left out ('..n..')')
+    check(by.T_SheepBall_icon_normal.Slot.size.X==18 and by.T_Anubis_icon_normal.Slot.size.X==22,'an alpha larger')
+    check(logged('Minimap: no portrait for Ghost, its ring alone')==1,'said')
+    local rings={};for _,r in ipairs(all(holder,'Ring')) do if r.visibility==3 then rings[r.texture.file]=(rings[r.texture.file] or 0)+1 end end
+    check(rings['minimap-pal.png']==2 and rings['minimap-alpha.png']==1,'a ring each, red for the alpha')
+    local icon=by.T_SheepBall_icon_normal;local x=icon.Slot.position.X
+    lamb.at.Y=lamb.at.Y+1000;step()
+    check(icon.Slot.position.X>x,'it follows the Pal at the next step')
+    local ring;for _,r in ipairs(all(holder,'Ring')) do if r.visibility==3 and math.abs(r.Slot.position.X-(icon.Slot.position.X-2))<1e-6 then ring=r end end
+    check(ring,'its ring too')
+    lamb.alive=false;step();check(icon.visibility==1,'gone: hidden')
+    local late=pal(0,25,'PinkCat');late.CharacterParameterComponent.IndividualParameter.SaveParameter.CharacterID=name('None')
+    E.notify['/Script/Pal.PalMonsterCharacter'](late);step(30)
+    local seen=false;for _,i in ipairs(all(holder,'Icon')) do if i.visibility==3 and i.texture.path and i.texture.path:find('PinkCat',1,true) then seen=true end end
+    check(not seen,'no id yet: not shown')
+    local comp=late.CharacterParameterComponent;late.CharacterParameterComponent=nil;step(30)
+    check(logged('a Pal left out')==0,'its parameters not there yet: no word, asked again')
+    late.CharacterParameterComponent=comp
+    late.CharacterParameterComponent.IndividualParameter.SaveParameter.CharacterID=name('PinkCat');step(30)
+    for _,i in ipairs(all(holder,'Icon')) do if i.visibility==3 and i.texture.path and i.texture.path:find('T_PinkCat_icon_normal',1,true) then seen=true end end
+    check(seen,'made later by the game, its id there: shown')
+end
+
 -- 8. the settings: turned off at once, on again at once
 do
     local s=settings();load(s)
@@ -341,4 +435,4 @@ end
 
 print=realprint
 os.execute('rm -rf "'..dir..'"')
-print('PASS: minimap: '..checks..' checks; off draws nothing; the panel in the live HUD at its place, masked round or square with its frame; the map\'s picture on one layer around the player, the fog once the game has it; near places, markers, other players; a move writes the layer alone; hidden with the world map open or no map; + and - within the steps; the turning view; settings applied at once; a map load; errors said once, nothing left behind')
+print('PASS: minimap: '..checks..' checks; off draws nothing; the panel in the live HUD at its place, masked round or square with its frame; the map\'s picture on one layer around the player, the fog once the game has it; near places, markers, other players; effigies secret until picked up, then greyed with a check; wild Pals\' portraits, alphas ringed red, following them; a move writes the layer alone; hidden with the world map open or no map; + and - within the steps; the turning view; settings applied at once; a map load; errors said once, nothing left behind')

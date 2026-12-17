@@ -21,5 +21,7 @@ return {
     minimapPlace = "topleft",       -- "topleft", "left" or "right" of the screen
     minimapOpacity = "100",         -- "100", "80" or "60" percent
     minimapInfo = "both",           -- "both" (the region above it, the coordinates on it), "coordinates", "region" or "off"
+    minimapEffigies = "off",        -- effigies on it: "off", or "secret" (a "?" until picked up, then greyed with a check)
+    minimapPals = "off",            -- Pals on it: "off", or "wild" (the wild Pals near you, alphas ringed red)
     settingsTab = true,             -- the Palished tab of the Mod Settings menu in Settings, left column (false: edit this file instead)
 }
