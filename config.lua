@@ -23,5 +23,6 @@ return {
     minimapInfo = "both",           -- "both" (the region above it, the coordinates on it), "coordinates", "region" or "off"
     minimapEffigies = "off",        -- effigies on it: "off", or "secret" (a "?" until picked up, then greyed with a check)
     minimapPals = "off",            -- Pals on it: "off", or "wild" (the wild Pals near you, alphas ringed red)
+    minimapUnderground = "off",     -- in a dungeon or a cave: "off", or "view" (the floor around you seen from above, nearer)
     settingsTab = true,             -- the Palished tab of the Mod Settings menu in Settings, left column (false: edit this file instead)
 }

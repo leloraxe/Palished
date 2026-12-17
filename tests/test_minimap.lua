@@ -5,7 +5,7 @@
 -- one, a far one left out), custom markers with their own picture, other players following them, not you; a move writes
 -- the layer's place alone; hidden while the world map is open and where the game knows no map (said once); + and - step the
 -- zoom within its steps; the view that turns with you turns the layer, keeps the icons upright and puts the N where north
--- is; the region above it and the coordinates on it; the settings applied at once (redrawn, or taken away); a map load forgets all;
+-- is; underground, the view from above in place of the picture; the region above it and the coordinates on it; the settings applied at once (redrawn, or taken away); a map load forgets all;
 -- an error said once and the panel taken away, with no widget left behind by a panel that failed half made.
 local root=arg[1] or './'
 package.path=root..'Scripts/?.lua;'..package.path
@@ -50,6 +50,7 @@ local function widget(class,t)
     function t:AddChildToCanvas(w) assert(self.class=='CanvasPanel');self.children[#self.children+1]=w;w.parent=self;w.Slot=slot();return w.Slot end
     function t:SetBrushFromTexture(tex) self.texture=tex end
     function t:SetBrushFromMaterial(m) self.material=m end
+    function t:SetBrushResourceObject(o) self.resource=o end
     function t:SetColorAndOpacity(c) self.tint=c end
     function t:SetFont(f) self.Font={Size=f.Size,FontMaterial=f.FontMaterial} end
     function t:SetShadowColorAndOpacity() end
@@ -96,6 +97,9 @@ local function pal(x,y,id,wild)
     p.CharacterParameterComponent={IndividualParameter={SaveParameter={CharacterID=name(id)}}}
     return p
 end
+local function volume(x,y,z,hx,hy,hz) -- a dungeon's volume: its box
+    local v=obj({});function v:GetActorBounds(_,o,e) o.X,o.Y,o.Z=x,y,z;e.X,e.Y,e.Z=hx,hy,hz end;return v
+end
 local function logged(s) local n=0;for _,l in ipairs(E.logs) do if l:find(s,1,true) then n=n+1 end end return n end
 local function jobs() -- the timers due, in order
     while #E.jobs>0 do local j=table.remove(E.jobs,1);j() end
@@ -136,10 +140,40 @@ local function load(s)
     function materials:CreateDynamicMaterialInstance(_,parent) local m=obj({parent=parent.path,params={}});function m:SetTextureParameterValue(n,v) self.params[n:ToString()]=v end return m end
     local rendering=obj({})
     function rendering:ImportFileAsTexture2D(_,file) return obj({file=file:match('[^/]+$')}) end
+    function rendering:CreateRenderTarget2D(_,w,h,f) return obj({w=w,h=h,format=f}) end
+    function rendering:ClearRenderTarget2D(_,rt,c) rt.cleared=c.A end
+    function rendering:BeginDrawCanvasToRenderTarget(_,rt,canvas) -- its Canvas given back in the table, as the engine does
+        assert(not E.drawing);E.drawing=rt
+        canvas.Canvas=obj({K2_DrawTexture=function(_,tex,at,size,uv,uvs,tint,blend) E.drawn={tex=tex,into=rt,size=size.X,blend=blend} end})
+    end
+    function rendering:EndDrawCanvasToRenderTarget() assert(E.drawing);E.drawing=nil end
+    local statics=obj({})
+    function statics:BeginDeferredActorSpawnFromClass(_,class,xf,how)
+        assert(class.path=='/Script/Engine.SceneCapture2D' and xf.Rotation.Y>0.7 and how==1)
+        local comp=obj({captures=0})
+        function comp:CaptureScene() self.captures=self.captures+1;E.shot={at=E.cap.at,width=self.OrthoWidth,into=self.TextureTarget} end
+        local a=obj({CaptureComponent2D=comp})
+        function a:K2_SetActorLocation(p) self.at=p end
+        function a:K2_DestroyActor() self.alive=false end
+        E.cap=a;E.spawns=(E.spawns or 0)+1
+        return a
+    end
+    function statics:FinishSpawningActor(a) a.finished=true end
+    local system=obj({}) -- E.hits: how many of the five rays meet rock; E.roof: a roof's height over the capture ray
+    function system:LineTraceSingleForObjects(me,from,to,types,complex,ignore,draw,hit,self_)
+        assert(me==E.pc.Pawn and types[1]==0 and self_==true)
+        E.traces=(E.traces or 0)+1
+        if to.Z-from.Z<1000 then if E.roof then hit.Location={Z=E.roof};return true end return false end
+        E.ray=(E.ray or 0)%5+1
+        return E.ray<=(E.hits or 0)
+    end
     StaticFindObject=function(path)
         if path=='/Script/Pal.Default__PalUtility' then return utility end
         if path=='/Script/Engine.Default__KismetMaterialLibrary' then return materials end
         if path=='/Script/Engine.Default__KismetRenderingLibrary' then return rendering end
+        if path=='/Script/Engine.Default__GameplayStatics' then return statics end
+        if path=='/Script/Engine.Default__KismetSystemLibrary' then return system end
+        if path=='/Script/Engine.SceneCapture2D' then return {path=path} end
         local class=path:match('^/Script/UMG%.(%w+)$');if class then return {class=class} end
         error('unknown '..path)
     end
@@ -385,6 +419,61 @@ do
     check(seen,'made later by the game, its id there: shown')
 end
 
+-- 7d. underground: off unless chosen (no ray cast); in a cave (five rays on rock, two looks in a row) the view from above in place of the
+-- picture and the fog, at its own zoom, placed where it was taken, copied onto black; taken again only once far enough;
+-- four hits keep it, three leave it; + and - step its own zoom; a lower roof brings the camera under it; in a dungeon's
+-- volume (read once), whatever the rays, without the coordinates, places nor effigies of the land above; taken away
+-- with the panel
+do
+    load(settings())
+    E.hits=5;local hud=world();step(61)
+    check(E.traces==nil and E.spawns==nil and logged('underground')==0,'off: no ray, no capture')
+    load(settings({minimapUnderground='view'}))
+    check(logged('Loaded: minimap (round, north up, 260 wide, 150 m, underground view; + and - zoom)')==1,'load line')
+    E.all.PalLocationPointFastTravel={point(30,0)}
+    hud=world();E.rt=obj({});step()
+    local holder=hud.root.children[1];local image,fog,layer=find(holder,'Picture'),find(holder,'Fog'),find(holder,'Layer')
+    check(E.traces==5 and E.spawns==nil and fog.visibility==3,'above ground: five rays at the slow step, the map')
+    E.hits=5;step(30);check(find(holder,'Underground')==nil and image.visibility~=1,'one look: not yet')
+    step(30)
+    local d=find(holder,'Underground');local M=E.module;local map=M.MAPS.MainMap
+    check(d and d.visibility==3 and image.visibility==1 and fog.visibility==1,'in a cave: the view from above in place of the picture and the fog')
+    check(logged('Minimap: underground (a cave), the view from above')==1,'said')
+    check(E.cap.finished and E.cap.CaptureComponent2D.ProjectionType==1 and E.cap.CaptureComponent2D.CaptureSource==7 and E.cap.CaptureComponent2D.bCaptureEveryFrame==false,'a capture looking down, orthographic, the base colour, on demand')
+    check(E.shot and E.shot.at.Z==200 and E.shot.width==12800 and E.cap.CaptureComponent2D.captures==1,'taken 2 m over the player, 128 m wide')
+    check(E.drawn.tex==E.shot.into and E.drawn.into==d.resource and E.drawn.blend==3 and d.resource.cleared==1 and E.drawing==nil and E.drawn.size==512,'copied, added onto opaque black, into what the image shows')
+    local scale=260/8000;local side=(map.maxX-map.minX)*scale
+    check(math.abs(layer.Slot.size.X-side)<1e-6,'its own zoom: 40 m')
+    local u,v=M.uv(map,0,0)
+    check(math.abs(d.Slot.size.X-12800*scale)<1e-6 and math.abs(d.Slot.position.X-(u*side-12800*scale/2))<1e-6 and math.abs(d.Slot.position.Y-(v*side-12800*scale/2))<1e-6,'on the layer where it was taken')
+    check(find(holder,'Coords').visibility==3,'a cave: the coordinates kept')
+    E.pc.Pawn.at.X=900;step(10);check(E.cap.CaptureComponent2D.captures==1,'9 m away: not taken again')
+    E.pc.Pawn.at.X=1100;step();check(E.cap.CaptureComponent2D.captures==2 and E.shot.at.X==1100,'11 m away: taken again, at the player')
+    E.pc.Pawn.at.Z=350;step(2);check(E.cap.CaptureComponent2D.captures==2,'not before 6 steps')
+    step(4);check(E.cap.CaptureComponent2D.captures==3 and E.shot.at.Z==550,'a floor up: taken again')
+    E.hits=4;step(30);check(d.visibility==3,'four hits: still underground')
+    E.keys[Key.OEM_PLUS]();step()
+    check(math.abs(layer.Slot.size.X-(map.maxX-map.minX)*260/5000)<1e-6 and E.shot.width==3.2*2500,'+ underground: 25 m, taken again narrower')
+    E.hits=3;step(60)
+    check(d.visibility==1 and image.visibility==3 and fog.visibility==3 and math.abs(layer.Slot.size.X-(map.maxX-map.minX)*260/30000)<1e-6,'three hits: above ground, the map at its own zoom')
+    check(logged('Minimap: above ground, the map')==1,'said')
+    E.hits=5;E.roof=350+100;local shots=E.cap.CaptureComponent2D.captures;step(60)
+    check(E.cap.CaptureComponent2D.captures==shots+1 and E.shot.at.Z==420 and math.abs(layer.Slot.size.X-(map.maxX-map.minX)*260/5000)<1e-6,'back: its zoom kept; under a lower roof, the camera 30 cm under it')
+    E.roof=nil;E.hits=0
+    -- a dungeon: its volume, whatever the rays; no coordinates, places nor effigies of the land above
+    E.all.PalDungeonAreaVolume={volume(0,0,-70000,34000,22000,14000),volume(0,0,-30000,100,100,100)}
+    local searches=E.searches;E.pc.Pawn.at.Z=-72000;step(60)
+    check(d.visibility==3 and logged('Minimap: underground (a dungeon), the view from above')==1 and logged('Minimap: 2 dungeons known')==1,'in a dungeon')
+    check(find(holder,'Coords').visibility==1,'no coordinates there')
+    local n=0;for _,i in ipairs(all(holder,'Icon')) do if i.visibility==3 then n=n+1 end end
+    check(n==0,'nor the places above')
+    step(60);check(E.searches==searches+1,'the volumes read once')
+    E.pc.Pawn.at.Z=0;step(60);check(d.visibility==1 and find(holder,'Coords').visibility==3,'out: the map, the coordinates')
+    n=0;for _,i in ipairs(all(holder,'Icon')) do if i.visibility==3 then n=n+1 end end
+    check(n==1,'the place again')
+    local cap=E.cap;E.api.apply();check(not cap.alive,'the capture taken away with the panel')
+end
+
 -- 8. the settings: turned off at once, on again at once
 do
     local s=settings();load(s)
@@ -435,4 +524,4 @@ end
 
 print=realprint
 os.execute('rm -rf "'..dir..'"')
-print('PASS: minimap: '..checks..' checks; off draws nothing; the panel in the live HUD at its place, masked round or square with its frame; the map\'s picture on one layer around the player, the fog once the game has it; near places, markers, other players; effigies secret until picked up, then greyed with a check; wild Pals\' portraits, alphas ringed red, following them; a move writes the layer alone; hidden with the world map open or no map; + and - within the steps; the turning view; settings applied at once; a map load; errors said once, nothing left behind')
+print('PASS: minimap: '..checks..' checks; off draws nothing; the panel in the live HUD at its place, masked round or square with its frame; the map\'s picture on one layer around the player, the fog once the game has it; near places, markers, other players; effigies secret until picked up, then greyed with a check; wild Pals\' portraits, alphas ringed red, following them; underground (a cave by its rays, a dungeon by its volume) the view from above at its own zoom, taken again only when far enough; a move writes the layer alone; hidden with the world map open or no map; + and - within the steps; the turning view; settings applied at once; a map load; errors said once, nothing left behind')

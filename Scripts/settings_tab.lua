@@ -56,6 +56,7 @@ local LABELS = {
     minimapInfo = "Minimap text",
     minimapEffigies = "Effigies",
     minimapPals = "Pals",
+    minimapUnderground = "Underground",
 }
 -- the words a choice row shows, in the order of config_file.lua's words for it
 local CHOICES = {collectionCount = {"All", "Compact", "Off"}, equipmentLayout = {"Normal", "Compact"},
@@ -63,7 +64,8 @@ local CHOICES = {collectionCount = {"All", "Compact", "Off"}, equipmentLayout = 
     minimapTurn = {"North", "Your view"}, minimapSize = {"Medium", "Large", "Extra large", "Extra small", "Small"}, minimapZoom = {"150 m", "75 m", "300 m"},
     minimapPlace = {"Top left", "Left", "Right"}, minimapOpacity = {"100%", "80%", "60%"},
     minimapInfo = {"Region and coordinates", "Coordinates", "Region", "Nothing"}, minimapEffigies = {"Off", "Hidden until picked up"},
-    minimapPals = {"Off", "Wild Pals"}}
+    minimapPals = {"Off", "Wild Pals"},
+    minimapUnderground = {"Off", "View from above"}}
 -- picture: a file of Pictures/; follows: instead, the row whose choice the picture shows (Pictures/<prefix><word>.jpg, the
 -- word config.lua writes); video: instead, Pictures/<video>.mp4 over its first frame, <video>.jpg; beside: the picture on the
 -- right of the rows (PK: the small ones), else above them, centred (the wide compass)
@@ -75,7 +77,7 @@ local SECTIONS = {
     {"Inventory", {"collectionCount"}, follows = {"collectionCount", "settings-effigies-"}, beside = true},
     {"Compass and map", {"compassSupplyDrops", "compassBosses", "towerBosses"}, picture = "settings-compass"},
     {"Minimap", {"minimap", "minimapTurn", "minimapSize", "minimapZoom", "minimapPlace", "minimapOpacity", "minimapInfo",
-        "minimapEffigies", "minimapPals"}},
+        "minimapEffigies", "minimapPals", "minimapUnderground"}},
     -- "Base" (bed count, bed snap, stuck Pals) left with the base care for Growing Grounds 0.2.9-beta (PK, 2026-12-16)
     {"Pal Spheres", {"missedSpheres"}, video = "settings-spheres"}, -- the listing's clip, 480 wide (PK, 2026-12-13)
 }

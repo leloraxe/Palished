@@ -56,6 +56,8 @@ do
     assert(said[1]:find('must be "off", "round" or "square"; kept "off"',1,true) or said[2]:find('must be "off", "round" or "square"; kept "off"',1,true),'said')
     put('return { minimapEffigies = "secret", minimapPals = "tame" }');mm=read()
     assert(mm.minimapEffigies=='secret' and mm.minimapPals=='off','effigies secret; a wrong word for the Pals: off')
+    put('return { minimapUnderground = "view" }');mm=read();assert(mm.minimapUnderground=='view','underground: the view')
+    put('return { minimapUnderground = "on" }');mm=read();assert(mm.minimapUnderground=='off','a wrong word for underground: off')
     put('return { minimapSize = "xlarge" }');assert(read().minimapSize=='xlarge' and #said==0,'the extra large size')
     put('return { holdRepair = true }');local hr=read();assert(hr.holdRepair==nil and #said==0,'the hold repair line: retired since Palworld 1.1, read quietly')
     put('return { researchColors = false, researchParallax = true }');local rl=read();assert(rl.researchColors==nil and rl.researchParallax==nil and #said==0,'the research lab lines: moved to Growing Grounds, read quietly')
