@@ -271,18 +271,20 @@ local function build(hud)
                 t.Font.OutlineSettings.OutlineSize = 1
                 t:SetFont(t.Font)
             end
-            t:SetShadowColorAndOpacity({R = 0, G = 0, B = 0, A = 0.5})
-            t:SetShadowOffset({X = 1, Y = 1})
-            t:SetJustification(1) -- ETextJustify Center
+            t:SetJustification(1) -- ETextJustify Center (no drop shadow: over the outline, the game drew it off to the left)
             return t
         end
         local least = Palished.minFontSize(hud) -- the game's own smallest-text option
         p.north = text("North", 12, "Bold")
         p.north:SetText(FText("N"))
         p.northSlot = put(p.holder, p.north, S / 2 - 10, -4, 20, 20, 3)
-        if l.region then
-            p.title = text("Region", math.min(math.max(13, least), 16), "Bold")
-            put(p.holder, p.title, -40, -TITLE - 2, S + 80, TITLE, 3)
+        if l.region then -- in a box that shrinks a long name to its width (PK: "the title text is getting cut off")
+            p.title = text("Region", math.min(math.max(12, least), 15), "Bold")
+            local fit = make(tree, "ScaleBox", "Title")
+            fit:SetStretch(3) -- EStretch ScaleToFitX: the width alone (fitting the height too shrank every name)
+            fit:SetStretchDirection(1) -- EStretchDirection DownOnly
+            fit:SetContent(p.title)
+            put(p.holder, fit, -24, -TITLE - 2, S + 48, TITLE, 3)
         end
         if l.coords then -- on the panel, above the band the N goes round when the panel turns
             p.coords = text("Coords", math.min(math.max(10, least), 14), "Medium")

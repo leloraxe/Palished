@@ -58,6 +58,8 @@ local function widget(class,t)
     function t:SetTextureParameter(n) self.target=n:ToString() end
     function t:SetEffectMaterial(m) self.effect=m end
     function t:SetContent(w) self.content=w;w.parent=self end
+    function t:SetStretch(x) self.stretch=x end
+    function t:SetStretchDirection(x) self.direction=x end
     return t
 end
 local function find(w,part) -- our widget by its name's part
@@ -198,7 +200,7 @@ do
     E.pc.Pawn.at.X=E.pc.Pawn.at.X+1;step();check(layer.Slot.writes==writes+1,'a tenth of a unit is not a move')
     -- the texts: the region above the panel, the coordinates on it
     local coords=find(holder,'Coords');check(coords.text==M.coords(E.pc.Pawn.at.X,E.pc.Pawn.at.Y),'the coordinates')
-    local region=find(holder,'Region');check(region and region.text==nil and region.Slot.position.Y<0,'the region\'s place above the panel, empty while no region is known')
+    local region=find(holder,'Region');local fit=find(holder,'Title');check(region and region.text==nil and fit.content==region and fit.stretch==3 and fit.direction==1 and fit.Slot.position.Y<0 and fit.Slot.position.X>=-24,'the region above the panel, in a box that shrinks a long name to fit, empty while no region is known')
     check(coords.Slot.position.Y>0 and coords.Slot.position.Y+coords.Slot.size.Y<=236-20,'the coordinates on the panel, clear of the N\'s band')
 end
 
