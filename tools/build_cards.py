@@ -5,7 +5,7 @@ italic title, and the game captures each in a panel darker than the ground. No f
 said once, on the listing page.
 Game pixels are cropped from in-game captures and never retouched; small ones are enlarged by whole pixels (nearest),
 a whole game window is reduced to fit.
-usage: build_cards.py <captures folder> <output folder>
+usage: build_cards.py <captures folder> <output folder> [--minimap]
 The captures folder holds the files named in CAPTURES below (Palished/.local/cards-140-20261205/shots and the earlier
 captures copied beside them), and the November durability card as durability-card-1116.png."""
 import base64, io, os, subprocess, sys
@@ -113,6 +113,30 @@ def row(items, y, gap=40):
         out.append(draw(x))
         x += w + gap
     return '\n'.join(out)
+
+
+if sys.argv[3:] == ['--minimap']:
+    # The three gameplay captures are embedded as-is. Each viewport shows the minimap alone.
+    panels = [
+        ('m25b-normal-crop.png', '4 5 255 255', 'Find your base', 'See the way home at a glance.'),
+        ('m25b-vivid-crop.png', '4 5 255 255', 'Spot wild Pals', 'Turn on portraits and effigies.'),
+        ('turn-a-mini.png', '11 52 379 379', 'Explore underground', 'See the floor of a dungeon.'),
+    ]
+    body = ''
+    for x, (filename, view, label, detail) in zip((250, 640, 1030), panels):
+        path = os.path.join(SHOTS, filename)
+        with Image.open(path) as shot:
+            width, height = shot.size
+        with open(path, 'rb') as source:
+            png = base64.b64encode(source.read()).decode()
+        body += panel(x - 184, 200, 368, 446)
+        body += (f'<svg x="{x - 156}" y="218" width="312" height="312" viewBox="{view}" overflow="hidden">'
+                 f'<image width="{width}" height="{height}" href="data:image/png;base64,{png}"/></svg>')
+        body += text(x, 577, label, 30, INK, 700, anchor='middle')
+        body += text(x, 613, detail, 21, SOFT, anchor='middle')
+    card('card-minimap', 'A minimap for your adventures',
+         'Choose Round or Square in Settings  ›  Mod Settings  ›  Palished. Zoom with + and − as you play.', body)
+    sys.exit(0)
 
 
 # 1. Durability: the two HUD captures of the November card (already enlarged twice there), each in a panel with its line.
