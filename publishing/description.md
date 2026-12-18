@@ -1,6 +1,6 @@
 # Palished - Custom Minimap and QoL Fixes
 
-![Palished: What Palworld should have had.](https://raw.githubusercontent.com/leloraxe/Palished/0771ef1842e42487ee6b3815ebecbc7b463f3c55/assets/showcase/banner/palished-banner.webp)
+![Palished: What Palworld should have had.](https://raw.githubusercontent.com/leloraxe/Palished/8c8056e45e466670e502424ae2a37484d4fe1f29/assets/showcase/banner/palished-banner.webp)
 
 **Spot wild Pals, find your way home and follow dungeon paths without opening the world map. Turn on your custom minimap in Settings › Mod Settings › Palished.**
 
