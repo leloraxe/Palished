@@ -524,8 +524,9 @@ do
 end
 
 -- 8. The Pal Spheres video: its first frame as a picture at the opening, the video in its place once it has drawn a frame;
---    it plays only while the page is on screen and is closed with its window (the window closed, another window, its memory
---    given to another object); a game that cannot play it, or a missing video, keeps the picture; an error stops it alone
+--    it plays only while the page is on screen and is closed when its window closes (its parent lost, or off the screen as
+--    at the title); another window, the window's memory given to another object or a world loaded: never touched again
+--    (gone with its window); a game that cannot play it, or a missing video, keeps the picture; an error stops it alone
 do
     put(SHIPPED);load();E.imports={};E.players={};E.videoWidth=0
     local w=newWindow();w.parent=obj({name='layer'});E.notify(w);run(100)
@@ -545,7 +546,8 @@ do
     w.parent=obj({name='layer'});run(500);run(500);assert(pl.state=='closed','and stays closed')
     local w2=newWindow();w2.parent=obj({name='layer'});E.notify(w2);run(100);local p2=E.players[2]
     w2:clickLeft('game');w2:clickMenu(button(w2));run(500);assert(p2.state=='playing','the new window\'s video plays')
-    w2.class=obj({name='another'});run(500);assert(p2.state=='closed','another object at its address: closed')
+    function p2:Close() self.touched=true end
+    w2.class=obj({name='another'});run(500);assert(not p2.touched and p2.state=='playing','another object at its address: its player, gone with it, is not touched')
     E.noOpen=true;local w3=newWindow();E.notify(w3);run(100);E.noOpen=nil
     assert(named(ours(w3),'PalishedPicture7').texture.name=='settings-spheres' and logged('the game cannot play the Pal Spheres video; its picture stays')==1,'cannot play: the picture stays, said')
     os.rename(dir..'/Pictures/settings-spheres.mp4',dir..'/Pictures/x.mp4');local n=#E.players
@@ -557,6 +559,22 @@ do
     assert(logged('Palished section: the Pal Spheres video stopped: ')==1 and logged('off until the game restarts')==0 and p5.state=='closed','the video alone stopped, closed, said')
     run(500);run(500);assert(logged('Palished section: the Pal Spheres video stopped: ')==1,'said once, no more looks')
     local w6=appear();assert(ours(w6) and named(ours(w6),'PalishedPicture7').texture.name=='settings-spheres','the next window has its panel and picture')
+    -- PK's game, 2026-12-18: the tab played at the title, a world loaded, the next look closed the player freed with its
+    -- window: the game crashed (a call into freed memory)
+    local w7=newWindow();E.notify(w7);run(100);local p7=E.players[#E.players]
+    w7:clickLeft('game');w7:clickMenu(button(w7));run(500);assert(p7.state=='playing','shown at the title: it plays')
+    E.mapHook();w7.alive=false;p7.alive=false
+    local touched;for _,k in ipairs({'Close','Play','Pause'}) do p7[k]=function() touched=k end end
+    run(500);run(500);assert(not touched,'a world loads: the player, freed with its window, is never called again (called: '..tostring(touched)..')')
+    -- at the title the window has no parent and outlives its closing until the engine frees it (sandbox, 2026-12-18: a
+    -- crash 7 s after Apply and Yes there): closed as it leaves the screen, then never touched
+    local w8=newWindow();E.notify(w8);run(100);local p8=E.players[#E.players]
+    w8:clickLeft('game');w8:clickMenu(button(w8));run(500);assert(p8.state=='playing','no parent, on screen: it plays')
+    w8.visibility=1;run(500);assert(p8.state=='closed','its window off the screen: closed')
+    w8.alive=false;p8.alive=false;local t8
+    for _,k in ipairs({'Close','Play','Pause'}) do p8[k]=function() t8=k end end
+    function w8:IsVisible() t8='the window' end
+    run(500);run(500);assert(not t8,'then never touched, freed (touched: '..tostring(t8)..')')
 end
 
 -- the window's functions never come: each path tried 6 times at most over any number of windows, none once hooked
@@ -573,4 +591,4 @@ end
 os.execute('rm -rf "'..dir..'"')
 io.stdout:write('PASS: Palished tab: in the shared Mod Settings menu (left button, page, tab named for the mod), panel like Common, rows from config.lua and settled;'
     ..' the page and Q/E through the shared file, the game\'s left click takes it away; a change marks the window\'s Game Settings page; Apply writes config.lua (only on a change) and the'
-    ..' effigy display follows at once; no Restore to Default; the Pal Spheres video plays over its first frame, only on screen, and closes with its window; window not ready; a failure of Palished leaves the shared menu working; map load; another mod\'s panel beside ours; bounded hook tries.\n')
+    ..' effigy display follows at once; no Restore to Default; the Pal Spheres video plays over its first frame, only on screen, closes with its window (off the screen at the title) and is never touched once its window is gone (a world loaded); window not ready; a failure of Palished leaves the shared menu working; map load; another mod\'s panel beside ours; bounded hook tries.\n')

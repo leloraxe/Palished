@@ -109,10 +109,14 @@ end
 -- engine's own media player: in the game under Proton it plays MP4 and refuses WebM (tested 2026-12-15). Its first frame,
 -- settings-spheres.jpg, shows at once; the video takes its place once it has drawn a frame (its texture has a width), so
 -- a game that cannot play it (a Windows without its media codecs, say) keeps the still picture. It plays only while the
--- page is on screen (paused else; looked at every LOOK ms) and is closed with its window: a new window or a world left
--- clears pages, the window's memory can go to another object (its class is asked first), and a window that had a parent
--- and lost it is closed. The texture in the picture's brush holds the player, the player its source. An error stops the
--- video alone, never the panel.
+-- page is on screen (paused else; looked at every LOOK ms) and is closed, the looks ending, as soon as its window leaves the
+-- screen (seen on it once, then not; or a parent it had, lost). At the title the window has no parent and outlives its
+-- closing, its page hidden, until the engine frees it (a world loaded, a new window, or a garbage collection): the looks
+-- touched it then and crashed the game (PK's game, 2026-12-18, the tab opened at the title then a world loaded; the
+-- sandbox the same day, Apply and Yes at the title then a crash 7 s later). A new window or a world left clears pages,
+-- and the window's memory can go to another object (its validity and class are asked first): then the looks end and the
+-- player is left alone, gone with its window or soon (the engine closes it as it goes). The texture in the picture's brush
+-- holds the player, the player its source. An error stops the video alone, never the panel.
 local LOOK = 500
 local MEDIA = "/Script/MediaAssets."
 local function classOf(object)
@@ -139,16 +143,20 @@ local function play(p, v)
         once("Palished section: the game cannot play the Pal Spheres video; its picture stays")
         return
     end
-    local parented, playing, drawn = valid(p.owner:GetParent()), true, false
-    local function stop() pcall(function() player:Close() end) end
+    local parented, playing, drawn, seen = valid(p.owner:GetParent()), true, false, false
+    local function there() return pages[p.address] == p and valid(p.owner) and classOf(p.owner) == class end
+    local function stop() -- closed only while its window is surely there: its page kept, valid, its class the same
+        if there() and valid(player) then pcall(function() player:Close() end) end
+    end
     local look
     local function tick()
         local ok, err = pcall(look)
         if not ok then stop(); once("Palished section: the Pal Spheres video stopped: " .. tostring(err)) end
     end
     look = function()
-        if pages[p.address] ~= p or classOf(p.owner) ~= class or not valid(v.image) or not valid(player) then return stop() end
-        if parented and not valid(p.owner:GetParent()) then return stop() end -- the window is closed
+        if not there() or not valid(v.image) or not valid(player) then return stop() end
+        if p.owner:IsVisible() then seen = true elseif seen then return stop() end -- the window left the screen: closed
+        if parented and not valid(p.owner:GetParent()) then return stop() end -- the window lost its parent: closed
         local shown = ModsTab.shown(p.owner) and valid(p.box) and p.box:IsVisible()
         if shown ~= playing then
             playing = shown
