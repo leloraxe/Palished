@@ -114,10 +114,17 @@ function M.language()
     return ok and type(lang) == "string" and lang ~= "" and lang or "en"
 end
 
+-- Simplified Chinese as the game knows it: its program lists "zh-hans", "zh-hans-", "zh-cn" and "zh-sg" (Traditional:
+-- "zh-hant", "zh-tw", "zh-hk", "zh-mo"), compared in lower case, and gives Steam's "schinese" as "zh-Hans" (strings of
+-- Palworld-Win64-Shipping.exe, 18 Dec 2026; the sandbox reads "zh-Hans" back once it is set).
+local function simplified(lang)
+    lang = lang:lower()
+    return lang == "zh-hans" or lang:find("^zh%-hans%-") ~= nil or lang == "zh-cn" or lang == "zh-sg"
+end
 -- The words of a language: a function from an English text to its own, the English kept where it has none.
 function M.say(lang)
     lang = lang or M.language()
-    local words = (lang == "zh-Hans" or lang:find("^zh%-Hans%-") or lang == "zh-CN" or lang == "zh-SG") and M.ZH_HANS
+    local words = simplified(lang) and M.ZH_HANS
     if not words then return function(text) return text end end
     return function(text) return words[text] or text end
 end

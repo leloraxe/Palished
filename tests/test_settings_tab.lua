@@ -616,6 +616,8 @@ do
     map:SetSelecter_String(map.selections,3);fire(LR,map.WBP_OptionSettings_ListContentLR);fire(APPLY,w.GameSettings)
     assert(get():find('    minimapTint = "grey",',1,true),'applied: config.lua keeps its English word')
     E.language='zh-Hant';local w2=appear();assert(titles(ours(w2)):find('^Repair bench,HUD,'),'Traditional Chinese: English')
+    E.language='zh-cn';local w3=appear();assert(titles(ours(w3)):find('^修理台,'),'zh-cn, any case, as the game compares: Chinese')
+    E.language='zh-tw';local w4=appear();assert(titles(ours(w4)):find('^Repair bench,'),'zh-tw: English')
 end
 
 -- the window's functions never come: each path tried 6 times at most over any number of windows, none once hooked
