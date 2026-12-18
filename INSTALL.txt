@@ -1,4 +1,11 @@
-Palished 1.7.0-beta — quality of life for Palworld
+Palished 1.7.0-beta — Custom Minimap and QoL Fixes
+
+UPDATING FROM 1.6?
+The bed fix, bed count and stuck-Pal rescue are leaving Palished for the next
+Growing Grounds update (0.2.9-beta). Growing Grounds 0.2.8 does not take over
+from Palished 1.7. If you rely on these fixes, keep Palished 1.6.0-beta until
+that update is available. Keep your config.lua when updating.
+https://www.nexusmods.com/palworld/mods/6047
 
 HOW TO INSTALL
 
@@ -12,6 +19,12 @@ You need Palworld 1.1 on Steam and a free mod loader, UE4SS for Palworld 4.0.0. 
    it there. You now see dwmapi.dll and a ue4ss folder.
 4. Drop the Palished folder into Pal › Binaries › Win64 › ue4ss › Mods.
 5. Start Palworld. Load your own world: an Ammo box is in your inventory.
+
+TURN ON THE MINIMAP
+Open Settings > Mod Settings > Palished. Under Minimap, choose Round or Square
+and apply. It starts off. Use + and - to zoom while playing. Choose North or
+Your view, and turn on wild Pals, effigies or the underground view separately.
+The Palished tab also supports Simplified Chinese. File settings stay in English.
 
 Only ONE UE4SS. Two loaders crash the game. We test with the UE4SS from step 3. If you use the Steam Workshop
 UE4SS instead, put the Palished folder in Mods › NativeMods › UE4SS › Mods. We have not tested that one yet.
@@ -37,8 +50,8 @@ A missed Pal Sphere stays on the ground, one sphere for one sphere, to pick up.
 A dedicated ammo slot under the Sphere Module: your last inventory slot, one MORE than the game gives.
 To give that extra slot back before you remove Palished: set ammoExtraSlot = false and load the world once
 (not while Palatable runs beside Palished). Removed without that, the slot stays as an ordinary slot.
-Pal beds, stuck Pals and the bed count moved to Growing Grounds 0.2.9-beta
-(https://www.nexusmods.com/palworld/mods/6047): update both mods together.
+If the last slot holds an item, the game sorts your inventory first. A full
+inventory keeps the extra slot. Make room and load the world again.
 
 Interface:
 
@@ -56,14 +69,9 @@ world map once beaten (Leader, Pal + leader or Off).
 Above the money in the inventory: effigies of each kind and notes picked up,
 out of the world's total, and Mimog effigies earned (all, compact or off).
 On the world map too, a supply drop shows a bandit crate or a meteorite.
-The Mod Settings menu (Settings, left column), Palished tab, holds every
-setting; PK's other mods add their own tabs to the same menu.
-
-Turn any feature off in the Mod Settings menu (Settings, left column, Palished
-tab), or set its
-line to false in config.lua; it applies at the next start of Palworld (the
-effigy display changes at once).
-A missing line keeps the feature on. Keep your config.lua when updating.
+Use Settings > Mod Settings > Palished or edit config.lua. Minimap and
+collection display changes made in the menu take effect when you apply.
+Restart Palworld for other changes. A missing line uses its default.
 
 Install it in your own game. On a DEDICATED SERVER, also put the same Palished
 folder in the server's Pal/Binaries/Win64/ue4ss/Mods and restart it: there it
@@ -100,13 +108,11 @@ Other versions, native Windows OS, controller bindings and HUD-mod conflicts
 remain unverified.
 
 Uninstall: close the game; remove only Palished and its loader-list entry.
-No direct inventory, durability, costs, crafting or save edits are performed;
-the spheres and the extra slot go through the game's own calls.
+Palished never edits your save files directly.
 
-We’d love to hear how Palished feels! Share your experience, leave a comment,
-or report bugs so we can investigate and improve it:
-https://github.com/leloraxe/Palished/issues
-Include game/UE4SS versions and reproduction steps; remove personal log data.
+We'd love to hear how Palished plays for you. Share your experience or report
+a bug on Nexus Mods, CurseForge or GitHub using the links above so we can
+investigate. Include game and UE4SS versions and remove personal log data.
 
-Author: LeLorax. AI-generated code/documentation directed and tested by the
-author. All rights reserved; see LICENSE.txt. No game or loader files bundled.
+Made with OpenAI Codex and Claude under LeLorax's direction.
+All rights reserved. See LICENSE.txt. No game or loader files bundled.

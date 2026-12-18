@@ -1,0 +1,17 @@
+1.7.0-beta — Custom minimap, tower portraits and Simplified Chinese
+
+Palished 1.7 removes the bed fix, bed count and stuck-Pal rescue. They’re moving to the next Growing Grounds update (0.2.9-beta). If you rely on them, stay on Palished 1.6.0-beta until that update is available.
+Open Settings › Mod Settings › Palished. Under Minimap, choose Round or Square and apply. The map starts off. Use + and - to zoom as you play.
+Choose wild Pals and raiders, effigies or an underground view. Adjust the map’s position, size, colours, icons and battle lines.
+Tower portraits appear on the compass and, after victory, on the world map. Choose Leader, Pal + leader or Off.
+The Palished tab now follows the game’s Simplified Chinese setting. Config values stay in English.
+To give the extra slot back, turn off “Ammo slot is one slot more” before removing Palished. Restart and load your world. On a server, set ammoExtraSlot = false there and restart. Leave room for the game to sort your items. A full inventory keeps the slot until a later load. This option is unavailable alongside Palatable.
+The download is about 1 MB. Keep your config.lua when updating. Palished ignores old bed and rescue settings.
+Made for Palworld 1.1 with UE4SS for Palworld 4.0.0.
+
+We’d love to hear how the map feels in your game. Share a comment, your experience or a bug report so we can investigate.
+https://www.nexusmods.com/palworld/mods/6048?tab=posts
+https://www.curseforge.com/palworld/lua-code-mods/palished
+https://github.com/leloraxe/Palished/issues
+
+Made with OpenAI Codex and Claude under LeLorax's direction.

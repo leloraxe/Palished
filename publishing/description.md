@@ -1,9 +1,10 @@
-# Palished
+# Palished - Custom Minimap and QoL Fixes
 
-_Small details. Smoother everyday play._
+![Palished: What Palworld should have had.](https://raw.githubusercontent.com/leloraxe/Palished/0771ef1842e42487ee6b3815ebecbc7b463f3c55/assets/showcase/banner/palished-banner.webp)
 
-Keep an eye on your tool's durability, repair with a keypress, and enjoy tidier
-equipment slots that fit Palworld's existing interface.
+**Spot wild Pals, find your way home and follow dungeon paths without opening the world map. Turn on your custom minimap in Settings › Mod Settings › Palished.**
+
+**Upgrading from 1.6?** Palished 1.7 removes the bed fix, bed count and stuck-Pal rescue. They’re moving to the next Growing Grounds update (0.2.9-beta). If you rely on them, stay on Palished 1.6.0-beta until that update is available.
 
 ## How to install
 
@@ -11,69 +12,118 @@ equipment slots that fit Palworld's existing interface.
 
 You need **Palworld 1.1 on Steam** and a free mod loader, **UE4SS for Palworld 4.0.0**. It is not in this download.
 
-1. **Close Palworld.**
-2. **Open your Palworld folder.** In Steam, right-click Palworld, then **Manage**, then **Browse local files**.
-3. **Get UE4SS, once for all your mods.** Mods already work in your game? Skip this step. If not, download **UE4SS-Palworld.zip** from [UE4SS for Palworld 4.0.0](https://github.com/Okaetsu/RE-UE4SS/releases/tag/palworld-4.0.0), open `Pal` › `Binaries` › `Win64`, and unzip it there. You now see `dwmapi.dll` and a `ue4ss` folder.
-4. **Drop the `Palished` folder into `Pal` › `Binaries` › `Win64` › `ue4ss` › `Mods`.**
-5. **Start Palworld.** Load your own world: an Ammo box is in your inventory.
+- **Close Palworld.**
+- **Open your Palworld folder.** In Steam, right-click Palworld, then **Manage**, then **Browse local files**.
+- **Get UE4SS, once for all your mods.** Mods already work in your game? Skip this step. If not, download **UE4SS-Palworld.zip** from [UE4SS for Palworld 4.0.0](https://github.com/Okaetsu/RE-UE4SS/releases/tag/palworld-4.0.0), open **Pal** › **Binaries** › **Win64**, and unzip it there. You now see **dwmapi.dll** and a **ue4ss** folder.
+- **Drop the Palished folder into Pal › Binaries › Win64 › ue4ss › Mods.**
+- **Start Palworld.** Load your own world: an Ammo box is in your inventory.
 
-**Only ONE UE4SS.** Two loaders crash the game. We test with the UE4SS from step 3. If you use the Steam Workshop UE4SS instead, put the `Palished` folder in `Mods` › `NativeMods` › `UE4SS` › `Mods`. We have not tested that one yet.
+**Only ONE UE4SS.** Two loaders crash the game. We test with the UE4SS from step 3. If you use the Steam Workshop UE4SS instead, put the **Palished** folder in **Mods** › **NativeMods** › **UE4SS** › **Mods**. We have not tested that one yet.
 
-**Ctrl+R also reloads every mod** if UE4SS hot reload is on: set `EnableHotReloadSystem = 0` in `ue4ss` › `UE4SS-settings.ini` (Palished uses Ctrl+R for Repair All).
+**Ctrl+R also reloads every mod** if UE4SS hot reload is on: set **EnableHotReloadSystem = 0** in **ue4ss** › **UE4SS-settings.ini** (Palished uses Ctrl+R for Repair All).
 
 **Server or co-op host?** Put the same Palished folder there too, for spheres and the ammo slot.
 
-**To remove it:** close Palworld and delete the `Palished` folder. Your inventory keeps its one extra slot as an ordinary slot: nothing is lost.
+**To remove it:** close Palworld and delete the **Palished** folder. To return the extra slot first, follow the steps under “A slot just for ammo” below.
 
 **Stuck?** Tell us on [Nexus](https://www.nexusmods.com/palworld/mods/6048?tab=posts), [CurseForge](https://www.curseforge.com/palworld/lua-code-mods/palished) or [GitHub](https://github.com/leloraxe/Palished/issues): every report helps.
 
-## A cleaner inventory
+## A minimap that travels with you
 
-Aligned slots, consistent section spacing, and a right column that ends level
-with your accessories. Palworld's native styling, slot sizes and controls stay intact.
+**Turn it on in game.** Open Settings › Mod Settings › Palished. Under Minimap, choose Round or Square and apply. The map starts off. Use + and - to zoom as you play.
 
-![Vanilla and Palished equipment layout comparison](https://raw.githubusercontent.com/leloraxe/Palished/3b9418d2fba883c1ad25039485ac7583b7534afd/assets/showcase/palished-slot-alignment.gif)
+![Palished minimap at a base, near wild Pals and in a dungeon](https://raw.githubusercontent.com/leloraxe/Palished/6f930a948e203ad6504a64f78ccf9eb965dde9bc/assets/showcase/card-minimap.png)
 
-_Native UI renders: original layout → Palished. Both columns and the accessory/food slots are included._
+- **Follow your route.** Keep north at the top or let the map turn with you. See nearby bases, fast travel, towers, supply drops and your own markers. Unexplored land stays covered.
+- **Choose what you see.** Show wild Pals and raiders, highlight alphas or look for effigies. A grey silhouette keeps the kind of effigy a surprise until you pick it up.
+- **Go underground.** Turn on Underground for a closer view of the floor around you in a dungeon or cave. It has its own zoom.
+- **Make it yours.** Pick the size, position, opacity, icon sizes and colours. Adjust map brightness, switch to greyscale or try Vivid. Set the refresh rate and choose whether battle lines appear.
+
+The Palished tab supports English and Simplified Chinese (简体中文). Minimap and collection changes take effect when you apply. Restart for other settings. Keep your config.lua when updating.
+
+## Bosses on your compass
+
+Field bosses and bounties within 300 m appear on the compass. Tower bosses show up as you approach and stay on the world map with a blue check after you beat them. Pick Leader, Pal + leader or Off for tower portraits.
+
+![Bosses on your compass](https://raw.githubusercontent.com/leloraxe/Palished/e7d2cf122827b2387baec894d963087dd2134c7b/assets/showcase/card-compass-bosses.png)
+
+## Supply drops, told apart
+
+Your compass and the world map show what really fell: a bandit crate or a meteorite.
+
+![Supply drops, told apart](https://raw.githubusercontent.com/leloraxe/Palished/e7d2cf122827b2387baec894d963087dd2134c7b/assets/showcase/card-supply-drops.png)
+
+## Everyday fixes
+
+Pick up missed Pal Spheres, give ammo its own slot, track crafting time and repair gear with a keypress. Choose the features you want in the Palished tab.
+
+## Missed spheres come back
+
+A Pal Sphere that catches nothing is lost in the game. With Palished, one sphere of the same kind lies where your throw ended, ready to pick up. A capture still uses its sphere, and a sphere thrown into the void is lost as before.
+
+![Missed spheres come back](https://raw.githubusercontent.com/leloraxe/Palished/eafeb7b3e68ad1d39462d612d7d5a9da081c3c60/assets/showcase/missed-sphere.webp)
+
+## A slot just for ammo
+
+Put ammo in the last inventory slot and matching pickups join the stack. The slot appears under the Sphere Module. You get one extra slot once you own an inventory pouch.
+
+To give the extra slot back, turn off “Ammo slot is one slot more” before removing Palished. Restart and load your world. On a server, set ammoExtraSlot = false there and restart. Leave room for the game to sort your items. A full inventory keeps the slot until a later load. This option is unavailable alongside Palatable.
+
+![A slot just for ammo](https://raw.githubusercontent.com/leloraxe/Palished/195b06cf873466570789a5eaa331f205f00cb7a1/assets/showcase/card-ammo-slot.png)
+
+## A tidier inventory
+
+Aligned slots, even spacing, and a right column that ends level with your accessories. The game's own styling, slot sizes and controls stay. Two layouts in the Palished tab: **Normal**, the aligned columns, or **Compact**, both columns raised and the food slots folded two on top, three below (an idea from GGzPalz, thanks!).
+
+![A tidier inventory](https://raw.githubusercontent.com/leloraxe/Palished/195b06cf873466570789a5eaa331f205f00cb7a1/assets/showcase/card-inventory.png)
 
 ## Durability at a glance
 
-A compact bar and percentage show your equipped tool or weapon's condition.
-Red below 20%, like the game's own gauge. Empty hands get Palworld's native fist icon
-and localized **Unarmed** label.
+A bar and a percentage show your equipped tool or weapon's condition, red below 20%. Bare hands show the game's own fist icon and **Unarmed**.
 
-![Equipped pickaxe with its durability display](https://raw.githubusercontent.com/leloraxe/Palished/3b9418d2fba883c1ad25039485ac7583b7534afd/assets/showcase/palished-durability.png)
+![Durability at a glance](https://raw.githubusercontent.com/leloraxe/Palished/e7d2cf122827b2387baec894d963087dd2134c7b/assets/showcase/card-durability.png)
 
-## Quick repairs
+## Repair with a key
 
-At a repair bench, **R** repairs the selected item and **Ctrl+R** opens the normal
-**Repair All** confirmation. The buttons show the shortcuts alongside their
-localized labels. Repair costs stay unchanged.
+At a repair bench, **R** repairs the selected item and **Ctrl+R** opens the usual **Repair All** confirmation. Costs stay the same.
 
-## A ring that glides
+![Repair with a key](https://raw.githubusercontent.com/leloraxe/Palished/e7d2cf122827b2387baec894d963087dd2134c7b/assets/showcase/card-repairs.png)
 
-The orange craft ring over a workbench moves in one even glide between the game's
-progress updates, and finishes its turn before the next item starts. It follows the
-game's own value, also when you play on a dedicated server.
+## Your collection, counted
 
-## A compass that tells
+Above your money: the effigies of each kind and the notes you picked up, out of all the world holds, plus the Mimog effigies from catching Pals. Show **All**, **Compact** or **Off**.
 
-A supply drop shows what really fell on your compass: a bandit crate or a meteorite.
+![Your collection, counted](https://raw.githubusercontent.com/leloraxe/Palished/e7d2cf122827b2387baec894d963087dd2134c7b/assets/showcase/card-collection.png)
 
-## Updating
+## Time left at a workbench
 
-Updating from 1.1.2 or earlier? Delete the old mod folder and its mods-list line
-first; see `INSTALL.txt`. Tested on Palworld 1.1 with UE4SS Palworld 4.0.0
-through Proton/Wine (one loader only: two loaders crash the game); other versions and UI mods may need adjustments.
+The craft panel counts down the time left on the whole queue, at the game's own pace. The orange ring turns smoothly between the game's updates, on a dedicated server too.
+
+![Time left at a workbench](https://raw.githubusercontent.com/leloraxe/Palished/e7d2cf122827b2387baec894d963087dd2134c7b/assets/showcase/card-craft-time.png)
+
+## Every setting in the game's menu
+
+Settings now has a **Mod Settings** menu (left column) with a **Palished** tab, in the game's own style. The minimap and collection display update right away. Restart Palworld for other settings. Prefer a file? Edit **config.lua** in the Palished folder.
+
+![Every setting in the game's menu](https://raw.githubusercontent.com/leloraxe/Palished/e7d2cf122827b2387baec894d963087dd2134c7b/assets/showcase/card-settings.png)
+
+## More about installing
+
+**Playing on a dedicated server?** Missed spheres and the ammo slot work where the world is hosted. In solo or as a co-op host, that is your game. On a dedicated server, put the same Palished folder in the server's **Pal/Binaries/Win64/ue4ss/Mods** too and restart it.
+
+**Updating?** Keep your **config.lua**. From 1.1.2 or earlier, delete the old mod folder and its mods-list line first (see **INSTALL.txt**).
+
+Made for Palworld 1.1, tested with UE4SS Palworld 4.0.0 on Linux through Proton. Playing on Windows? A quick comment saying it works (or not) helps everyone. Palished does not edit save files directly.
+
+## More from LeLorax
+- [Growing Grounds · Bigger Bases with Every Upgrade](https://www.curseforge.com/palworld/lua-code-mods/growing-grounds): your base grows with every upgrade.
+- [Beryl · LOD Optimization for Performance](https://www.curseforge.com/palworld/lua-code-mods/beryl-lod-optimisation): lighter trees, cliffs and mountains in the distance.
+- [Reprisal · Boss Raids](https://www.curseforge.com/palworld/lua-code-mods/reprisal-boss-raids): raids on your base can bring a boss.
 
 ## Share your experience
 
-We'd love to hear which little details make a difference for you! Leave a comment,
-share your experience, or [report a bug](https://github.com/leloraxe/Palished/issues)
-so we can investigate and improve Palished together.
+We'd love to hear how Palished plays for you! Leave a comment, share your experience, or [report a bug](https://github.com/leloraxe/Palished/issues) so we can investigate and improve Palished together.
 
 [Source and compatibility notes](https://github.com/leloraxe/Palished)
 
-_Made with OpenAI Codex and Claude under lelorax's direction. Screenshots are captured in game.
-Free to use; all rights reserved. Reuploads, published modifications and reuse
-require permission. Unofficial Palworld mod._
+_Made with OpenAI Codex and Claude under LeLorax's direction. Screenshots are captured in game. Unofficial Palworld mod. Free to use; reuploads, published modifications and reuse require permission._

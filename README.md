@@ -1,8 +1,10 @@
-# Palished
+# Palished - Custom Minimap and QoL Fixes
 
 ![Palished: What Palworld should have had. The star slides into the mark over a Palished inventory, above eight of its features.](assets/showcase/banner/palished-banner.webp)
 
-Quality-of-life details for a smoother day in Palworld: interface improvements, and since 1.5.0 a few gameplay changes.
+Spot wild Pals, find your base and explore dungeons with a customizable minimap. Zoom as you play, track tower bosses, pick up missed Pal Spheres and give ammo its own slot. Choose what shows in Mod Settings.
+
+**Upgrading from 1.6?** Palished 1.7 removes the bed fix, bed count and stuck-Pal rescue. They’re moving to the next [Growing Grounds](https://www.nexusmods.com/palworld/mods/6047) update (0.2.9-beta). If you rely on them, stay on Palished 1.6.0-beta until that update is available.
 
 ## How to install
 
@@ -22,17 +24,29 @@ You need **Palworld 1.1 on Steam** and a free mod loader, **UE4SS for Palworld 4
 
 **Server or co-op host?** Put the same Palished folder there too, for spheres and the ammo slot.
 
-**To remove it:** close Palworld and delete the `Palished` folder. Want the game's normal inventory size back first? In Settings › Mod Settings › Palished, turn off **Ammo slot is one slot more**, restart Palworld and load your own world once (on a dedicated server: `ammoExtraSlot = false` in its `config.lua`, then restart it). Otherwise your inventory keeps its one extra slot as an ordinary slot: nothing is lost.
+**Before removal**  To restore the usual inventory size, leave a slot free. In Settings › Mod Settings › Palished, turn off **Ammo slot is one slot more**, restart Palworld and load your own world once (on a dedicated server: `ammoExtraSlot = false` in its `config.lua`, then restart it). A full inventory keeps the extra slot until a later load. Palished skips this step when Palatable is installed.
 
 **Stuck?** Tell us on [Nexus](https://www.nexusmods.com/palworld/mods/6048?tab=posts), [CurseForge](https://www.curseforge.com/palworld/lua-code-mods/palished) or [GitHub](https://github.com/leloraxe/Palished/issues): every report helps.
 
-**Gameplay** (where the world is hosted: your own game in solo or as a co-op host, or the dedicated server):
+## Your minimap
+
+![Palished minimap showing a base, a wild Pal and a dungeon floor](assets/showcase/card-minimap.png)
+
+Open Settings › Mod Settings › Palished. Under Minimap, choose Round or Square and apply. The map starts off. Use + and - to zoom as you play.
+
+- **Follow your route.** Keep north at the top or let the map turn with you. See nearby bases, fast travel, towers, supply drops and your own markers. Unexplored land stays covered.
+- **Choose what you see.** Show wild Pals and raiders, highlight alphas or look for effigies. A grey silhouette keeps the kind of effigy a surprise until you pick it up.
+- **Go underground.** Turn on Underground for a closer view of the floor around you in a dungeon or cave. It has its own zoom.
+- **Make it yours.** Pick the size, position, opacity, icon sizes and colours. Adjust map brightness, switch to greyscale or try Vivid. Set the refresh rate and choose whether battle lines appear.
+
+## Missed spheres and the ammo slot
+
+These features run where the world is hosted, either in your own game or on the dedicated server.
 
 - **A missed Pal Sphere stays on the ground.** A thrown sphere that catches nothing is lost in the game. With Palished, where it stops bouncing one sphere of the same kind lies on the ground, to pick up again. One sphere for one sphere; a capture still uses its sphere up. A sphere thrown into the void is lost as before.
-- **Pal beds, stuck Pals and the bed count moved to [Growing Grounds](https://www.nexusmods.com/palworld/mods/6047) 0.2.9-beta.** The bed fix, the stuck-Pal rescue and the bed count that leaves out Pals that never sleep are Growing Grounds features now. Update both mods together: with this Palished and an older Growing Grounds, neither runs them until Growing Grounds is updated.
 - **A dedicated ammo slot.** The last slot of each player's inventory takes only ammo: put a stack there once (click it, or right-click it in the grid) and the same ammo you pick up tops it up. The equipment screen shows it as a sixth section under the Sphere Module, with the game's own word for ammo, and the right column spreads down to the bottom of the Food row. The inventory gets **one slot more** than the game gives, so the ammo slot takes none of yours (`ammoExtraSlot`). To give that slot back before you remove Palished, turn `ammoExtraSlot` off where the world is hosted and load the world once: each player who has it gets it back. If something sits in it, the game's own sort makes room first; a full inventory keeps it until a later load. Removed without that, Palished leaves one more ordinary slot at the end: nothing lost, nothing shifted. A player with no inventory pouch gets the extra slot with his first pouch.
 
-**Interface:**
+## Equipment, crafting and navigation
 
 - **R** repairs the selected item at a repair bench.
 - **Ctrl+R** opens the normal **Repair All** confirmation.
@@ -45,9 +59,7 @@ You need **Palworld 1.1 on Steam** and a free mod loader, **UE4SS for Palworld 4
 - The craft ring over a workbench glides from one progress update to the next instead of jumping, and finishes its turn before the next item starts.
 - A workbench's craft panel shows the time left on its whole queue next to the count ("48 /110  0:32"), counting down every second at the game's own pace.
 - On the compass and on the world map, a supply drop shows what really fell: a bandit crate or a meteorite.
-- On the compass, a field boss or bounty within 300 m (the same distance as a fast-travel statue) shows with the world map's own icon: "?" while its place is still hidden, its portrait once found, with a boss badge until you defeat it, then the game's blue check. In a randomizer world it shows the boss that world really has.
-- Tower bosses get their own icon instead of the tower picture: on the compass when you come near a tower, and on the world map once you have beaten that boss, with the game's blue check. **Tower bosses** in the Palished tab picks the picture: **Leader** (Zoe, Lily, Axel…), **Pal + leader** (Grizzbolt with Zoe…) or **Off**.
-- A **minimap**, off until you turn it on in the Palished tab: the game's own world map around you, with its fog of unexplored land, your arrow, the fast travel statues, bases, dungeons, towers and supply drops near you (the crate or the meteorite when the supply drop pictures are on), your custom markers and the other players, and the region's name above it and your coordinates on it. As choices: the effigies, an effigy's shape in dark grey until you pick one up (it does not tell which kind), then its own picture, a little grey, with the game's check; the wild Pals near you, their portraits on a ring, an alpha's red with the game's strong-enemy mark, and the raiders of a raid and whoever fights you on a red ring; underground, in a dungeon or a cave, the floor around you seen from above, the roof cut away, nearer. Round or square, north up or turning with your view, five sizes, three zooms (**+** and **-** zoom while you play), top left, left or right of the screen, 100, 80 or 60% opacity. Its look: the size of each kind of icon, the frame and text's colour, the map picture darker, more vivid or grey, how often it moves (every frame by default), and two lines in the colour you pick that sweep it while the fight music plays (on by default). Changes in the tab show at once. It hides while the world map is open.
+- Field bosses and bounties within 300 m appear on the compass. Tower bosses show up as you approach and stay on the world map with a blue check after you beat them. Pick Leader, Pal + leader or Off for tower portraits.
 - Above the money in your inventory, the effigies of each kind and the notes you picked up, out of all the world holds, with the game's own effigy pictures. Mimog effigies, earned by catching Pals, are counted too: the ones you kept plus the ones spent at the Statue of Power. Three displays: **All** (a grid of every kind), **Compact** (Lifmunk and the notes, and one box that changes from kind to kind) or **Off**.
 - A **Palished** tab in the **Mod Settings** menu (Settings, left column, under Controls): every feature in one place, in the game's own style, with pictures where words are not enough.
 - The Palished tab reads in **Simplified Chinese** (简体中文) when the game does, with the game's own words where it has them (帕鲁球, 雕像, 据点...); every other language reads English. If a Chinese row reads oddly, a better wording is welcome in the comments.
@@ -62,7 +74,9 @@ Repair shortcuts only act in the repair-bench menu; Disabled buttons remain disa
 
 Keep the included `enabled.txt`. If your loader uses an explicit mods list, enable `Palished` there without replacing the other entries.
 
-**Turning a feature off:** in Settings, open **Mod Settings** (left column, under Controls), then the **Palished** tab, turn the feature off and apply; or open `config.lua` in the `Palished` folder and set that feature's line to `false`. Either way the change applies the next time Palworld starts, except the effigy display, which changes at once. A missing line keeps the feature on. Keep your `config.lua` when you update.
+**Changing settings**
+
+The Palished tab supports English and Simplified Chinese (简体中文). Minimap and collection changes take effect when you apply. Restart for other settings. Keep your config.lua when updating. Missing lines use their defaults. The minimap is off by default.
 
 **Updating from 1.1.2 or earlier?** Delete the old mod folder and its line in the loader's mods list first, so that two copies never run together; see `INSTALL.txt`.
 
@@ -70,8 +84,11 @@ Remove only the `Palished` folder and its loader-list entry while the game is cl
 
 ## Version and testing
 
-Current release: **1.7.0-beta**: tower bosses get their own icon on the compass, and on the world map once beaten; the bed fix, the stuck-Pal rescue and the bed count moved to Growing Grounds 0.2.9-beta (update both together); turning off **Ammo slot is one slot more** gives that slot back; a lighter download. Earlier: 1.6.0-beta was made for Palworld 1.1; a game bug fixed, a base Pal stuck under a floor, under the map or piled at the Palbox is put back on the ground (from Palatable); the ammo slot is now your last inventory slot, so removing Palished shifts nothing; the compass bosses work again on 1.1, without the skull badge the game removed; hold-to-repair retired, since 1.1 does it itself; 1.5.1-beta brought the two equipment layouts and the bed fix; 1.5.0-beta took in the missed Pal Spheres and the dedicated ammo slot from Palatable, drew the interface in the game's own frame and added the Mod Settings menu; 1.4.0-beta brought the collection count, the settings tab, the supply drops on the world map and the randomizer's bosses on the compass.
+**1.7.0-beta** adds the optional minimap, tower boss portraits, Simplified Chinese settings and a way to return the extra inventory slot. [Read the release notes](publishing/changelog.txt).
+
 Tested on Palworld **1.1** (game build 27199634, dedicated server v1.1.0.106683) with UE4SS Palworld **4.0.0** (Okaetsu/RE-UE4SS, 30afe5ff), running Windows executables through Wine/Proton. Use one loader only: the Workshop UE4SS and a manual install together crash the game. Automated checks cover menu/disabled-button guards, native repair routes, Ctrl priority, cooldown, localized button hints, the durability HUD, the unarmed icon, the equipment layout, the craft ring (also at a dedicated server's uneven pace), the craft time, the compass markers, boss and tower boss icons, the minimap, the collection count, the ammo slot, its extra slot and its way back, the missed spheres, the Palatable link, the Mod Settings menu and its Palished tab, and the feature switches of `config.lua`.
+
+The minimap was tested in a solo world and a dungeon. Multiplayer markers, live raids and open-world cave detection still need more testing.
 
 Not verified across other game/loader versions, native Windows OS installations, controller bindings, or other HUD mods. A meteorite far from you may keep the game's own icon on the world map, when the game has not loaded it yet. A randomizer world's bosses were checked in Completely Random (five bosses), not in Randomize by Region; a defeated moved boss's blue check is not seen yet. The effigy totals are the effigies and notes placed in the world in this game version; a game update that places more leaves them behind. UI names may change in future game updates. The durability HUD is for the equipped tool/weapon, not every inventory item.
 
@@ -88,21 +105,11 @@ Unofficial Palworld mod, not affiliated with Pocketpair. All rights reserved; do
 ## Build
 
 ```sh
-lua tests/test_repair.lua ./
-lua tests/test_durability.lua ./
-lua tests/test_unarmed.lua ./
-lua tests/test_equipment_layout.lua ./
-lua tests/test_craft_ring.lua ./
-lua tests/test_craft_time.lua ./
-lua tests/test_supply_markers.lua ./
-lua tests/test_boss_markers.lua ./
-lua tests/test_tower_markers.lua ./
-lua tests/test_minimap.lua ./
-lua tests/test_settings.lua ./
-lua tests/test_collection_count.lua ./
-lua tests/test_config_file.lua ./
-lua tests/test_settings_tab.lua ./
+for suite in tests/test_*.lua
+do
+    lua "$suite" ./ || exit 1
+done
 python3 tools/package.py
 ```
 
-The archive contains only the mod's Lua scripts, its settings file, its pictures (compass, notes, settings tab), enable marker, installation notes and license. Development tools and game assets are not bundled.
+The archive contains only the mod's Lua scripts, its settings file, its icons and settings media, enable marker, installation notes and license. Development tools and game assets are not bundled.
