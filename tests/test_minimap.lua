@@ -272,6 +272,7 @@ do
     local seen={};for _,i in ipairs(icons) do seen[i.texture.path:match('T_icon_compass_[%w]+')]=i end
     check(seen.T_icon_compass_FTtower and seen.T_icon_compass_camp and seen.T_icon_compass_03,'each its own picture')
     check(seen.T_icon_compass_FTtower.parent==layer,'icons on the layer')
+    check(seen.T_icon_compass_FTtower.Slot.size.X==30 and seen.T_icon_compass_camp.Slot.size.X==38 and seen.T_icon_compass_03.Slot.size.X==30,'a base a quarter larger than the other places')
     local M=E.module;local map=M.MAPS.MainMap;local side=(map.maxX-map.minX)*260/30000;local u,v=M.uv(map,10000,0)
     check(math.abs(seen.T_icon_compass_FTtower.Slot.position.X-(math.floor(u*side*10+0.5)/10-15))<1e-6,'placed where the map has it')
     -- later places, from the game's notice; a move writes no icon
@@ -560,9 +561,12 @@ do
     check(by.T_icon_compass_16 and not by['supply-crate.png'],'the supply pictures off: the game\'s')
     -- sizes
     load(settings({minimapPlaceIcons='small',minimapPals='wild',minimapPalIcons='large'}));E.all.PalLocationPoint_Supply={point(30,0)}
+    E.all.PalLocationPoint_BossTower={point(0,40)}
     E.all.PalMonsterCharacter={pal(20,0,'SheepBall'),pal(-20,0,'BOSS_Anubis')}
     hud=world();step()
     local sizes={};for _,i in ipairs(all(hud.root.children[1],'Icon')) do if i.visibility==3 then sizes[i.texture.path:match('T_[%w_]+')]=i.Slot.size.X end end
+    check(sizes.T_icon_compass_tower==28,'a boss tower a quarter larger, small too ('..tostring(sizes.T_icon_compass_tower)..')')
+    E.all.PalLocationPoint_BossTower=nil
     check(sizes.T_icon_compass_16==23 and sizes.T_SheepBall_icon_normal==23 and sizes.T_Anubis_icon_normal==28,'small places, large Pals ('..tostring(sizes.T_icon_compass_16)..')')
     local ring=0;for _,r in ipairs(all(hud.root.children[1],'Ring')) do if r.visibility==3 then ring=math.max(ring,r.Slot.size.X) end end
     check(ring==33,'their rings with them')

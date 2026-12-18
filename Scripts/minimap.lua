@@ -42,7 +42,7 @@
 -- taken again only once the player moved a quarter of the zoom, went up or down a floor, or zoomed: placed on the layer where
 -- it was taken, it moves with the map between two. In a dungeon of the sandbox, one capture each frame left the frame time
 -- as it was (17.95 ms, the frame capped); in use, one capture each 10 m walked.
--- Its look, as choices (PK, 2026-12-18): each kind of icon's size (places as large as a Pal's portrait by default); the
+-- Its look, as choices (PK, 2026-12-18): each kind of icon's size (places as large as a Pal's portrait by default, bases and boss towers a quarter larger); the
 -- frame and text's colour; the map picture's tint; a supply drop's picture, the crate's or the meteorite's, when the supply
 -- pictures are on (supply_markers.lua tells what fell there); a picked effigy's check is the compass's own (the game's
 -- "cleared" check), an alpha's mark the game's strong-enemy one; and while the fight music plays (the player's
@@ -95,9 +95,9 @@ local function texture(name) return INGAME .. name .. "." .. name end
 -- the places the world map shows, and the compass's picture for each kind (DT_LocationUIData)
 M.KINDS = {
     {class = "PalLocationPointFastTravel", texture = texture("T_icon_compass_FTtower")},
-    {class = "PalLocationPointBaseCamp", texture = texture("T_icon_compass_camp")},
+    {class = "PalLocationPointBaseCamp", texture = texture("T_icon_compass_camp"), big = true},
     {class = "PalLocationPointDungeonPortal", texture = texture("T_icon_compass_dungeon")},
-    {class = "PalLocationPoint_BossTower", texture = texture("T_icon_compass_tower")},
+    {class = "PalLocationPoint_BossTower", texture = texture("T_icon_compass_tower"), big = true},
     {class = "PalLocationPoint_Supply", texture = texture("T_icon_compass_16"), supply = true},
 }
 M.ARROW, M.MEMBER = texture("T_icon_map_player"), texture("T_icon_map_member")
@@ -140,6 +140,7 @@ local MATERIALS = "/Script/Engine.Default__KismetMaterialLibrary"
 local UMG = "/Script/UMG."
 local ICON, ARROW, MOST = 20, 26, 48 -- an icon's side (an effigy's, a player's), the arrow's, the most icons shown
 local PLACE_ICON = 30 -- a place's side: its picture as large as a Pal's portrait on its ring (PK, 2026-12-18)
+local BIG_PLACE = 1.25 -- a base's and a boss tower's, of that (PK, 2026-12-18: "a bit bigger the bases icons and the boss one")
 local EFFIGIES_MOST, PALS_MOST = 32, 24 -- the most effigies, and Pals, shown
 local PAL, ALPHA, ROUND = 18, 22, 4 -- a Pal's portrait, an alpha's, and how much wider its ring is
 local BADGE, BADGE_AT = 0.5, 0.3 -- a badge's side, and its centre from the icon's, right and down on the screen, in icon sides
@@ -217,7 +218,8 @@ function M.layout(s)
         opacity = M.OPACITY[s.minimapOpacity] or 1, region = s.minimapInfo == "both" or s.minimapInfo == "region",
         coords = s.minimapInfo == "both" or s.minimapInfo == "coordinates", effigies = s.minimapEffigies == "secret",
         pals = s.minimapPals == "wild", deep = s.minimapUnderground == "view",
-        placeIcon = sized(PLACE_ICON, s.minimapPlaceIcons), effigyIcon = sized(ICON, s.minimapEffigyIcons),
+        placeIcon = sized(PLACE_ICON, s.minimapPlaceIcons),
+        bigPlace = sized(PLACE_ICON * BIG_PLACE, s.minimapPlaceIcons), effigyIcon = sized(ICON, s.minimapEffigyIcons),
         pal = sized(PAL, s.minimapPalIcons), alpha = sized(ALPHA, s.minimapPalIcons), ring = sized(ROUND, s.minimapPalIcons),
         frame = color(s.minimapFrameColor, "white"), tint = {R = tint[1], G = tint[1], B = tint[1], A = 1},
         saturation = tint[2], battle = s.minimapBattle ~= false, battleColor = color(s.minimapBattleColor, "red"),
@@ -501,16 +503,16 @@ end
 local function gather(at, reach)
     local found = {}
     local side = P.layout.placeIcon
-    local function add(key, x, y, tex)
+    local function add(key, x, y, tex, size)
         local dx, dy = x - at.X, y - at.Y
         local d = dx * dx + dy * dy
-        if d <= reach * reach then found[#found + 1] = {key = key, x = x, y = y, texture = tex, d = d, size = side} end
+        if d <= reach * reach then found[#found + 1] = {key = key, x = x, y = y, texture = tex, d = d, size = size or side} end
     end
     for address, e in pairs(points) do
         if not valid(e.point) then points[address] = nil
         else
             local w = where(e)
-            if w then add(address, w.X, w.Y, e.supply and supplyPicture(w) or e.texture) end
+            if w then add(address, w.X, w.Y, e.supply and supplyPicture(w) or e.texture, e.big and P.layout.bigPlace or nil) end
         end
     end
     local manager = StaticFindObject(UTILITY):GetLocationManager(P.pc)
@@ -1055,7 +1057,7 @@ end
 local function scan()
     for _, k in ipairs(M.KINDS) do
         for _, o in ipairs(FindAllOf(k.class) or {}) do
-            if live(o) then points[o:GetAddress()] = {point = o, texture = k.texture, supply = k.supply} end
+            if live(o) then points[o:GetAddress()] = {point = o, texture = k.texture, supply = k.supply, big = k.big} end
         end
     end
     for _, o in ipairs(FindAllOf("PalPlayerCharacter") or {}) do if live(o) then players[o:GetAddress()] = o end end
@@ -1089,7 +1091,7 @@ return setmetatable(M, {__call = function(_, timer, shared, supplies)
     NotifyOnNewObject(MAP, function(map) if live(map) then maps[map:GetAddress()] = map end end)
     for _, k in ipairs(M.KINDS) do
         NotifyOnNewObject("/Script/Pal." .. k.class, function(o)
-            if live(o) then points[o:GetAddress()] = {point = o, texture = k.texture, supply = k.supply} end
+            if live(o) then points[o:GetAddress()] = {point = o, texture = k.texture, supply = k.supply, big = k.big} end
         end)
     end
     NotifyOnNewObject(PLAYER, function(o) if live(o) then players[o:GetAddress()] = o end end)

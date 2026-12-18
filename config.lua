@@ -24,7 +24,7 @@ return {
     minimapEffigies = "off",        -- effigies on it: "off", or "secret" (a dark grey shape until picked up, then its picture with a check)
     minimapPals = "off",            -- Pals on it: "off", or "wild" (the wild Pals near you, alphas ringed red; raiders and their Pals on a red ring)
     minimapUnderground = "off",     -- in a dungeon or a cave: "off", or "view" (the floor around you seen from above, nearer)
-    minimapPlaceIcons = "medium",   -- the size of places' icons (fast travel, bases, dungeons...): "medium", "large", "xlarge" or "small"
+    minimapPlaceIcons = "medium",   -- the size of places' icons (fast travel, bases, dungeons...; bases and towers a little larger): "medium", "large", "xlarge" or "small"
     minimapEffigyIcons = "medium",  -- the effigies' icons: "medium", "large", "xlarge" or "small"
     minimapPalIcons = "medium",     -- the Pals' portraits: "medium", "large", "xlarge" or "small"
     minimapFrameColor = "white",    -- the frame and text: "white", "gold", "black", "red", "blue", "green" or "purple"
