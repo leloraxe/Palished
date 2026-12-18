@@ -18,6 +18,7 @@
 local Config = require("config_file")
 local Palished = require("palished")
 local ModsTab = require("mods_tab")
+local Words = require("words") -- the panel's words in the game's language (English, Simplified Chinese)
 local valid, live, child, Visibility = Palished.valid, Palished.live, Palished.child, Palished.Visibility
 local log, once = Palished.logger()
 local ROOT = "/Game/Pal/Blueprint/UI/UserInterface/MainMenu/Option/"
@@ -240,7 +241,8 @@ local function build(owner)
     local old = pages[address]
     -- where the time goes, for the first opening of Settings (PK, 2026-12-12: "it takes time before I reach option")
     local t0, spent = os.clock(), {pictures = 0, rows = 0}
-    local box, created = ModsTab.section(owner, NAME, Palished.VERSION, NOTE)
+    local say = Words.say() -- read at each panel: the game's language can change between two openings of Settings
+    local box, created = ModsTab.section(owner, NAME, Palished.VERSION, say(NOTE))
     if not box then return false end -- the window's Game Settings page has not run its Construct yet
     if not created then
         if old and valid(old.box) and old.box:GetAddress() == box:GetAddress() then return true end
@@ -256,7 +258,7 @@ local function build(owner)
     local rowClass = LoadAsset(ROW)
     local t1 = os.clock()
     for si, section in ipairs(SECTIONS) do
-        ModsTab.title(owner, box, "PalishedSection" .. si, section[1])
+        ModsTab.title(owner, box, "PalishedSection" .. si, say(section[1]))
         local holder = box -- where the section's rows go
         if section.picture or section.follows or section.video then
             local image = ModsTab.make(owner, StaticFindObject(IMAGE), "PalishedPicture" .. si)
@@ -293,8 +295,10 @@ local function build(owner)
             local s3 = holder:AddChildToVerticalBox(row)
             if valid(sample) then s3:SetPadding(sample.Slot.Padding) end
             row:SetInteractable(true)
-            row.BP_PalTextBlock_Name:SetText(FText(LABELS[key]))
-            local r = {key = key, row = row, choices = CHOICES[key]}
+            row.BP_PalTextBlock_Name:SetText(FText(say(LABELS[key])))
+            local shown = nil -- the choice words, in the order of config_file.lua's
+            if CHOICES[key] then shown = {}; for i, word in ipairs(CHOICES[key]) do shown[i] = say(word) end end
+            local r = {key = key, row = row, choices = shown}
             p.rows[#p.rows + 1] = r
             p.byKey[key] = r
         end

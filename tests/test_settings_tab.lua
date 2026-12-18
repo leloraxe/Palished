@@ -259,6 +259,9 @@ local function world(opts)
         if p=='/Script/CommonInput.CommonInputSubsystem' then return E.commonInput end
         if p:find('^/Transient%.') then return E.named[p] end -- an object of a window's tree, by path; nil when none
         if p=='/Script/Engine.Default__KismetRenderingLibrary' then return rendering end
+        if p=='/Script/Engine.Default__KismetInternationalizationLibrary' then -- the game's text language, an FString
+            return {GetCurrentLanguage=function() return {ToString=function() return E.language or 'en' end} end}
+        end
         if p=='/Script/UMG.VerticalBox' then return E.vertical end
         if p=='/Script/UMG.HorizontalBox' then return E.horizontal end
         if p=='/Script/UMG.Image' then return E.imageClass end
@@ -594,6 +597,27 @@ do
     run(500);run(500);assert(not t8,'then never touched, freed (touched: '..tostring(t8)..')')
 end
 
+-- Simplified Chinese (PK, 2026-12-18: "Add Chinese"): the game's text in zh-Hans gives the note, the titles, every row and
+-- every choice in Chinese; a choice applied writes config.lua's English word; Traditional Chinese reads English
+do
+    put(SHIPPED);load();E.language='zh-Hans'
+    local w=appear();local box=ours(w)
+    assert(box.children[2].children[2].text=='Palished 1.7.0-beta: 更改将在下次启动幻兽帕鲁时生效；雕像显示和小地图会立即更改。','the note in Chinese')
+    assert(titles(box)=='修理台,界面,工作台,装备,物品栏,指南针和地图,小地图,小地图外观,帕鲁球','the titles in Chinese: '..titles(box))
+    local cjk='[\228-\233][\128-\191][\128-\191]' -- a character of U+4E00 to U+9FFF in UTF-8
+    local rows=rowsOf(box);assert(#rows==31,'all the rows')
+    for _,r in ipairs(rows) do
+        assert(r.BP_PalTextBlock_Name.text:find(cjk),'every row in Chinese: '..r.BP_PalTextBlock_Name.text)
+        for _,c in ipairs(r.selections or {}) do assert(c:find(cjk) or c:find('^%d+%%$'),'every choice in Chinese: '..c) end
+    end
+    local function exact(label) for _,r in ipairs(rowsOf(box)) do if r.BP_PalTextBlock_Name.text==label then return r end end end
+    local map=exact('地图画面');assert(map and table.concat(map.selections,'|')=='普通|更暗|鲜艳|灰色','the map picture\'s choices')
+    assert(exact('雕像') and table.concat(exact('雕像').selections,'|')=='关闭|拾取前隐藏','the game\'s word for an effigy')
+    map:SetSelecter_String(map.selections,3);fire(LR,map.WBP_OptionSettings_ListContentLR);fire(APPLY,w.GameSettings)
+    assert(get():find('    minimapTint = "grey",',1,true),'applied: config.lua keeps its English word')
+    E.language='zh-Hant';local w2=appear();assert(titles(ours(w2)):find('^Repair bench,HUD,'),'Traditional Chinese: English')
+end
+
 -- the window's functions never come: each path tried 6 times at most over any number of windows, none once hooked
 do
     load();E.unloaded=true
@@ -606,6 +630,6 @@ do
 end
 
 os.execute('rm -rf "'..dir..'"')
-io.stdout:write('PASS: Palished tab: in the shared Mod Settings menu (left button, page, tab named for the mod), panel like Common, rows from config.lua and settled;'
+io.stdout:write('PASS: Palished tab: in the shared Mod Settings menu (left button, page, tab named for the mod), panel like Common, rows from config.lua and settled; in Simplified Chinese when the game is;'
     ..' the page and Q/E through the shared file, the game\'s left click takes it away; a change marks the window\'s Game Settings page; Apply writes config.lua (only on a change) and the'
     ..' effigy display follows at once; no Restore to Default; the Pal Spheres video plays over its first frame, only on screen, closes with its window (off the screen at the title) and is never touched once its window is gone (a world loaded); window not ready; a failure of Palished leaves the shared menu working; map load; another mod\'s panel beside ours; bounded hook tries.\n')

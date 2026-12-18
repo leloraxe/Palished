@@ -1,0 +1,125 @@
+-- Palished's own words in the game's language (PK, 2026-12-18: "Add Chinese"): English, and Simplified Chinese when the
+-- game shows its text in it (the culture "zh-Hans", one of the game's 17 text languages: Pal/Content/L10N/ in its pak).
+-- A Chinese word is the game's own where the game has one, read in its English and Chinese text tables (DT_UI_Common_Text,
+-- DT_ItemNameText, DT_MapObjectNameText, 18 Dec 2026): 帕鲁球 Pal Sphere, 帕鲁球模块 Sphere Module, 雕像 effigy, 手记
+-- journals, 金币 gold, 修理台 repair bench, 工作台 workbench, 耐久度 durability, 徒手 bare hands, 弹药 ammo, 物品栏 inventory,
+-- 装备 equipment, 据点 base, 高塔 tower, 头目 boss, 补给物资 supplies, 区域 region, 不透明度 opacity, 颜色 colour, 关闭 off.
+-- What this file does not change: the shared "Mod Settings" button and tabs (mods_tab.lua, the same file in every mod), the
+-- game's own words Palished shows (ON/OFF, the ammo slot's title, the region names), and the log. Traditional Chinese
+-- (zh-Hant) and the other languages read English.
+local M = {}
+local LIBRARY = "/Script/Engine.Default__KismetInternationalizationLibrary"
+
+M.ZH_HANS = {
+    -- the panel's note and its section titles
+    ["changes apply the next time Palworld starts; the effigy display and the minimap change at once."] =
+        "更改将在下次启动幻兽帕鲁时生效；雕像显示和小地图会立即更改。",
+    ["Repair bench"] = "修理台",
+    ["HUD"] = "界面",
+    ["Workbenches"] = "工作台",
+    ["Equipment"] = "装备",
+    ["Inventory"] = "物品栏",
+    ["Compass and map"] = "指南针和地图",
+    ["Minimap"] = "小地图",
+    ["Minimap look"] = "小地图外观",
+    ["Pal Spheres"] = "帕鲁球",
+    -- the rows
+    ["Repair keys: R and Ctrl+R at the repair bench"] = "修理快捷键：在修理台按 R 和 Ctrl+R",
+    ["Durability bar in the weapon tile"] = "武器栏显示耐久度条",
+    ["Fist icon when you choose bare hands"] = "选择徒手时显示拳头图标",
+    ["Equipment layout"] = "装备界面布局",
+    ["Ammo slot under the Sphere Module"] = "帕鲁球模块下方的弹药栏",
+    ["Ammo slot is one slot more, not one of yours"] = "弹药栏为额外格子，不占用你的格子",
+    ["A missed Pal Sphere stays on the ground"] = "未命中的帕鲁球留在地上",
+    ["Smooth craft ring over workbenches"] = "工作台上方的平滑制作进度环",
+    ["Time left at workbenches"] = "工作台显示剩余时间",
+    ["Supply drop pictures on the compass and the map"] = "指南针和地图上显示补给物资和陨石图片",
+    ["Nearby bosses on the compass"] = "指南针上显示附近的头目",
+    ["Tower bosses on the compass, and on the map once beaten"] = "指南针上显示高塔头目，击败后也显示在地图上",
+    ["Effigies and notes above the money"] = "金币上方显示雕像和手记数量",
+    ["Minimap (+ and - zoom while you play)"] = "小地图（游戏中按 + 和 - 缩放）",
+    ["Top of the minimap"] = "小地图上方",
+    ["Size"] = "大小",
+    ["Zoom, centre to edge"] = "缩放（中心到边缘）",
+    ["Place on the screen"] = "屏幕位置",
+    ["Opacity"] = "不透明度",
+    ["Minimap text"] = "小地图文字",
+    ["Effigies"] = "雕像",
+    ["Pals"] = "帕鲁",
+    ["Underground"] = "地下",
+    ["Place icons"] = "地点图标",
+    ["Effigy icons"] = "雕像图标",
+    ["Pal icons"] = "帕鲁图标",
+    ["Frame and text colour"] = "边框和文字颜色",
+    ["Map picture"] = "地图画面",
+    ["Battle lines while the fight music plays"] = "战斗音乐响起时显示战斗扫描线",
+    ["Battle lines colour"] = "战斗扫描线颜色",
+    ["Smoothness"] = "流畅度",
+    -- the choices
+    ["All"] = "全部",
+    ["Compact"] = "紧凑",
+    ["Off"] = "关闭",
+    ["Normal"] = "普通",
+    ["Leader"] = "首领",
+    ["Pal + leader"] = "帕鲁 + 首领",
+    ["Round"] = "圆形",
+    ["Square"] = "方形",
+    ["North"] = "北方",
+    ["Your view"] = "跟随视角",
+    ["Medium"] = "中",
+    ["Large"] = "大",
+    ["Extra large"] = "特大",
+    ["Extra small"] = "特小",
+    ["Small"] = "小",
+    ["150 m"] = "150 米",
+    ["75 m"] = "75 米",
+    ["300 m"] = "300 米",
+    ["Top left"] = "左上",
+    ["Left"] = "左侧",
+    ["Right"] = "右侧",
+    ["100%"] = "100%",
+    ["80%"] = "80%",
+    ["60%"] = "60%",
+    ["Region and coordinates"] = "区域和坐标",
+    ["Coordinates"] = "坐标",
+    ["Region"] = "区域",
+    ["Nothing"] = "无",
+    ["Hidden until picked up"] = "拾取前隐藏",
+    ["Wild Pals and raiders"] = "野生帕鲁和袭击者",
+    ["View from above"] = "俯视",
+    ["White"] = "白色",
+    ["Gold"] = "金色",
+    ["Black"] = "黑色",
+    ["Red"] = "红色",
+    ["Blue"] = "蓝色",
+    ["Green"] = "绿色",
+    ["Purple"] = "紫色",
+    ["Orange"] = "橙色",
+    ["Yellow"] = "黄色",
+    ["Darker"] = "更暗",
+    ["Vivid"] = "鲜艳",
+    ["Grey"] = "灰色",
+    ["Every frame"] = "每帧",
+    ["30 a second"] = "每秒 30 次",
+    ["15 a second"] = "每秒 15 次",
+}
+
+-- The game's text language now, as its culture name ("en", "zh-Hans"...); "en" when it cannot be read.
+function M.language()
+    local ok, lang = pcall(function()
+        local v = StaticFindObject(LIBRARY):GetCurrentLanguage()
+        if type(v) ~= "string" then v = v:ToString() end
+        return v
+    end)
+    return ok and type(lang) == "string" and lang ~= "" and lang or "en"
+end
+
+-- The words of a language: a function from an English text to its own, the English kept where it has none.
+function M.say(lang)
+    lang = lang or M.language()
+    local words = (lang == "zh-Hans" or lang:find("^zh%-Hans%-") or lang == "zh-CN" or lang == "zh-SG") and M.ZH_HANS
+    if not words then return function(text) return text end end
+    return function(text) return words[text] or text end
+end
+
+return M
