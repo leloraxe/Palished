@@ -176,7 +176,8 @@ start(true, "Equipment layout",
     function() require("equipment_layout")(later, ammo, settings.equipmentLayout) end)
 start(settings.craftRing, "Craft ring", function() require("craft_ring")(later) end)
 start(settings.craftTime, "Craft time", function() require("craft_time")(later) end)
-start(settings.compassSupplyDrops, "Supply drop pictures", function() require("supply_markers")(later) end)
+local supply -- the supply pictures' module, when on: the minimap asks it what fell at a supply point
+start(settings.compassSupplyDrops, "Supply drop pictures", function() supply = require("supply_markers")(later) end)
 start(settings.compassBosses, "Compass boss icons", function() require("boss_markers")(later) end)
 start(settings.towerBosses ~= "off", "Tower boss icons", function() require("tower_markers")(later, settings.towerBosses) end)
 -- The bed count (bed_count.lua) moved to Growing Grounds 0.2.9-beta with the rest of the base care (PK, 2026-12-16): Growing
@@ -195,7 +196,7 @@ local minimap -- the minimap's module, started once: at load, or when the Palish
 local function startMinimap()
     if minimap then minimap.apply(); return end
     if settings.minimap == "off" then return end
-    start(true, "Minimap", function() minimap = require("minimap")(later, settings) end)
+    start(true, "Minimap", function() minimap = require("minimap")(later, settings, supply) end)
 end
 startMinimap()
 start(settings.settingsTab, "Mod Settings menu", function() require("settings_tab")(later, settings, startEffigies, startMinimap) end)

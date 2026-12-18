@@ -97,6 +97,17 @@ local function whereIs(entry)
     end
     return icon.LocationID, ok and at or nil
 end
+-- What fell at a place of the world, "crate", "meteor" or nil: the minimap asks it for the supply points it shows, so that
+-- they get the same pictures as the compass and the map (PK, 2026-12-18: "if the user has the custom icons, so is the
+-- minimap"). A dead entry goes first: its address may be another object's now.
+local function kindAt(at)
+    if not at or (at.X == 0 and at.Y == 0) then return nil end
+    prune(things)
+    for _, t in ipairs(things) do
+        local place = t.how == "actor" and t.o:K2_GetActorLocation() or t.o.TargetLocation
+        if near(place, at) then return t.kind end
+    end
+end
 local function kindOf(entry)
     local id, at = whereIs(entry)
     if id and not blank(id) then
@@ -104,11 +115,7 @@ local function kindOf(entry)
             if sameId(model.o.LocationId, id) then return "crate" end
         end
     end
-    if not at or (at.X == 0 and at.Y == 0) then return nil end
-    for _, t in ipairs(things) do
-        local place = t.how == "actor" and t.o:K2_GetActorLocation() or t.o.TargetLocation
-        if near(place, at) then return t.kind end
-    end
+    return kindAt(at)
 end
 
 local function picture(kind, context)
@@ -246,4 +253,5 @@ return function(later)
         refresh()
     end)
     log("Loaded: supply drop pictures on the compass and the map (bandit crate, meteorite)")
+    return {kindAt = kindAt, files = FILES}
 end

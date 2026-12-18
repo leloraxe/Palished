@@ -124,7 +124,7 @@ local function load(opts)
         E.jobs[#E.jobs+1]={t=E.now+ms,fn=fn,seq=#E.jobs}
     end
     local mod=assert(_G.load(SRC,'@'..(opts.chunk or PATHFILE)))()
-    mod(later)
+    E.api=mod(later)
     return E
 end
 local function advance(ms)
@@ -201,6 +201,16 @@ do
     announce(CAPSULE,obj({TargetLocation=at(-1000,600)}));announce(FALLING,obj({TargetLocation=at(200000,-1400)}))
     advance(500)
     assert(isCrate(a) and isRock(b),'falling capsule and falling meteor')
+end
+
+-- 3b. the minimap asks what fell at a place: the crate, the meteorite, nothing far or at the origin; its picture files
+do
+    load()
+    announce(CRATE,actor(at(10,10)));announce(FALLING,obj({TargetLocation=at(90000,-1400)}))
+    advance(600)
+    assert(E.api.kindAt(at(500,10))=='crate' and E.api.kindAt(at(90000,-1000))=='meteor','the crate and the meteorite near')
+    assert(E.api.kindAt(at(50000,0))==nil and E.api.kindAt(at(0,0))==nil and E.api.kindAt(nil)==nil,'nothing far, at the origin or unknown')
+    assert(E.api.files.crate=='supply-crate.png' and E.api.files.meteor=='supply-meteorite.png','its picture files')
 end
 
 -- 4. what fell is known first, the marker later: the marker's own pass paints it
