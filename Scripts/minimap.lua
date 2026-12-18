@@ -110,7 +110,8 @@ end
 -- a Pal's portrait by its CharacterID, a prefix such as an alpha's BOSS_ left out
 function M.portrait(id)
     id = id:gsub("^%u+_", "")
-    return "/Game/Pal/Texture/PalIcon/Normal/T_" .. id .. "_icon_normal.T_" .. id .. "_icon_normal"
+    local folder = id:find("^Yakushima") and "Normal/Yakushima/" or "Normal/" -- the island's Pals have their own folder
+    return "/Game/Pal/Texture/PalIcon/" .. folder .. "T_" .. id .. "_icon_normal.T_" .. id .. "_icon_normal"
 end
 -- the mod's own pictures (Icons/)
 local EFFIGY, CHECK, RING, ALPHA_RING = "minimap-effigy.png", "minimap-check.png", "minimap-pal.png", "minimap-alpha.png"
