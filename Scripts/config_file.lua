@@ -12,7 +12,14 @@ local Palished = require("palished")
 local M = {}
 -- the rows of the Palished tab of the Mod Settings menu
 M.NAMES = {"repairKeys", "durabilityBar", "unarmedTile", "equipmentLayout", "ammoSlot", "ammoExtraSlot", "missedSpheres",
-    "craftRing", "craftTime", "compassSupplyDrops", "compassBosses", "towerBosses", "collectionCount"}
+    "craftRing", "craftTime", "compassSupplyDrops", "compassBosses", "towerBosses", "collectionCount", "minimap", "minimapTurn",
+    "minimapSize", "minimapZoom", "minimapPlace", "minimapOpacity", "minimapInfo", "minimapEffigies", "minimapPals",
+    "minimapUnderground", "minimapPlaceIcons", "minimapEffigyIcons", "minimapPalIcons", "minimapFrameColor", "minimapTint",
+    "minimapBattle", "minimapBattleColor", "minimapSmooth"}
+-- the minimap's settings (minimap.lua): the Palished tab applies them at once
+M.MINIMAP = {"minimap", "minimapTurn", "minimapSize", "minimapZoom", "minimapPlace", "minimapOpacity", "minimapInfo",
+    "minimapEffigies", "minimapPals", "minimapUnderground", "minimapPlaceIcons", "minimapEffigyIcons", "minimapPalIcons", "minimapFrameColor", "minimapTint",
+    "minimapBattle", "minimapBattleColor", "minimapSmooth"}
 -- every switch of config.lua: the menu's, and settingsTab, which the menu does not show (it would turn itself off)
 M.ALL = {table.unpack(M.NAMES)}
 M.ALL[#M.ALL + 1] = "settingsTab"
@@ -22,8 +29,23 @@ M.ALL[#M.ALL + 1] = "settingsTab"
 -- Compact")
 -- the tower bosses' picture on the compass and the map (PK, 2026-12-16: "offer the player to choose"): "leader", the tower
 -- leader's portrait, PK's pick; "duo", the Pal with its leader; "off"
+-- the minimap (PK, 2026-12-17: "fairly customisable", north up by default, "configurable with user direction"): off as the
+-- game has none; its shape, direction, size, zoom (m from the centre to the edge), place, opacity (%) and its text; the
+-- effigies, "secret" (a dark grey shape until picked up, then its picture with a check), the wild Pals, and underground the floor seen from
+-- above, "view": off as the game shows none of them. Its look (PK, 2026-12-18): each kind of icon's size, places as large
+-- as a Pal's portrait at "medium"; the frame and text's colour, the map picture's tint; the battle lines, two lines that
+-- sweep it while the fight music plays, on as PK asked ("if the player wants to disable"), and their colour; how often it
+-- moves, every frame by default ("by default I'd raise it to have a smooth map")
 M.CHOICES = {collectionCount = {"all", "compact", "off"}, equipmentLayout = {"normal", "compact"},
-    towerBosses = {"leader", "duo", "off"}}
+    towerBosses = {"leader", "duo", "off"}, minimap = {"off", "round", "square"}, minimapTurn = {"north", "turn"},
+    minimapSize = {"medium", "large", "xlarge", "xsmall", "small"}, minimapZoom = {"medium", "near", "far"},
+    minimapPlace = {"topleft", "left", "right"}, minimapOpacity = {"100", "80", "60"},
+    minimapInfo = {"both", "coordinates", "region", "off"}, minimapEffigies = {"off", "secret"}, minimapPals = {"off", "wild"},
+    minimapUnderground = {"off", "view"}, minimapPlaceIcons = {"medium", "large", "xlarge", "small"},
+    minimapEffigyIcons = {"medium", "large", "xlarge", "small"}, minimapPalIcons = {"medium", "large", "xlarge", "small"},
+    minimapFrameColor = {"white", "gold", "black", "red", "blue", "green", "purple"},
+    minimapTint = {"normal", "darker", "vivid", "grey"},
+    minimapBattleColor = {"red", "orange", "yellow", "purple", "blue", "white"}, minimapSmooth = {"frame", "30", "15"}}
 M.DISPLAYS = M.CHOICES.collectionCount
 -- the choices that were ON/OFF switches in 1.5.0-beta, and the word each value reads as: the aligned columns turned off
 -- have no layout of their own any more, so they read as Normal

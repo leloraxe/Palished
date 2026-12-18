@@ -1,0 +1,682 @@
+-- Behavioral harness: the minimap, driven through the real minimap.lua on a fake engine.
+-- Off: nothing drawn. On: a panel in the live HUD's root canvas at the chosen place, cut by the round or square mask, with
+-- its frame; hidden until a step knows the map; the map's picture on a layer the size of the whole map at the zoom, moved so
+-- that the player is at the centre; the fog added once the game has made it; the places near enough on the layer (a hidden
+-- one, a far one left out), custom markers with their own picture, other players following them, not you; a move writes
+-- the layer's place alone; hidden while the world map is open and where the game knows no map (said once); + and - step the
+-- zoom within its steps; the view that turns with you turns the layer, keeps the icons upright and puts the N where north
+-- is; underground, the view from above in place of the picture; the region above it and the coordinates on it; the settings applied at once (redrawn, or taken away); a map load forgets all;
+-- an error said once and the panel taken away, with no widget left behind by a panel that failed half made.
+local root=arg[1] or './'
+package.path=root..'Scripts/?.lua;'..package.path
+local SRC=assert(io.open(root..'Scripts/minimap.lua')):read('a')
+local dir=os.tmpname();os.remove(dir);assert(os.execute('mkdir -p "'..dir..'/Scripts" "'..dir..'/Icons"'))
+local function touch(name) local f=assert(io.open(dir..'/Icons/'..name,'w'));f:write('png');f:close() end
+for _,n in ipairs({'minimap-round.png','minimap-square.png','minimap-round-frame.png','minimap-square-frame.png','minimap-effigy.png','minimap-check.png','minimap-pal.png','minimap-alpha.png','minimap-sweep.png','supply-crate.png','supply-meteorite.png'}) do touch(n) end
+local realprint=print
+local checks=0
+local function check(c,m) checks=checks+1;if not c then error(m,2) end end
+local HUD='/Game/Pal/Blueprint/UI/WBP_PlayerUI.WBP_PlayerUI_C'
+local MAP='/Game/Pal/Blueprint/UI/UserInterface/Map/WBP_Map_Base.WBP_Map_Base_C'
+local FT='/Game/Pal/Texture/UI/InGame/T_icon_compass_FTtower.T_icon_compass_FTtower'
+
+local E
+local nextId=0
+local function obj(t)
+    t=t or {};nextId=nextId+1;t.id=nextId;t.alive=t.alive~=false
+    function t:IsValid() return self.alive end
+    function t:GetAddress() assert(self.alive);return self.id end
+    function t:HasAnyFlags(m) return (self.flags or 0)&m~=0 end
+    return t
+end
+local function name(s) return {s=s,ToString=function(self) return self.s end} end
+local function slot()
+    local s={writes=0}
+    function s:SetAnchors(a) self.anchors=a end
+    function s:SetAlignment(a) self.align=a end
+    function s:SetPosition(p) self.position=p;self.writes=self.writes+1 end
+    function s:SetSize(z) self.size=z end
+    function s:SetZOrder(z) self.z=z end
+    return s
+end
+local function widget(class,t)
+    t=obj(t);t.class=class;t.children={}
+    function t:IsA(path) return path=='/Script/UMG.'..self.class end
+    function t:SetVisibility(v) self.visibility=v end
+    function t:SetRenderOpacity(o) self.opacity=o end
+    function t:SetRenderTransformPivot(p) self.pivot=p end
+    function t:SetRenderTransformAngle(a) self.angle=a;self.turns=(self.turns or 0)+1 end
+    function t:RemoveFromParent() self.removed=true;if self.parent then for i,c in ipairs(self.parent.children) do if c==self then table.remove(self.parent.children,i) end end end end
+    function t:AddChildToCanvas(w) assert(self.class=='CanvasPanel');self.children[#self.children+1]=w;w.parent=self;w.Slot=slot();return w.Slot end
+    function t:SetBrushFromTexture(tex) self.texture=tex end
+    function t:SetBrushFromMaterial(m) self.material=m end
+    function t:SetBrushResourceObject(o) self.resource=o end
+    function t:SetColorAndOpacity(c) self.tint=c end
+    function t:SetFont(f) self.Font={Size=f.Size,FontMaterial=f.FontMaterial} end
+    function t:SetShadowColorAndOpacity() end
+    function t:SetShadowOffset() end
+    function t:SetJustification(j) self.justify=j end
+    function t:SetText(x) self.text=x end
+    function t:SetTextureParameter(n) self.target=n:ToString() end
+    function t:SetEffectMaterial(m) self.effect=m end
+    function t:SetContent(w) self.content=w;w.parent=self end
+    function t:SetStretch(x) self.stretch=x end
+    function t:SetStretchDirection(x) self.direction=x end
+    return t
+end
+local function find(w,part) -- our widget by its name's part
+    if w.name and w.name:find('PalishedMinimap'..part,1,true) then return w end
+    for _,c in ipairs(w.children or {}) do local r=find(c,part);if r then return r end end
+    if w.content then return find(w.content,part) end
+end
+local function all(w,part,out)
+    out=out or {}
+    if w.name and w.name:find('PalishedMinimap'..part,1,true) then out[#out+1]=w end
+    for _,c in ipairs(w.children or {}) do all(c,part,out) end
+    if w.content then all(w.content,part,out) end
+    return out
+end
+local function newHud(t)
+    local rootCanvas=widget('CanvasPanel')
+    return obj({flags=t and t.flags,WidgetTree=obj({RootWidget=rootCanvas}),root=rootCanvas})
+end
+local function point(x,y,shown) return obj({bShowInMap=shown~=false,GetLocation=function() return {X=x*100,Y=y*100,Z=0} end}) end
+local function pawn(x,y,yaw)
+    local p=obj({at={X=x*100,Y=y*100,Z=0},yaw=yaw or 0})
+    function p:K2_GetActorLocation() return {X=self.at.X,Y=self.at.Y,Z=self.at.Z} end
+    function p:K2_GetActorRotation() return {Yaw=self.yaw} end
+    return p
+end
+local function relic(x,y,kind,picked,n)
+    local r=obj({RelicType=kind,bPickedInClient=picked==true,LevelObjectInstanceId={A=n,B=0,C=-1,D=255}})
+    function r:K2_GetActorLocation() return {X=x*100,Y=y*100,Z=0} end
+    return r
+end
+local function pal(x,y,id,wild)
+    local p=pawn(x,y);p.wild=wild~=false
+    p.CharacterParameterComponent={IndividualParameter={SaveParameter={CharacterID=name(id)}}}
+    return p
+end
+local function volume(x,y,z,hx,hy,hz) -- a dungeon's volume: its box
+    local v=obj({});function v:GetActorBounds(_,o,e) o.X,o.Y,o.Z=x,y,z;e.X,e.Y,e.Z=hx,hy,hz end;return v
+end
+local function logged(s) local n=0;for _,l in ipairs(E.logs) do if l:find(s,1,true) then n=n+1 end end return n end
+local function jobs() -- the timers due, in order
+    while #E.jobs>0 do local j=table.remove(E.jobs,1);j() end
+end
+local function step(n) for _=1,n or 1 do E.n=E.n+1;E.tick() end end -- a step each 1/30 s of the test's clock
+
+local function load(s,supply)
+    E={logs={},jobs={},notify={},keys={},all={},markers={},map='MainMap',rt=nil,names=0,settings=s,supply=supply}
+    package.loaded.palished=nil;package.loaded.minimap=nil
+    print=function(x) E.logs[#E.logs+1]=tostring(x):gsub('\n$','') end
+    FName=function(x) assert(type(x)=='string');return name(x) end
+    FText=function(x) return x end
+    Key={OEM_PLUS=1,OEM_MINUS=2,ADD=3,SUBTRACT=4}
+    RegisterKeyBind=function(k,fn) E.keys[k]=fn end
+    LoadAsset=function(path) E.loads=(E.loads or 0)+1;if path:find('T_Ghost_',1,true) or E.missing and E.missing[path:match('[^.]+$')] then return nil end return obj({path=path}) end
+    NotifyOnNewObject=function(path,fn) assert(not E.notify[path]);E.notify[path]=fn end
+    RegisterLoadMapPreHook=function(fn) E.preload=fn end
+    LoopInGameThreadWithDelay=function(ms,fn) assert(ms==1 and not E.tick);E.tick=fn end
+    FindAllOf=function(class) E.searches=(E.searches or 0)+1;return E.all[class] end
+    E.pc=obj({Pawn=pawn(0,0),ControlRotation={Yaw=0}})
+    local data=obj({})
+    function data:GetMapNameByWorldLocation(at) assert(at.X and at.Z);if E.mapError then error(E.mapError) end return name(E.map) end
+    function data:GetRenderTargetByMapName(n) return E.rt end
+    local manager=obj({CustomMarkers={ForEach=function(_,fn) for _,m in ipairs(E.markers) do fn(nil,{get=function() return m end}) end end}})
+    local utility=obj({})
+    function utility:GetLocalPlayerController() return E.pc end
+    function utility:GetLocalWorldMapData() return data end
+    function utility:GetLocationManager() return manager end
+    function utility:IsWildNPC(p) return p.wild==true end
+    function utility:GetLocalRecordData() -- the effigies picked up before, by kind
+        local rec={}
+        for kind,ids in pairs(E.record or {}) do
+            rec['RelicObtainForInstanceFlag_'..kind]={Items={ForEach=function(_,fn) for _,id in ipairs(ids) do fn(nil,{get=function() return {Key=name(id),Value=true} end}) end end}}
+        end
+        return setmetatable(rec,{__index=function(_,k) error('no property '..k) end})
+    end
+    local materials=obj({})
+    function materials:CreateDynamicMaterialInstance(_,parent) local m=obj({parent=parent.path,params={}});function m:SetTextureParameterValue(n,v) self.params[n:ToString()]=v end function m:SetScalarParameterValue(n,v) self.params[n:ToString()]=v end return m end
+    local rendering=obj({})
+    function rendering:ImportFileAsTexture2D(_,file) return obj({file=file:match('[^/]+$')}) end
+    function rendering:CreateRenderTarget2D(_,w,h,f) return obj({w=w,h=h,format=f}) end
+    function rendering:ClearRenderTarget2D(_,rt,c) rt.cleared=c.A end
+    function rendering:BeginDrawCanvasToRenderTarget(_,rt,canvas) -- its Canvas given back in the table, as the engine does
+        assert(not E.drawing);E.drawing=rt
+        canvas.Canvas=obj({K2_DrawTexture=function(_,tex,at,size,uv,uvs,tint,blend) E.drawn={tex=tex,into=rt,size=size.X,blend=blend} end})
+    end
+    function rendering:EndDrawCanvasToRenderTarget() assert(E.drawing);E.drawing=nil end
+    local statics=obj({})
+    function statics:BeginDeferredActorSpawnFromClass(_,class,xf,how)
+        assert(class.path=='/Script/Engine.SceneCapture2D' and xf.Rotation.Y>0.7 and how==1)
+        local comp=obj({captures=0})
+        function comp:CaptureScene() self.captures=self.captures+1;E.shot={at=E.cap.at,width=self.OrthoWidth,into=self.TextureTarget} end
+        local a=obj({CaptureComponent2D=comp})
+        function a:K2_SetActorLocation(p) self.at=p end
+        function a:K2_DestroyActor() self.alive=false end
+        E.cap=a;E.spawns=(E.spawns or 0)+1
+        return a
+    end
+    function statics:FinishSpawningActor(a) a.finished=true end
+    local system=obj({}) -- E.hits: how many of the five rays meet rock; E.roof: a roof's height over the capture ray
+    function system:LineTraceSingleForObjects(me,from,to,types,complex,ignore,draw,hit,self_)
+        assert(me==E.pc.Pawn and types[1]==0 and self_==true)
+        E.traces=(E.traces or 0)+1
+        if to.Z-from.Z<1000 then if E.roof then hit.Location={Z=E.roof};return true end return false end
+        E.ray=(E.ray or 0)%5+1
+        return E.ray<=(E.hits or 0)
+    end
+    StaticFindObject=function(path)
+        if path=='/Script/Pal.Default__PalUtility' then return utility end
+        if path=='/Script/Engine.Default__KismetMaterialLibrary' then return materials end
+        if path=='/Script/Engine.Default__KismetRenderingLibrary' then return rendering end
+        if path=='/Script/Engine.Default__GameplayStatics' then return statics end
+        if path=='/Script/Engine.Default__KismetSystemLibrary' then return system end
+        if path=='/Script/Engine.SceneCapture2D' then return {path=path} end
+        local class=path:match('^/Script/UMG%.(%w+)$');if class then return {class=class} end
+        error('unknown '..path)
+    end
+    StaticConstructObject=function(class,outer,n) assert(outer and n);E.names=E.names+1;local w=widget(class.class);w.name=n:ToString();return w end
+    local M=assert(_G.load(SRC,'@'..dir..'/Scripts/minimap.lua'))()
+    E.n=0;M.clock=function() return E.n*100/3 end -- ms
+    local later=function(ms,fn) E.jobs[#E.jobs+1]=fn end
+    E.module=M
+    E.api=M(later,s,E.supply)
+    return M
+end
+local function settings(t)
+    local s={minimap='round',minimapTurn='north',minimapSize='medium',minimapZoom='medium',minimapPlace='topleft',minimapOpacity='100',minimapInfo='both'}
+    for k,v in pairs(t or {}) do s[k]=v end
+    return s
+end
+-- a world: the HUD made (its template too), its timers run
+local function world()
+    local template=newHud({flags=0x20});E.notify[HUD](template)
+    local hud=newHud();E.notify[HUD](hud);E.hud=hud
+    jobs()
+    return hud
+end
+
+-- 1. the sums: the map's own place of a point, its coordinates, the zoom's steps, a direction turned, what the settings mean
+do
+    local M=load(settings({minimap='off'}))
+    local map=M.MAPS.MainMap
+    local u,v=M.uv(map,map.maxX,map.minY);check(u==0 and v==0,'north-west corner: top left')
+    u,v=M.uv(map,map.minX,map.maxY);check(u==1 and v==1,'south-east corner: bottom right')
+    check(M.coords(-123888-459*128,158000+459*210)=='210, -128','the world map\'s numbers')
+    check(M.zoom(15000,1)==20000 and M.zoom(15000,-1)==10000 and M.zoom(7500,-1)==7500 and M.zoom(60000,1)==60000 and M.zoom(16000,1)==20000,'zoom steps, bounded')
+    local x,y=M.offset(1,0,0);check(x==0 and y==-1,'north is up')
+    x,y=M.offset(0,1,90);check(math.abs(x)<1e-9 and math.abs(y+1)<1e-9,'facing east, east is up')
+    x,y=M.offset(1,0,90);check(math.abs(x+1)<1e-9 and math.abs(y)<1e-9,'facing east, north is left')
+    check(M.layout(settings({minimap='off'}))==nil,'off: no layout')
+    local l=M.layout(settings({minimapSize='huge',minimapZoom='x',minimapPlace='y',minimapOpacity='5',minimapInfo='region'}))
+    check(l.round and not l.turn and l.size==260 and l.range==15000 and l.place==M.PLACES.topleft and l.opacity==1 and l.region and not l.coords,'wrong words: the defaults')
+    check(M.markerTexture(3):find('T_icon_compass_03',1,true) and M.markerTexture(99):find('T_icon_compass_00',1,true),'a marker\'s picture by its type')
+    check(logged('[Palished] Loaded: minimap, off')==1,'load line, off')
+end
+
+-- 2. off: no panel, nothing searched each step
+do
+    load(settings({minimap='off'}))
+    local hud=world();step(40)
+    check(#hud.root.children==0 and E.names==0,'off: nothing drawn')
+end
+
+-- 3. on: the panel, hidden until the first step; the picture, no fog yet; the layer around the player
+do
+    load(settings())
+    check(logged('Loaded: minimap (round, north up, 260 wide, 150 m; + and - zoom)')==1,'load line')
+    local hud=world()
+    check(#hud.root.children==1,'one panel, in the live HUD, not the template')
+    local holder=hud.root.children[1]
+    check(holder.Slot.anchors.Minimum.X==0 and holder.Slot.position.X==32 and holder.Slot.size.X==260 and holder.opacity==1 and holder.visibility==1,'top left, 260 wide, hidden at first')
+    local box=find(holder,'Box');check(box.target=='Target' and box.effect.parent:find('MI_UI_RetainerMask_00',1,true) and box.effect.params.Mask.file=='minimap-round.png','the round mask')
+    check(find(holder,'Frame').texture.file=='minimap-round-frame.png','its frame')
+    check(logged('Minimap: drawn on the HUD (round, north up, 260 wide, 150 m)')==1,'said')
+    E.pc.Pawn=pawn(1000,-2000,30)
+    step()
+    check(holder.visibility==3,'shown once the map is known')
+    local image,fog,layer=find(holder,'Picture'),find(holder,'Fog'),find(holder,'Layer')
+    check(image.texture.path:find('T_WorldMap',1,true) and fog.visibility==1,'the map\'s picture; no fog yet')
+    local M=E.module;local map=M.MAPS.MainMap;local side=(map.maxX-map.minX)*260/30000
+    check(math.abs(layer.Slot.size.X-side)<1e-6 and math.abs(image.Slot.size.X-side)<1e-6,'the layer: the whole map at 150 m')
+    local u,v=M.uv(map,100000,-200000)
+    check(math.abs(layer.Slot.position.X-(130-u*side))<1e-6 and math.abs(layer.Slot.position.Y-(130-v*side))<1e-6,'the player at the centre')
+    check(find(holder,'Arrow').angle==30,'the arrow: the character\'s yaw')
+    -- the fog, once the game has made it: asked at the slow steps
+    E.rt=obj({});step(28);check(fog.visibility==1,'not asked between slow steps')
+    step(1);check(fog.visibility==3 and fog.material.params.TargetTexture==E.rt and fog.material.params.DefaultMaskTexture.path:find('T_MainWorld5_DefaultMask',1,true),'the fog, over the render target and the map\'s mask')
+    check(logged('Minimap: the fog of MainMap shown')==1,'said once')
+    -- a small move: the layer alone is written
+    local writes=layer.Slot.writes;E.pc.Pawn.at.X=E.pc.Pawn.at.X+50;step()
+    check(layer.Slot.writes==writes+1,'moved: the layer placed again')
+    E.pc.Pawn.at.X=E.pc.Pawn.at.X+1;step();check(layer.Slot.writes==writes+1,'a tenth of a unit is not a move')
+    -- the texts: the region above the panel, the coordinates on it
+    local coords=find(holder,'Coords');check(coords.text==M.coords(E.pc.Pawn.at.X,E.pc.Pawn.at.Y),'the coordinates')
+    local region=find(holder,'Region');local fit=find(holder,'Title');check(region and region.text==nil and fit.content==region and fit.stretch==3 and fit.direction==1 and fit.Slot.position.Y<0 and fit.Slot.position.X>=-24,'the region above the panel, in a box that shrinks a long name to fit, empty while no region is known')
+    check(coords.Slot.position.Y>0 and coords.Slot.position.Y+coords.Slot.size.Y<=260-20,'the coordinates on the panel, clear of the N\'s band')
+end
+
+-- 4. icons: near places, a hidden one and a far one left out; markers; other players; a move writes no icon
+do
+    load(settings())
+    E.all.PalLocationPointFastTravel={point(100,0),point(5000,0),point(0,50,false)}
+    E.all.PalLocationPointBaseCamp={point(0,-60)}
+    local hud=world();jobs()
+    E.markers={{IconLocation={X=-3000,Y=0,Z=0},IconType=3}}
+    step()
+    local holder=hud.root.children[1];local layer=find(holder,'Layer')
+    local icons={};for _,i in ipairs(all(holder,'Icon')) do if i.visibility==3 then icons[#icons+1]=i end end
+    check(#icons==3,'three near places shown: fast travel, base, marker ('..#icons..')')
+    local seen={};for _,i in ipairs(icons) do seen[i.texture.path:match('T_icon_compass_[%w]+')]=i end
+    check(seen.T_icon_compass_FTtower and seen.T_icon_compass_camp and seen.T_icon_compass_03,'each its own picture')
+    check(seen.T_icon_compass_FTtower.parent==layer,'icons on the layer')
+    check(seen.T_icon_compass_FTtower.Slot.size.X==30 and seen.T_icon_compass_camp.Slot.size.X==38 and seen.T_icon_compass_03.Slot.size.X==30,'a base a quarter larger than the other places')
+    local M=E.module;local map=M.MAPS.MainMap;local side=(map.maxX-map.minX)*260/30000;local u,v=M.uv(map,10000,0)
+    check(math.abs(seen.T_icon_compass_FTtower.Slot.position.X-(math.floor(u*side*10+0.5)/10-15))<1e-6,'placed where the map has it')
+    -- later places, from the game's notice; a move writes no icon
+    E.notify['/Script/Pal.PalLocationPoint_Supply'](point(-80,-80))
+    local writes=seen.T_icon_compass_FTtower.Slot.writes
+    E.pc.Pawn.at.Y=E.pc.Pawn.at.Y+500;step(30)
+    check(seen.T_icon_compass_FTtower.Slot.writes==writes,'a move: the icons stay on the layer')
+    local n=0;for _,i in ipairs(all(holder,'Icon')) do if i.visibility==3 then n=n+1 end end
+    check(n==4,'the supply drop the game made, shown')
+    check(E.searches==11,'searched at the start alone: ten kinds of object, and the region\'s font ('..E.searches..')')
+    -- another player follows; you are not shown
+    local mate=pawn(30,30);E.notify['/Script/Pal.PalPlayerCharacter'](mate);E.notify['/Script/Pal.PalPlayerCharacter'](E.pc.Pawn)
+    step()
+    local member;for _,i in ipairs(all(holder,'Icon')) do if i.texture and i.texture.path:find('T_icon_map_member',1,true) and i.visibility==3 then member=(member or 0)+1;E.mateIcon=i end end
+    check(member==1,'one other player, not you')
+    local before=E.mateIcon.Slot.position.X;mate.at.Y=mate.at.Y+2000;step()
+    check(E.mateIcon.Slot.position.X>before,'their icon follows them')
+    mate.alive=false;step();check(E.mateIcon.visibility==1,'gone: hidden')
+    -- a place the game let go
+    E.all.PalLocationPointBaseCamp[1].alive=false;step(30)
+    n=0;for _,i in ipairs(all(holder,'Icon')) do if i.visibility==3 then n=n+1 end end
+    check(n==3,'a place gone: its icon hidden')
+end
+
+-- 5. the world map open, then closed (looked at ten times a second); where the game knows no map
+do
+    load(settings())
+    local hud=world();step()
+    local holder=hud.root.children[1];check(holder.visibility==3,'shown')
+    local screen=obj({visible=false});function screen:IsVisible() return self.visible end
+    E.notify[MAP](screen);screen.visible=true;step(2);check(holder.visibility==3,'the map open: seen at the next look, a tenth of a second apart')
+    step(2);check(holder.visibility==1,'the map open: hidden')
+    local looks=0;function screen:IsVisible() looks=looks+1;return self.visible end
+    step(30);check(looks>=9 and looks<=11,'about ten looks a second, not one each frame ('..looks..')')
+    screen.visible=false;step(4);check(holder.visibility==3,'closed: shown again')
+    E.map='None';step(30);check(holder.visibility==1 and logged('Minimap: hidden where the game knows no map (None)')==1,'no map here: hidden, said')
+    step(30);check(logged('knows no map')==1,'said once')
+    E.map='Tree';step(30);check(holder.visibility==3 and find(holder,'Picture').texture.path:find('T_TreeMap',1,true),'the World Tree: its own picture')
+end
+
+-- 6. + and -: the zoom steps, the layer and the icons follow; within the steps
+do
+    load(settings({minimapZoom='near'}))
+    E.all.PalLocationPointFastTravel={point(50,0)}
+    local hud=world();step()
+    local holder=hud.root.children[1];local layer=find(holder,'Layer');local M=E.module;local map=M.MAPS.MainMap
+    check(math.abs(layer.Slot.size.X-(map.maxX-map.minX)*260/15000)<1e-6,'near: 75 m')
+    E.keys[Key.OEM_PLUS]();step();check(math.abs(layer.Slot.size.X-(map.maxX-map.minX)*260/15000)<1e-6,'75 m is the nearest')
+    E.keys[Key.OEM_MINUS]();E.keys[Key.SUBTRACT]();step()
+    check(math.abs(layer.Slot.size.X-(map.maxX-map.minX)*260/30000)<1e-6,'two presses: 150 m')
+    local ft;for _,i in ipairs(all(holder,'Icon')) do if i.visibility==3 then ft=i end end
+    local u=M.uv(map,5000,0);check(ft and math.abs(ft.Slot.position.X-(math.floor(u*layer.Slot.size.X*10+0.5)/10-15))<1e-6,'the icon placed again for the zoom')
+    E.keys[Key.ADD]();step();check(math.abs(layer.Slot.size.X-(map.maxX-map.minX)*260/20000)<1e-6,'+: 100 m')
+    -- the settings applied: the setting's zoom again
+    E.api.apply();step()
+    local again=hud.root.children[1];check(again~=holder and holder.removed and math.abs(find(again,'Layer').Slot.size.X-(map.maxX-map.minX)*260/15000)<1e-6,'applied: redrawn, the setting\'s zoom')
+end
+
+-- 7. the view that turns with you: the layer turns, the icons stay upright, the N where north is, the arrow from the view
+do
+    load(settings({minimap='square',minimapTurn='turn',minimapSize='small',minimapPlace='right',minimapOpacity='80',minimapInfo='coordinates'}))
+    E.all.PalLocationPointFastTravel={point(50,0)}
+    E.pc.ControlRotation.Yaw=90;E.pc.Pawn.yaw=120
+    local hud=world();step()
+    local holder=hud.root.children[1]
+    check(holder.Slot.anchors.Minimum.X==1 and holder.Slot.align.X==1 and holder.Slot.size.X==210 and holder.opacity==0.8,'right, small, 80 %')
+    check(find(holder,'Box').effect.params.Mask.file=='minimap-square.png' and find(holder,'Frame').texture.file=='minimap-square-frame.png','the square mask and frame')
+    check(find(holder,'World').angle==-90,'the layer turned: your view up')
+    local icon;for _,i in ipairs(all(holder,'Icon')) do if i.visibility==3 then icon=i end end
+    check(icon and icon.angle==90,'the icon upright')
+    check(find(holder,'Arrow').angle==30,'the arrow: the character against the view')
+    local n=find(holder,'North').Slot.position;check(math.abs(n.X-(105-95-10))<1e-6 and math.abs(n.Y-(105-10))<1e-6,'N on the left: north, facing east')
+    local turns=find(holder,'World').turns;step(5);check(find(holder,'World').turns==turns,'the same view: nothing written')
+    check(find(holder,'Coords').text:match('^%-?%d+, %-?%d+$') and not find(holder,'Region'),'coordinates alone')
+end
+
+-- 7b. effigies: the effigy's shape, grey and dark, until picked up, then the kind's picture a little grey with a check (by its own flag, or the record for one
+-- picked up before); one picked up while you look; the check at the icon's bottom right on the screen when the view turns;
+-- off by default
+do
+    local function relics() return {relic(20,0,0,false,1),relic(0,30,3,true,2),relic(-25,0,1,false,3),relic(500,0,0,false,4)} end
+    load(settings());E.all.PalLevelObjectRelic=relics()
+    local hud=world();step()
+    check(#all(hud.root.children[1],'Icon')==0,'off by default: no effigy')
+    load(settings({minimapEffigies='secret'}));local rs=relics();E.all.PalLevelObjectRelic=rs
+    E.record={HungerReduction={string.format('%08X%08X%08X%08X',3,0,0xffffffff,255)}}
+    hud=world();step()
+    local holder=hud.root.children[1]
+    check(logged('Loaded: minimap (round, north up, 260 wide, 150 m, effigies; + and - zoom)')==1,'said in the load line')
+    local function shown()
+        local by={}
+        for _,i in ipairs(all(holder,'Icon')) do if i.visibility==3 then by[i.texture.file or i.texture.path:match('T_itemicon_Relic[_%d]*')]=i end end
+        return by
+    end
+    local by=shown()
+    local n=0;for _ in pairs(by) do n=n+1 end
+    check(n==3 and by.T_itemicon_Relic and by.T_itemicon_Relic_03 and by.T_itemicon_Relic_01,'the one not picked up, the kinds\' pictures for those picked up, by flag or by record; the far one left out')
+    local secret=by.T_itemicon_Relic
+    check(secret.material and secret.material.params.Saturation==1 and secret.material.params.Texture.path:find('T_itemicon_Relic.',1,true),'not picked up: the first kind\'s shape, all grey')
+    check(secret.tint.R==0.25 and secret.tint.G==0.25 and secret.tint.B==0.25 and secret.Slot.size.X==20,'darkened, no colour, full size')
+    local rings=0;for _,r in ipairs(all(holder,'Ring')) do if r.visibility==3 then rings=rings+1 end end
+    check(rings==0,'alone: no medallion')
+    local picked=by.T_itemicon_Relic_03
+    check(picked.material and picked.material.parent:find('M_UI_ColorSaturation',1,true) and picked.material.params.Saturation==0.45 and picked.material.params.Texture.path:find('T_itemicon_Relic_03',1,true),'picked up: its picture a little grey')
+    check(picked.tint.R==0.88 and picked.tint.A==0.92 and by.T_itemicon_Relic_01.material,'a little dimmer; by record too')
+    local checks={};for _,c in ipairs(all(holder,'Check')) do if c.visibility==3 then checks[#checks+1]=c end end
+    check(#checks==2 and checks[1].texture.path:find('T_icon_compass_ClearCheck',1,true),'the game\'s own check on each one picked up')
+    local icon=by.T_itemicon_Relic_03;local c
+    for _,k in ipairs(checks) do if math.abs(k.Slot.position.Y-(icon.Slot.position.Y+10+6-5))<1e-6 and math.abs(k.Slot.position.X-(icon.Slot.position.X+10+6-5))<1e-6 then c=k end end
+    check(c,'the check at its bottom right')
+    rs[1].bPickedInClient=true;step(30)
+    by=shown()
+    check(by.T_itemicon_Relic and by.T_itemicon_Relic.material and by.T_itemicon_Relic.tint.R==0.88 and by.T_itemicon_Relic.Slot.size.X==20,'picked up now: its picture, a little grey, full size')
+    local m=0;for _,r in ipairs(all(holder,'Ring')) do if r.visibility==3 then m=m+1 end end;check(m==0,'still alone')
+    -- a game without the effigy picture: a "?", said once
+    load(settings({minimapEffigies='secret'}));E.missing={T_itemicon_Relic=true}
+    E.all.PalLevelObjectRelic={relic(20,0,0,false,1)};hud=world();step();step(30);E.missing=nil
+    local q;for _,x in ipairs(all(hud.root.children[1],'Icon')) do if x.visibility==3 then q=x end end
+    check(q.texture.file=='minimap-effigy.png' and logged('the game has no effigy picture')==1,'no effigy picture: a "?", said once')
+    -- a game without the grey material: the shape in its colours, darkened
+    load(settings({minimapEffigies='secret'}));E.missing={M_UI_ColorSaturation=true}
+    E.all.PalLevelObjectRelic={relic(20,0,0,false,1)};hud=world();step();E.missing=nil
+    for _,x in ipairs(all(hud.root.children[1],'Icon')) do if x.visibility==3 then q=x end end
+    check(not q.material and q.texture.path:find('T_itemicon_Relic.',1,true) and q.tint.R==0.25,'no grey material: the shape darkened')
+    -- a game without its check: ours; larger effigies, the check with them
+    load(settings({minimapEffigies='secret',minimapEffigyIcons='xlarge'}));E.missing={T_icon_compass_ClearCheck=true}
+    E.all.PalLevelObjectRelic={relic(0,30,3,true,2)};hud=world();step();E.missing=nil
+    local k=find(hud.root.children[1],'Check');local i;for _,x in ipairs(all(hud.root.children[1],'Icon')) do if x.visibility==3 then i=x end end
+    check(k.texture.file=='minimap-check.png','no game check: ours')
+    check(i.Slot.size.X==30 and k.Slot.size.X==15 and math.abs(k.Slot.position.X-(i.Slot.position.X+15+9-7.5))<1e-6,'extra large: 30 wide, its check half as wide, at its bottom right')
+    -- the view that turns: the check stays at the bottom right on the screen, upright
+    load(settings({minimapEffigies='secret',minimapTurn='turn'}));E.all.PalLevelObjectRelic={relic(0,30,3,true,2)}
+    E.pc.ControlRotation.Yaw=90;hud=world();step()
+    holder=hud.root.children[1]
+    local i;for _,x in ipairs(all(holder,'Icon')) do if x.visibility==3 then i=x end end
+    local k=find(holder,'Check')
+    check(math.abs(k.Slot.position.X-(i.Slot.position.X+10-6-5))<1e-6 and math.abs(k.Slot.position.Y-(i.Slot.position.Y+10+6-5))<1e-6,'turned back on the layer')
+    check(k.angle==90 and i.angle==90,'upright')
+    E.pc.ControlRotation.Yaw=0;step()
+    check(math.abs(k.Slot.position.X-(i.Slot.position.X+10+6-5))<1e-6 and k.angle==0,'the view turned back')
+end
+
+-- 7c. wild Pals: their portraits on a ring, an alpha's larger with the red ring; a party or base Pal left out, a far one
+-- too; one with no portrait has its ring alone (said once); they follow the Pal at each step; a Pal gone, hidden; a Pal
+-- the game makes later, and one whose id comes later
+do
+    load(settings({minimapPals='wild'}))
+    local lamb,alpha,mine,ghost=pal(20,0,'SheepBall'),pal(-20,0,'BOSS_Anubis'),pal(5,5,'Anubis',false),pal(0,-20,'Ghost')
+    E.all.PalMonsterCharacter={lamb,alpha,mine,ghost,pal(900,0,'SheepBall')}
+    local hud=world();step()
+    local holder=hud.root.children[1]
+    local by={};for _,i in ipairs(all(holder,'Icon')) do if i.visibility==3 then by[i.texture.file or i.texture.path:match('T_[%w_]+_icon_normal')]=i end end
+    check(by.T_SheepBall_icon_normal and by.T_Anubis_icon_normal and by['minimap-pal.png'],'the wild ones: their portraits, the alpha\'s without BOSS_, a ring for one with none')
+    local n=0;for _ in pairs(by) do n=n+1 end;check(n==3,'yours and the far one left out ('..n..')')
+    check(by.T_SheepBall_icon_normal.Slot.size.X==18 and by.T_Anubis_icon_normal.Slot.size.X==22,'an alpha larger')
+    check(logged('Minimap: no portrait for Ghost, its ring alone')==1,'said')
+    local rings={};for _,r in ipairs(all(holder,'Ring')) do if r.visibility==3 then rings[r.texture.file]=(rings[r.texture.file] or 0)+1 end end
+    check(rings['minimap-pal.png']==2 and rings['minimap-alpha.png']==1,'a ring each, red for the alpha')
+    local marks={};for _,c in ipairs(all(holder,'Check')) do if c.visibility==3 then marks[#marks+1]=c end end
+    local a=by.T_Anubis_icon_normal
+    check(#marks==1 and marks[1].texture.path:find('T_icon_enemy_strong',1,true) and marks[1].Slot.size.X==12,'the alpha alone has a mark: the game\'s strong-enemy one')
+    check(math.abs(marks[1].Slot.position.X-(a.Slot.position.X+11+6.6-6))<1e-6 and math.abs(marks[1].Slot.position.Y-(a.Slot.position.Y+11+6.6-6))<1e-6,'at its bottom right')
+    local icon=by.T_SheepBall_icon_normal;local x=icon.Slot.position.X
+    lamb.at.Y=lamb.at.Y+1000;step()
+    check(icon.Slot.position.X>x,'it follows the Pal at the next step')
+    local ring;for _,r in ipairs(all(holder,'Ring')) do if r.visibility==3 and math.abs(r.Slot.position.X-(icon.Slot.position.X-2))<1e-6 then ring=r end end
+    check(ring,'its ring too')
+    lamb.alive=false;step();check(icon.visibility==1,'gone: hidden')
+    local late=pal(0,25,'PinkCat');late.CharacterParameterComponent.IndividualParameter.SaveParameter.CharacterID=name('None')
+    E.notify['/Script/Pal.PalMonsterCharacter'](late);step(30)
+    local seen=false;for _,i in ipairs(all(holder,'Icon')) do if i.visibility==3 and i.texture.path and i.texture.path:find('PinkCat',1,true) then seen=true end end
+    check(not seen,'no id yet: not shown')
+    local comp=late.CharacterParameterComponent;late.CharacterParameterComponent=nil;step(30)
+    check(logged('a Pal left out')==0,'its parameters not there yet: no word, asked again')
+    late.CharacterParameterComponent=comp
+    late.CharacterParameterComponent.IndividualParameter.SaveParameter.CharacterID=name('PinkCat');step(30)
+    for _,i in ipairs(all(holder,'Icon')) do if i.visibility==3 and i.texture.path and i.texture.path:find('T_PinkCat_icon_normal',1,true) then seen=true end end
+    check(seen,'made later by the game, its id there: shown')
+end
+
+-- 7d. underground: off unless chosen (no ray cast); in a cave (five rays on rock, two looks in a row) the view from above in place of the
+-- picture and the fog, at its own zoom, placed where it was taken, copied onto black; taken again only once far enough;
+-- four hits keep it, three leave it; + and - step its own zoom; a lower roof brings the camera under it; in a dungeon's
+-- volume (read once), whatever the rays, without the coordinates, places nor effigies of the land above; taken away
+-- with the panel
+do
+    load(settings())
+    E.hits=5;local hud=world();step(61)
+    check(E.traces==nil and E.spawns==nil and logged('underground')==0,'off: no ray, no capture')
+    load(settings({minimapUnderground='view'}))
+    check(logged('Loaded: minimap (round, north up, 260 wide, 150 m, underground view; + and - zoom)')==1,'load line')
+    E.all.PalLocationPointFastTravel={point(30,0)}
+    hud=world();E.rt=obj({});step()
+    local holder=hud.root.children[1];local image,fog,layer=find(holder,'Picture'),find(holder,'Fog'),find(holder,'Layer')
+    check(E.traces==5 and E.spawns==nil and fog.visibility==3,'above ground: five rays at the slow step, the map')
+    E.hits=5;step(30);check(find(holder,'Underground')==nil and image.visibility~=1,'one look: not yet')
+    step(30)
+    local d=find(holder,'Underground');local M=E.module;local map=M.MAPS.MainMap
+    check(d and d.visibility==3 and image.visibility==1 and fog.visibility==1,'in a cave: the view from above in place of the picture and the fog')
+    check(logged('Minimap: underground (a cave), the view from above')==1,'said')
+    check(E.cap.finished and E.cap.CaptureComponent2D.ProjectionType==1 and E.cap.CaptureComponent2D.CaptureSource==7 and E.cap.CaptureComponent2D.bCaptureEveryFrame==false,'a capture looking down, orthographic, the base colour, on demand')
+    check(E.shot and E.shot.at.Z==200 and E.shot.width==12800 and E.cap.CaptureComponent2D.captures==1,'taken 2 m over the player, 128 m wide')
+    check(E.drawn.tex==E.shot.into and E.drawn.into==d.resource and E.drawn.blend==3 and d.resource.cleared==1 and E.drawing==nil and E.drawn.size==512,'copied, added onto opaque black, into what the image shows')
+    local scale=260/8000;local side=(map.maxX-map.minX)*scale
+    check(math.abs(layer.Slot.size.X-side)<1e-6,'its own zoom: 40 m')
+    local u,v=M.uv(map,0,0)
+    check(math.abs(d.Slot.size.X-12800*scale)<1e-6 and math.abs(d.Slot.position.X-(u*side-12800*scale/2))<1e-6 and math.abs(d.Slot.position.Y-(v*side-12800*scale/2))<1e-6,'on the layer where it was taken')
+    check(find(holder,'Coords').visibility==3,'a cave: the coordinates kept')
+    E.pc.Pawn.at.X=900;step(10);check(E.cap.CaptureComponent2D.captures==1,'9 m away: not taken again')
+    E.pc.Pawn.at.X=1100;step();check(E.cap.CaptureComponent2D.captures==2 and E.shot.at.X==1100,'11 m away: taken again, at the player')
+    E.pc.Pawn.at.Z=350;step(2);check(E.cap.CaptureComponent2D.captures==2,'not before 6 steps')
+    step(4);check(E.cap.CaptureComponent2D.captures==3 and E.shot.at.Z==550,'a floor up: taken again')
+    E.hits=4;step(30);check(d.visibility==3,'four hits: still underground')
+    E.keys[Key.OEM_PLUS]();step()
+    check(math.abs(layer.Slot.size.X-(map.maxX-map.minX)*260/5000)<1e-6 and E.shot.width==3.2*2500,'+ underground: 25 m, taken again narrower')
+    E.hits=3;step(60)
+    check(d.visibility==1 and image.visibility==3 and fog.visibility==3 and math.abs(layer.Slot.size.X-(map.maxX-map.minX)*260/30000)<1e-6,'three hits: above ground, the map at its own zoom')
+    check(logged('Minimap: above ground, the map')==1,'said')
+    E.hits=5;E.roof=350+100;local shots=E.cap.CaptureComponent2D.captures;step(60)
+    check(E.cap.CaptureComponent2D.captures==shots+1 and E.shot.at.Z==420 and math.abs(layer.Slot.size.X-(map.maxX-map.minX)*260/5000)<1e-6,'back: its zoom kept; under a lower roof, the camera 30 cm under it')
+    E.roof=nil;E.hits=0
+    -- a dungeon: its volume, whatever the rays; no coordinates, places nor effigies of the land above
+    E.all.PalDungeonAreaVolume={volume(0,0,-70000,34000,22000,14000),volume(0,0,-30000,100,100,100)}
+    local searches=E.searches;E.pc.Pawn.at.Z=-72000;step(60)
+    check(d.visibility==3 and logged('Minimap: underground (a dungeon), the view from above')==1 and logged('Minimap: 2 dungeons known')==1,'in a dungeon')
+    check(find(holder,'Coords').visibility==1,'no coordinates there')
+    local n=0;for _,i in ipairs(all(holder,'Icon')) do if i.visibility==3 then n=n+1 end end
+    check(n==0,'nor the places above')
+    step(60);check(E.searches==searches+1,'the volumes read once')
+    E.pc.Pawn.at.Z=0;step(60);check(d.visibility==1 and find(holder,'Coords').visibility==3,'out: the map, the coordinates')
+    n=0;for _,i in ipairs(all(holder,'Icon')) do if i.visibility==3 then n=n+1 end end
+    check(n==1,'the place again')
+    local cap=E.cap;E.api.apply();check(not cap.alive,'the capture taken away with the panel')
+end
+
+-- 7d2. raiders: a raid's people and their Pals (its incident's AI controllers), and whoever fights the player (its battle
+-- list), on a red ring: a person with the game's picture of one, a Pal with its portrait, no alpha mark; a wild Pal that
+-- fights you keeps its look; a raider gone, hidden; a map load forgets the raids
+do
+    local function list(t) return {ForEach=function(_,fn) for i,x in ipairs(t) do fn(i,{get=function() return x end}) end end} end
+    load(settings({minimapPals='wild'}))
+    local lamb=pal(20,0,'SheepBall')
+    E.all.PalMonsterCharacter={lamb}
+    local hud=world();step()
+    local goon,boss,dog=pawn(-20,0),pawn(-30,0),pal(0,20,'Kitsunebi',false)
+    E.notify['/Script/Pal.PalMonsterCharacter'](dog)
+    E.notify['/Script/Pal.PalInvaderIncidentBase'](obj({MemberController=list({obj({Pawn=goon}),obj({Pawn=boss})}),OtomoController=list({obj({Pawn=dog}),obj({Pawn=nil})})}))
+    local thug=pawn(0,-20)
+    E.pc.Pawn.PlayerBattleSituation=obj({CurrentMaxRank=4,BattleEnemyList={ForEach=function(_,fn)
+        for _,a in ipairs({thug,lamb}) do fn(nil,{get=function() return {WeakActor={Get=function() return a end}} end}) end end}})
+    step(30)
+    local holder=hud.root.children[1]
+    local by={};for _,i in ipairs(all(holder,'Icon')) do if i.visibility==3 then local k=i.texture.path:match('T_[%w_]+');by[k]=(by[k] or 0)+1 end end
+    check(by.T_character_common_human_00==3 and by.T_Kitsunebi_icon_normal==1 and by.T_SheepBall_icon_normal==1,'the raid\'s person and Pal, the one fighting you, the wild one')
+    local rings={};for _,r in ipairs(all(holder,'Ring')) do if r.visibility==3 then rings[r.texture.file]=(rings[r.texture.file] or 0)+1 end end
+    check(rings['minimap-alpha.png']==4 and rings['minimap-pal.png']==1,'the foes on a red ring; the wild one fighting you keeps its own')
+    local n=0;for _,c in ipairs(all(holder,'Check')) do if c.visibility==3 then n=n+1 end end
+    check(n==0,'no alpha mark on a foe')
+    goon.alive=false;step(30)
+    by={};for _,i in ipairs(all(holder,'Icon')) do if i.visibility==3 then local k=i.texture.path:match('T_[%w_]+');by[k]=(by[k] or 0)+1 end end
+    check(by.T_character_common_human_00==2,'a raider gone: hidden')
+    local function people(h) local n=0;for _,i in ipairs(all(h.root.children[1],'Icon')) do if i.visibility==3 and i.texture.path:find('human',1,true) then n=n+1 end end return n end
+    E.pc.Pawn.PlayerBattleSituation=nil;E.preload();hud=world();step(30)
+    check(people(hud)==0,'a map load forgets the raids')
+end
+
+-- 7e. the look: supply drops with the supply pictures' crate or meteorite (the game's while nothing is known there, or with
+-- those pictures off); each kind of icon's size, places as large as a Pal's portrait by default; the frame and text's
+-- colour, the picture's tint; the alpha's mark missing in the game: its ring alone, said once
+do
+    local fell={['3000,0']='crate',['-3000,0']='meteor'}
+    local sup={kindAt=function(at) return fell[at.X..','..at.Y] end,files={crate='supply-crate.png',meteor='supply-meteorite.png'}}
+    local function supplies(hud)
+        local by={};for _,i in ipairs(all(hud.root.children[1],'Icon')) do if i.visibility==3 then by[i.texture.file or i.texture.path:match('T_icon_compass_%w+')]=i end end
+        return by
+    end
+    load(settings(),sup);E.all.PalLocationPoint_Supply={point(30,0),point(-30,0),point(0,40)}
+    local hud=world();step()
+    local by=supplies(hud)
+    check(by['supply-crate.png'] and by['supply-meteorite.png'] and by.T_icon_compass_16,'the crate, the meteorite, the game\'s where nothing is known')
+    check(by['supply-crate.png'].Slot.size.X==30,'a place\'s icon as large as a Pal\'s portrait on its ring')
+    fell['0,4000']='crate';step(30);by=supplies(hud)
+    check(not by.T_icon_compass_16,'known later: its picture at the next look')
+    load(settings());E.all.PalLocationPoint_Supply={point(30,0)}
+    hud=world();step();by=supplies(hud)
+    check(by.T_icon_compass_16 and not by['supply-crate.png'],'the supply pictures off: the game\'s')
+    -- sizes
+    load(settings({minimapPlaceIcons='small',minimapPals='wild',minimapPalIcons='large'}));E.all.PalLocationPoint_Supply={point(30,0)}
+    E.all.PalLocationPoint_BossTower={point(0,40)}
+    E.all.PalMonsterCharacter={pal(20,0,'SheepBall'),pal(-20,0,'BOSS_Anubis')}
+    hud=world();step()
+    local sizes={};for _,i in ipairs(all(hud.root.children[1],'Icon')) do if i.visibility==3 then sizes[i.texture.path:match('T_[%w_]+')]=i.Slot.size.X end end
+    check(sizes.T_icon_compass_tower==28,'a boss tower a quarter larger, small too ('..tostring(sizes.T_icon_compass_tower)..')')
+    E.all.PalLocationPoint_BossTower=nil
+    check(sizes.T_icon_compass_16==23 and sizes.T_SheepBall_icon_normal==23 and sizes.T_Anubis_icon_normal==28,'small places, large Pals ('..tostring(sizes.T_icon_compass_16)..')')
+    local ring=0;for _,r in ipairs(all(hud.root.children[1],'Ring')) do if r.visibility==3 then ring=math.max(ring,r.Slot.size.X) end end
+    check(ring==33,'their rings with them')
+    -- colours
+    load(settings({minimapFrameColor='gold',minimapTint='darker'}))
+    hud=world();step()
+    local holder=hud.root.children[1]
+    check(find(holder,'Frame').tint.G==0.78 and find(holder,'Coords').tint.SpecifiedColor.G==0.78 and find(holder,'North').tint.SpecifiedColor.R==1,'the frame and its text gold')
+    check(find(holder,'Picture').tint.R==0.35 and find(holder,'Picture').texture and not find(holder,'Picture').material,'the picture darker, its own')
+    load(settings({minimapTint='grey'}));hud=world();step()
+    local m=find(hud.root.children[1],'Picture').material
+    check(m and m.parent:find('M_UI_ColorSaturation',1,true) and m.params.Saturation==1 and m.params.Texture.path:find('T_WorldMap',1,true),'grey: the map through the game\'s saturation material, all its colour out')
+    load(settings({minimapTint='vivid'}));hud=world();step()
+    m=find(hud.root.children[1],'Picture').material
+    check(m and m.params.Saturation==-1 and find(hud.root.children[1],'Picture').tint.R==1,'vivid: through it, some colour added')
+    load(settings({minimapTint='brighter'}));hud=world();step()
+    check(find(hud.root.children[1],'Picture').tint.R==1 and not find(hud.root.children[1],'Picture').material,'an old or unknown word: normal')
+    load(settings({minimapTint='grey'}));E.missing={M_UI_ColorSaturation=true};hud=world();step();E.missing=nil
+    check(find(hud.root.children[1],'Picture').texture and logged('no grey picture material')==1,'no such material: the map in its colours, said')
+    load(settings());hud=world();step()
+    check(find(hud.root.children[1],'Frame').tint.R==1 and find(hud.root.children[1],'Picture').tint.R==1,'white and normal by default')
+    -- the alpha's mark missing
+    load(settings({minimapPals='wild'}));E.missing={T_icon_enemy_strong=true}
+    E.all.PalMonsterCharacter={pal(-20,0,'BOSS_Anubis'),pal(-25,0,'BOSS_Anubis')}
+    hud=world();step();step(30);E.missing=nil
+    local n=0;for _,c in ipairs(all(hud.root.children[1],'Check')) do if c.visibility==3 then n=n+1 end end
+    check(n==0 and logged('alphas keep their red ring alone')==1,'no mark in the game: the ring alone, said once')
+end
+
+-- 7f. the battle lines: on by default, hidden until the fight music plays (asked a few times a second), then sweeping down
+-- one after the other; hidden when it stops; in their colour; none when turned off
+do
+    load(settings())
+    local hud=world();local me=E.pc.Pawn;me.PlayerBattleSituation=obj({CurrentMaxRank=0})
+    step()
+    local lines=all(hud.root.children[1],'Battle')
+    check(#lines==2 and lines[1].texture.file=='minimap-sweep.png' and lines[1].tint.R==0.95 and lines[1].visibility==1,'two red lines, hidden without the fight music')
+    me.PlayerBattleSituation.CurrentMaxRank=17;step(10)
+    check(lines[1].visibility==3 and lines[2].visibility==3 and logged('the battle lines sweep it')==1,'a raid boss\'s music: they show')
+    local y1,y2=lines[1].Slot.position.Y,lines[2].Slot.position.Y
+    check(math.abs(y1-y2)>100,'half a crossing apart')
+    step();check(lines[1].Slot.position.Y~=y1,'they sweep')
+    me.PlayerBattleSituation.CurrentMaxRank=0;step(10);check(lines[1].visibility==1 and lines[2].visibility==1,'the music stops: hidden')
+    me.PlayerBattleSituation=nil;step(10);check(lines[1].visibility==1,'no battle state: hidden')
+    load(settings({minimapBattleColor='blue'}));hud=world();step()
+    check(all(hud.root.children[1],'Battle')[1].tint.B==1,'in their colour')
+    load(settings({minimapBattle=false}));hud=world();E.pc.Pawn.PlayerBattleSituation=obj({CurrentMaxRank=17});step(10)
+    check(#all(hud.root.children[1],'Battle')==0,'turned off: none')
+end
+
+-- 7g. smoothness: a step every frame by default, 30 or 15 a second as chosen (the test's frames: 30 a second)
+do
+    local function writes(word)
+        load(settings({minimapSmooth=word}));local hud=world();step()
+        local layer=find(hud.root.children[1],'Layer');local w=layer.Slot.writes
+        for _=1,30 do E.pc.Pawn.at.X=E.pc.Pawn.at.X+200;step() end
+        return layer.Slot.writes-w
+    end
+    check(writes(nil)==30 and writes('30')==30,'every frame, and 30 a second')
+    local n=writes('15');check(n==15,'15 a second: every other frame ('..n..')')
+end
+
+-- 8. the settings: turned off at once, on again at once
+do
+    local s=settings();load(s)
+    local hud=world();step()
+    local holder=hud.root.children[1]
+    s.minimap='off';E.api.apply();check(holder.removed and #hud.root.children==0,'off: taken away')
+    step(5);check(#hud.root.children==0,'and stays away')
+    s.minimap='square';E.api.apply();check(#hud.root.children==1 and find(hud.root.children[1],'Box').effect.params.Mask.file=='minimap-square.png','on again: drawn at once')
+end
+
+-- 9. started in the middle of a game (the tab turned it on): what is there found once, then drawn
+do
+    E=nil
+    local s=settings()
+    local hud=newHud();local pt=point(30,0)
+    -- the game's objects exist before the module: FindAllOf finds them
+    local preset={WBP_PlayerUI_C={hud},PalLocationPointFastTravel={pt}}
+    load(s);for k,v in pairs(preset) do E.all[k]=v end
+    jobs();step()
+    check(#hud.root.children==1,'drawn on the HUD found')
+    local n=0;for _,i in ipairs(all(hud.root.children[1],'Icon')) do if i.visibility==3 then n=n+1 end end
+    check(n==1,'the place found shown')
+end
+
+-- 10. a map load forgets all; the next world's HUD gets its panel
+do
+    load(settings())
+    local hud=world();step()
+    E.preload();step(5)
+    check(hud.root.children[1].visibility==3,'the old world\'s panel is left to go with it')
+    local hud2=world();step()
+    check(#hud2.root.children==1 and hud2.root.children[1].visibility==3,'the new world\'s HUD: its panel')
+end
+
+-- 11. errors: said once, the panel taken away; a panel that failed half made leaves nothing
+do
+    load(settings())
+    local hud=world();step()
+    E.mapError='broken';step(30)
+    check(#hud.root.children==0 and logged('ERROR Minimap, off until the next world or settings change')==1,'a step error: said, taken away')
+    E.mapError=nil;E.api.apply();step();E.mapError='broken';step(30)
+    check(logged('ERROR Minimap, off until')==1,'the same error not said again')
+    os.remove(dir..'/Icons/minimap-round-frame.png')
+    load(settings());local hud2=world()
+    check(#hud2.root.children==0 and logged('ERROR Minimap: minimap-round-frame.png not found next to the scripts')==1,'a picture missing: said, no half panel left')
+    touch('minimap-round-frame.png')
+end
+
+print=realprint
+os.execute('rm -rf "'..dir..'"')
+print('PASS: minimap: '..checks..' checks; off draws nothing; the panel in the live HUD at its place, masked round or square with its frame; the map\'s picture on one layer around the player, the fog once the game has it; near places, markers, other players; effigies secret on a medallion until picked up, then a little grey with the game\'s check; wild Pals\' portraits, alphas ringed red with the game\'s strong-enemy mark, following them; raiders and foes on a red ring; supply drops with the supply pictures; each kind of icon\'s size; the frame, text and picture colours; the battle lines while the fight music plays; the smoothness; underground (a cave by its rays, a dungeon by its volume) the view from above at its own zoom, taken again only when far enough; a move writes the layer alone; hidden with the world map open or no map; + and - within the steps; the turning view; settings applied at once; a map load; errors said once, nothing left behind')

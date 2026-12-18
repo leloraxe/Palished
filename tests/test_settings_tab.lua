@@ -259,6 +259,9 @@ local function world(opts)
         if p=='/Script/CommonInput.CommonInputSubsystem' then return E.commonInput end
         if p:find('^/Transient%.') then return E.named[p] end -- an object of a window's tree, by path; nil when none
         if p=='/Script/Engine.Default__KismetRenderingLibrary' then return rendering end
+        if p=='/Script/Engine.Default__KismetInternationalizationLibrary' then -- the game's text language, an FString
+            return {GetCurrentLanguage=function() return {ToString=function() return E.language or 'en' end} end}
+        end
         if p=='/Script/UMG.VerticalBox' then return E.vertical end
         if p=='/Script/UMG.HorizontalBox' then return E.horizontal end
         if p=='/Script/UMG.Image' then return E.imageClass end
@@ -316,7 +319,7 @@ local APPLY,RESET,SETUP=PAGE..':ApplySettings',WINDOW..':ResetInnerSettingWidget
 local function load(opts)
     opts=opts or {}
     world(opts)
-    E.jobs={};E.registers={};E.shared={collectionCount=opts.mode or 'all'};E.turnedOn={}
+    E.jobs={};E.registers={};E.shared={collectionCount=opts.mode or 'all',minimap='off',minimapTurn='north',minimapSize='medium',minimapZoom='medium',minimapPlace='topleft',minimapOpacity='100',minimapInfo='both',minimapEffigies='off',minimapPals='off',minimapUnderground='off'};E.turnedOn={};E.minimaps=0
     RegisterHook=function(p,fn)
         E.registers[p]=(E.registers[p] or 0)+1
         if E.unloaded then error('no UFunction '..p) end -- the loader refuses a function whose package is not loaded
@@ -328,7 +331,7 @@ local function load(opts)
     package.preload.config_file=function() return assert(_G.load(CONFIG,'@'..dir..'/Scripts/config_file.lua'))() end
     package.preload.mods_tab=function() return assert(_G.load(MODS,'@'..dir..'/Scripts/mods_tab.lua'))() end
     local later=function(ms,fn) E.jobs[#E.jobs+1]={ms=ms,fn=fn} end
-    assert(_G.load(SRC,'@'..dir..'/Scripts/settings_tab.lua'))()(later,E.shared,function(m) E.turnedOn[#E.turnedOn+1]=m end)
+    assert(_G.load(SRC,'@'..dir..'/Scripts/settings_tab.lua'))()(later,E.shared,function(m) E.turnedOn[#E.turnedOn+1]=m end,function() E.minimaps=E.minimaps+1 end)
     return E
 end
 local function run(ms) local jobs=E.jobs;E.jobs={} for _,j in ipairs(jobs) do if j.ms==ms then j.fn() else E.jobs[#E.jobs+1]=j end end end
@@ -341,7 +344,7 @@ local function byLabel(box,start) for _,r in ipairs(rowsOf(box)) do if r.BP_PalT
 local function titles(box) local t={} for _,c in ipairs(box.children) do if c.name and c.name:find('^PalishedSection') then t[#t+1]=c.text end end return table.concat(t,',') end
 local function appear(opts) local w=newWindow(opts);E.notify(w);run(100);return w end
 
--- 1. The window made: the left button, the page and our panel, collapsed, with its note and thirteen rows filled from
+-- 1. The window made: the left button, the page and our panel, collapsed, with its note and twenty-two rows filled from
 --    config.lua; our tab in row 1; every hook of the shared menu and of ours registered once
 do
     put((SHIPPED:gsub('craftRing = true,','craftRing = false,'):gsub('collectionCount = "all",','collectionCount = "compact",')))
@@ -350,8 +353,8 @@ do
     local box=ours(w);assert(box and box.parent==page(w) and box.visibility==1 and page(w).visibility==1 and button(w) and #w.column.children==6,'our panel in the shared page, the button under Controls')
     local tips=box.children[2];assert(tips.name=='ModPanel_Palished_Tips' and tips.Slot.Padding.Left==30 and #tips.children==3,'the tips box')
     assert(tips.children[1].brush.id=='Image_52' and tips.children[3].brush.id=='Image_105' and tips.children[3].Slot.HorizontalAlignment==1,'its background and icon')
-    local note=tips.children[2];assert(note.text=='Palished 1.7.0-beta: changes apply the next time Palworld starts; the effigy display changes at once.' and note.font==14 and note.color.yellow and note.Slot.Padding.Left==40,'its text')
-    assert(titles(box)=='Repair bench,HUD,Workbenches,Equipment,Inventory,Compass and map,Pal Spheres','sections in order')
+    local note=tips.children[2];assert(note.text=='Palished 1.7.0-beta: changes apply the next time Palworld starts; the effigy display and the minimap change at once.' and note.font==14 and note.color.yellow and note.Slot.Padding.Left==40,'its text')
+    assert(titles(box)=='Repair bench,HUD,Workbenches,Equipment,Inventory,Compass and map,Minimap,Minimap look,Pal Spheres','sections in order')
     local hud=named(box,'PalishedSection2');assert(hud.font==18 and hud.Slot.Padding.Top==6,'titles in the Common titles\' style')
     local pic=named(box,'PalishedPicture2');assert(pic.texture.name=='settings-hud','HUD picture')
     local side=named(box,'PalishedSide2');assert(pic.parent==side and side.children[1].name=='PalishedRows2' and side.children[2]==pic,'HUD: rows on the left, picture on the right')
@@ -362,8 +365,8 @@ do
     assert(named(box,'PalishedPicture5').parent==named(box,'PalishedSide5') and byLabel(box,'Effigies').parent.name=='PalishedRows5','Inventory: picture on the right')
     assert(named(box,'PalishedPicture6').parent==box and named(box,'PalishedPicture6').Slot.HorizontalAlignment==2,'compass: above its rows, centred')
     assert(named(box,'PalishedPicture6').texture.name=='settings-compass','compass picture')
-    assert(not named(box,'PalishedPicture1') and not named(box,'PalishedPicture3') and not named(box,'PalishedPicture8'),'no picture where the words are enough')
-    local rows=rowsOf(box);assert(#rows==13,'thirteen rows')
+    assert(not named(box,'PalishedPicture1') and not named(box,'PalishedPicture3') and not named(box,'PalishedPicture7') and not named(box,'PalishedPicture8'),'no picture where the words are enough')
+    local rows=rowsOf(box);assert(#rows==31,'thirty-one rows')
     local tower=byLabel(box,'Tower bosses');assert(tower and tower.parent==box and tower.WBP_OptionSettings_ListContentLR.Current==0 and table.concat(tower.selections,'|')=='Leader|Pal + leader|Off','the tower boss row: three words, Leader shown, in the compass section')
     assert(not byLabel(box,"Research lab in each work's color") and not byLabel(box,'Research lab background in motion'),'no research lab rows: moved to Growing Grounds')
     assert(not byLabel(box,'Hardwood stands in'),'no hardwood row: hidden since 1.5.1')
@@ -411,6 +414,21 @@ do
     fire(SWITCH,dur.WBP_OptionSettings_ListContentSwitch);assert(w.GameSettings.SomethingChanged==false,'hover: nothing changed, nothing to apply')
     dur:SetSwitcher(true);fire(SWITCH,dur.WBP_OptionSettings_ListContentSwitch);assert(w.GameSettings.SomethingChanged==true,'turned back: a change');dur:SetSwitcher(false);fire(SWITCH,dur.WBP_OptionSettings_ListContentSwitch)
     w.GameSettings.SomethingChanged=false;fire(LR,byLabel(box,'Effigies').WBP_OptionSettings_ListContentLR);assert(w.GameSettings.SomethingChanged==false,'hover over the effigy row: nothing')
+    -- the minimap's rows: words, in their own section, the shipped choices shown
+    local mini,zoom,place=byLabel(box,'Minimap ('),byLabel(box,'Zoom, centre to edge'),byLabel(box,'Place on the screen')
+    assert(mini and mini.parent==box and mini.WBP_OptionSettings_ListContentLR.Current==0 and table.concat(mini.selections,'|')=='Off|Round|Square','the minimap row: Off shown')
+    assert(table.concat(zoom.selections,'|')=='150 m|75 m|300 m' and table.concat(place.selections,'|')=='Top left|Left|Right','zoom and place: their words')
+    assert(table.concat(byLabel(box,'Minimap text').selections,'|')=='Region and coordinates|Coordinates|Region|Nothing' and byLabel(box,'Top of the minimap').selections[2]=='Your view','info and direction')
+    assert(table.concat(byLabel(box,'Size').selections,'|')=='Medium|Large|Extra large|Extra small|Small','five sizes, larger to the right')
+    local function exact(label) for _,r in ipairs(rowsOf(box)) do if r.BP_PalTextBlock_Name.text==label then return r end end end
+    assert(table.concat(exact('Effigies').selections,'|')=='Off|Hidden until picked up' and table.concat(exact('Pals').selections,'|')=='Off|Wild Pals and raiders' and table.concat(exact('Underground').selections,'|')=='Off|View from above','effigies, Pals and underground, off first')
+    -- its look, in a section of its own: icon sizes, colours, the battle lines on, the smoothness every frame
+    local look=named(box,'PalishedSection8');assert(look and look.text=='Minimap look','the look\'s section')
+    assert(table.concat(exact('Place icons').selections,'|')=='Medium|Large|Extra large|Small' and exact('Pal icons') and exact('Effigy icons'),'three icon sizes')
+    assert(table.concat(exact('Frame and text colour').selections,'|')=='White|Gold|Black|Red|Blue|Green|Purple' and table.concat(exact('Map picture').selections,'|')=='Normal|Darker|Vivid|Grey','colours and tint')
+    local battle=exact('Battle lines while the fight music plays');assert(battle and battle.WBP_OptionSettings_ListContentSwitch.CurrentIsOn==true and exact('Battle lines colour').selections[1]=='Red','the battle lines: on, red')
+    assert(table.concat(exact('Smoothness').selections,'|')=='Every frame|30 a second|15 a second' and exact('Smoothness').WBP_OptionSettings_ListContentLR.Current==0,'smoothness: every frame shown')
+    mini:SetSelecter_String(mini.selections,1);zoom:SetSelecter_String(zoom.selections,1)
     -- the player\'s choices, then the game applies; each picture follows its own row
     local layout=byLabel(box,'Equipment layout');assert(layout and layout.parent.name=='PalishedRows4' and layout.WBP_OptionSettings_ListContentLR.Current==0 and table.concat(layout.selections,'|')=="Normal|Compact",'the layout row: two words, Normal shown')
     assert(not byLabel(box,'Food slots') and not byLabel(box,'Aligned'),'one row for the equipment screen')
@@ -421,11 +439,13 @@ do
     local t=get();assert(t:find('    craftTime = false,',1,true) and t:find('    durabilityBar = false,',1,true) and t:find('    craftRing = true,',1,true) and t:find('collectionCount = "off",',1,true) and t:find('equipmentLayout = "compact",',1,true),'written')
     assert(t:find('settingsTab = true,',1,true) and t:find('A missing line, or a missing file, keeps that feature on',1,true),'other lines kept')
     assert(E.shared.collectionCount=='off' and E.turnedOn[1]=='off','the effigy display follows at once')
-    assert(logged('Palished section: config.lua saved; off: durabilityBar, craftTime, collectionCount; effigies off')==1,'saved line')
+    assert(t:find('    minimap = "round",',1,true) and t:find('    minimapZoom = "near",',1,true) and t:find('    minimapTurn = "north",',1,true),'the minimap written, its other lines added')
+    assert(E.shared.minimap=='round' and E.shared.minimapZoom=='near' and E.minimaps==1,'the minimap follows at once, told once')
+    assert(logged('Palished section: config.lua saved; off: durabilityBar, craftTime, collectionCount; effigies off; minimap round')==1,'saved line')
     -- applying again without a change writes nothing; another page\'s apply is not ours
     put(t..'-- marker\n');fire(APPLY,w.GameSettings);assert(get():find('-- marker',1,true) and logged('config.lua saved')==1,'no change: no write')
     rep:SetSwitcher(false);fire(APPLY,w.KeySettings);assert(logged('config.lua saved')==1 and get():find('    repairKeys = true,',1,true),'not the Game Settings page: nothing written')
-    fire(APPLY,w.GameSettings);assert(logged('config.lua saved')==2 and get():find('    repairKeys = false,',1,true),'the Game Settings page: written')
+    fire(APPLY,w.GameSettings);assert(logged('config.lua saved')==2 and get():find('    repairKeys = false,',1,true) and E.minimaps==1,'the Game Settings page: written; the minimap not told again')
     -- the engine let the effigy textures go: the next choice imports its picture again
     local imported=#E.imports;local ep=named(box,'PalishedPicture5');ep.texture.alive=false
     eff:SetSelecter_String(eff.selections,0);fire(LR,eff.WBP_OptionSettings_ListContentLR)
@@ -509,7 +529,7 @@ end
 do
     load();local w=appear()
     local w2=newWindow({address=w.address});E.notify(w2);run(100)
-    assert(ours(w2) and #rowsOf(ours(w2))==13 and #row1(w2).children==1,'a new window at an old address: its page has the panel')
+    assert(ours(w2) and #rowsOf(ours(w2))==31 and #row1(w2).children==1,'a new window at an old address: its page has the panel')
     local rows2=rowsOf(ours(w2));rows2[1].WBP_OptionSettings_ListContentSwitch.CurrentIsOn=false;fire(APPLY,w2.GameSettings)
     assert(logged('config.lua saved')==1 and get():find('    repairKeys = false,',1,true),'Apply reads the rows of the new window')
     -- the game builds its pages again: the scroll list cleared, the five added; the reset hook; the panel is made in the new page
@@ -518,9 +538,9 @@ do
     for _,x in ipairs({w3.GraphicSettings,w3.AudioSettings,w3.GameSettings,w3.OtherSettings,w3.KeySettings}) do w3.WBP_PalCommonScrollList:AddWidget(x);x:SetVisibility(1) end
     fire(RESET,w3);run(100);run(500)
     local new;for _,c in ipairs(w3.scroll.children) do if c.name:find('^ModSettingsPage') then new=c end end
-    assert(new and new~=old and named(new,'ModPanel_Palished_g1') and #rowsOf(new)==13,'a new page with Palished\'s panel in it')
+    assert(new and new~=old and named(new,'ModPanel_Palished_g1') and #rowsOf(new)==31,'a new page with Palished\'s panel in it')
     assert(#row1(w3).children==1 and row1(w3).children[1].visibility==4,'one tab, visible')
-    w3:finish();w3:clickMenu(button(w3));assert(new:IsVisible() and named(new,'ModPanel_Palished_g1'):IsVisible() and #rowsOf(named(new,'ModPanel_Palished_g1'))==13,'shown')
+    w3:finish();w3:clickMenu(button(w3));assert(new:IsVisible() and named(new,'ModPanel_Palished_g1'):IsVisible() and #rowsOf(named(new,'ModPanel_Palished_g1'))==31,'shown')
 end
 
 -- 8. The Pal Spheres video: its first frame as a picture at the opening, the video in its place once it has drawn a frame;
@@ -530,7 +550,7 @@ end
 do
     put(SHIPPED);load();E.imports={};E.players={};E.videoWidth=0
     local w=newWindow();w.parent=obj({name='layer'});E.notify(w);run(100)
-    local box=ours(w);local pic=named(box,'PalishedPicture7');local pl=E.players[1]
+    local box=ours(w);local pic=named(box,'PalishedPicture9');local pl=E.players[1]
     assert(pic.parent==box and pic.Slot.HorizontalAlignment==2 and byLabel(box,'A missed Pal Sphere').parent==box,'Pal Spheres: the picture above its row, centred')
     assert(pic.texture.name=='settings-spheres' and pic.visibility~=1 and pic.resource==nil,'its first frame as a picture at the opening')
     assert(#E.players==1 and pl.source.FilePath==dir..'/Pictures/settings-spheres.mp4' and pl.looping and pl.texture.MediaPlayer==pl and pl.texture.player==pl,'the video opened, looping; its texture holds the player')
@@ -549,16 +569,16 @@ do
     function p2:Close() self.touched=true end
     w2.class=obj({name='another'});run(500);assert(not p2.touched and p2.state=='playing','another object at its address: its player, gone with it, is not touched')
     E.noOpen=true;local w3=newWindow();E.notify(w3);run(100);E.noOpen=nil
-    assert(named(ours(w3),'PalishedPicture7').texture.name=='settings-spheres' and logged('the game cannot play the Pal Spheres video; its picture stays')==1,'cannot play: the picture stays, said')
+    assert(named(ours(w3),'PalishedPicture9').texture.name=='settings-spheres' and logged('the game cannot play the Pal Spheres video; its picture stays')==1,'cannot play: the picture stays, said')
     os.rename(dir..'/Pictures/settings-spheres.mp4',dir..'/Pictures/x.mp4');local n=#E.players
     local w4=newWindow();E.notify(w4);run(100)
-    assert(#E.players==n and named(ours(w4),'PalishedPicture7').texture.name=='settings-spheres' and logged('video not found: '..dir..'/Pictures/settings-spheres.mp4; its picture stays')==1,'no video: the picture stays, said')
+    assert(#E.players==n and named(ours(w4),'PalishedPicture9').texture.name=='settings-spheres' and logged('video not found: '..dir..'/Pictures/settings-spheres.mp4; its picture stays')==1,'no video: the picture stays, said')
     os.rename(dir..'/Pictures/x.mp4',dir..'/Pictures/settings-spheres.mp4')
     local w5=newWindow();E.notify(w5);run(100);local p5=E.players[#E.players]
     w5:clickLeft('game');w5:clickMenu(button(w5));function p5:Play() error('boom') end;run(500)
     assert(logged('Palished section: the Pal Spheres video stopped: ')==1 and logged('off until the game restarts')==0 and p5.state=='closed','the video alone stopped, closed, said')
     run(500);run(500);assert(logged('Palished section: the Pal Spheres video stopped: ')==1,'said once, no more looks')
-    local w6=appear();assert(ours(w6) and named(ours(w6),'PalishedPicture7').texture.name=='settings-spheres','the next window has its panel and picture')
+    local w6=appear();assert(ours(w6) and named(ours(w6),'PalishedPicture9').texture.name=='settings-spheres','the next window has its panel and picture')
     -- PK's game, 2026-12-18: the tab played at the title, a world loaded, the next look closed the player freed with its
     -- window: the game crashed (a call into freed memory)
     local w7=newWindow();E.notify(w7);run(100);local p7=E.players[#E.players]
@@ -577,6 +597,29 @@ do
     run(500);run(500);assert(not t8,'then never touched, freed (touched: '..tostring(t8)..')')
 end
 
+-- Simplified Chinese (PK, 2026-12-18: "Add Chinese"): the game's text in zh-Hans gives the note, the titles, every row and
+-- every choice in Chinese; a choice applied writes config.lua's English word; Traditional Chinese reads English
+do
+    put(SHIPPED);load();E.language='zh-Hans'
+    local w=appear();local box=ours(w)
+    assert(box.children[2].children[2].text=='Palished 1.7.0-beta: 更改将在下次启动幻兽帕鲁时生效；雕像显示和小地图会立即更改。','the note in Chinese')
+    assert(titles(box)=='修理台,界面,工作台,装备,物品栏,指南针和地图,小地图,小地图外观,帕鲁球','the titles in Chinese: '..titles(box))
+    local cjk='[\228-\233][\128-\191][\128-\191]' -- a character of U+4E00 to U+9FFF in UTF-8
+    local rows=rowsOf(box);assert(#rows==31,'all the rows')
+    for _,r in ipairs(rows) do
+        assert(r.BP_PalTextBlock_Name.text:find(cjk),'every row in Chinese: '..r.BP_PalTextBlock_Name.text)
+        for _,c in ipairs(r.selections or {}) do assert(c:find(cjk) or c:find('^%d+%%$'),'every choice in Chinese: '..c) end
+    end
+    local function exact(label) for _,r in ipairs(rowsOf(box)) do if r.BP_PalTextBlock_Name.text==label then return r end end end
+    local map=exact('地图画面');assert(map and table.concat(map.selections,'|')=='普通|更暗|鲜艳|灰色','the map picture\'s choices')
+    assert(exact('雕像') and table.concat(exact('雕像').selections,'|')=='关闭|拾取前隐藏','the game\'s word for an effigy')
+    map:SetSelecter_String(map.selections,3);fire(LR,map.WBP_OptionSettings_ListContentLR);fire(APPLY,w.GameSettings)
+    assert(get():find('    minimapTint = "grey",',1,true),'applied: config.lua keeps its English word')
+    E.language='zh-Hant';local w2=appear();assert(titles(ours(w2)):find('^Repair bench,HUD,'),'Traditional Chinese: English')
+    E.language='zh-cn';local w3=appear();assert(titles(ours(w3)):find('^修理台,'),'zh-cn, any case, as the game compares: Chinese')
+    E.language='zh-tw';local w4=appear();assert(titles(ours(w4)):find('^Repair bench,'),'zh-tw: English')
+end
+
 -- the window's functions never come: each path tried 6 times at most over any number of windows, none once hooked
 do
     load();E.unloaded=true
@@ -589,6 +632,6 @@ do
 end
 
 os.execute('rm -rf "'..dir..'"')
-io.stdout:write('PASS: Palished tab: in the shared Mod Settings menu (left button, page, tab named for the mod), panel like Common, rows from config.lua and settled;'
+io.stdout:write('PASS: Palished tab: in the shared Mod Settings menu (left button, page, tab named for the mod), panel like Common, rows from config.lua and settled; in Simplified Chinese when the game is;'
     ..' the page and Q/E through the shared file, the game\'s left click takes it away; a change marks the window\'s Game Settings page; Apply writes config.lua (only on a change) and the'
     ..' effigy display follows at once; no Restore to Default; the Pal Spheres video plays over its first frame, only on screen, closes with its window (off the screen at the title) and is never touched once its window is gone (a world loaded); window not ready; a failure of Palished leaves the shared menu working; map load; another mod\'s panel beside ours; bounded hook tries.\n')

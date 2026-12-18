@@ -14,5 +14,23 @@ return {
     compassBosses = true,           -- nearby bosses on the compass, with the map's own icon
     towerBosses = "leader",         -- tower bosses on the compass, and on the map once beaten: "leader" (the tower's leader), "duo" (its Pal with the leader) or "off"
     collectionCount = "all",        -- effigies and notes above the money: "all", "compact" (one box that changes) or "off"
+    minimap = "off",                -- a minimap on the HUD: "off", "round" or "square"; + and - zoom while you play
+    minimapTurn = "north",          -- the minimap's top: "north", or "turn" with your view
+    minimapSize = "medium",         -- "medium", "large", "xlarge", "xsmall" or "small"
+    minimapZoom = "medium",         -- from its centre to its edge: "medium" (150 m), "near" (75 m) or "far" (300 m)
+    minimapPlace = "topleft",       -- "topleft", "left" or "right" of the screen
+    minimapOpacity = "100",         -- "100", "80" or "60" percent
+    minimapInfo = "both",           -- "both" (the region above it, the coordinates on it), "coordinates", "region" or "off"
+    minimapEffigies = "off",        -- effigies on it: "off", or "secret" (a dark grey shape until picked up, then its picture with a check)
+    minimapPals = "off",            -- Pals on it: "off", or "wild" (the wild Pals near you, alphas ringed red; raiders and their Pals on a red ring)
+    minimapUnderground = "off",     -- in a dungeon or a cave: "off", or "view" (the floor around you seen from above, nearer)
+    minimapPlaceIcons = "medium",   -- the size of places' icons (fast travel, bases, dungeons...; bases and towers a little larger): "medium", "large", "xlarge" or "small"
+    minimapEffigyIcons = "medium",  -- the effigies' icons: "medium", "large", "xlarge" or "small"
+    minimapPalIcons = "medium",     -- the Pals' portraits: "medium", "large", "xlarge" or "small"
+    minimapFrameColor = "white",    -- the frame and text: "white", "gold", "black", "red", "blue", "green" or "purple"
+    minimapTint = "normal",         -- the map picture: "normal", "darker", "vivid" (more colour) or "grey"
+    minimapBattle = true,           -- two lines sweep the minimap while the fight music plays
+    minimapBattleColor = "red",     -- their colour: "red", "orange", "yellow", "purple", "blue" or "white"
+    minimapSmooth = "frame",        -- how often it moves: "frame" (every frame, smoothest), "30" or "15" times a second
     settingsTab = true,             -- the Palished tab of the Mod Settings menu in Settings, left column (false: edit this file instead)
 }

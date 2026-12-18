@@ -13,11 +13,12 @@
 -- RegisterHook tries. What stays Palished's alone: its rows' values and its apply and "changed" hooks.
 -- Values: config.lua, read when the panel is made, written when the game applies its settings (after its own "apply?"
 -- question; the panel marks the window's Game Settings page changed, as the game's rows do, so the question comes). The
--- effigy display changes at the next opening of the inventory; the other features at the next start of Palworld, as the panel
--- says.
+-- effigy display changes at the next opening of the inventory, the minimap at once (main.lua starts it or draws it again);
+-- the other features at the next start of Palworld, as the panel says.
 local Config = require("config_file")
 local Palished = require("palished")
 local ModsTab = require("mods_tab")
+local Words = require("words") -- the panel's words in the game's language (English, Simplified Chinese)
 local valid, live, child, Visibility = Palished.valid, Palished.live, Palished.child, Palished.Visibility
 local log, once = Palished.logger()
 local ROOT = "/Game/Pal/Blueprint/UI/UserInterface/MainMenu/Option/"
@@ -32,7 +33,7 @@ local NAME = "Palished"
 local VERTICAL, IMAGE = "/Script/UMG.VerticalBox", "/Script/UMG.Image"
 local HORIZONTAL = "/Script/UMG.HorizontalBox"
 local FILL, TOP = 1, 1 -- ESlateSizeRule Fill, EVerticalAlignment Top
-local NOTE = "changes apply the next time Palworld starts; the effigy display changes at once."
+local NOTE = "changes apply the next time Palworld starts; the effigy display and the minimap change at once."
 local LABELS = {
     repairKeys = "Repair keys: R and Ctrl+R at the repair bench",
     durabilityBar = "Durability bar in the weapon tile",
@@ -47,10 +48,38 @@ local LABELS = {
     compassBosses = "Nearby bosses on the compass",
     towerBosses = "Tower bosses on the compass, and on the map once beaten",
     collectionCount = "Effigies and notes above the money",
+    minimap = "Minimap (+ and - zoom while you play)",
+    minimapTurn = "Top of the minimap",
+    minimapSize = "Size",
+    minimapZoom = "Zoom, centre to edge",
+    minimapPlace = "Place on the screen",
+    minimapOpacity = "Opacity",
+    minimapInfo = "Minimap text",
+    minimapEffigies = "Effigies",
+    minimapPals = "Pals",
+    minimapUnderground = "Underground",
+    minimapPlaceIcons = "Place icons",
+    minimapEffigyIcons = "Effigy icons",
+    minimapPalIcons = "Pal icons",
+    minimapFrameColor = "Frame and text colour",
+    minimapTint = "Map picture",
+    minimapBattle = "Battle lines while the fight music plays",
+    minimapBattleColor = "Battle lines colour",
+    minimapSmooth = "Smoothness",
 }
 -- the words a choice row shows, in the order of config_file.lua's words for it
 local CHOICES = {collectionCount = {"All", "Compact", "Off"}, equipmentLayout = {"Normal", "Compact"},
-    towerBosses = {"Leader", "Pal + leader", "Off"}}
+    towerBosses = {"Leader", "Pal + leader", "Off"}, minimap = {"Off", "Round", "Square"},
+    minimapTurn = {"North", "Your view"}, minimapSize = {"Medium", "Large", "Extra large", "Extra small", "Small"}, minimapZoom = {"150 m", "75 m", "300 m"},
+    minimapPlace = {"Top left", "Left", "Right"}, minimapOpacity = {"100%", "80%", "60%"},
+    minimapInfo = {"Region and coordinates", "Coordinates", "Region", "Nothing"}, minimapEffigies = {"Off", "Hidden until picked up"},
+    minimapPals = {"Off", "Wild Pals and raiders"},
+    minimapUnderground = {"Off", "View from above"}, minimapPlaceIcons = {"Medium", "Large", "Extra large", "Small"},
+    minimapEffigyIcons = {"Medium", "Large", "Extra large", "Small"}, minimapPalIcons = {"Medium", "Large", "Extra large", "Small"},
+    minimapFrameColor = {"White", "Gold", "Black", "Red", "Blue", "Green", "Purple"},
+    minimapTint = {"Normal", "Darker", "Vivid", "Grey"},
+    minimapBattleColor = {"Red", "Orange", "Yellow", "Purple", "Blue", "White"},
+    minimapSmooth = {"Every frame", "30 a second", "15 a second"}}
 -- picture: a file of Pictures/; follows: instead, the row whose choice the picture shows (Pictures/<prefix><word>.jpg, the
 -- word config.lua writes); video: instead, Pictures/<video>.mp4 over its first frame, <video>.jpg; beside: the picture on the
 -- right of the rows (PK: the small ones), else above them, centred (the wide compass)
@@ -61,6 +90,10 @@ local SECTIONS = {
     {"Equipment", {"equipmentLayout", "ammoSlot", "ammoExtraSlot"}, follows = {"equipmentLayout", "settings-layout-"}, beside = true},
     {"Inventory", {"collectionCount"}, follows = {"collectionCount", "settings-effigies-"}, beside = true},
     {"Compass and map", {"compassSupplyDrops", "compassBosses", "towerBosses"}, picture = "settings-compass"},
+    {"Minimap", {"minimap", "minimapTurn", "minimapSize", "minimapZoom", "minimapPlace", "minimapOpacity", "minimapInfo",
+        "minimapEffigies", "minimapPals", "minimapUnderground"}},
+    {"Minimap look", {"minimapPlaceIcons", "minimapEffigyIcons", "minimapPalIcons", "minimapFrameColor", "minimapTint",
+        "minimapBattle", "minimapBattleColor", "minimapSmooth"}},
     -- "Base" (bed count, bed snap, stuck Pals) left with the base care for Growing Grounds 0.2.9-beta (PK, 2026-12-16)
     {"Pal Spheres", {"missedSpheres"}, video = "settings-spheres"}, -- the listing's clip, 480 wide (PK, 2026-12-13)
 }
@@ -68,7 +101,7 @@ local CENTER = 2 -- EHorizontalAlignment
 
 local pages = {} -- window address -> {owner, box = Palished's panel, rows, byKey}
 local hooked, failure = {}, nil
-local settings, onEffigies, later
+local settings, onEffigies, onMinimap, later
 local function guard(fn)
     local ok, err = pcall(fn)
     if not ok and failure ~= tostring(err) then
@@ -208,7 +241,8 @@ local function build(owner)
     local old = pages[address]
     -- where the time goes, for the first opening of Settings (PK, 2026-12-12: "it takes time before I reach option")
     local t0, spent = os.clock(), {pictures = 0, rows = 0}
-    local box, created = ModsTab.section(owner, NAME, Palished.VERSION, NOTE)
+    local say = Words.say() -- read at each panel: the game's language can change between two openings of Settings
+    local box, created = ModsTab.section(owner, NAME, Palished.VERSION, say(NOTE))
     if not box then return false end -- the window's Game Settings page has not run its Construct yet
     if not created then
         if old and valid(old.box) and old.box:GetAddress() == box:GetAddress() then return true end
@@ -224,7 +258,7 @@ local function build(owner)
     local rowClass = LoadAsset(ROW)
     local t1 = os.clock()
     for si, section in ipairs(SECTIONS) do
-        ModsTab.title(owner, box, "PalishedSection" .. si, section[1])
+        ModsTab.title(owner, box, "PalishedSection" .. si, say(section[1]))
         local holder = box -- where the section's rows go
         if section.picture or section.follows or section.video then
             local image = ModsTab.make(owner, StaticFindObject(IMAGE), "PalishedPicture" .. si)
@@ -261,8 +295,10 @@ local function build(owner)
             local s3 = holder:AddChildToVerticalBox(row)
             if valid(sample) then s3:SetPadding(sample.Slot.Padding) end
             row:SetInteractable(true)
-            row.BP_PalTextBlock_Name:SetText(FText(LABELS[key]))
-            local r = {key = key, row = row, choices = CHOICES[key]}
+            row.BP_PalTextBlock_Name:SetText(FText(say(LABELS[key])))
+            local shown = nil -- the choice words, in the order of config_file.lua's
+            if CHOICES[key] then shown = {}; for i, word in ipairs(CHOICES[key]) do shown[i] = say(word) end end
+            local r = {key = key, row = row, choices = shown}
             p.rows[#p.rows + 1] = r
             p.byKey[key] = r
         end
@@ -340,12 +376,17 @@ local function apply(context)
         local before = settings.collectionCount
         settings.collectionCount = values.collectionCount
         if before ~= values.collectionCount and onEffigies then onEffigies(values.collectionCount) end
+        local moved = false
+        for _, name in ipairs(Config.MINIMAP) do
+            if settings[name] ~= values[name] then settings[name] = values[name]; moved = true end
+        end
+        if moved and onMinimap then onMinimap() end
         local off = {}
         for _, name in ipairs(Config.NAMES) do
-            if values[name] == false or values[name] == "off" then off[#off + 1] = name end
+            if (values[name] == false or values[name] == "off") and not name:find("^minimap") then off[#off + 1] = name end
         end
         log("Palished section: config.lua saved; " .. (#off == 0 and "every feature on" or "off: " .. table.concat(off, ", "))
-            .. "; effigies " .. values.collectionCount)
+            .. "; effigies " .. values.collectionCount .. "; minimap " .. values.minimap)
     end)
 end
 
@@ -389,8 +430,8 @@ function adopt(owner, again)
     end)
 end
 
-return function(timer, shared, effigies)
-    later, settings, onEffigies = timer, shared, effigies
+return function(timer, shared, effigies, minimap)
+    later, settings, onEffigies, onMinimap = timer, shared, effigies, minimap
     RegisterLoadMapPreHook(function() pages = {}; ModsTab.forget() end) -- handles of the world being left (JEU.md)
     NotifyOnNewObject(WINDOW, function(owner)
         pages = {} -- one Settings window at a time: a record is of a window that is gone, its address may be this one's
