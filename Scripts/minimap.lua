@@ -148,6 +148,7 @@ local SILHOUETTE = {R = 0.24, G = 0.16, B = 0.07, A = 1} -- an effigy not picked
 local SHAPE = 0.72 -- its shape's side, of the medallion's
 local SWEEP_HIGH, SWEEP_PERIOD = 0.07, 1600 -- a battle line's height (of the panel's side), ms to cross the panel
 local BATTLE_EVERY = 250 -- ms between two looks at the fight music
+local MAP_EVERY = 100 -- ms between two looks at the world map (open: the minimap hides): not each frame
 local TITLE = 20 -- room over the panel for the region's name
 local SYSTEM = "/Script/Engine.Default__KismetSystemLibrary"
 local STATICS = "/Script/Engine.Default__GameplayStatics"
@@ -932,7 +933,8 @@ local function step(now)
         local name = P.data:GetMapNameByWorldLocation(at):ToString()
         if name ~= P.mapName then setMap(name) elseif P.fogless and P.map then setFog() end
     end
-    if mapOpen() or not P.map then
+    if not P.mapAt or now - P.mapAt >= MAP_EVERY then P.mapAt, P.mapShown = now, mapOpen() end
+    if P.mapShown or not P.map then
         if not P.map then once("Minimap: hidden where the game knows no map (" .. tostring(P.mapName) .. ")") end
         show(false)
         return

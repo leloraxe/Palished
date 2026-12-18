@@ -296,14 +296,17 @@ do
     check(n==3,'a place gone: its icon hidden')
 end
 
--- 5. the world map open, then closed; where the game knows no map
+-- 5. the world map open, then closed (looked at ten times a second); where the game knows no map
 do
     load(settings())
     local hud=world();step()
     local holder=hud.root.children[1];check(holder.visibility==3,'shown')
     local screen=obj({visible=false});function screen:IsVisible() return self.visible end
-    E.notify[MAP](screen);screen.visible=true;step();check(holder.visibility==1,'the map open: hidden')
-    screen.visible=false;step();check(holder.visibility==3,'closed: shown again')
+    E.notify[MAP](screen);screen.visible=true;step(2);check(holder.visibility==3,'the map open: seen at the next look, a tenth of a second apart')
+    step(2);check(holder.visibility==1,'the map open: hidden')
+    local looks=0;function screen:IsVisible() looks=looks+1;return self.visible end
+    step(30);check(looks>=9 and looks<=11,'about ten looks a second, not one each frame ('..looks..')')
+    screen.visible=false;step(4);check(holder.visibility==3,'closed: shown again')
     E.map='None';step(30);check(holder.visibility==1 and logged('Minimap: hidden where the game knows no map (None)')==1,'no map here: hidden, said')
     step(30);check(logged('knows no map')==1,'said once')
     E.map='Tree';step(30);check(holder.visibility==3 and find(holder,'Picture').texture.path:find('T_TreeMap',1,true),'the World Tree: its own picture')
