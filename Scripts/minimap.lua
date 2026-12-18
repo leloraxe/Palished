@@ -18,9 +18,10 @@
 --     step writes one position however many icons there are;
 --   * the place of a point on the picture is the game's own (BP_PalUIFunctionLibrary WorldLocationToWidgetOffset):
 --     u = (Y - minY) / (maxY - minY), v = 1 - (X - minX) / (maxX - minX): north (+X) up, east (+Y) right.
--- A step every TICK ms moves the layer and turns the arrow, and writes only what changed (0.16 to 0.18 ms a step in the
--- sandbox, no change of frame time). About every SLOW ms it looks again at the map the player is on, the region and the
--- icons near enough to show. The places come from the game as it makes them (NotifyOnNewObject): no search of every
+-- A step moves the layer and turns the arrow, and writes only what changed (0.16 to 0.18 ms a step in the sandbox, no
+-- change of frame time): every frame by default, 30 or 15 times a second as a choice (PK, 2026-12-18: "the icons are not
+-- smoothly moving ... by default I'd raise it to have a smooth map"). Each clock second it looks again at the map the
+-- player is on, the region and the icons near enough to show. The places come from the game as it makes them (NotifyOnNewObject): no search of every
 -- object, which costs about 27 ms on PK's world, except once when the minimap starts.
 -- It hides while the world map is open (the map opens over the HUD) and where the player is on no map the game knows; the
 -- HUD's own hiding (menus) takes it along. Never writes anything of the game but its own widgets, and underground an actor
@@ -40,6 +41,11 @@
 -- taken again only once the player moved a quarter of the zoom, went up or down a floor, or zoomed: placed on the layer where
 -- it was taken, it moves with the map between two. In a dungeon of the sandbox, one capture each frame left the frame time
 -- as it was (17.95 ms, the frame capped); in use, one capture each 10 m walked.
+-- Its look, as choices (PK, 2026-12-18): each kind of icon's size (places as large as a Pal's portrait by default); the
+-- frame and text's colour; the map picture's tint; a supply drop's picture, the crate's or the meteorite's, when the supply
+-- pictures are on (supply_markers.lua tells what fell there); a picked effigy's check is the compass's own (the game's
+-- "cleared" check), an alpha's mark the game's strong-enemy one; and while the fight music plays (the player's
+-- PlayerBattleSituation, CurrentMaxRank above None), two lines that sweep the panel, on unless turned off.
 -- Not done (later steps, STUDY.md): bosses (the map draws them with its own boss widget), enemies, the notes (their ids are
 -- not the record's keys), a key that drops a custom marker, a large view on a key.
 local Palished = require("palished")
@@ -47,7 +53,15 @@ local valid, live, Visibility = Palished.valid, Palished.live, Palished.Visibili
 local log, once = Palished.logger()
 
 local M = {}
-M.TICK, M.SLOW = 33, 1000 -- ms
+M.TICK, M.SLOW = 1, 1000 -- ms: the loop's least delay (a step a frame at most), and the slow looks' period
+M.SMOOTH = {frame = 0, ["30"] = 1000 / 30, ["15"] = 1000 / 15} -- ms between two steps at least
+M.ICON_SCALES = {small = 0.75, medium = 1, large = 1.25, xlarge = 1.5}
+M.COLORS = {white = {1, 1, 1}, gold = {1, 0.78, 0.32}, black = {0.06, 0.06, 0.06}, red = {0.95, 0.16, 0.14},
+    blue = {0.26, 0.56, 1}, green = {0.3, 0.86, 0.36}, purple = {0.66, 0.36, 0.96}, orange = {1, 0.55, 0.1},
+    yellow = {1, 0.9, 0.2}}
+M.TINTS = {normal = {1, 1, 1}, darker = {0.62, 0.62, 0.62}, brighter = {1.35, 1.35, 1.35}, grey = {1, 1, 1}}
+-- the clock, in ms (a test gives its own)
+function M.clock() return os.clock() * 1000 end
 -- the panel's side, in the HUD's units: medium a little larger than at first (PK, 17 Dec: "slighly increase the size of the
 -- minimap by default. but remember, the minimap must be highly configurable"), five sizes 50 apart
 M.SIZES = {xsmall = 160, small = 210, medium = 260, large = 310, xlarge = 360}
@@ -81,7 +95,7 @@ M.KINDS = {
     {class = "PalLocationPointBaseCamp", texture = texture("T_icon_compass_camp")},
     {class = "PalLocationPointDungeonPortal", texture = texture("T_icon_compass_dungeon")},
     {class = "PalLocationPoint_BossTower", texture = texture("T_icon_compass_tower")},
-    {class = "PalLocationPoint_Supply", texture = texture("T_icon_compass_16")},
+    {class = "PalLocationPoint_Supply", texture = texture("T_icon_compass_16"), supply = true},
 }
 M.ARROW, M.MEMBER = texture("T_icon_map_player"), texture("T_icon_map_member")
 -- the effigies: the item picture of each kind by RelicType, and its list in the player's record (as collection_count.lua;
@@ -100,6 +114,12 @@ function M.portrait(id)
 end
 -- the mod's own pictures (Icons/)
 local EFFIGY, CHECK, RING, ALPHA_RING = "minimap-effigy.png", "minimap-check.png", "minimap-pal.png", "minimap-alpha.png"
+local SWEEP = "minimap-sweep.png" -- a battle line: a soft white band, tinted
+-- the game's own: the compass's "cleared" check (a defeated boss's), and the strong-enemy mark
+local CLEAR, STRONG = texture("T_icon_compass_ClearCheck"), texture("T_icon_enemy_strong")
+-- the game's UI material that takes the colour out of a picture: its "Texture", and "Saturation" (0, grey); read from the
+-- asset's names in the pak (18 Dec 2026)
+local SATURATION = "/Game/Pal/Material/UI/Ingame/M_UI_ColorSaturation.M_UI_ColorSaturation"
 -- a custom marker's picture by its IconType: the compass's own list (WBP_IngameCompass_CustomMarker's Textures)
 function M.markerTexture(kind)
     if type(kind) ~= "number" or kind < 0 or kind > 15 then kind = 0 end
@@ -113,10 +133,14 @@ local PLAYER = "/Script/Pal.PalPlayerCharacter"
 local UTILITY = "/Script/Pal.Default__PalUtility"
 local MATERIALS = "/Script/Engine.Default__KismetMaterialLibrary"
 local UMG = "/Script/UMG."
-local ICON, ARROW, MOST = 20, 26, 48 -- an icon's side, the arrow's, the most icons shown
+local ICON, ARROW, MOST = 20, 26, 48 -- an icon's side (an effigy's, a player's), the arrow's, the most icons shown
+local PLACE_ICON = 30 -- a place's side: its picture as large as a Pal's portrait on its ring (PK, 2026-12-18)
 local EFFIGIES_MOST, PALS_MOST = 32, 24 -- the most effigies, and Pals, shown
 local PAL, ALPHA, ROUND = 18, 22, 4 -- a Pal's portrait, an alpha's, and how much wider its ring is
-local BADGE, BADGE_AT = 10, 6 -- the check's side; its centre from the icon's, right and down on the screen
+local BADGE, BADGE_AT = 0.5, 0.3 -- a badge's side, and its centre from the icon's, right and down on the screen, in icon sides
+local GREYED = 0.38 -- a picked effigy's picture, its colours times this, more see-through
+local SWEEP_HIGH, SWEEP_PERIOD = 0.07, 1600 -- a battle line's height (of the panel's side), ms to cross the panel
+local BATTLE_EVERY = 250 -- ms between two looks at the fight music
 local TITLE = 20 -- room over the panel for the region's name
 local SYSTEM = "/Script/Engine.Default__KismetSystemLibrary"
 local STATICS = "/Script/Engine.Default__GameplayStatics"
@@ -125,7 +149,7 @@ local CAPTURE = "/Script/Engine.SceneCapture2D"
 local VOLUMES = "PalDungeonAreaVolume"
 local DEEP_PX, DEEP_WIDE = 512, 3.2 -- the view from above: pixels a side; its width in zooms (the panel's diagonal, turned,
 -- and room to walk before the next)
-local DEEP_AGAIN, DEEP_FLOOR, DEEP_EVERY = 0.25, 300, 6 -- taken again a quarter zoom away or 3 m up or down, 6 steps apart at least
+local DEEP_AGAIN, DEEP_FLOOR, DEEP_EVERY = 0.25, 300, 200 -- taken again a quarter zoom away or 3 m up or down, 200 ms apart at least
 local DEEP_EYE = 200 -- its height over the player's centre (what is above is cut away); 30 cm under a lower roof
 local RAY, TILT = 6000, math.rad(35) -- the rays that tell a cave
 local DUNGEONS_BELOW = -10000 -- every dungeon's volume lies below this height (164 of 164, sandbox)
@@ -172,13 +196,24 @@ function M.inside(boxes, at)
     return false
 end
 -- What the settings mean: nil when the minimap is off.
+local function color(word, default)
+    local c = M.COLORS[word] or M.COLORS[default]
+    return {R = c[1], G = c[2], B = c[3], A = 1}
+end
+local function sized(side, word) return math.floor(side * (M.ICON_SCALES[word] or 1) + 0.5) end
 function M.layout(s)
     if s.minimap ~= "round" and s.minimap ~= "square" then return nil end
+    local tint = M.TINTS[s.minimapTint] or M.TINTS.normal
     return {round = s.minimap == "round", turn = s.minimapTurn == "turn", size = M.SIZES[s.minimapSize] or M.SIZES.medium,
         range = M.ZOOMS[s.minimapZoom] or M.ZOOMS.medium, place = M.PLACES[s.minimapPlace] or M.PLACES.topleft,
         opacity = M.OPACITY[s.minimapOpacity] or 1, region = s.minimapInfo == "both" or s.minimapInfo == "region",
         coords = s.minimapInfo == "both" or s.minimapInfo == "coordinates", effigies = s.minimapEffigies == "secret",
-        pals = s.minimapPals == "wild", deep = s.minimapUnderground == "view"}
+        pals = s.minimapPals == "wild", deep = s.minimapUnderground == "view",
+        placeIcon = sized(PLACE_ICON, s.minimapPlaceIcons), effigyIcon = sized(ICON, s.minimapEffigyIcons),
+        pal = sized(PAL, s.minimapPalIcons), alpha = sized(ALPHA, s.minimapPalIcons), ring = sized(ROUND, s.minimapPalIcons),
+        frame = color(s.minimapFrameColor, "white"), tint = {R = tint[1], G = tint[2], B = tint[3], A = 1},
+        grey = s.minimapTint == "grey", battle = s.minimapBattle ~= false, battleColor = color(s.minimapBattleColor, "red"),
+        every = M.SMOOTH[s.minimapSmooth] or 0}
 end
 -- The words for the log.
 function M.describe(l, range)
@@ -187,7 +222,7 @@ function M.describe(l, range)
         .. (l.pals and ", wild Pals" or "") .. (l.deep and ", underground view" or "")
 end
 
-local later, settings
+local later, settings, supply
 local kept = {} -- game assets and imported pictures of this world, by path (forgotten at a map load: JEU.md)
 local P -- the panel drawn now: its widgets and what they show
 local huds, maps = {}, {} -- the live HUDs and world map screens the game announced
@@ -199,7 +234,7 @@ local zoomBy = 0 -- presses of + and - not applied yet
 local range -- the zoom now, cm: the setting's until + or - is pressed, until the game closes or the settings change
 local deep -- the zoom underground, cm: M.DEEP until + or - is pressed there, as long as `range`
 local boxes -- the dungeons' volumes, read once a world the first time the player is deep enough for one
-local count = 0 -- the steps
+local last -- when the last step ran, ms
 
 local function vec(v) return {X = v.X, Y = v.Y, Z = v.Z} end
 local function game(path)
@@ -294,7 +329,14 @@ local function setMap(name)
     local map = M.MAPS[name]
     P.mapName, P.map = name, map
     if not map then return end
-    P.image:SetBrushFromTexture(game(map.texture), false)
+    local grey = P.layout.grey and pcall(function() -- the picture in grey, as chosen; else in its colours (said once)
+        local m = StaticFindObject(MATERIALS):CreateDynamicMaterialInstance(P.pc, game(SATURATION), FName("None"), 0)
+        m:SetTextureParameterValue(FName("Texture"), game(map.texture))
+        m:SetScalarParameterValue(FName("Saturation"), 0)
+        P.image:SetBrushFromMaterial(m)
+    end)
+    if P.layout.grey and not grey then once("Minimap: the game has no grey picture material; the map in its colours") end
+    if not grey then P.image:SetBrushFromTexture(game(map.texture), false) end
     setFog()
     scaleLayer()
 end
@@ -348,6 +390,7 @@ local function build(hud)
         p.layerSlot = put(p.world, p.layer, 0, 0, 1, 1)
         p.image = make(tree, "Image", "Picture")
         p.imageSlot = put(p.layer, p.image, 0, 0, 1, 1, 0)
+        p.image:SetColorAndOpacity(l.tint)
         p.fog = make(tree, "Image", "Fog")
         p.fogSlot = put(p.layer, p.fog, 0, 0, 1, 1, 1)
         p.arrow = make(tree, "Image", "Arrow")
@@ -357,6 +400,23 @@ local function build(hud)
         local frame = make(tree, "Image", "Frame")
         put(p.holder, frame, 0, 0, S, S, 2)
         frame:SetBrushFromTexture(picture(pc, l.round and "minimap-round-frame.png" or "minimap-square-frame.png"), false)
+        frame:SetColorAndOpacity(l.frame)
+        if l.battle then -- two lines that sweep the panel while the fight music plays, under the arrow; without their
+            -- picture, none (said once)
+            local ok, line = pcall(picture, pc, SWEEP)
+            if ok then
+                local h = math.max(6, math.floor(S * SWEEP_HIGH + 0.5))
+                p.sweeps, p.sweepHigh = {}, h
+                for i = 1, 2 do
+                    local w = make(tree, "Image", "Battle")
+                    local slot = put(p.clip, w, 0, -h, S, h, 8)
+                    w:SetBrushFromTexture(line, false)
+                    w:SetColorAndOpacity(l.battleColor)
+                    w:SetVisibility(Visibility.Collapsed)
+                    p.sweeps[i] = {img = w, slot = slot}
+                end
+            else once("Minimap: no battle lines (" .. tostring(line) .. ")") end
+        end
         -- the texts take the game's font from its place-name banner, in the plainer weights its HUD numbers use (the
         -- banner's Black, thick outline, reads oddly small), with a thin outline to stay readable over the map
         for _, w in ipairs(FindAllOf("WBP_IngamePlaceName_C") or {}) do
@@ -371,6 +431,7 @@ local function build(hud)
                 t:SetFont(t.Font)
             end
             t:SetJustification(1) -- ETextJustify Center (no drop shadow: over the outline, the game drew it off to the left)
+            t:SetColorAndOpacity({SpecifiedColor = l.frame, ColorUseRule = 0})
             return t
         end
         local least = Palished.minFontSize(hud) -- the game's own smallest-text option
@@ -412,19 +473,27 @@ local function where(e)
     end
     return e.at or nil
 end
--- The icons near enough to show: {key, x, y, texture}, nearest first, MOST at most.
+-- A supply point's picture when the supply pictures are on: the crate's or the meteorite's, by what fell there; nil keeps
+-- the game's (nothing known there yet, or the picture missing).
+local function supplyPicture(at)
+    local kind = supply and supply.kindAt(at)
+    local file = kind and supply.files[kind]
+    if file and pcall(art, file) then return file end
+end
+-- The icons near enough to show: {key, x, y, texture, size}, nearest first, MOST at most.
 local function gather(at, reach)
     local found = {}
+    local side = P.layout.placeIcon
     local function add(key, x, y, tex)
         local dx, dy = x - at.X, y - at.Y
         local d = dx * dx + dy * dy
-        if d <= reach * reach then found[#found + 1] = {key = key, x = x, y = y, texture = tex, d = d} end
+        if d <= reach * reach then found[#found + 1] = {key = key, x = x, y = y, texture = tex, d = d, size = side} end
     end
     for address, e in pairs(points) do
         if not valid(e.point) then points[address] = nil
         else
             local w = where(e)
-            if w then add(address, w.X, w.Y, e.texture) end
+            if w then add(address, w.X, w.Y, e.supply and supplyPicture(w) or e.texture) end
         end
     end
     local manager = StaticFindObject(UTILITY):GetLocationManager(P.pc)
@@ -502,15 +571,32 @@ local function showIcons(pool, found, dress)
         end
     end
 end
--- An effigy: greyed with a check once picked up.
-local function dressEffigy(e, f)
-    local tint = f.state and 0.5 or 1
-    if e.tint ~= tint then e.img:SetColorAndOpacity({R = tint, G = tint, B = tint, A = f.state and 0.85 or 1}); e.tint = tint end
-    extra(e, "badge", CHECK, BADGE, 6, f.state)
+-- The game's own pictures for a badge, asked once a world: the compass's "cleared" check (ours when the game has none),
+-- the strong-enemy mark (none when the game has none).
+local function clearMark()
+    if kept.clear == nil then kept.clear = pcall(game, CLEAR) and CLEAR or CHECK end
+    return kept.clear
 end
--- A Pal: its ring, red for an alpha.
+local function alphaMark()
+    if kept.strong == nil then
+        kept.strong = pcall(game, STRONG) and STRONG or false
+        if not kept.strong then once("Minimap: the game has no strong-enemy mark; alphas keep their red ring alone") end
+    end
+    return kept.strong or nil
+end
+-- An effigy: greyed, more see-through, with the game's check once picked up (PK, 2026-12-18: "use the one from the game
+-- when a boss is completed ... and make them more greyer a bit").
+local function dressEffigy(e, f)
+    local tint = f.state and GREYED or 1
+    if e.tint ~= tint then e.img:SetColorAndOpacity({R = tint, G = tint, B = tint, A = f.state and 0.75 or 1}); e.tint = tint end
+    extra(e, "badge", f.state and clearMark() or nil, math.floor(e.size * BADGE + 0.5), 6, f.state)
+end
+-- A Pal: its ring, red for an alpha, which has the game's strong-enemy mark at its bottom right (PK, 2026-12-18: "add the
+-- boss icon on their bottom right").
 local function dressPal(e, f)
-    extra(e, "ring", f.state and ALPHA_RING or RING, f.size + ROUND, 2, true)
+    extra(e, "ring", f.state and ALPHA_RING or RING, f.size + P.layout.ring, 2, true)
+    local mark = f.state and alphaMark() or nil
+    extra(e, "badge", mark, math.floor(f.size * 0.55 + 0.5), 4, mark ~= nil)
 end
 -- The effigies the player picked up before, by id, from their record (as collection_count.lua reads it); read once a panel:
 -- one picked up since says so itself (bPickedInClient).
@@ -545,7 +631,9 @@ local function effigiesNear(at, reach)
             if r.at then
                 local dx, dy = r.at.X - at.X, r.at.Y - at.Y
                 local d = dx * dx + dy * dy
-                if d <= reach * reach then found[#found + 1] = {key = address, x = r.at.X, y = r.at.Y, d = d, relic = r} end
+                if d <= reach * reach then
+                    found[#found + 1] = {key = address, x = r.at.X, y = r.at.Y, d = d, relic = r, size = P.layout.effigyIcon}
+                end
             end
         end
     end
@@ -578,7 +666,7 @@ local function palsNear(at, reach)
                     p.texture = portraitOf(id) or RING
                 end
                 found[#found + 1] = {key = address, x = w.X, y = w.Y, d = d, pawn = p.pawn, state = p.alpha,
-                    texture = p.texture, size = p.alpha and ALPHA or PAL, z = 3}
+                    texture = p.texture, size = p.alpha and P.layout.alpha or P.layout.pal, z = 3}
             end)
             if not ok then -- a Pal just made may not have its parameters yet: asked again, left out after ten tries
                 p.fails = (p.fails or 0) + 1
@@ -599,10 +687,11 @@ local function place(e, turn)
     if e.cx == cx and e.cy == cy and e.t == t then return end
     e.slot:SetPosition({X = cx - e.size / 2, Y = cy - e.size / 2})
     if e.ringOn then e.ringSlot:SetPosition({X = cx - e.ringSize / 2, Y = cy - e.ringSize / 2}) end
-    if e.badgeOn then -- the check stays at the icon's bottom right on the screen: turned back on the layer
+    if e.badgeOn then -- the badge stays at the icon's bottom right on the screen: turned back on the layer
         local a = math.rad(t)
         local c, s = math.cos(a), math.sin(a)
-        e.badgeSlot:SetPosition({X = cx + BADGE_AT * (c - s) - BADGE / 2, Y = cy + BADGE_AT * (s + c) - BADGE / 2})
+        local off, half = e.size * BADGE_AT, e.badgeSize / 2
+        e.badgeSlot:SetPosition({X = cx + off * (c - s) - half, Y = cy + off * (s + c) - half})
     end
     e.cx, e.cy, e.t = cx, cy, t
 end
@@ -687,7 +776,7 @@ local function capture(at)
     end)
     rendering:EndDrawCanvasToRenderTarget(P.pc, context)
     if not ok then error(err, 0) end
-    d.at, d.width, d.last = vec(at), width, count
+    d.at, d.width, d.last = vec(at), width, P.now
     placeDeep()
 end
 -- Whether the player is underground, and whether in a dungeon.
@@ -736,14 +825,40 @@ local function setUnder(on, dungeon)
         or "Minimap: above ground, the map")
 end
 
-local function step()
+-- The battle lines: shown while the fight music plays (asked every BATTLE_EVERY ms), sweeping down the panel one after the
+-- other, half a crossing apart.
+local function battle(me, now)
+    if not P.battleAt or now - P.battleAt >= BATTLE_EVERY then
+        P.battleAt = now
+        local ok, rank = pcall(function()
+            local s = me.PlayerBattleSituation
+            return valid(s) and s.CurrentMaxRank or 0
+        end)
+        local on = ok and type(rank) == "number" and rank > 0
+        if on ~= (P.battle or false) then
+            P.battle = on
+            for _, w in ipairs(P.sweeps) do w.img:SetVisibility(on and Visibility.HitTestInvisible or Visibility.Collapsed) end
+            if on then once("Minimap: the fight music plays, the battle lines sweep it") end
+        end
+    end
+    if not P.battle then return end
+    local S, h = P.size, P.sweepHigh
+    for i, w in ipairs(P.sweeps) do
+        local f = (now / SWEEP_PERIOD + (i - 1) / 2) % 1
+        w.slot:SetPosition({X = 0, Y = math.floor((f * (S + h) - h) * 10 + 0.5) / 10})
+    end
+end
+
+local function step(now)
     if not P then return end
     if not live(P.hud) or not valid(P.pc) then drop(); return end
     local me = P.pc.Pawn
     if not valid(me) then return end
-    count = count + 1
+    P.now = now
     local at = vec(me:K2_GetActorLocation())
-    local slow = P.mapName == nil or count % math.max(1, math.floor(M.SLOW / M.TICK)) == 0
+    local second = math.floor(now / M.SLOW) -- the slow looks: once each clock second
+    local slow = P.mapName == nil or second ~= P.second
+    P.second = second
     if slow then
         local name = P.data:GetMapNameByWorldLocation(at):ToString()
         if name ~= P.mapName then setMap(name) elseif P.fogless and P.map then setFog() end
@@ -755,6 +870,7 @@ local function step()
     end
     show(true)
     local l, S = P.layout, P.size
+    if P.sweeps then battle(me, now) end
     if slow and l.deep then -- switched once two looks in a row agree (the first, as a world loads, once said a cave: sandbox)
         local under, dungeon = underground(at)
         if not (under ~= (P.under or false) or under and dungeon ~= P.dungeon) then P.change = nil
@@ -783,7 +899,7 @@ local function step()
     end
     if P.under then -- the view from above, taken again once the player went far enough from where it was
         local d, far = P.deep, DEEP_AGAIN * deep
-        if not d.at or count - d.last >= DEEP_EVERY and (math.abs(at.X - d.at.X) > far or math.abs(at.Y - d.at.Y) > far
+        if not d.at or now - d.last >= DEEP_EVERY and (math.abs(at.X - d.at.X) > far or math.abs(at.Y - d.at.Y) > far
             or math.abs(at.Z - d.at.Z) > DEEP_FLOOR) then capture(at) end
     end
     if next(players) then showPlayers() end
@@ -834,8 +950,13 @@ local function fail(what, err)
         log("ERROR Minimap" .. what .. failure)
     end
 end
+-- Called every frame (the loop's least delay): a step when its time came, by the Smoothness setting.
 local function tick()
-    local ok, err = pcall(step)
+    local now = M.clock()
+    local every = P and P.layout.every or 0
+    if every > 0 and last and now - last < every * 0.9 then return end -- a frame early is near enough
+    last = now
+    local ok, err = pcall(step, now)
     if not ok then
         fail(", off until the next world or settings change: ", err)
         drop()
@@ -862,7 +983,7 @@ end
 local function scan()
     for _, k in ipairs(M.KINDS) do
         for _, o in ipairs(FindAllOf(k.class) or {}) do
-            if live(o) then points[o:GetAddress()] = {point = o, texture = k.texture} end
+            if live(o) then points[o:GetAddress()] = {point = o, texture = k.texture, supply = k.supply} end
         end
     end
     for _, o in ipairs(FindAllOf("PalPlayerCharacter") or {}) do if live(o) then players[o:GetAddress()] = o end end
@@ -879,8 +1000,8 @@ local function zoomKeys()
     end
 end
 
-return setmetatable(M, {__call = function(_, timer, shared)
-    later, settings = timer, shared
+return setmetatable(M, {__call = function(_, timer, shared, supplies)
+    later, settings, supply = timer, shared, supplies
     RegisterLoadMapPreHook(function() -- handles of the world being left (JEU.md)
         P, kept, huds, maps, points, players, relics, pals, boxes = nil, {}, {}, {}, {}, {}, {}, {}, nil
     end)
@@ -895,7 +1016,7 @@ return setmetatable(M, {__call = function(_, timer, shared)
     NotifyOnNewObject(MAP, function(map) if live(map) then maps[map:GetAddress()] = map end end)
     for _, k in ipairs(M.KINDS) do
         NotifyOnNewObject("/Script/Pal." .. k.class, function(o)
-            if live(o) then points[o:GetAddress()] = {point = o, texture = k.texture} end
+            if live(o) then points[o:GetAddress()] = {point = o, texture = k.texture, supply = k.supply} end
         end)
     end
     NotifyOnNewObject(PLAYER, function(o) if live(o) then players[o:GetAddress()] = o end end)

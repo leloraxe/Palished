@@ -24,5 +24,13 @@ return {
     minimapEffigies = "off",        -- effigies on it: "off", or "secret" (a "?" until picked up, then greyed with a check)
     minimapPals = "off",            -- Pals on it: "off", or "wild" (the wild Pals near you, alphas ringed red)
     minimapUnderground = "off",     -- in a dungeon or a cave: "off", or "view" (the floor around you seen from above, nearer)
+    minimapPlaceIcons = "medium",   -- the size of places' icons (fast travel, bases, dungeons...): "medium", "large", "xlarge" or "small"
+    minimapEffigyIcons = "medium",  -- the effigies' icons: "medium", "large", "xlarge" or "small"
+    minimapPalIcons = "medium",     -- the Pals' portraits: "medium", "large", "xlarge" or "small"
+    minimapFrameColor = "white",    -- the frame and text: "white", "gold", "black", "red", "blue", "green" or "purple"
+    minimapTint = "normal",         -- the map picture: "normal", "darker", "brighter" or "grey"
+    minimapBattle = true,           -- two lines sweep the minimap while the fight music plays
+    minimapBattleColor = "red",     -- their colour: "red", "orange", "yellow", "purple", "blue" or "white"
+    minimapSmooth = "frame",        -- how often it moves: "frame" (every frame, smoothest), "30" or "15" times a second
     settingsTab = true,             -- the Palished tab of the Mod Settings menu in Settings, left column (false: edit this file instead)
 }

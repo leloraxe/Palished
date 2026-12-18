@@ -12,7 +12,7 @@ package.path=root..'Scripts/?.lua;'..package.path
 local SRC=assert(io.open(root..'Scripts/minimap.lua')):read('a')
 local dir=os.tmpname();os.remove(dir);assert(os.execute('mkdir -p "'..dir..'/Scripts" "'..dir..'/Icons"'))
 local function touch(name) local f=assert(io.open(dir..'/Icons/'..name,'w'));f:write('png');f:close() end
-for _,n in ipairs({'minimap-round.png','minimap-square.png','minimap-round-frame.png','minimap-square-frame.png','minimap-effigy.png','minimap-check.png','minimap-pal.png','minimap-alpha.png'}) do touch(n) end
+for _,n in ipairs({'minimap-round.png','minimap-square.png','minimap-round-frame.png','minimap-square-frame.png','minimap-effigy.png','minimap-check.png','minimap-pal.png','minimap-alpha.png','minimap-sweep.png','supply-crate.png','supply-meteorite.png'}) do touch(n) end
 local realprint=print
 local checks=0
 local function check(c,m) checks=checks+1;if not c then error(m,2) end end
@@ -104,20 +104,20 @@ local function logged(s) local n=0;for _,l in ipairs(E.logs) do if l:find(s,1,tr
 local function jobs() -- the timers due, in order
     while #E.jobs>0 do local j=table.remove(E.jobs,1);j() end
 end
-local function step(n) for _=1,n or 1 do E.tick() end end
+local function step(n) for _=1,n or 1 do E.n=E.n+1;E.tick() end end -- a step each 1/30 s of the test's clock
 
-local function load(s)
-    E={logs={},jobs={},notify={},keys={},all={},markers={},map='MainMap',rt=nil,names=0,settings=s}
+local function load(s,supply)
+    E={logs={},jobs={},notify={},keys={},all={},markers={},map='MainMap',rt=nil,names=0,settings=s,supply=supply}
     package.loaded.palished=nil;package.loaded.minimap=nil
     print=function(x) E.logs[#E.logs+1]=tostring(x):gsub('\n$','') end
     FName=function(x) assert(type(x)=='string');return name(x) end
     FText=function(x) return x end
     Key={OEM_PLUS=1,OEM_MINUS=2,ADD=3,SUBTRACT=4}
     RegisterKeyBind=function(k,fn) E.keys[k]=fn end
-    LoadAsset=function(path) E.loads=(E.loads or 0)+1;if path:find('T_Ghost_',1,true) then return nil end return obj({path=path}) end
+    LoadAsset=function(path) E.loads=(E.loads or 0)+1;if path:find('T_Ghost_',1,true) or E.missing and E.missing[path:match('[^.]+$')] then return nil end return obj({path=path}) end
     NotifyOnNewObject=function(path,fn) assert(not E.notify[path]);E.notify[path]=fn end
     RegisterLoadMapPreHook=function(fn) E.preload=fn end
-    LoopInGameThreadWithDelay=function(ms,fn) assert(ms==33 and not E.tick);E.tick=fn end
+    LoopInGameThreadWithDelay=function(ms,fn) assert(ms==1 and not E.tick);E.tick=fn end
     FindAllOf=function(class) E.searches=(E.searches or 0)+1;return E.all[class] end
     E.pc=obj({Pawn=pawn(0,0),ControlRotation={Yaw=0}})
     local data=obj({})
@@ -137,7 +137,7 @@ local function load(s)
         return setmetatable(rec,{__index=function(_,k) error('no property '..k) end})
     end
     local materials=obj({})
-    function materials:CreateDynamicMaterialInstance(_,parent) local m=obj({parent=parent.path,params={}});function m:SetTextureParameterValue(n,v) self.params[n:ToString()]=v end return m end
+    function materials:CreateDynamicMaterialInstance(_,parent) local m=obj({parent=parent.path,params={}});function m:SetTextureParameterValue(n,v) self.params[n:ToString()]=v end function m:SetScalarParameterValue(n,v) self.params[n:ToString()]=v end return m end
     local rendering=obj({})
     function rendering:ImportFileAsTexture2D(_,file) return obj({file=file:match('[^/]+$')}) end
     function rendering:CreateRenderTarget2D(_,w,h,f) return obj({w=w,h=h,format=f}) end
@@ -179,9 +179,10 @@ local function load(s)
     end
     StaticConstructObject=function(class,outer,n) assert(outer and n);E.names=E.names+1;local w=widget(class.class);w.name=n:ToString();return w end
     local M=assert(_G.load(SRC,'@'..dir..'/Scripts/minimap.lua'))()
+    E.n=0;M.clock=function() return E.n*100/3 end -- ms
     local later=function(ms,fn) E.jobs[#E.jobs+1]=fn end
     E.module=M
-    E.api=M(later,s)
+    E.api=M(later,s,E.supply)
     return M
 end
 local function settings(t)
@@ -272,7 +273,7 @@ do
     check(seen.T_icon_compass_FTtower and seen.T_icon_compass_camp and seen.T_icon_compass_03,'each its own picture')
     check(seen.T_icon_compass_FTtower.parent==layer,'icons on the layer')
     local M=E.module;local map=M.MAPS.MainMap;local side=(map.maxX-map.minX)*260/30000;local u,v=M.uv(map,10000,0)
-    check(math.abs(seen.T_icon_compass_FTtower.Slot.position.X-(math.floor(u*side*10+0.5)/10-10))<1e-6,'placed where the map has it')
+    check(math.abs(seen.T_icon_compass_FTtower.Slot.position.X-(math.floor(u*side*10+0.5)/10-15))<1e-6,'placed where the map has it')
     -- later places, from the game's notice; a move writes no icon
     E.notify['/Script/Pal.PalLocationPoint_Supply'](point(-80,-80))
     local writes=seen.T_icon_compass_FTtower.Slot.writes
@@ -319,7 +320,7 @@ do
     E.keys[Key.OEM_MINUS]();E.keys[Key.SUBTRACT]();step()
     check(math.abs(layer.Slot.size.X-(map.maxX-map.minX)*260/30000)<1e-6,'two presses: 150 m')
     local ft;for _,i in ipairs(all(holder,'Icon')) do if i.visibility==3 then ft=i end end
-    local u=M.uv(map,5000,0);check(ft and math.abs(ft.Slot.position.X-(math.floor(u*layer.Slot.size.X*10+0.5)/10-10))<1e-6,'the icon placed again for the zoom')
+    local u=M.uv(map,5000,0);check(ft and math.abs(ft.Slot.position.X-(math.floor(u*layer.Slot.size.X*10+0.5)/10-15))<1e-6,'the icon placed again for the zoom')
     E.keys[Key.ADD]();step();check(math.abs(layer.Slot.size.X-(map.maxX-map.minX)*260/20000)<1e-6,'+: 100 m')
     -- the settings applied: the setting's zoom again
     E.api.apply();step()
@@ -364,15 +365,21 @@ do
     end
     local by=shown()
     check(by['minimap-effigy.png'] and by.T_itemicon_Relic_03 and by.T_itemicon_Relic_01 and not by.T_itemicon_Relic,'a "?" for the one not picked up; the kind\'s picture for those picked up, by flag or by record; the far one left out')
-    check(by.T_itemicon_Relic_03.tint.R==0.5 and (by['minimap-effigy.png'].tint or {R=1}).R==1,'picked up: greyed; the "?" in its own colours')
+    check(by.T_itemicon_Relic_03.tint.R==0.38 and by.T_itemicon_Relic_03.tint.A==0.75 and (by['minimap-effigy.png'].tint or {R=1}).R==1,'picked up: greyed, more see-through; the "?" in its own colours')
     local checks={};for _,c in ipairs(all(holder,'Check')) do if c.visibility==3 then checks[#checks+1]=c end end
-    check(#checks==2 and checks[1].texture.file=='minimap-check.png','a check on each one picked up')
+    check(#checks==2 and checks[1].texture.path:find('T_icon_compass_ClearCheck',1,true),'the game\'s own check on each one picked up')
     local icon=by.T_itemicon_Relic_03;local c
     for _,k in ipairs(checks) do if math.abs(k.Slot.position.Y-(icon.Slot.position.Y+10+6-5))<1e-6 and math.abs(k.Slot.position.X-(icon.Slot.position.X+10+6-5))<1e-6 then c=k end end
     check(c,'the check at its bottom right')
     rs[1].bPickedInClient=true;step(30)
     by=shown()
     check(by.T_itemicon_Relic and not by['minimap-effigy.png'],'picked up now: its picture')
+    -- a game without its check: ours; larger effigies, the check with them
+    load(settings({minimapEffigies='secret',minimapEffigyIcons='xlarge'}));E.missing={T_icon_compass_ClearCheck=true}
+    E.all.PalLevelObjectRelic={relic(0,30,3,true,2)};hud=world();step();E.missing=nil
+    local k=find(hud.root.children[1],'Check');local i;for _,x in ipairs(all(hud.root.children[1],'Icon')) do if x.visibility==3 then i=x end end
+    check(k.texture.file=='minimap-check.png','no game check: ours')
+    check(i.Slot.size.X==30 and k.Slot.size.X==15 and math.abs(k.Slot.position.X-(i.Slot.position.X+15+9-7.5))<1e-6,'extra large: 30 wide, its check half as wide, at its bottom right')
     -- the view that turns: the check stays at the bottom right on the screen, upright
     load(settings({minimapEffigies='secret',minimapTurn='turn'}));E.all.PalLevelObjectRelic={relic(0,30,3,true,2)}
     E.pc.ControlRotation.Yaw=90;hud=world();step()
@@ -401,6 +408,10 @@ do
     check(logged('Minimap: no portrait for Ghost, its ring alone')==1,'said')
     local rings={};for _,r in ipairs(all(holder,'Ring')) do if r.visibility==3 then rings[r.texture.file]=(rings[r.texture.file] or 0)+1 end end
     check(rings['minimap-pal.png']==2 and rings['minimap-alpha.png']==1,'a ring each, red for the alpha')
+    local marks={};for _,c in ipairs(all(holder,'Check')) do if c.visibility==3 then marks[#marks+1]=c end end
+    local a=by.T_Anubis_icon_normal
+    check(#marks==1 and marks[1].texture.path:find('T_icon_enemy_strong',1,true) and marks[1].Slot.size.X==12,'the alpha alone has a mark: the game\'s strong-enemy one')
+    check(math.abs(marks[1].Slot.position.X-(a.Slot.position.X+11+6.6-6))<1e-6 and math.abs(marks[1].Slot.position.Y-(a.Slot.position.Y+11+6.6-6))<1e-6,'at its bottom right')
     local icon=by.T_SheepBall_icon_normal;local x=icon.Slot.position.X
     lamb.at.Y=lamb.at.Y+1000;step()
     check(icon.Slot.position.X>x,'it follows the Pal at the next step')
@@ -474,6 +485,88 @@ do
     local cap=E.cap;E.api.apply();check(not cap.alive,'the capture taken away with the panel')
 end
 
+-- 7e. the look: supply drops with the supply pictures' crate or meteorite (the game's while nothing is known there, or with
+-- those pictures off); each kind of icon's size, places as large as a Pal's portrait by default; the frame and text's
+-- colour, the picture's tint; the alpha's mark missing in the game: its ring alone, said once
+do
+    local fell={['3000,0']='crate',['-3000,0']='meteor'}
+    local sup={kindAt=function(at) return fell[at.X..','..at.Y] end,files={crate='supply-crate.png',meteor='supply-meteorite.png'}}
+    local function supplies(hud)
+        local by={};for _,i in ipairs(all(hud.root.children[1],'Icon')) do if i.visibility==3 then by[i.texture.file or i.texture.path:match('T_icon_compass_%w+')]=i end end
+        return by
+    end
+    load(settings(),sup);E.all.PalLocationPoint_Supply={point(30,0),point(-30,0),point(0,40)}
+    local hud=world();step()
+    local by=supplies(hud)
+    check(by['supply-crate.png'] and by['supply-meteorite.png'] and by.T_icon_compass_16,'the crate, the meteorite, the game\'s where nothing is known')
+    check(by['supply-crate.png'].Slot.size.X==30,'a place\'s icon as large as a Pal\'s portrait on its ring')
+    fell['0,4000']='crate';step(30);by=supplies(hud)
+    check(not by.T_icon_compass_16,'known later: its picture at the next look')
+    load(settings());E.all.PalLocationPoint_Supply={point(30,0)}
+    hud=world();step();by=supplies(hud)
+    check(by.T_icon_compass_16 and not by['supply-crate.png'],'the supply pictures off: the game\'s')
+    -- sizes
+    load(settings({minimapPlaceIcons='small',minimapPals='wild',minimapPalIcons='large'}));E.all.PalLocationPoint_Supply={point(30,0)}
+    E.all.PalMonsterCharacter={pal(20,0,'SheepBall'),pal(-20,0,'BOSS_Anubis')}
+    hud=world();step()
+    local sizes={};for _,i in ipairs(all(hud.root.children[1],'Icon')) do if i.visibility==3 then sizes[i.texture.path:match('T_[%w_]+')]=i.Slot.size.X end end
+    check(sizes.T_icon_compass_16==23 and sizes.T_SheepBall_icon_normal==23 and sizes.T_Anubis_icon_normal==28,'small places, large Pals ('..tostring(sizes.T_icon_compass_16)..')')
+    local ring=0;for _,r in ipairs(all(hud.root.children[1],'Ring')) do if r.visibility==3 then ring=math.max(ring,r.Slot.size.X) end end
+    check(ring==33,'their rings with them')
+    -- colours
+    load(settings({minimapFrameColor='gold',minimapTint='darker'}))
+    hud=world();step()
+    local holder=hud.root.children[1]
+    check(find(holder,'Frame').tint.G==0.78 and find(holder,'Coords').tint.SpecifiedColor.G==0.78 and find(holder,'North').tint.SpecifiedColor.R==1,'the frame and its text gold')
+    check(find(holder,'Picture').tint.R==0.62,'the picture darker')
+    load(settings({minimapTint='grey'}));hud=world();step()
+    local m=find(hud.root.children[1],'Picture').material
+    check(m and m.parent:find('M_UI_ColorSaturation',1,true) and m.params.Saturation==0 and m.params.Texture.path:find('T_WorldMap',1,true),'grey: the map through the game\'s saturation material, at 0')
+    load(settings({minimapTint='grey'}));E.missing={M_UI_ColorSaturation=true};hud=world();step();E.missing=nil
+    check(find(hud.root.children[1],'Picture').texture and logged('no grey picture material')==1,'no such material: the map in its colours, said')
+    load(settings());hud=world();step()
+    check(find(hud.root.children[1],'Frame').tint.R==1 and find(hud.root.children[1],'Picture').tint.R==1,'white and normal by default')
+    -- the alpha's mark missing
+    load(settings({minimapPals='wild'}));E.missing={T_icon_enemy_strong=true}
+    E.all.PalMonsterCharacter={pal(-20,0,'BOSS_Anubis'),pal(-25,0,'BOSS_Anubis')}
+    hud=world();step();step(30);E.missing=nil
+    local n=0;for _,c in ipairs(all(hud.root.children[1],'Check')) do if c.visibility==3 then n=n+1 end end
+    check(n==0 and logged('alphas keep their red ring alone')==1,'no mark in the game: the ring alone, said once')
+end
+
+-- 7f. the battle lines: on by default, hidden until the fight music plays (asked a few times a second), then sweeping down
+-- one after the other; hidden when it stops; in their colour; none when turned off
+do
+    load(settings())
+    local hud=world();local me=E.pc.Pawn;me.PlayerBattleSituation=obj({CurrentMaxRank=0})
+    step()
+    local lines=all(hud.root.children[1],'Battle')
+    check(#lines==2 and lines[1].texture.file=='minimap-sweep.png' and lines[1].tint.R==0.95 and lines[1].visibility==1,'two red lines, hidden without the fight music')
+    me.PlayerBattleSituation.CurrentMaxRank=17;step(10)
+    check(lines[1].visibility==3 and lines[2].visibility==3 and logged('the battle lines sweep it')==1,'a raid boss\'s music: they show')
+    local y1,y2=lines[1].Slot.position.Y,lines[2].Slot.position.Y
+    check(math.abs(y1-y2)>100,'half a crossing apart')
+    step();check(lines[1].Slot.position.Y~=y1,'they sweep')
+    me.PlayerBattleSituation.CurrentMaxRank=0;step(10);check(lines[1].visibility==1 and lines[2].visibility==1,'the music stops: hidden')
+    me.PlayerBattleSituation=nil;step(10);check(lines[1].visibility==1,'no battle state: hidden')
+    load(settings({minimapBattleColor='blue'}));hud=world();step()
+    check(all(hud.root.children[1],'Battle')[1].tint.B==1,'in their colour')
+    load(settings({minimapBattle=false}));hud=world();E.pc.Pawn.PlayerBattleSituation=obj({CurrentMaxRank=17});step(10)
+    check(#all(hud.root.children[1],'Battle')==0,'turned off: none')
+end
+
+-- 7g. smoothness: a step every frame by default, 30 or 15 a second as chosen (the test's frames: 30 a second)
+do
+    local function writes(word)
+        load(settings({minimapSmooth=word}));local hud=world();step()
+        local layer=find(hud.root.children[1],'Layer');local w=layer.Slot.writes
+        for _=1,30 do E.pc.Pawn.at.X=E.pc.Pawn.at.X+200;step() end
+        return layer.Slot.writes-w
+    end
+    check(writes(nil)==30 and writes('30')==30,'every frame, and 30 a second')
+    local n=writes('15');check(n==15,'15 a second: every other frame ('..n..')')
+end
+
 -- 8. the settings: turned off at once, on again at once
 do
     local s=settings();load(s)
@@ -524,4 +617,4 @@ end
 
 print=realprint
 os.execute('rm -rf "'..dir..'"')
-print('PASS: minimap: '..checks..' checks; off draws nothing; the panel in the live HUD at its place, masked round or square with its frame; the map\'s picture on one layer around the player, the fog once the game has it; near places, markers, other players; effigies secret until picked up, then greyed with a check; wild Pals\' portraits, alphas ringed red, following them; underground (a cave by its rays, a dungeon by its volume) the view from above at its own zoom, taken again only when far enough; a move writes the layer alone; hidden with the world map open or no map; + and - within the steps; the turning view; settings applied at once; a map load; errors said once, nothing left behind')
+print('PASS: minimap: '..checks..' checks; off draws nothing; the panel in the live HUD at its place, masked round or square with its frame; the map\'s picture on one layer around the player, the fog once the game has it; near places, markers, other players; effigies secret until picked up, then greyed with the game\'s check; wild Pals\' portraits, alphas ringed red with the game\'s strong-enemy mark, following them; supply drops with the supply pictures; each kind of icon\'s size; the frame, text and picture colours; the battle lines while the fight music plays; the smoothness; underground (a cave by its rays, a dungeon by its volume) the view from above at its own zoom, taken again only when far enough; a move writes the layer alone; hidden with the world map open or no map; + and - within the steps; the turning view; settings applied at once; a map load; errors said once, nothing left behind')

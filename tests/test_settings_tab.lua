@@ -351,7 +351,7 @@ do
     local tips=box.children[2];assert(tips.name=='ModPanel_Palished_Tips' and tips.Slot.Padding.Left==30 and #tips.children==3,'the tips box')
     assert(tips.children[1].brush.id=='Image_52' and tips.children[3].brush.id=='Image_105' and tips.children[3].Slot.HorizontalAlignment==1,'its background and icon')
     local note=tips.children[2];assert(note.text=='Palished 1.7.0-beta: changes apply the next time Palworld starts; the effigy display and the minimap change at once.' and note.font==14 and note.color.yellow and note.Slot.Padding.Left==40,'its text')
-    assert(titles(box)=='Repair bench,HUD,Workbenches,Equipment,Inventory,Compass and map,Minimap,Pal Spheres','sections in order')
+    assert(titles(box)=='Repair bench,HUD,Workbenches,Equipment,Inventory,Compass and map,Minimap,Minimap look,Pal Spheres','sections in order')
     local hud=named(box,'PalishedSection2');assert(hud.font==18 and hud.Slot.Padding.Top==6,'titles in the Common titles\' style')
     local pic=named(box,'PalishedPicture2');assert(pic.texture.name=='settings-hud','HUD picture')
     local side=named(box,'PalishedSide2');assert(pic.parent==side and side.children[1].name=='PalishedRows2' and side.children[2]==pic,'HUD: rows on the left, picture on the right')
@@ -362,8 +362,8 @@ do
     assert(named(box,'PalishedPicture5').parent==named(box,'PalishedSide5') and byLabel(box,'Effigies').parent.name=='PalishedRows5','Inventory: picture on the right')
     assert(named(box,'PalishedPicture6').parent==box and named(box,'PalishedPicture6').Slot.HorizontalAlignment==2,'compass: above its rows, centred')
     assert(named(box,'PalishedPicture6').texture.name=='settings-compass','compass picture')
-    assert(not named(box,'PalishedPicture1') and not named(box,'PalishedPicture3') and not named(box,'PalishedPicture7'),'no picture where the words are enough')
-    local rows=rowsOf(box);assert(#rows==23,'twenty-three rows')
+    assert(not named(box,'PalishedPicture1') and not named(box,'PalishedPicture3') and not named(box,'PalishedPicture7') and not named(box,'PalishedPicture8'),'no picture where the words are enough')
+    local rows=rowsOf(box);assert(#rows==31,'thirty-one rows')
     local tower=byLabel(box,'Tower bosses');assert(tower and tower.parent==box and tower.WBP_OptionSettings_ListContentLR.Current==0 and table.concat(tower.selections,'|')=='Leader|Pal + leader|Off','the tower boss row: three words, Leader shown, in the compass section')
     assert(not byLabel(box,"Research lab in each work's color") and not byLabel(box,'Research lab background in motion'),'no research lab rows: moved to Growing Grounds')
     assert(not byLabel(box,'Hardwood stands in'),'no hardwood row: hidden since 1.5.1')
@@ -419,6 +419,12 @@ do
     assert(table.concat(byLabel(box,'Size').selections,'|')=='Medium|Large|Extra large|Extra small|Small','five sizes, larger to the right')
     local function exact(label) for _,r in ipairs(rowsOf(box)) do if r.BP_PalTextBlock_Name.text==label then return r end end end
     assert(table.concat(exact('Effigies').selections,'|')=='Off|Hidden until picked up' and table.concat(exact('Pals').selections,'|')=='Off|Wild Pals' and table.concat(exact('Underground').selections,'|')=='Off|View from above','effigies, Pals and underground, off first')
+    -- its look, in a section of its own: icon sizes, colours, the battle lines on, the smoothness every frame
+    local look=named(box,'PalishedSection8');assert(look and look.text=='Minimap look','the look\'s section')
+    assert(table.concat(exact('Place icons').selections,'|')=='Medium|Large|Extra large|Small' and exact('Pal icons') and exact('Effigy icons'),'three icon sizes')
+    assert(table.concat(exact('Frame and text colour').selections,'|')=='White|Gold|Black|Red|Blue|Green|Purple' and table.concat(exact('Map picture').selections,'|')=='Normal|Darker|Brighter|Grey','colours and tint')
+    local battle=exact('Battle lines while the fight music plays');assert(battle and battle.WBP_OptionSettings_ListContentSwitch.CurrentIsOn==true and exact('Battle lines colour').selections[1]=='Red','the battle lines: on, red')
+    assert(table.concat(exact('Smoothness').selections,'|')=='Every frame|30 a second|15 a second' and exact('Smoothness').WBP_OptionSettings_ListContentLR.Current==0,'smoothness: every frame shown')
     mini:SetSelecter_String(mini.selections,1);zoom:SetSelecter_String(zoom.selections,1)
     -- the player\'s choices, then the game applies; each picture follows its own row
     local layout=byLabel(box,'Equipment layout');assert(layout and layout.parent.name=='PalishedRows4' and layout.WBP_OptionSettings_ListContentLR.Current==0 and table.concat(layout.selections,'|')=="Normal|Compact",'the layout row: two words, Normal shown')
@@ -520,7 +526,7 @@ end
 do
     load();local w=appear()
     local w2=newWindow({address=w.address});E.notify(w2);run(100)
-    assert(ours(w2) and #rowsOf(ours(w2))==23 and #row1(w2).children==1,'a new window at an old address: its page has the panel')
+    assert(ours(w2) and #rowsOf(ours(w2))==31 and #row1(w2).children==1,'a new window at an old address: its page has the panel')
     local rows2=rowsOf(ours(w2));rows2[1].WBP_OptionSettings_ListContentSwitch.CurrentIsOn=false;fire(APPLY,w2.GameSettings)
     assert(logged('config.lua saved')==1 and get():find('    repairKeys = false,',1,true),'Apply reads the rows of the new window')
     -- the game builds its pages again: the scroll list cleared, the five added; the reset hook; the panel is made in the new page
@@ -529,9 +535,9 @@ do
     for _,x in ipairs({w3.GraphicSettings,w3.AudioSettings,w3.GameSettings,w3.OtherSettings,w3.KeySettings}) do w3.WBP_PalCommonScrollList:AddWidget(x);x:SetVisibility(1) end
     fire(RESET,w3);run(100);run(500)
     local new;for _,c in ipairs(w3.scroll.children) do if c.name:find('^ModSettingsPage') then new=c end end
-    assert(new and new~=old and named(new,'ModPanel_Palished_g1') and #rowsOf(new)==23,'a new page with Palished\'s panel in it')
+    assert(new and new~=old and named(new,'ModPanel_Palished_g1') and #rowsOf(new)==31,'a new page with Palished\'s panel in it')
     assert(#row1(w3).children==1 and row1(w3).children[1].visibility==4,'one tab, visible')
-    w3:finish();w3:clickMenu(button(w3));assert(new:IsVisible() and named(new,'ModPanel_Palished_g1'):IsVisible() and #rowsOf(named(new,'ModPanel_Palished_g1'))==23,'shown')
+    w3:finish();w3:clickMenu(button(w3));assert(new:IsVisible() and named(new,'ModPanel_Palished_g1'):IsVisible() and #rowsOf(named(new,'ModPanel_Palished_g1'))==31,'shown')
 end
 
 -- 8. The Pal Spheres video: its first frame as a picture at the opening, the video in its place once it has drawn a frame;
@@ -541,7 +547,7 @@ end
 do
     put(SHIPPED);load();E.imports={};E.players={};E.videoWidth=0
     local w=newWindow();w.parent=obj({name='layer'});E.notify(w);run(100)
-    local box=ours(w);local pic=named(box,'PalishedPicture8');local pl=E.players[1]
+    local box=ours(w);local pic=named(box,'PalishedPicture9');local pl=E.players[1]
     assert(pic.parent==box and pic.Slot.HorizontalAlignment==2 and byLabel(box,'A missed Pal Sphere').parent==box,'Pal Spheres: the picture above its row, centred')
     assert(pic.texture.name=='settings-spheres' and pic.visibility~=1 and pic.resource==nil,'its first frame as a picture at the opening')
     assert(#E.players==1 and pl.source.FilePath==dir..'/Pictures/settings-spheres.mp4' and pl.looping and pl.texture.MediaPlayer==pl and pl.texture.player==pl,'the video opened, looping; its texture holds the player')
@@ -560,16 +566,16 @@ do
     function p2:Close() self.touched=true end
     w2.class=obj({name='another'});run(500);assert(not p2.touched and p2.state=='playing','another object at its address: its player, gone with it, is not touched')
     E.noOpen=true;local w3=newWindow();E.notify(w3);run(100);E.noOpen=nil
-    assert(named(ours(w3),'PalishedPicture8').texture.name=='settings-spheres' and logged('the game cannot play the Pal Spheres video; its picture stays')==1,'cannot play: the picture stays, said')
+    assert(named(ours(w3),'PalishedPicture9').texture.name=='settings-spheres' and logged('the game cannot play the Pal Spheres video; its picture stays')==1,'cannot play: the picture stays, said')
     os.rename(dir..'/Pictures/settings-spheres.mp4',dir..'/Pictures/x.mp4');local n=#E.players
     local w4=newWindow();E.notify(w4);run(100)
-    assert(#E.players==n and named(ours(w4),'PalishedPicture8').texture.name=='settings-spheres' and logged('video not found: '..dir..'/Pictures/settings-spheres.mp4; its picture stays')==1,'no video: the picture stays, said')
+    assert(#E.players==n and named(ours(w4),'PalishedPicture9').texture.name=='settings-spheres' and logged('video not found: '..dir..'/Pictures/settings-spheres.mp4; its picture stays')==1,'no video: the picture stays, said')
     os.rename(dir..'/Pictures/x.mp4',dir..'/Pictures/settings-spheres.mp4')
     local w5=newWindow();E.notify(w5);run(100);local p5=E.players[#E.players]
     w5:clickLeft('game');w5:clickMenu(button(w5));function p5:Play() error('boom') end;run(500)
     assert(logged('Palished section: the Pal Spheres video stopped: ')==1 and logged('off until the game restarts')==0 and p5.state=='closed','the video alone stopped, closed, said')
     run(500);run(500);assert(logged('Palished section: the Pal Spheres video stopped: ')==1,'said once, no more looks')
-    local w6=appear();assert(ours(w6) and named(ours(w6),'PalishedPicture8').texture.name=='settings-spheres','the next window has its panel and picture')
+    local w6=appear();assert(ours(w6) and named(ours(w6),'PalishedPicture9').texture.name=='settings-spheres','the next window has its panel and picture')
     -- PK's game, 2026-12-18: the tab played at the title, a world loaded, the next look closed the player freed with its
     -- window: the game crashed (a call into freed memory)
     local w7=newWindow();E.notify(w7);run(100);local p7=E.players[#E.players]
