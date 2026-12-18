@@ -44,7 +44,7 @@ M.CHOICES = {collectionCount = {"all", "compact", "off"}, equipmentLayout = {"no
     minimapUnderground = {"off", "view"}, minimapPlaceIcons = {"medium", "large", "xlarge", "small"},
     minimapEffigyIcons = {"medium", "large", "xlarge", "small"}, minimapPalIcons = {"medium", "large", "xlarge", "small"},
     minimapFrameColor = {"white", "gold", "black", "red", "blue", "green", "purple"},
-    minimapTint = {"normal", "darker", "brighter", "grey"},
+    minimapTint = {"normal", "darker", "vivid", "grey"},
     minimapBattleColor = {"red", "orange", "yellow", "purple", "blue", "white"}, minimapSmooth = {"frame", "30", "15"}}
 M.DISPLAYS = M.CHOICES.collectionCount
 -- the choices that were ON/OFF switches in 1.5.0-beta, and the word each value reads as: the aligned columns turned off

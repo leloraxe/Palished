@@ -76,7 +76,7 @@ local CHOICES = {collectionCount = {"All", "Compact", "Off"}, equipmentLayout = 
     minimapUnderground = {"Off", "View from above"}, minimapPlaceIcons = {"Medium", "Large", "Extra large", "Small"},
     minimapEffigyIcons = {"Medium", "Large", "Extra large", "Small"}, minimapPalIcons = {"Medium", "Large", "Extra large", "Small"},
     minimapFrameColor = {"White", "Gold", "Black", "Red", "Blue", "Green", "Purple"},
-    minimapTint = {"Normal", "Darker", "Brighter", "Grey"},
+    minimapTint = {"Normal", "Darker", "Vivid", "Grey"},
     minimapBattleColor = {"Red", "Orange", "Yellow", "Purple", "Blue", "White"},
     minimapSmooth = {"Every frame", "30 a second", "15 a second"}}
 -- picture: a file of Pictures/; follows: instead, the row whose choice the picture shows (Pictures/<prefix><word>.jpg, the

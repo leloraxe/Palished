@@ -422,7 +422,7 @@ do
     -- its look, in a section of its own: icon sizes, colours, the battle lines on, the smoothness every frame
     local look=named(box,'PalishedSection8');assert(look and look.text=='Minimap look','the look\'s section')
     assert(table.concat(exact('Place icons').selections,'|')=='Medium|Large|Extra large|Small' and exact('Pal icons') and exact('Effigy icons'),'three icon sizes')
-    assert(table.concat(exact('Frame and text colour').selections,'|')=='White|Gold|Black|Red|Blue|Green|Purple' and table.concat(exact('Map picture').selections,'|')=='Normal|Darker|Brighter|Grey','colours and tint')
+    assert(table.concat(exact('Frame and text colour').selections,'|')=='White|Gold|Black|Red|Blue|Green|Purple' and table.concat(exact('Map picture').selections,'|')=='Normal|Darker|Vivid|Grey','colours and tint')
     local battle=exact('Battle lines while the fight music plays');assert(battle and battle.WBP_OptionSettings_ListContentSwitch.CurrentIsOn==true and exact('Battle lines colour').selections[1]=='Red','the battle lines: on, red')
     assert(table.concat(exact('Smoothness').selections,'|')=='Every frame|30 a second|15 a second' and exact('Smoothness').WBP_OptionSettings_ListContentLR.Current==0,'smoothness: every frame shown')
     mini:SetSelecter_String(mini.selections,1);zoom:SetSelecter_String(zoom.selections,1)

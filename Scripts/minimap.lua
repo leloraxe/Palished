@@ -60,7 +60,9 @@ M.ICON_SCALES = {small = 0.75, medium = 1, large = 1.25, xlarge = 1.5}
 M.COLORS = {white = {1, 1, 1}, gold = {1, 0.78, 0.32}, black = {0.06, 0.06, 0.06}, red = {0.95, 0.16, 0.14},
     blue = {0.26, 0.56, 1}, green = {0.3, 0.86, 0.36}, purple = {0.66, 0.36, 0.96}, orange = {1, 0.55, 0.1},
     yellow = {1, 0.9, 0.2}}
-M.TINTS = {normal = {1, 1, 1}, darker = {0.62, 0.62, 0.62}, brighter = {1.35, 1.35, 1.35}, grey = {1, 1, 1}}
+-- the map picture's: its colour's factor (the screen shows 0.35 as about 0.6: the factor is linear; above 1 does nothing),
+-- and the game's Saturation through its material, or nil (1 grey, -1 more vivid); seen in the sandbox, 18 Dec 2026
+M.TINTS = {normal = {1}, darker = {0.35}, vivid = {1, -1}, grey = {1, 1}}
 -- the clock, in ms (a test gives its own)
 function M.clock() return os.clock() * 1000 end
 -- the panel's side, in the HUD's units: medium a little larger than at first (PK, 17 Dec: "slighly increase the size of the
@@ -121,8 +123,8 @@ local SWEEP = "minimap-sweep.png" -- a battle line: a soft white band, tinted
 -- the game's own: the compass's "cleared" check (a defeated boss's), and the strong-enemy mark
 local CLEAR, STRONG = texture("T_icon_compass_ClearCheck"), texture("T_icon_enemy_strong")
 local HUMAN = texture("T_character_common_human_00") -- a person's picture, for a raider who is not a Pal
--- the game's UI material that takes the colour out of a picture: its "Texture", and "Saturation" (0, grey); read from the
--- asset's names in the pak (18 Dec 2026)
+-- the game's UI material that takes the colour out of a picture: its "Texture", and "Saturation", how much colour it takes
+-- out (0 none, 1 all: grey; below 0 it adds some); names read in the pak, the direction seen in the sandbox (18 Dec 2026)
 local SATURATION = "/Game/Pal/Material/UI/Ingame/M_UI_ColorSaturation.M_UI_ColorSaturation"
 -- a custom marker's picture by its IconType: the compass's own list (WBP_IngameCompass_CustomMarker's Textures)
 function M.markerTexture(kind)
@@ -219,8 +221,8 @@ function M.layout(s)
         pals = s.minimapPals == "wild", deep = s.minimapUnderground == "view",
         placeIcon = sized(PLACE_ICON, s.minimapPlaceIcons), effigyIcon = sized(ICON, s.minimapEffigyIcons),
         pal = sized(PAL, s.minimapPalIcons), alpha = sized(ALPHA, s.minimapPalIcons), ring = sized(ROUND, s.minimapPalIcons),
-        frame = color(s.minimapFrameColor, "white"), tint = {R = tint[1], G = tint[2], B = tint[3], A = 1},
-        grey = s.minimapTint == "grey", battle = s.minimapBattle ~= false, battleColor = color(s.minimapBattleColor, "red"),
+        frame = color(s.minimapFrameColor, "white"), tint = {R = tint[1], G = tint[1], B = tint[1], A = 1},
+        saturation = tint[2], battle = s.minimapBattle ~= false, battleColor = color(s.minimapBattleColor, "red"),
         every = M.SMOOTH[s.minimapSmooth] or 0}
 end
 -- The words for the log.
@@ -333,7 +335,7 @@ local function setFog()
     P.fog:SetVisibility(P.under and Visibility.Collapsed or Visibility.HitTestInvisible)
     once("Minimap: the fog of " .. P.mapName .. " shown")
 end
--- A game picture through the game's saturation material, kept by picture and amount (0 grey, 1 its colours).
+-- A game picture through the game's saturation material, kept by picture and amount (0 its colours, 1 grey).
 local function saturated(path, amount)
     local key = "saturated " .. path .. " " .. amount
     if valid(kept[key]) then return kept[key] end
@@ -348,11 +350,12 @@ local function setMap(name)
     local map = M.MAPS[name]
     P.mapName, P.map = name, map
     if not map then return end
-    local grey = P.layout.grey and pcall(function() -- the picture in grey, as chosen; else in its colours (said once)
-        P.image:SetBrushFromMaterial(saturated(map.texture, 0))
+    local amount = P.layout.saturation
+    local through = amount and pcall(function() -- the picture grey or vivid, as chosen; else in its colours (said once)
+        P.image:SetBrushFromMaterial(saturated(map.texture, amount))
     end)
-    if P.layout.grey and not grey then once("Minimap: the game has no grey picture material; the map in its colours") end
-    if not grey then P.image:SetBrushFromTexture(game(map.texture), false) end
+    if amount and not through then once("Minimap: the game has no grey picture material; the map in its colours") end
+    if not through then P.image:SetBrushFromTexture(game(map.texture), false) end
     setFog()
     scaleLayer()
 end

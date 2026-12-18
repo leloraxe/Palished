@@ -565,10 +565,15 @@ do
     hud=world();step()
     local holder=hud.root.children[1]
     check(find(holder,'Frame').tint.G==0.78 and find(holder,'Coords').tint.SpecifiedColor.G==0.78 and find(holder,'North').tint.SpecifiedColor.R==1,'the frame and its text gold')
-    check(find(holder,'Picture').tint.R==0.62,'the picture darker')
+    check(find(holder,'Picture').tint.R==0.35 and find(holder,'Picture').texture and not find(holder,'Picture').material,'the picture darker, its own')
     load(settings({minimapTint='grey'}));hud=world();step()
     local m=find(hud.root.children[1],'Picture').material
-    check(m and m.parent:find('M_UI_ColorSaturation',1,true) and m.params.Saturation==0 and m.params.Texture.path:find('T_WorldMap',1,true),'grey: the map through the game\'s saturation material, at 0')
+    check(m and m.parent:find('M_UI_ColorSaturation',1,true) and m.params.Saturation==1 and m.params.Texture.path:find('T_WorldMap',1,true),'grey: the map through the game\'s saturation material, all its colour out')
+    load(settings({minimapTint='vivid'}));hud=world();step()
+    m=find(hud.root.children[1],'Picture').material
+    check(m and m.params.Saturation==-1 and find(hud.root.children[1],'Picture').tint.R==1,'vivid: through it, some colour added')
+    load(settings({minimapTint='brighter'}));hud=world();step()
+    check(find(hud.root.children[1],'Picture').tint.R==1 and not find(hud.root.children[1],'Picture').material,'an old or unknown word: normal')
     load(settings({minimapTint='grey'}));E.missing={M_UI_ColorSaturation=true};hud=world();step();E.missing=nil
     check(find(hud.root.children[1],'Picture').texture and logged('no grey picture material')==1,'no such material: the map in its colours, said')
     load(settings());hud=world();step()
