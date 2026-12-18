@@ -3,8 +3,9 @@
 -- the map's picture (DT_WorldMapUIData: T_WorldMap, or T_TreeMap on the World Tree), the map's fog of unexplored land (the
 -- world map's MI_UI_Menu_MapCloud over the render target the game keeps for that map), the player's arrow, and the
 -- compass's pictures for the places the map shows nearby (fast travel, bases, dungeons, towers, supply drops), your custom
--- markers and the other players. As choices (PK, 17 Dec): the effigies, a "?" until picked up ("it doesnt show what it is
--- until it is collected, it becomes greyed with maybe a checkmark"), then the kind's own picture, greyed, with a check; the
+-- markers and the other players. As choices (PK, 17 Dec): the effigies, secret until picked up ("it doesnt show what it is
+-- until it is collected, it becomes greyed with maybe a checkmark"; a medallion since 18 Dec), then the kind's own picture,
+-- a little grey, with a check; the
 -- wild Pals near you, their portraits on a ring (red for an alpha). Above it, the region name (the game's place-name banner
 -- keeps it); on it, the map's own coordinates (WBP_Map_Base "PrintPosition": (Y - 158000) / 459 and (X + 123888) / 459).
 -- + and - zoom while you play.
@@ -115,6 +116,7 @@ function M.portrait(id)
 end
 -- the mod's own pictures (Icons/)
 local EFFIGY, CHECK, RING, ALPHA_RING = "minimap-effigy.png", "minimap-check.png", "minimap-pal.png", "minimap-alpha.png"
+local MEDAL = "minimap-effigy-medal.png" -- an effigy not picked up: the effigy's shape, dark, on this medallion
 local SWEEP = "minimap-sweep.png" -- a battle line: a soft white band, tinted
 -- the game's own: the compass's "cleared" check (a defeated boss's), and the strong-enemy mark
 local CLEAR, STRONG = texture("T_icon_compass_ClearCheck"), texture("T_icon_enemy_strong")
@@ -140,7 +142,10 @@ local PLACE_ICON = 30 -- a place's side: its picture as large as a Pal's portrai
 local EFFIGIES_MOST, PALS_MOST = 32, 24 -- the most effigies, and Pals, shown
 local PAL, ALPHA, ROUND = 18, 22, 4 -- a Pal's portrait, an alpha's, and how much wider its ring is
 local BADGE, BADGE_AT = 0.5, 0.3 -- a badge's side, and its centre from the icon's, right and down on the screen, in icon sides
-local GREYED = 0.38 -- a picked effigy's picture, its colours times this, more see-through
+-- a picked effigy: its picture a little grey (PK, 2026-12-18: "a bit yes but I think I did too much"), a little dimmer
+local PICKED_SATURATION, PICKED = 0.45, {R = 0.88, G = 0.88, B = 0.88, A = 0.92}
+local SILHOUETTE = {R = 0.24, G = 0.16, B = 0.07, A = 1} -- an effigy not picked up: the shape in dark bronze
+local SHAPE = 0.72 -- its shape's side, of the medallion's
 local SWEEP_HIGH, SWEEP_PERIOD = 0.07, 1600 -- a battle line's height (of the panel's side), ms to cross the panel
 local BATTLE_EVERY = 250 -- ms between two looks at the fight music
 local TITLE = 20 -- room over the panel for the region's name
@@ -327,16 +332,23 @@ local function setFog()
     P.fog:SetVisibility(P.under and Visibility.Collapsed or Visibility.HitTestInvisible)
     once("Minimap: the fog of " .. P.mapName .. " shown")
 end
+-- A game picture through the game's saturation material, kept by picture and amount (0 grey, 1 its colours).
+local function saturated(path, amount)
+    local key = "saturated " .. path .. " " .. amount
+    if valid(kept[key]) then return kept[key] end
+    local m = StaticFindObject(MATERIALS):CreateDynamicMaterialInstance(P.pc, game(SATURATION), FName("None"), 0)
+    m:SetTextureParameterValue(FName("Texture"), game(path))
+    m:SetScalarParameterValue(FName("Saturation"), amount)
+    kept[key] = m
+    return m
+end
 -- The map the picture shows: its texture, its fog. P.map is nil where the game knows no map.
 local function setMap(name)
     local map = M.MAPS[name]
     P.mapName, P.map = name, map
     if not map then return end
     local grey = P.layout.grey and pcall(function() -- the picture in grey, as chosen; else in its colours (said once)
-        local m = StaticFindObject(MATERIALS):CreateDynamicMaterialInstance(P.pc, game(SATURATION), FName("None"), 0)
-        m:SetTextureParameterValue(FName("Texture"), game(map.texture))
-        m:SetScalarParameterValue(FName("Saturation"), 0)
-        P.image:SetBrushFromMaterial(m)
+        P.image:SetBrushFromMaterial(saturated(map.texture, 0))
     end)
     if P.layout.grey and not grey then once("Minimap: the game has no grey picture material; the map in its colours") end
     if not grey then P.image:SetBrushFromTexture(game(map.texture), false) end
@@ -587,11 +599,15 @@ local function alphaMark()
     end
     return kept.strong or nil
 end
--- An effigy: greyed, more see-through, with the game's check once picked up (PK, 2026-12-18: "use the one from the game
--- when a boss is completed ... and make them more greyer a bit").
+-- An effigy (PK, 2026-12-18): not picked up, the effigy's shape in dark bronze on a medallion, the same for every kind
+-- ("a more custom icon" than a "?"); picked up, its kind's picture a little grey with the game's check ("use the one from
+-- the game when a boss is completed").
 local function dressEffigy(e, f)
-    local tint = f.state and GREYED or 1
-    if e.tint ~= tint then e.img:SetColorAndOpacity({R = tint, G = tint, B = tint, A = f.state and 0.75 or 1}); e.tint = tint end
+    local grey = f.state and pcall(function() e.img:SetBrushFromMaterial(saturated(f.texture, PICKED_SATURATION)) end)
+    if e.grey and not grey then e.img:SetBrushFromTexture(art(f.texture), false) end -- this image showed a grey one
+    e.grey = grey
+    e.img:SetColorAndOpacity(f.state and PICKED or f.secret and SILHOUETTE or {R = 1, G = 1, B = 1, A = 1})
+    extra(e, "ring", MEDAL, P.layout.effigyIcon + 2, 3, f.secret == true)
     extra(e, "badge", f.state and clearMark() or nil, math.floor(e.size * BADGE + 0.5), 6, f.state)
 end
 -- A Pal: its ring, red for an alpha, which has the game's strong-enemy mark at its bottom right (PK, 2026-12-18: "add the
@@ -621,7 +637,16 @@ local function record()
     P.record = set
     return set
 end
--- The near effigies: a "?" until picked up, then the kind's picture; nearest first, EFFIGIES_MOST at most.
+-- The near effigies: a medallion until picked up, then the kind's picture; nearest first, EFFIGIES_MOST at most.
+-- The shape of a secret effigy: the first kind's picture, asked once a world (nil when the game has none).
+local function shapeOf()
+    if kept.shape == nil then
+        local path = M.relicTexture(0)
+        kept.shape = pcall(game, path) and path or false
+        if not kept.shape then once("Minimap: the game has no effigy picture; a \"?\" for the effigies not picked up") end
+    end
+    return kept.shape or nil
+end
 local function effigiesNear(at, reach)
     local found = {}
     for address, r in pairs(relics) do
@@ -646,11 +671,14 @@ local function effigiesNear(at, reach)
         local r = f.relic
         if not r.id then r.kind, r.id = r.obj.RelicType, guid(r.obj.LevelObjectInstanceId) end
         f.state = r.obj.bPickedInClient == true or (P.record or record())[r.id] == true
-        f.texture, f.z = f.state and M.relicTexture(r.kind) or EFFIGY, 4
+        f.z = 4
+        if f.state then f.texture = M.relicTexture(r.kind)
+        elseif shapeOf() then -- the first kind's shape, on the medallion
+            f.texture, f.secret, f.size = shapeOf(), true, math.floor(P.layout.effigyIcon * SHAPE + 0.5)
+        else f.texture = EFFIGY end -- the game without that picture: a "?"
     end
     return found
 end
--- The near wild Pals: their portraits, an alpha's larger; nearest first, PALS_MOST at most.
 -- The raiders and the player's foes, by address (PK, 2026-12-18: "during a raid ... the raiders, the goons ... didn't
 -- have an icon"): the people of each raid on a base and their Pals (the raid's incident keeps their AI controllers: the
 -- host's game only), and whoever fights the player (the player's battle list, which the fight music follows).

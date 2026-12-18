@@ -31,7 +31,7 @@ M.ALL[#M.ALL + 1] = "settingsTab"
 -- leader's portrait, PK's pick; "duo", the Pal with its leader; "off"
 -- the minimap (PK, 2026-12-17: "fairly customisable", north up by default, "configurable with user direction"): off as the
 -- game has none; its shape, direction, size, zoom (m from the centre to the edge), place, opacity (%) and its text; the
--- effigies, "secret" (a "?" until picked up, then greyed with a check), the wild Pals, and underground the floor seen from
+-- effigies, "secret" (a medallion until picked up, then its picture with a check), the wild Pals, and underground the floor seen from
 -- above, "view": off as the game shows none of them. Its look (PK, 2026-12-18): each kind of icon's size, places as large
 -- as a Pal's portrait at "medium"; the frame and text's colour, the map picture's tint; the battle lines, two lines that
 -- sweep it while the fight music plays, on as PK asked ("if the player wants to disable"), and their colour; how often it
