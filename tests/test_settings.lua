@@ -93,11 +93,21 @@ local function boot(off)
     local s={};for _,n in ipairs(NAMES) do s[n]=not off[n] end
     s.collectionCount=off.collectionCount and 'off' or 'all'
     s.equipmentLayout=off.layout or 'normal'
+    s.minimap=off.mapShape or 'off'
+    s.towerBosses=off.towers or 'leader'
     package.loaded.settings=nil;package.preload.settings=function() return s end
     package.preload.UEHelpers=function() return {} end
-    for _,m in ipairs({'durability','equipment_layout','craft_ring','craft_time','supply_markers','boss_markers','bed_count','hold_repair','collection_count','settings_tab','hardwood'}) do
+    for _,m in ipairs({'durability','equipment_layout','craft_ring','craft_time','supply_markers','boss_markers','tower_markers','bed_count','hold_repair','collection_count','settings_tab','hardwood'}) do
         package.loaded[m]=nil
         package.preload[m]=function() started[m]=true;return function(...) given[m]={...} end end
+    end
+    package.loaded.minimap=nil
+    package.preload.minimap=function()
+        return function(_,settings)
+            started.minimap=(started.minimap or 0)+1
+            given.shape=settings.minimap
+            return {apply=function() given.shape=settings.minimap end}
+        end
     end
     -- the ammo slot module gets the link and answers with the module the layout is given
     package.loaded.palatable_link=nil;package.preload.palatable_link=function() started.palatable_link=true;return {start=function() return 'link' end} end
@@ -120,7 +130,17 @@ do
     assert(not started.hardwood,'the hardwood help: hidden since 1.5.1, never started')
     assert(not started.hold_repair,'hold repair: retired since Palworld 1.1, never started')
     assert(not started.bed_count,'the bed count: moved to Growing Grounds 0.2.9-beta, never started')
+    assert(started.tower_markers and given.tower_markers[2]=='leader','tower portraits on by default')
+    local settings,apply=given.settings_tab[2],given.settings_tab[4]
+    apply();assert(not started.minimap,'the default does not load the map')
+    for _,shape in ipairs({'round','square','off'}) do
+        settings.minimap=shape;apply()
+        assert(started.minimap==1 and given.shape==shape,'the tab updates the same minimap: '..shape)
+    end
+    started=boot({mapShape='square'})
+    assert(started.minimap==1 and given.shape=='square','a saved map starts with the game')
     local off={};for _,n in ipairs(NAMES) do off[n]=true end
+    off.towers='off'
     started,keys,notices=boot(off)
     local only={};for m in pairs(started) do only[#only+1]=m end
     assert(keys==0 and notices==0 and #only==1 and started.equipment_layout,'everything off: no key, no notice, no module but the layout (Normal or Compact, never off)')
@@ -143,5 +163,4 @@ end
 
 os.execute('rm -rf "'..dir..'"')
 print=realprint
-print('PASS: shipped config names all thirteen settings, all on; false turns off; the effigy display all/compact/off; the equipment layout normal/compact/game, its word given to the layout; missing file or line, broken file and wrong'
-    ..' values keep features on and are logged; main.lua starts only what is on (HUD timer kept for the Unarmed tile).')
+print('PASS: feature defaults and overrides, tower portraits, minimap startup and live changes, collection display and equipment layouts.')

@@ -618,6 +618,13 @@ do
     E.language='zh-Hant';local w2=appear();assert(titles(ours(w2)):find('^Repair bench,HUD,'),'Traditional Chinese: English')
     E.language='zh-cn';local w3=appear();assert(titles(ours(w3)):find('^修理台,'),'zh-cn, any case, as the game compares: Chinese')
     E.language='zh-tw';local w4=appear();assert(titles(ours(w4)):find('^Repair bench,'),'zh-tw: English')
+    local words=require('words')
+    for _,lang in ipairs({'ZH-hAnS','zh-Hans-CN','zh-CN','ZH-sg'}) do
+        assert(words.say(lang)('Repair bench')=='修理台',lang)
+    end
+    for _,lang in ipairs({'zh-Hant-HK','zh-HK','zh-MO','zh','zh-hansx','en'}) do
+        assert(words.say(lang)('Repair bench')=='Repair bench',lang)
+    end
 end
 
 -- the window's functions never come: each path tried 6 times at most over any number of windows, none once hooked
