@@ -12,7 +12,7 @@ package.path=root..'Scripts/?.lua;'..package.path
 local SRC=assert(io.open(root..'Scripts/minimap.lua')):read('a')
 local dir=os.tmpname();os.remove(dir);assert(os.execute('mkdir -p "'..dir..'/Scripts" "'..dir..'/Icons"'))
 local function touch(name) local f=assert(io.open(dir..'/Icons/'..name,'w'));f:write('png');f:close() end
-for _,n in ipairs({'minimap-round.png','minimap-square.png','minimap-round-frame.png','minimap-square-frame.png','minimap-effigy.png','minimap-check.png','minimap-pal.png','minimap-alpha.png','minimap-sweep.png','minimap-effigy-medal.png','supply-crate.png','supply-meteorite.png'}) do touch(n) end
+for _,n in ipairs({'minimap-round.png','minimap-square.png','minimap-round-frame.png','minimap-square-frame.png','minimap-effigy.png','minimap-check.png','minimap-pal.png','minimap-alpha.png','minimap-sweep.png','supply-crate.png','supply-meteorite.png'}) do touch(n) end
 local realprint=print
 local checks=0
 local function check(c,m) checks=checks+1;if not c then error(m,2) end end
@@ -348,7 +348,7 @@ do
     check(find(holder,'Coords').text:match('^%-?%d+, %-?%d+$') and not find(holder,'Region'),'coordinates alone')
 end
 
--- 7b. effigies: the effigy's shape on a medallion until picked up, then the kind's picture a little grey with a check (by its own flag, or the record for one
+-- 7b. effigies: the effigy's shape, grey and dark, until picked up, then the kind's picture a little grey with a check (by its own flag, or the record for one
 -- picked up before); one picked up while you look; the check at the icon's bottom right on the screen when the view turns;
 -- off by default
 do
@@ -370,9 +370,10 @@ do
     local n=0;for _ in pairs(by) do n=n+1 end
     check(n==3 and by.T_itemicon_Relic and by.T_itemicon_Relic_03 and by.T_itemicon_Relic_01,'the one not picked up, the kinds\' pictures for those picked up, by flag or by record; the far one left out')
     local secret=by.T_itemicon_Relic
-    check(secret.tint.R==0.24 and secret.Slot.size.X==14 and not secret.material,'not picked up: the first kind\'s shape, dark, smaller')
-    local medals={};for _,r in ipairs(all(holder,'Ring')) do if r.visibility==3 then medals[#medals+1]=r end end
-    check(#medals==1 and medals[1].texture.file=='minimap-effigy-medal.png' and medals[1].Slot.size.X==22 and math.abs(medals[1].Slot.position.X-(secret.Slot.position.X+7-11))<1e-6,'on its medallion, under it')
+    check(secret.material and secret.material.params.Saturation==1 and secret.material.params.Texture.path:find('T_itemicon_Relic.',1,true),'not picked up: the first kind\'s shape, all grey')
+    check(secret.tint.R==0.25 and secret.tint.G==0.25 and secret.tint.B==0.25 and secret.Slot.size.X==20,'darkened, no colour, full size')
+    local rings=0;for _,r in ipairs(all(holder,'Ring')) do if r.visibility==3 then rings=rings+1 end end
+    check(rings==0,'alone: no medallion')
     local picked=by.T_itemicon_Relic_03
     check(picked.material and picked.material.parent:find('M_UI_ColorSaturation',1,true) and picked.material.params.Saturation==0.45 and picked.material.params.Texture.path:find('T_itemicon_Relic_03',1,true),'picked up: its picture a little grey')
     check(picked.tint.R==0.88 and picked.tint.A==0.92 and by.T_itemicon_Relic_01.material,'a little dimmer; by record too')
@@ -384,12 +385,17 @@ do
     rs[1].bPickedInClient=true;step(30)
     by=shown()
     check(by.T_itemicon_Relic and by.T_itemicon_Relic.material and by.T_itemicon_Relic.tint.R==0.88 and by.T_itemicon_Relic.Slot.size.X==20,'picked up now: its picture, a little grey, full size')
-    local m=0;for _,r in ipairs(all(holder,'Ring')) do if r.visibility==3 then m=m+1 end end;check(m==0,'its medallion gone')
+    local m=0;for _,r in ipairs(all(holder,'Ring')) do if r.visibility==3 then m=m+1 end end;check(m==0,'still alone')
     -- a game without the effigy picture: a "?", said once
     load(settings({minimapEffigies='secret'}));E.missing={T_itemicon_Relic=true}
     E.all.PalLevelObjectRelic={relic(20,0,0,false,1)};hud=world();step();step(30);E.missing=nil
     local q;for _,x in ipairs(all(hud.root.children[1],'Icon')) do if x.visibility==3 then q=x end end
     check(q.texture.file=='minimap-effigy.png' and logged('the game has no effigy picture')==1,'no effigy picture: a "?", said once')
+    -- a game without the grey material: the shape in its colours, darkened
+    load(settings({minimapEffigies='secret'}));E.missing={M_UI_ColorSaturation=true}
+    E.all.PalLevelObjectRelic={relic(20,0,0,false,1)};hud=world();step();E.missing=nil
+    for _,x in ipairs(all(hud.root.children[1],'Icon')) do if x.visibility==3 then q=x end end
+    check(not q.material and q.texture.path:find('T_itemicon_Relic.',1,true) and q.tint.R==0.25,'no grey material: the shape darkened')
     -- a game without its check: ours; larger effigies, the check with them
     load(settings({minimapEffigies='secret',minimapEffigyIcons='xlarge'}));E.missing={T_icon_compass_ClearCheck=true}
     E.all.PalLevelObjectRelic={relic(0,30,3,true,2)};hud=world();step();E.missing=nil
