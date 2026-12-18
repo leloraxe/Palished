@@ -75,13 +75,13 @@ function M.read(say)
     local file = M.path()
     local present = file and io.open(file, "rb")
     if not present then
-        say("config.lua not found next to the scripts; every feature on")
+        say("config.lua not found next to the scripts; using defaults")
         return values
     end
     present:close()
     local ok, found = pcall(function() return assert(loadfile(file))() end)
     if not ok or type(found) ~= "table" then
-        say("config.lua could not be read (" .. tostring(ok and "not a table" or found) .. "); every feature on")
+        say("config.lua could not be read (" .. tostring(ok and "not a table" or found) .. "); using defaults")
         return values
     end
     for name, v in pairs(found) do
@@ -121,8 +121,8 @@ local function split(line)
 end
 
 local TEMPLATE = {
-    "-- Palished settings. Set a line to false to turn that feature off, then restart Palworld; or use the Palished tab of the Mod Settings menu",
-    "-- (Settings, left column). A missing line, or a missing file, keeps that feature on. Keep this file when you update Palished.",
+    "-- Palished settings. Use Settings > Mod Settings menu > Palished, or edit this file and restart Palworld.",
+    "-- Missing settings use their defaults. The minimap starts off. Keep this file when you update Palished.",
     "return {",
     "}",
 }

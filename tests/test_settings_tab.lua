@@ -437,7 +437,7 @@ do
     fire(LR,layout.WBP_OptionSettings_ListContentLR);assert(named(box,'PalishedPicture4').texture.name=='settings-layout-compact' and named(box,'PalishedPicture5').texture.name=='settings-effigies-off','layout picture: Compact, the effigy one kept')
     fire(APPLY,w.GameSettings)
     local t=get();assert(t:find('    craftTime = false,',1,true) and t:find('    durabilityBar = false,',1,true) and t:find('    craftRing = true,',1,true) and t:find('collectionCount = "off",',1,true) and t:find('equipmentLayout = "compact",',1,true),'written')
-    assert(t:find('settingsTab = true,',1,true) and t:find('A missing line, or a missing file, keeps that feature on',1,true),'other lines kept')
+    assert(t:find('settingsTab = true,',1,true) and t:find('Missing settings use their defaults. The minimap starts off.',1,true),'other lines kept')
     assert(E.shared.collectionCount=='off' and E.turnedOn[1]=='off','the effigy display follows at once')
     assert(t:find('    minimap = "round",',1,true) and t:find('    minimapZoom = "near",',1,true) and t:find('    minimapTurn = "north",',1,true),'the minimap written, its other lines added')
     assert(E.shared.minimap=='round' and E.shared.minimapZoom=='near' and E.minimaps==1,'the minimap follows at once, told once')

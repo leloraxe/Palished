@@ -1,5 +1,5 @@
--- Palished settings. Set a line to false to turn that feature off, then restart Palworld; or use the Palished tab of the Mod Settings menu
--- (Settings, left column). A missing line, or a missing file, keeps that feature on. Keep this file when you update Palished.
+-- Palished settings. Use Settings > Mod Settings menu > Palished, or edit this file and restart Palworld.
+-- Missing settings use their defaults. The minimap starts off. Keep this file when you update Palished.
 return {
     repairKeys = true,              -- R and Ctrl+R at the repair bench
     durabilityBar = true,           -- durability bar and percentage in the weapon tile

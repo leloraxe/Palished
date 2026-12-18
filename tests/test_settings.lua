@@ -1,7 +1,7 @@
 -- Behavioral harness: config.lua and the feature switches.
 -- settings.lua reads config.lua from the mod folder (found from its own path): false turns a feature off; a missing
 -- file, a missing line, a broken file or a value other than true/false keeps it on and says so. main.lua starts only
--- the features that are on. The shipped config.lua names every feature, all on. collectionCount is a display:
+-- the features that are on. The minimap starts off and is logged separately. collectionCount is a display:
 -- "all", "compact" or "off" (true is "all", false "off"); anything else keeps "all". equipmentLayout is "normal",
 -- "compact" (true and false, as 1.5.0-beta wrote it, are "normal"); main.lua always starts the layout and gives it the word.
 local root=arg[1] or './'
@@ -39,8 +39,8 @@ do
         assert(shipped:find('\n    '..n..(n=='collectionCount' and ' = "all",' or n=='equipmentLayout' and ' = "normal",' or ' = true,'),1,true),'shipped config names '..n)
     end
     config(shipped);local s=read()
-    assert(allOn(s) and logged('[Palished] Config: every feature on; effigies all')==1,'shipped: all on')
-    assert(s.minimap=='off' and logged('[Palished] Config: every feature on; effigies all; minimap off')==1,'the minimap off as shipped, said apart from the features')
+    assert(allOn(s) and logged('[Palished] Config: all other features on; effigies all')==1,'shipped: all on')
+    assert(s.minimap=='off' and logged('[Palished] Config: all other features on; effigies all; minimap off')==1,'the minimap off as shipped, said apart from the features')
 end
 
 -- 2. no file: all on, one line
@@ -70,11 +70,11 @@ end
 -- 3c. the equipment layout: normal unless a word says otherwise; compact is in the Config line, the game's is off
 do
     config('return { equipmentLayout = "compact" }');local s=read()
-    assert(s.equipmentLayout=='compact' and logged('Config: every feature on; effigies all; equipment compact')==1,'compact, said')
+    assert(s.equipmentLayout=='compact' and logged('Config: all other features on; effigies all; equipment compact')==1,'compact, said')
     config('return { equipmentLayout = "normal" }');s=read()
-    assert(s.equipmentLayout=='normal' and logged('Config: every feature on; effigies all')==1 and logged('equipment')==0,'normal is not said')
+    assert(s.equipmentLayout=='normal' and logged('Config: all other features on; effigies all')==1 and logged('equipment')==0,'normal is not said')
     config('return { equipmentLayout = false }');s=read()
-    assert(s.equipmentLayout=='normal' and logged('Config: every feature on; effigies all')==1,'false, as 1.5.0-beta wrote it: normal, not off')
+    assert(s.equipmentLayout=='normal' and logged('Config: all other features on; effigies all')==1,'false, as 1.5.0-beta wrote it: normal, not off')
     config('return { equipmentLayout = "wide" }');s=read()
     assert(s.equipmentLayout=='normal' and logged('equipmentLayout must be "normal" or "compact"; kept "normal"')==1,'a wrong word')
 end
