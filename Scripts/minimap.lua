@@ -45,7 +45,7 @@
 -- frame and text's colour; the map picture's tint; a supply drop's picture, the crate's or the meteorite's, when the supply
 -- pictures are on (supply_markers.lua tells what fell there); a picked effigy's check is the compass's own (the game's
 -- "cleared" check), an alpha's mark the game's strong-enemy one; and while the fight music plays (the player's
--- PlayerBattleSituation, CurrentMaxRank above None), two lines that sweep the panel, on unless turned off.
+-- PlayerBattleSituation, CurrentMaxRank above None: a raid's too), two lines that sweep the panel, on unless turned off.
 -- Not done (later steps, STUDY.md): bosses (the map draws them with its own boss widget), enemies, the notes (their ids are
 -- not the record's keys), a key that drops a custom marker, a large view on a key.
 local Palished = require("palished")
@@ -117,6 +117,7 @@ local EFFIGY, CHECK, RING, ALPHA_RING = "minimap-effigy.png", "minimap-check.png
 local SWEEP = "minimap-sweep.png" -- a battle line: a soft white band, tinted
 -- the game's own: the compass's "cleared" check (a defeated boss's), and the strong-enemy mark
 local CLEAR, STRONG = texture("T_icon_compass_ClearCheck"), texture("T_icon_enemy_strong")
+local HUMAN = texture("T_character_common_human_00") -- a person's picture, for a raider who is not a Pal
 -- the game's UI material that takes the colour out of a picture: its "Texture", and "Saturation" (0, grey); read from the
 -- asset's names in the pak (18 Dec 2026)
 local SATURATION = "/Game/Pal/Material/UI/Ingame/M_UI_ColorSaturation.M_UI_ColorSaturation"
@@ -228,6 +229,7 @@ local P -- the panel drawn now: its widgets and what they show
 local huds, maps = {}, {} -- the live HUDs and world map screens the game announced
 local points, players = {}, {} -- the places and the player characters the game made, by address
 local relics, pals = {}, {} -- the effigies and the Pals the game made, by address
+local incidents = {} -- the raids on a base the game started this world, by address (the host's game only)
 local serial = 0 -- names of our widgets: never one that an earlier panel had (a name reused could replace a live widget)
 local failure -- the last error, said once
 local zoomBy = 0 -- presses of + and - not applied yet
@@ -595,7 +597,7 @@ end
 -- boss icon on their bottom right").
 local function dressPal(e, f)
     extra(e, "ring", f.state and ALPHA_RING or RING, f.size + P.layout.ring, 2, true)
-    local mark = f.state and alphaMark() or nil
+    local mark = f.state and f.state:find("alpha") and alphaMark() or nil
     extra(e, "badge", mark, math.floor(f.size * 0.55 + 0.5), 4, mark ~= nil)
 end
 -- The effigies the player picked up before, by id, from their record (as collection_count.lua reads it); read once a panel:
@@ -648,24 +650,62 @@ local function effigiesNear(at, reach)
     return found
 end
 -- The near wild Pals: their portraits, an alpha's larger; nearest first, PALS_MOST at most.
+-- The raiders and the player's foes, by address (PK, 2026-12-18: "during a raid ... the raiders, the goons ... didn't
+-- have an icon"): the people of each raid on a base and their Pals (the raid's incident keeps their AI controllers: the
+-- host's game only), and whoever fights the player (the player's battle list, which the fight music follows).
+local function foesNow(me)
+    local now = {}
+    local function add(pawn) if live(pawn) then now[pawn:GetAddress()] = pawn end end
+    for address, raid in pairs(incidents) do
+        if not valid(raid) then incidents[address] = nil
+        else
+            pcall(function()
+                for _, list in ipairs({raid.MemberController, raid.OtomoController}) do
+                    list:ForEach(function(_, c) local ai = c:get(); if valid(ai) then add(ai.Pawn) end end)
+                end
+            end)
+        end
+    end
+    pcall(function()
+        local s = me.PlayerBattleSituation
+        if not valid(s) then return end
+        s.BattleEnemyList:ForEach(function(_, v)
+            local actor = v:get().WeakActor
+            if actor and actor.Get then actor = actor:Get() end
+            add(actor)
+        end)
+    end)
+    return now
+end
+-- The wild Pals near, and the raiders and other foes (not wild: a party or a base Pal is neither): a Pal with its
+-- portrait, a person with the game's picture of one, on a red ring; an alpha larger, ringed red, with the strong-enemy
+-- mark. A wild Pal that fights the player keeps its look.
 local function palsNear(at, reach)
     local utility = StaticFindObject(UTILITY)
     local found = {}
+    local foes = foesNow(P.pc.Pawn)
+    for address, pawn in pairs(foes) do if not pals[address] then pals[address] = {pawn = pawn, person = true} end end
     for address, p in pairs(pals) do
-        if not live(p.pawn) then pals[address] = nil
+        if not live(p.pawn) or p.person and not foes[address] then pals[address] = nil
         else
             local ok, err = pcall(function()
                 local w = p.pawn:K2_GetActorLocation()
                 local dx, dy = w.X - at.X, w.Y - at.Y
                 local d = dx * dx + dy * dy
-                if d > reach * reach or not utility:IsWildNPC(p.pawn) then return end
-                if not p.id then -- read once it is there (a Pal just made may not have it yet)
+                if d > reach * reach then return end
+                local wild = not p.person and utility:IsWildNPC(p.pawn)
+                local foe = not wild and foes[address] ~= nil -- a wild Pal that fights you keeps its look
+                if not wild and not foe then return end
+                if p.person then
+                    if not p.texture then p.texture = pcall(game, HUMAN) and HUMAN or RING end
+                elseif not p.id then -- read once it is there (a Pal just made may not have it yet)
                     local id = p.pawn.CharacterParameterComponent.IndividualParameter.SaveParameter.CharacterID:ToString()
                     if id == "" or id == "None" then return end
                     p.id, p.alpha = id, id:find("^BOSS_") ~= nil
                     p.texture = portraitOf(id) or RING
                 end
-                found[#found + 1] = {key = address, x = w.X, y = w.Y, d = d, pawn = p.pawn, state = p.alpha,
+                local state = p.alpha and (foe and "alpha foe" or "alpha") or (foe and "foe" or false)
+                found[#found + 1] = {key = address, x = w.X, y = w.Y, d = d, pawn = p.pawn, state = state,
                     texture = p.texture, size = p.alpha and P.layout.alpha or P.layout.pal, z = 3}
             end)
             if not ok then -- a Pal just made may not have its parameters yet: asked again, left out after ten tries
@@ -1004,6 +1044,7 @@ return setmetatable(M, {__call = function(_, timer, shared, supplies)
     later, settings, supply = timer, shared, supplies
     RegisterLoadMapPreHook(function() -- handles of the world being left (JEU.md)
         P, kept, huds, maps, points, players, relics, pals, boxes = nil, {}, {}, {}, {}, {}, {}, {}, nil
+        incidents = {}
     end)
     -- the HUD is made at each world: the panel goes in once it has run its Construct, from a timer
     NotifyOnNewObject(HUD, function(hud)
@@ -1022,6 +1063,9 @@ return setmetatable(M, {__call = function(_, timer, shared, supplies)
     NotifyOnNewObject(PLAYER, function(o) if live(o) then players[o:GetAddress()] = o end end)
     NotifyOnNewObject("/Script/Pal.PalLevelObjectRelic", function(o) if live(o) then relics[o:GetAddress()] = {obj = o} end end)
     NotifyOnNewObject("/Script/Pal.PalMonsterCharacter", function(o) if live(o) then pals[o:GetAddress()] = {pawn = o} end end)
+    -- a raid on a base: its incident, whose members are read at each slow look (one started before the minimap is not
+    -- seen; its raiders still show once they fight the player)
+    NotifyOnNewObject("/Script/Pal.PalInvaderIncidentBase", function(o) if valid(o) then incidents[o:GetAddress()] = o end end)
     later(1000, function()
         scan()
         if not P then apply() end

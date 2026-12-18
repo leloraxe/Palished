@@ -418,7 +418,7 @@ do
     assert(table.concat(byLabel(box,'Minimap text').selections,'|')=='Region and coordinates|Coordinates|Region|Nothing' and byLabel(box,'Top of the minimap').selections[2]=='Your view','info and direction')
     assert(table.concat(byLabel(box,'Size').selections,'|')=='Medium|Large|Extra large|Extra small|Small','five sizes, larger to the right')
     local function exact(label) for _,r in ipairs(rowsOf(box)) do if r.BP_PalTextBlock_Name.text==label then return r end end end
-    assert(table.concat(exact('Effigies').selections,'|')=='Off|Hidden until picked up' and table.concat(exact('Pals').selections,'|')=='Off|Wild Pals' and table.concat(exact('Underground').selections,'|')=='Off|View from above','effigies, Pals and underground, off first')
+    assert(table.concat(exact('Effigies').selections,'|')=='Off|Hidden until picked up' and table.concat(exact('Pals').selections,'|')=='Off|Wild Pals and raiders' and table.concat(exact('Underground').selections,'|')=='Off|View from above','effigies, Pals and underground, off first')
     -- its look, in a section of its own: icon sizes, colours, the battle lines on, the smoothness every frame
     local look=named(box,'PalishedSection8');assert(look and look.text=='Minimap look','the look\'s section')
     assert(table.concat(exact('Place icons').selections,'|')=='Medium|Large|Extra large|Small' and exact('Pal icons') and exact('Effigy icons'),'three icon sizes')

@@ -485,6 +485,37 @@ do
     local cap=E.cap;E.api.apply();check(not cap.alive,'the capture taken away with the panel')
 end
 
+-- 7d2. raiders: a raid's people and their Pals (its incident's AI controllers), and whoever fights the player (its battle
+-- list), on a red ring: a person with the game's picture of one, a Pal with its portrait, no alpha mark; a wild Pal that
+-- fights you keeps its look; a raider gone, hidden; a map load forgets the raids
+do
+    local function list(t) return {ForEach=function(_,fn) for i,x in ipairs(t) do fn(i,{get=function() return x end}) end end} end
+    load(settings({minimapPals='wild'}))
+    local lamb=pal(20,0,'SheepBall')
+    E.all.PalMonsterCharacter={lamb}
+    local hud=world();step()
+    local goon,boss,dog=pawn(-20,0),pawn(-30,0),pal(0,20,'Kitsunebi',false)
+    E.notify['/Script/Pal.PalMonsterCharacter'](dog)
+    E.notify['/Script/Pal.PalInvaderIncidentBase'](obj({MemberController=list({obj({Pawn=goon}),obj({Pawn=boss})}),OtomoController=list({obj({Pawn=dog}),obj({Pawn=nil})})}))
+    local thug=pawn(0,-20)
+    E.pc.Pawn.PlayerBattleSituation=obj({CurrentMaxRank=4,BattleEnemyList={ForEach=function(_,fn)
+        for _,a in ipairs({thug,lamb}) do fn(nil,{get=function() return {WeakActor={Get=function() return a end}} end}) end end}})
+    step(30)
+    local holder=hud.root.children[1]
+    local by={};for _,i in ipairs(all(holder,'Icon')) do if i.visibility==3 then local k=i.texture.path:match('T_[%w_]+');by[k]=(by[k] or 0)+1 end end
+    check(by.T_character_common_human_00==3 and by.T_Kitsunebi_icon_normal==1 and by.T_SheepBall_icon_normal==1,'the raid\'s person and Pal, the one fighting you, the wild one')
+    local rings={};for _,r in ipairs(all(holder,'Ring')) do if r.visibility==3 then rings[r.texture.file]=(rings[r.texture.file] or 0)+1 end end
+    check(rings['minimap-alpha.png']==4 and rings['minimap-pal.png']==1,'the foes on a red ring; the wild one fighting you keeps its own')
+    local n=0;for _,c in ipairs(all(holder,'Check')) do if c.visibility==3 then n=n+1 end end
+    check(n==0,'no alpha mark on a foe')
+    goon.alive=false;step(30)
+    by={};for _,i in ipairs(all(holder,'Icon')) do if i.visibility==3 then local k=i.texture.path:match('T_[%w_]+');by[k]=(by[k] or 0)+1 end end
+    check(by.T_character_common_human_00==2,'a raider gone: hidden')
+    local function people(h) local n=0;for _,i in ipairs(all(h.root.children[1],'Icon')) do if i.visibility==3 and i.texture.path:find('human',1,true) then n=n+1 end end return n end
+    E.pc.Pawn.PlayerBattleSituation=nil;E.preload();hud=world();step(30)
+    check(people(hud)==0,'a map load forgets the raids')
+end
+
 -- 7e. the look: supply drops with the supply pictures' crate or meteorite (the game's while nothing is known there, or with
 -- those pictures off); each kind of icon's size, places as large as a Pal's portrait by default; the frame and text's
 -- colour, the picture's tint; the alpha's mark missing in the game: its ring alone, said once
@@ -617,4 +648,4 @@ end
 
 print=realprint
 os.execute('rm -rf "'..dir..'"')
-print('PASS: minimap: '..checks..' checks; off draws nothing; the panel in the live HUD at its place, masked round or square with its frame; the map\'s picture on one layer around the player, the fog once the game has it; near places, markers, other players; effigies secret until picked up, then greyed with the game\'s check; wild Pals\' portraits, alphas ringed red with the game\'s strong-enemy mark, following them; supply drops with the supply pictures; each kind of icon\'s size; the frame, text and picture colours; the battle lines while the fight music plays; the smoothness; underground (a cave by its rays, a dungeon by its volume) the view from above at its own zoom, taken again only when far enough; a move writes the layer alone; hidden with the world map open or no map; + and - within the steps; the turning view; settings applied at once; a map load; errors said once, nothing left behind')
+print('PASS: minimap: '..checks..' checks; off draws nothing; the panel in the live HUD at its place, masked round or square with its frame; the map\'s picture on one layer around the player, the fog once the game has it; near places, markers, other players; effigies secret until picked up, then greyed with the game\'s check; wild Pals\' portraits, alphas ringed red with the game\'s strong-enemy mark, following them; raiders and foes on a red ring; supply drops with the supply pictures; each kind of icon\'s size; the frame, text and picture colours; the battle lines while the fight music plays; the smoothness; underground (a cave by its rays, a dungeon by its volume) the view from above at its own zoom, taken again only when far enough; a move writes the layer alone; hidden with the world map open or no map; + and - within the steps; the turning view; settings applied at once; a map load; errors said once, nothing left behind')

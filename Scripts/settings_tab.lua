@@ -72,7 +72,7 @@ local CHOICES = {collectionCount = {"All", "Compact", "Off"}, equipmentLayout = 
     minimapTurn = {"North", "Your view"}, minimapSize = {"Medium", "Large", "Extra large", "Extra small", "Small"}, minimapZoom = {"150 m", "75 m", "300 m"},
     minimapPlace = {"Top left", "Left", "Right"}, minimapOpacity = {"100%", "80%", "60%"},
     minimapInfo = {"Region and coordinates", "Coordinates", "Region", "Nothing"}, minimapEffigies = {"Off", "Hidden until picked up"},
-    minimapPals = {"Off", "Wild Pals"},
+    minimapPals = {"Off", "Wild Pals and raiders"},
     minimapUnderground = {"Off", "View from above"}, minimapPlaceIcons = {"Medium", "Large", "Extra large", "Small"},
     minimapEffigyIcons = {"Medium", "Large", "Extra large", "Small"}, minimapPalIcons = {"Medium", "Large", "Extra large", "Small"},
     minimapFrameColor = {"White", "Gold", "Black", "Red", "Blue", "Green", "Purple"},
