@@ -133,6 +133,8 @@ local function newWorld(opts)
         if W.noManager then return nil end
         return { default, manager }
     end
+    -- The sort keeper (server_ammo_sort.lua) hooks the game's sort from the first tick: the game has the hook function; its own suite is test_server_ammo_sort.lua.
+    _G.RegisterHook = function() end
     _G.StaticFindObject = function(path)
         if path == "/Game/Pal/DataAsset/Item/DA_StaticItemDataAsset.DA_StaticItemDataAsset" then return W.assetLoaded and asset or NULL end
         if path == "/Script/Engine.Default__KismetSystemLibrary" then return kismet end
@@ -396,7 +398,7 @@ do
     local early = newPlayer(1, 42)
     early.account = object("account1", { PlayerUId = guid(1), InventoryData = NULL })
     W.players = { early }
-    ticks(3); eq(#W.logs, 0, "an inventory that is not there yet: nothing")
+    ticks(3); eq(#W.logs - logged("^Ammo slot: hooked RequestSortInventory_ToServer"), 0, "an inventory that is not there yet: nothing (but the sort keeper's own line)")
     early.account = object("account1", { PlayerUId = guid(1), InventoryData = early.data })
     ticks(1); eq(filter(early), "7", "served once it exists")
 

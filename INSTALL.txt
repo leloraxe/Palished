@@ -48,6 +48,7 @@ Stuck? Tell us on Nexus (https://www.nexusmods.com/palworld/mods/6048?tab=posts)
 Gameplay, where the world is hosted (your game in solo or as host, or the server):
 A missed Pal Sphere stays on the ground, one sphere for one sphere, to pick up.
 A dedicated ammo slot under the Sphere Module: your last inventory slot, one MORE than the game gives.
+It keeps its ammo when you sort the inventory.
 To give that extra slot back before you remove Palished: set ammoExtraSlot = false and load the world once
 (not while Palatable runs beside Palished). Removed without that, the slot stays as an ordinary slot.
 If the last slot holds an item, the game sorts your inventory first. A full

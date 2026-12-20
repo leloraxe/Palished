@@ -213,6 +213,8 @@ local function newWorld(opts)
         assert(class == "PalPlayerManager", "unexpected FindAllOf " .. tostring(class))
         return { default, manager }
     end
+    -- The sort keeper (server_ammo_sort.lua) hooks the game's sort from the first tick: the game has the hook function; its own suite is test_server_ammo_sort.lua.
+    _G.RegisterHook = function() end
     _G.StaticFindObject = function(path)
         if path == "/Game/Pal/DataAsset/Item/DA_StaticItemDataAsset.DA_StaticItemDataAsset" then
             W.assetFinds = W.assetFinds + 1

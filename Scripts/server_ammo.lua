@@ -68,8 +68,11 @@ return function(E)
     end
 
     -- The player's Common container, or nil while his inventory is not there yet.
+    local commonOfData
     local function commonOf(account)
-        local data = account.InventoryData
+        return commonOfData(account.InventoryData)
+    end
+    function commonOfData(data)
         if not valid(data) then return nil end
         local helper = data.InventoryMultiHelper
         if not valid(helper) then return nil end
@@ -161,6 +164,7 @@ return function(E)
         P.rewrites, P.failedAt, P.seen, P.foreign = 0, nil, nil, nil
         P.saidGiveUp, P.saidFail, P.saidStart, P.saidNoSlot = nil, nil, nil, nil
         P.extra, P.slot = nil, nil
+        P.common = nil   -- the container the sort keeper may read through the player's id: a new login has another
     end
     -- UE4SS proxies of one object are not equal under ==, so the container is told by its address.
     local function addressOf(common)
@@ -321,6 +325,26 @@ return function(E)
         return authority
     end
 
+    -- The sort is its own file, as the extra slot is: one that does not load leaves the ammo slot as it was, and says so.
+    -- Where the game's sort moves the ammo out of the last slot, it is put back (server_ammo_sort.lua, 19 Dec 2026). It is
+    -- told what this file knows: the authority, the item kinds, the players by the address of their Common container.
+    local sort = nil
+    if cfg.enabled then
+        local lend = {
+            authority = function() return authority end,
+            typeA = typeA, commonOfData = commonOfData, addressOf = addressOf,
+            playerOfCommon = function(address)
+                for _, P in pairs(players) do if P.commonAt == address then return P end end
+                return nil
+            end,
+            playerByUId = function(uid) return players[key({ ID = uid })] end,
+        }
+        local ok, made = pcall(function() return require("server_ammo_sort")(E, lend) end)
+        if ok then sort = made
+        else log("Ammo slot: the sort keeper could not be loaded (" .. tostring(made):gsub("%s+", " ") .. "); a sort moves the ammo out of its slot as before") end
+    end
+    F.sort = sort
+
     -- The cost of the tick, said so that the first try in game can tell whether the one-second scan is cheap enough:
     -- the worst and the mean tick of each minute, every minute for the first ten minutes of a run, later only a
     -- minute that held a tick of COST_SLOW_MS or more, and at most COST_MAX_LINES lines in all.
@@ -342,6 +366,10 @@ return function(E)
 
     function F.tick()
         if not isServer() then return end
+        if sort then sort.tick() end
+        -- P.common (set below, for the sort keeper's way through the player's id) lives one tick: a player the tick no longer finds
+        -- a Common container for, or not at all, keeps no container from a previous login or world.
+        for _, P in pairs(players) do P.common = nil end
         local mgr = playerManager()
         if not mgr then return end
         local began = clock()
@@ -361,6 +389,7 @@ return function(E)
                         P.commonAt = at
                     end
                     P.tick = P.tick + 1
+                    P.common = common   -- for the sort's way through the player's id (server_ammo_sort.lua)
                     served = served + 1
                     ensureFilter(P, common)
                     look(P, common)
@@ -381,6 +410,7 @@ return function(E)
     -- "is this the server" is asked again; every container is new, so what was seen is seen again from a clean slate.
     function F.forget()
         forgetManager(); authority = nil
+        if sort then sort.forget() end
         for _, P in pairs(players) do fresh(P); P.commonAt = nil end
         if extra then extra.forget() end
     end
