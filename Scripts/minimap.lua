@@ -76,9 +76,10 @@ M.OPACITY = {["100"] = 1, ["80"] = 0.8, ["60"] = 0.6}
 -- underground: what + and - step through there, and where it starts, cm from the centre to the edge
 M.DEEP_STEPS, M.DEEP = {2500, 4000, 6000, 7500, 10000}, 4000
 -- where the panel goes on the HUD's canvas: anchor, alignment, offset (the game's HUD of 1.1: the party list at the bottom
--- left, the quest and base panels at the top right)
+-- left, the quest and base panels at the top right: "topright" sits over them, offered on request, 19 Dec 2026)
 M.PLACES = {
     topleft = {anchor = {X = 0, Y = 0}, align = {X = 0, Y = 0}, at = {X = 32, Y = 40}},
+    topright = {anchor = {X = 1, Y = 0}, align = {X = 1, Y = 0}, at = {X = -32, Y = 40}}, -- topleft mirrored across the vertical axis
     left = {anchor = {X = 0, Y = 0.5}, align = {X = 0, Y = 0.5}, at = {X = 32, Y = -60}},
     right = {anchor = {X = 1, Y = 0.5}, align = {X = 1, Y = 0.5}, at = {X = -32, Y = -60}},
 }

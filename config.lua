@@ -18,7 +18,7 @@ return {
     minimapTurn = "north",          -- the minimap's top: "north", or "turn" with your view
     minimapSize = "medium",         -- "medium", "large", "xlarge", "xsmall" or "small"
     minimapZoom = "medium",         -- from its centre to its edge: "medium" (150 m), "near" (75 m) or "far" (300 m)
-    minimapPlace = "topleft",       -- "topleft", "left" or "right" of the screen
+    minimapPlace = "topleft",       -- "topleft", "topright", "left" or "right" of the screen
     minimapOpacity = "100",         -- "100", "80" or "60" percent
     minimapInfo = "both",           -- "both" (the region above it, the coordinates on it), "coordinates", "region" or "off"
     minimapEffigies = "off",        -- effigies on it: "off", or "secret" (a dark grey shape until picked up, then its picture with a check)

@@ -417,7 +417,7 @@ do
     -- the minimap's rows: words, in their own section, the shipped choices shown
     local mini,zoom,place=byLabel(box,'Minimap ('),byLabel(box,'Zoom, centre to edge'),byLabel(box,'Place on the screen')
     assert(mini and mini.parent==box and mini.WBP_OptionSettings_ListContentLR.Current==0 and table.concat(mini.selections,'|')=='Off|Round|Square','the minimap row: Off shown')
-    assert(table.concat(zoom.selections,'|')=='150 m|75 m|300 m' and table.concat(place.selections,'|')=='Top left|Left|Right','zoom and place: their words')
+    assert(table.concat(zoom.selections,'|')=='150 m|75 m|300 m' and table.concat(place.selections,'|')=='Top left|Top right|Left|Right','zoom and place: their words')
     assert(table.concat(byLabel(box,'Minimap text').selections,'|')=='Region and coordinates|Coordinates|Region|Nothing' and byLabel(box,'Top of the minimap').selections[2]=='Your view','info and direction')
     assert(table.concat(byLabel(box,'Size').selections,'|')=='Medium|Large|Extra large|Extra small|Small','five sizes, larger to the right')
     local function exact(label) for _,r in ipairs(rowsOf(box)) do if r.BP_PalTextBlock_Name.text==label then return r end end end
@@ -611,6 +611,7 @@ do
         for _,c in ipairs(r.selections or {}) do assert(c:find(cjk) or c:find('^%d+%%$'),'every choice in Chinese: '..c) end
     end
     local function exact(label) for _,r in ipairs(rowsOf(box)) do if r.BP_PalTextBlock_Name.text==label then return r end end end
+    local place=exact('屏幕位置');assert(place and table.concat(place.selections,'|')=='左上|右上|左侧|右侧','the place in Chinese, top right too')
     local map=exact('地图画面');assert(map and table.concat(map.selections,'|')=='普通|更暗|鲜艳|灰色','the map picture\'s choices')
     assert(exact('雕像') and table.concat(exact('雕像').selections,'|')=='关闭|拾取前隐藏','the game\'s word for an effigy')
     map:SetSelecter_String(map.selections,3);fire(LR,map.WBP_OptionSettings_ListContentLR);fire(APPLY,w.GameSettings)

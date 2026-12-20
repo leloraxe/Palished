@@ -37,7 +37,7 @@ Open Settings › Mod Settings › Palished. Under Minimap, choose Round or Squa
 - **Follow your route.** Keep north at the top or let the map turn with you. See nearby bases, fast travel, towers, supply drops and your own markers. Unexplored land stays covered.
 - **Choose what you see.** Show wild Pals and raiders, highlight alphas or look for effigies. A grey silhouette keeps the kind of effigy a surprise until you pick it up.
 - **Go underground.** Turn on Underground for a closer view of the floor around you in a dungeon or cave. It has its own zoom.
-- **Make it yours.** Pick the size, position, opacity, icon sizes and colours. Adjust map brightness, switch to greyscale or try Vivid. Set the refresh rate and choose whether battle lines appear.
+- **Make it yours.** Pick the size, opacity, icon sizes and colours, and a position: top left, top right, left or right. At the top right it sits over the quest and base panels. Adjust map brightness, switch to greyscale or try Vivid. Set the refresh rate and choose whether battle lines appear.
 
 ## Missed spheres and the ammo slot
 

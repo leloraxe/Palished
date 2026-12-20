@@ -331,6 +331,21 @@ do
     local again=hud.root.children[1];check(again~=holder and holder.removed and math.abs(find(again,'Layer').Slot.size.X-(map.maxX-map.minX)*260/15000)<1e-6,'applied: redrawn, the setting\'s zoom')
 end
 
+-- 6b. the places: top right is top left mirrored across the vertical axis (same offsets, the right edge); the old three as before
+do
+    local M=load(settings());local P=M.PLACES
+    check(P.topleft.anchor.X==0 and P.topleft.anchor.Y==0 and P.topleft.at.X==32 and P.topleft.at.Y==40,'topleft as before')
+    check(P.topright and P.topright.anchor.X==1 and P.topright.anchor.Y==0 and P.topright.align.X==1 and P.topright.align.Y==0
+        and P.topright.at.X==-32 and P.topright.at.Y==P.topleft.at.Y,'topright: topleft mirrored, same margins')
+    check(P.left.anchor.Y==0.5 and P.right.anchor.X==1 and P.right.at.X==-32 and P.right.at.Y==-60,'left and right as before')
+    check(M.layout(settings({minimapPlace='topright'})).place==P.topright,'the layout takes topright')
+    load(settings({minimapPlace='topright',minimap='square'}))
+    local hud=world();step()
+    local holder=hud.root.children[1]
+    local s=holder.Slot
+    check(s.anchors.Minimum.X==1 and s.anchors.Maximum.X==1 and s.anchors.Minimum.Y==0 and s.align.X==1 and s.align.Y==0 and s.position.X==-32 and s.position.Y==40 and s.size.X==260,'drawn at the top right: anchor (1,0), alignment (1,0), offset (-32,40)')
+end
+
 -- 7. the view that turns with you: the layer turns, the icons stay upright, the N where north is, the arrow from the view
 do
     load(settings({minimap='square',minimapTurn='turn',minimapSize='small',minimapPlace='right',minimapOpacity='80',minimapInfo='coordinates'}))

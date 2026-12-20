@@ -51,6 +51,10 @@ do
     put(nil);assert(C.read().minimap=='off' and C.read().minimapZoom=='medium' and C.read().minimapPlace=='topleft','no file: the minimap off, its defaults')
     put('return { minimap = "round", minimapTurn = "turn", minimapOpacity = "60", minimapInfo = "off" }')
     local mm=read();assert(mm.minimap=='round' and mm.minimapTurn=='turn' and mm.minimapOpacity=='60' and mm.minimapInfo=='off' and #said==0,'the minimap\'s words')
+    for _,p in ipairs({'topleft','left','right','topright'}) do
+        put('return { minimapPlace = "'..p..'" }');mm=read();assert(mm.minimapPlace==p and #said==0,'minimapPlace '..p..' is a word: kept, nothing said')
+    end
+    put('return { minimapPlace = "bottomright" }');mm=read();assert(mm.minimapPlace=='topleft','an unknown place: topleft again')
     put('return { minimap = true, minimapSize = "huge" }');mm=read()
     assert(mm.minimap=='off' and mm.minimapSize=='medium' and #said==2,'true is no shape; a wrong size: medium')
     assert(said[1]:find('must be "off", "round" or "square"; kept "off"',1,true) or said[2]:find('must be "off", "round" or "square"; kept "off"',1,true),'said')
