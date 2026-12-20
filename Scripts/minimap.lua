@@ -100,6 +100,26 @@ function M.position(place, sideways, vertical)
     return {X = place.at.X + (place.anchor.X == 1 and -1 or 1) * M.pixels(sideways),
         Y = place.at.Y + (place.anchor.Y == 1 and -1 or 1) * M.pixels(vertical)}
 end
+-- The HUD canvas's size in its own units (the 1080p canvas scaled to the window), at least this to be believed: a smaller or
+-- missing one is "unknown" and the panel is not kept on screen (19 Dec 2026)
+M.CANVAS_MIN = {X = 640, Y = 360}
+function M.known(canvas)
+    return type(canvas) == "table" and type(canvas.X) == "number" and type(canvas.Y) == "number"
+        and canvas.X >= M.CANVAS_MIN.X and canvas.Y >= M.CANVAS_MIN.Y
+end
+-- Where the panel is drawn: the player's position (M.position) limited so that the whole panel, with `above` units over it
+-- for the region's title, lies inside the canvas. Only the drawn position is limited: the numbers are the player's. An
+-- unknown canvas limits nothing. A canvas too small for the panel keeps its top left corner in.
+function M.fit(place, size, sideways, vertical, above, canvas)
+    local at = M.position(place, sideways, vertical)
+    if not M.known(canvas) then return at end
+    local function limit(pos, anchor, align, extent, over, edge) -- the panel's near edge, kept in [over, edge - extent]
+        local near = anchor * edge + pos - align * extent
+        return math.max(over, math.min(near, edge - extent)) - anchor * edge + align * extent
+    end
+    return {X = limit(at.X, place.anchor.X, place.align.X, size, 0, canvas.X),
+        Y = limit(at.Y, place.anchor.Y, place.align.Y, size, above or 0, canvas.Y)}
+end
 -- DT_WorldMapUIData's rows (GetMapUIRowData is not called: a run that did crashed the test game twice, STUDY.md)
 M.MAPS = {
     MainMap = {texture = "/Game/Pal/Texture/UI/Map/T_WorldMap.T_WorldMap",
@@ -169,6 +189,8 @@ local SWEEP_HIGH, SWEEP_PERIOD = 0.07, 1600 -- a battle line's height (of the pa
 local BATTLE_EVERY = 250 -- ms between two looks at the fight music
 local MAP_EVERY = 100 -- ms between two looks at the world map (open: the minimap hides): not each frame
 local TITLE = 20 -- room over the panel for the region's name
+local CANVAS_EVERY = 3000 -- ms between two looks at the canvas's size (a window resized): not each frame
+local LAYOUTS = "/Script/UMG.Default__WidgetLayoutLibrary"
 local SYSTEM = "/Script/Engine.Default__KismetSystemLibrary"
 local STATICS = "/Script/Engine.Default__GameplayStatics"
 local RENDERING = "/Script/Engine.Default__KismetRenderingLibrary"
@@ -243,6 +265,7 @@ function M.layout(s)
         saturation = tint[2], battle = s.minimapBattle ~= false, battleColor = color(s.minimapBattleColor, "red"),
         every = M.SMOOTH[s.minimapSmooth] or 0}
     l.at = M.position(l.place, s.minimapOffsetX, s.minimapOffsetY)
+    l.sideways, l.vertical, l.above = M.pixels(s.minimapOffsetX), M.pixels(s.minimapOffsetY), l.region and TITLE + 2 or 0
     return l
 end
 -- The words for the log.
@@ -388,6 +411,20 @@ local function canvasOf(hud)
     error("the HUD's canvas is not there", 0)
 end
 
+-- The HUD canvas's size, in canvas units: the viewport over its scale. Read outside any Blueprint hook, on its own, with a
+-- failure or a size under M.CANVAS_MIN meaning "unknown" (nil: the panel is then not limited, said once).
+local function readCanvas(hud)
+    local ok, size = pcall(function()
+        local lib = StaticFindObject(LAYOUTS)
+        local view, scale = lib:GetViewportSize(hud), lib:GetViewportScale(hud)
+        return {X = view.X / scale, Y = view.Y / scale}
+    end)
+    if ok and M.known(size) then return size end
+    once("Minimap: the HUD canvas's size is not known, so the panel is not kept on screen")
+end
+-- Where the panel is drawn for a canvas size.
+local function drawnAt(l, canvas) return M.fit(l.place, l.size, l.sideways, l.vertical, l.above, canvas) end
+
 -- The panel on a HUD: holder (place, opacity) > box (the mask) > clip > world (turns) > layer (moves) > picture, fog, icons;
 -- the arrow in the clip; the frame, the N and the coordinates over the box, the region above it, in the holder.
 local function build(hud)
@@ -410,7 +447,9 @@ local function build(hud)
         local hs = root:AddChildToCanvas(p.holder)
         hs:SetAnchors({Minimum = l.place.anchor, Maximum = l.place.anchor})
         hs:SetAlignment(l.place.align)
-        hs:SetPosition(l.at)
+        p.holderSlot, p.canvas, p.canvasAt = hs, readCanvas(hud), M.clock()
+        p.drawn = drawnAt(l, p.canvas)
+        hs:SetPosition(p.drawn)
         hs:SetSize({X = S, Y = S})
         p.holder:SetRenderOpacity(l.opacity)
         p.holder:SetVisibility(Visibility.Collapsed) -- shown by the first step that knows the map
@@ -955,6 +994,11 @@ local function step(now)
     if slow then
         local name = P.data:GetMapNameByWorldLocation(at):ToString()
         if name ~= P.mapName then setMap(name) elseif P.fogless and P.map then setFog() end
+    end
+    if now - P.canvasAt >= CANVAS_EVERY then -- the window may have been resized: the panel is kept on screen again
+        P.canvasAt = now
+        local at = drawnAt(P.layout, readCanvas(P.hud))
+        if at.X ~= P.drawn.X or at.Y ~= P.drawn.Y then P.drawn = at; P.holderSlot:SetPosition(at) end
     end
     if not P.mapAt or now - P.mapAt >= MAP_EVERY then P.mapAt, P.mapShown = now, mapOpen() end
     if P.mapShown or not P.map then

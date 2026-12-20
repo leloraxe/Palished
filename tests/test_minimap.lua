@@ -107,7 +107,7 @@ end
 local function step(n) for _=1,n or 1 do E.n=E.n+1;E.tick() end end -- a step each 1/30 s of the test's clock
 
 local function load(s,supply)
-    E={logs={},jobs={},notify={},keys={},all={},markers={},map='MainMap',rt=nil,names=0,settings=s,supply=supply}
+    E={logs={},jobs={},notify={},keys={},all={},markers={},map='MainMap',rt=nil,names=0,settings=s,supply=supply,viewport={X=1920,Y=1080},scale=1}
     package.loaded.palished=nil;package.loaded.minimap=nil
     print=function(x) E.logs[#E.logs+1]=tostring(x):gsub('\n$','') end
     FName=function(x) assert(type(x)=='string');return name(x) end
@@ -167,7 +167,11 @@ local function load(s,supply)
         E.ray=(E.ray or 0)%5+1
         return E.ray<=(E.hits or 0)
     end
+    local layouts=obj({}) -- the window: E.viewport (pixels) over E.scale; E.layouts false: the library is not there
+    function layouts:GetViewportSize(ctx) assert(ctx==E.hud or E.hud==nil);E.viewReads=(E.viewReads or 0)+1;if E.viewError then error(E.viewError) end return E.viewport end
+    function layouts:GetViewportScale(ctx) return E.scale end
     StaticFindObject=function(path)
+        if path=='/Script/UMG.Default__WidgetLayoutLibrary' then if E.layouts==false then error('unknown '..path) end return layouts end
         if path=='/Script/Pal.Default__PalUtility' then return utility end
         if path=='/Script/Engine.Default__KismetMaterialLibrary' then return materials end
         if path=='/Script/Engine.Default__KismetRenderingLibrary' then return rendering end
@@ -389,6 +393,92 @@ do
     hud=world();step()
     local holder=hud.root.children[1]
     check(holder.Slot.align.Y==1 and find(holder,'Title').Slot.position.Y==-22,'the region title stays 22 above the panel, in its holder')
+end
+
+-- 6d. the panel stays on the screen (19 Dec 2026): the drawn position is limited so that the whole panel, with the region's title
+-- above it when shown, lies inside the HUD canvas (the viewport over its scale); the player's numbers are never changed; a
+-- canvas that is not known (no library, an error, under 640x360) limits nothing and is said once; looked at again each 3 s
+do
+    local M=load(settings());local P=M.PLACES
+    local function fit(place,x,y,above,c,size) local a=M.fit(P[place],size or 260,x,y,above,c);return a.X,a.Y end
+    local C1,C2={X=1920,Y=1080},{X=2560,Y=1080}
+    local function is(place,x,y,above,c,ex,ey,msg) local ax,ay=fit(place,x,y,above,c);check(ax==ex and ay==ey,msg..': '..ax..','..ay) end
+    -- offsets 0: each place as it is, with or without the title, on both canvases
+    for _,c in ipairs({C1,C2}) do for _,above in ipairs({0,22}) do for name,pl in pairs(P) do
+        local ax,ay=fit(name,0,0,above,c);local px,py=fit(name,0,0,above,nil)
+        check(ax==pl.at.X and ay==pl.at.Y and px==ax and py==ay,name..' at 0: unchanged ('..ax..','..ay..')')
+    end end end
+    -- a limit of each edge. On 1920x1080 a panel of 260 cannot leave by a side with offsets up to 1000; the bottom and top it can
+    is('topleft',0,1000,0,C1,32,820,'1920: topleft, bottom edge')
+    is('topright',0,1000,22,C1,-32,820,'1920: topright, bottom edge')
+    is('bottomleft',0,1000,0,C1,32,-820,'1920: bottomleft, top edge, no title')
+    is('bottomleft',0,1000,22,C1,32,-798,'1920: bottomleft, top edge, the title kept in')
+    is('bottomright',0,1000,22,C1,-32,-798,'1920: bottomright, top edge, the title kept in')
+    is('left',0,1000,0,C1,32,820-540+130,'1920: left, bottom edge')
+    is('right',0,1000,22,C1,-32,820-540+130,'1920: right, bottom edge')
+    is('topleft',1000,0,0,C1,1032,40,'1920: topleft, 1000 sideways still inside')
+    -- 2560x1080: the side follows the canvas, the vertical limit does not
+    is('topleft',1000,1000,0,C2,1032,820,'2560: topleft, bottom edge only')
+    is('topright',1000,0,0,C2,-1032,40,'2560: topright, 1000 sideways still inside')
+    is('bottomright',0,0,22,C2,-32,-40,'2560: bottomright unchanged')
+    -- a small window, 1280x720: every edge
+    local C3={X=1280,Y=720}
+    is('topleft',1000,0,0,C3,1020,40,'1280: topleft, right edge')
+    is('topright',1000,0,0,C3,-1020,40,'1280: topright, left edge')
+    is('topright',0,1000,22,C3,-32,460,'1280: topright, bottom edge')
+    is('bottomleft',0,1000,0,C3,32,-460,'1280: bottomleft, top edge')
+    is('bottomleft',0,1000,22,C3,32,-438,'1280: bottomleft, top edge with the title')
+    is('bottomright',1000,1000,22,C3,-1020,-438,'1280: bottomright, left and top edges')
+    is('left',0,1000,0,C3,32,230,'1280: left, bottom edge')
+    is('right',1000,1000,22,C3,-1020,230,'1280: right, left and bottom edges')
+    -- within the screen: the player's numbers as they are
+    is('topleft',100,50,22,C1,132,90,'inside: as asked')
+    is('bottomright',100,50,22,C1,-132,-90,'inside at the bottom right: as asked')
+    -- unknown: nothing limited
+    is('topleft',1000,1000,22,{X=639,Y=1080},1032,1040,'under 640 wide: unknown')
+    is('topleft',1000,1000,22,{X=1920,Y=359},1032,1040,'under 360 high: unknown')
+    is('topleft',1000,1000,22,{X=0,Y=0},1032,1040,'0x0: unknown')
+    is('topleft',1000,1000,22,{X=640,Y=360},640-260,360-260,'640x360 is believed')
+    is('bottomright',0,0,22,{X=640,Y=360},-32,-40,'640x360: the corner still fits')
+    -- what is drawn: the slot, with the player's numbers left as they are
+    local s=settings({minimapPlace='topright',minimap='square',minimapOffsetX='1000',minimapOffsetY='1000',minimapInfo='region'})
+    load(s);E.viewport={X=1280,Y=720};local hud=world();step()
+    local slot=hud.root.children[1].Slot
+    check(slot.position.X==-1020 and slot.position.Y==460 and slot.size.X==260,'drawn: kept on a 1280x720 canvas, the left edge and the bottom ('..slot.position.X..','..slot.position.Y..')')
+    check(s.minimapOffsetX=='1000' and s.minimapOffsetY=='1000' and E.module.layout(s).at.X==-1032,'the player\'s numbers untouched')
+    check(logged('canvas')==0,'known: nothing said')
+    -- the title shown asks 22 more at the bottom corners
+    load(settings({minimapPlace='bottomleft',minimap='square',minimapOffsetY='1000',minimapInfo='region'}))
+    hud=world();step()
+    check(hud.root.children[1].Slot.position.Y==-798,'bottomleft with the title: 22 more room above')
+    load(settings({minimapPlace='bottomleft',minimap='square',minimapOffsetY='1000',minimapInfo='coordinates'}))
+    hud=world();step()
+    check(hud.root.children[1].Slot.position.Y==-820,'bottomleft without the title: none')
+    -- the viewport is scaled: 3840x2160 at 2 is a 1920x1080 canvas
+    load(settings({minimapPlace='topleft',minimap='square',minimapOffsetY='1000'}));E.viewport={X=3840,Y=2160};E.scale=2
+    hud=world();step()
+    check(hud.root.children[1].Slot.position.Y==1080-260,'viewport over scale')
+    -- unknown: today's behaviour, said once
+    for _,how in ipairs({'nolib','error','small'}) do
+        load(settings({minimapPlace='bottomright',minimap='square',minimapOffsetX='1000',minimapOffsetY='1000'}))
+        if how=='nolib' then E.layouts=false elseif how=='error' then E.viewError='no' else E.viewport={X=500,Y=300} end
+        hud=world();step()
+        check(hud.root.children[1].Slot.position.X==-1032 and hud.root.children[1].Slot.position.Y==-1040,how..': drawn as before')
+        step(200)
+        check(logged('canvas')==1,how..': said once ('..logged('canvas')..')')
+    end
+    -- a window resized: seen at the next look, 3 s later at most; the slot written only when it moved; no look each frame
+    load(settings({minimapPlace='topleft',minimap='square',minimapOffsetX='900'}))
+    hud=world();step()
+    local slot=hud.root.children[1].Slot
+    check(slot.position.X==900+32-0 and slot.position.Y==40,'1920 wide: inside')
+    local reads,writes=E.viewReads,slot.writes
+    step(80);check(E.viewReads==reads and slot.writes==writes,'no look within 3 s')
+    E.viewport={X=1000,Y=1080};step(20)
+    check(E.viewReads==reads+1 and slot.position.X==740 and slot.writes==writes+1,'resized: looked at again, the panel pulled in ('..slot.position.X..')')
+    step(200);check(slot.writes==writes+1 and E.viewReads<=reads+3,'then no more writes')
+    E.viewport={X=1920,Y=1080};step(100)
+    check(slot.position.X==932,'the window large again: back where the numbers say')
 end
 
 -- 7. the view that turns with you: the layer turns, the icons stay upright, the N where north is, the arrow from the view
