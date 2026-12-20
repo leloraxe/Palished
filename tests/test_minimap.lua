@@ -62,6 +62,10 @@ local function widget(class,t)
     function t:SetContent(w) self.content=w;w.parent=self end
     function t:SetStretch(x) self.stretch=x end
     function t:SetStretchDirection(x) self.direction=x end
+    function t:GetChildrenCount() return #self.children end
+    function t:GetChildAt(i) return self.children[i+1] end
+    function t:GetClass() local me=self;return {GetFName=function() return name(me.bpClass or me.class) end} end
+    function t:SetRenderTranslation(v) self.moves=(self.moves or 0)+1;self.translation=v end
     return t
 end
 local function find(w,part) -- our widget by its name's part
@@ -481,6 +485,78 @@ do
     check(slot.position.X==932,'the window large again: back where the numbers say')
 end
 
+-- 6e. the game's quest and base panels (19 Dec 2026): with "below" and the minimap at the top right, the HUD's own
+-- WBP_QuestAndBaseCampInfoCanvas gets a render translation of (0, the drawn bottom edge + 12 - 28); the game's place otherwise
+-- (translation put back to 0, only if it was moved); only the instance under the live HUD; no call each frame; left where they
+-- are while the big map is open; none found: said once; forgotten at a map load
+do
+    local QUEST='WBP_QuestAndBaseCampInfoCanvas_C'
+    local function questIn(parent,class) local q=widget('CanvasPanel');q.bpClass=class or QUEST;parent.children[#parent.children+1]=q;q.parent=parent;return q end
+    local function worldQ(opts) -- a world whose HUD has its quest panels (and what is around them) before the minimap is drawn
+        local template=newHud({flags=0x20});E.notify[HUD](template)
+        local hud=newHud();E.hud=hud
+        local q={}
+        if not (opts and opts.none) then
+            questIn(hud.root,'WBP_Other_C');q.live=questIn(hud.root);questIn(hud.root,'WBP_Other2_C')
+            local other=newHud();q.stray=questIn(other.root) -- another HUD's (a template's, an old one): never touched
+            E.all[QUEST]={q.stray,q.live}
+        end
+        E.notify[HUD](hud);jobs()
+        return hud,q
+    end
+    local function tr(q) return q.translation and string.format('%g,%g',q.translation.X,q.translation.Y) or 'none' end
+    local function below(t) local s=settings({minimap='square',minimapPlace='topright',minimapPanels='below'});for k,v in pairs(t or {}) do s[k]=v end;return s end
+    local function others(hud) local n=0;for _,c in ipairs(hud.root.children) do if c.moves and c.bpClass~=QUEST then n=n+1 end end return n end
+    -- the sum: the drawn bottom edge, the 12 gap, less the 28 the game's quest list sits down; never negative
+    local M=load(settings())
+    check(M.below(40,260)==284 and M.below(140,260)==384 and M.below(40,310)==334 and M.below(0,10)==0 and M.PANEL_GAP==12 and M.QUEST_TOP==28,'the sum')
+    check(M.layout(settings({minimapPanels='below'})).panels==true and not M.layout(settings()).panels and not M.layout(settings({minimapPanels='game'})).panels,'the layout takes the word')
+    -- the game's place: nothing touched, no call at all (default, "game", "below" away from the top right)
+    for _,t in ipairs({{},{minimapPanels='game',minimapPlace='topright'},{minimapPanels='below',minimapPlace='topleft'},{minimapPanels='below',minimapPlace='right'},{minimapPanels='below',minimap='off',minimapPlace='topright'}}) do
+        load(settings(t));local hud,q=worldQ();step(300)
+        check(q.live.moves==nil and q.stray.moves==nil and others(hud)==0,'the game\'s place: no call ('..tostring(t.minimapPanels)..','..tostring(t.minimapPlace)..','..tostring(t.minimap)..')')
+    end
+    -- below, top right, medium, offsets 0: 40 + 260 + 12 - 28 = 284; once; the other instance and the other children untouched
+    load(below());local hud,q=worldQ();step()
+    check(q.live.moves==1 and tr(q.live)=='0,284','below: (0, 284) ('..tr(q.live)..')')
+    check(q.stray.moves==nil and others(hud)==0,'only the HUD\'s own panels moved')
+    step(300);check(q.live.moves==1,'no call while nothing changes ('..q.live.moves..')')
+    -- another size, a vertical offset, the limit
+    load(below({minimapSize='large'}));hud,q=worldQ();step();check(tr(q.live)=='0,334','large: 40 + 310 + 12 - 28')
+    load(below({minimapOffsetY='100'}));hud,q=worldQ();step();check(tr(q.live)=='0,384','100 down: 384')
+    load(below({minimapOffsetY='1000'}));E.viewport={X=1280,Y=720};hud,q=worldQ();step();check(tr(q.live)=='0,704','the limit counts: the panel at 460, 460 + 260 + 12 - 28')
+    load(below({minimapOffsetY='1000'}));hud,q=worldQ();step();check(tr(q.live)=='0,1064' and q.live.moves==1,'1920x1080: drawn at 820')
+    E.viewport={X=1280,Y=720};step(100);check(tr(q.live)=='0,704' and q.live.moves==2,'the window resized: the panels follow the drawn panel, one call')
+    -- live changes: the place, the offset, the setting, off and on again; back at once, one call for each change
+    local s=below();load(s);hud,q=worldQ();step();check(q.live.moves==1,'start')
+    s.minimapOffsetY='100';E.api.apply();check(q.live.moves==1,'a new offset: no step back to the game\'s place in between')
+    step();check(tr(q.live)=='0,384' and q.live.moves==2,'a new offset: 384')
+    s.minimapPlace='left';E.api.apply();check(tr(q.live)=='0,0' and q.live.moves==3,'the place leaves the top right: back at once, before any step')
+    step(300);check(q.live.moves==3,'and stays')
+    s.minimapPlace='topright';E.api.apply();step();check(tr(q.live)=='0,384' and q.live.moves==4,'the top right again: below again')
+    s.minimapPanels='game';E.api.apply();check(tr(q.live)=='0,0' and q.live.moves==5,'"game": back at once')
+    step(100);check(q.live.moves==5,'and stays')
+    s.minimapPanels='below';E.api.apply();step();check(tr(q.live)=='0,384' and q.live.moves==6,'"below" again')
+    s.minimap='off';E.api.apply();check(tr(q.live)=='0,0' and q.live.moves==7,'the minimap off: back at once')
+    step(100);check(q.live.moves==7 and q.stray.moves==nil,'and stays')
+    s.minimap='square';E.api.apply();step();check(tr(q.live)=='0,384' and q.live.moves==8,'the minimap on: below')
+    -- the big map open: the minimap hides, the panels stay where they are, no back-and-forth; no map in the zone: back
+    s=below();load(s);hud,q=worldQ();step()
+    local screen=obj({visible=false});function screen:IsVisible() return self.visible end
+    E.notify[MAP](screen);screen.visible=true;step(5)
+    check(find(hud.root,'Holder').visibility==1 and tr(q.live)=='0,284' and q.live.moves==1,'the big map open: the minimap hidden, the panels stay')
+    step(30);screen.visible=false;step(5);check(find(hud.root,'Holder').visibility==3 and q.live.moves==1,'closed: shown, the panels not touched again')
+    E.map='None';step(30);check(find(hud.root,'Holder').visibility==1 and tr(q.live)=='0,0' and q.live.moves==2,'a zone with no map: back at the game\'s place')
+    E.map='MainMap';step(30);check(tr(q.live)=='0,284' and q.live.moves==3,'the map back: below')
+    -- not found: nothing done, said once, the minimap still drawn, looked for again but not said again
+    load(below());hud,q=worldQ({none=true});step(300)
+    check(find(hud.root,'Holder').visibility==3 and logged('quest and base panels were not found')==1 and logged('ERROR')==0,'not found: said once, the minimap drawn')
+    step(400);check(logged('quest and base panels were not found')==1,'still once')
+    -- a map load forgets the handle: the old world's panels are not touched again, the next world's HUD gets its own
+    load(below());hud,q=worldQ();step();check(q.live.moves==1,'a world')
+    E.preload();step(5);local hud2,q2=worldQ();step()
+    check(q.live.moves==1 and tr(q2.live)=='0,284' and q2.live.moves==1,'the next world: its own panels moved, the old ones left')
+end
 -- 7. the view that turns with you: the layer turns, the icons stay upright, the N where north is, the arrow from the view
 do
     load(settings({minimap='square',minimapTurn='turn',minimapSize='small',minimapPlace='right',minimapOpacity='80',minimapInfo='coordinates'}))

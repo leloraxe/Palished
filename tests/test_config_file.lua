@@ -56,6 +56,12 @@ do
     end
     put('return { minimapPlace = "middle" }');mm=read();assert(mm.minimapPlace=='topleft' and #said==1,'an unknown place: topleft again, said')
     assert(table.concat(C.CHOICES.minimapPlace,',')=='topleft,topright,bottomleft,bottomright,left,right','the six places, in this order')
+    -- the quest and base panels (19 Dec 2026): "game" as shipped (nothing touched), "below" a word, a wrong one "game" again, said
+    put(nil);assert(C.read().minimapPanels=='game','no file: the game\'s place')
+    put('return { minimapPanels = "below" }');mm=read();assert(mm.minimapPanels=='below' and #said==0,'below: kept, nothing said')
+    put('return { minimapPanels = "above" }');mm=read();assert(mm.minimapPanels=='game' and #said==1,'an unknown word: game again, said')
+    assert(table.concat(C.CHOICES.minimapPanels,',')=='game,below' and table.concat(C.MINIMAP,','):find('minimapOffsetY,minimapPanels,minimapOpacity',1,true),'two words; the minimap applies it at once')
+    put(shipped);assert(C.read().minimapPanels=='game' and shipped:find('minimapPanels = "game"',1,true),'the shipped file: game')
     -- the offsets: "0" as shipped; a step, a free whole number from 0 to 1000 as a number or a string is kept as its digits
     put(nil);mm=C.read();assert(mm.minimapOffsetX=='0' and mm.minimapOffsetY=='0','no file: both offsets 0')
     put('return { minimapOffsetX = "150", minimapOffsetY = 50 }');mm=read();assert(mm.minimapOffsetX=='150' and mm.minimapOffsetY=='50' and #said==0,'a step as a word or a number')

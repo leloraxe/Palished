@@ -366,7 +366,7 @@ do
     assert(named(box,'PalishedPicture6').parent==box and named(box,'PalishedPicture6').Slot.HorizontalAlignment==2,'compass: above its rows, centred')
     assert(named(box,'PalishedPicture6').texture.name=='settings-compass','compass picture')
     assert(not named(box,'PalishedPicture1') and not named(box,'PalishedPicture3') and not named(box,'PalishedPicture7') and not named(box,'PalishedPicture8'),'no picture where the words are enough')
-    local rows=rowsOf(box);assert(#rows==33,'thirty-three rows')
+    local rows=rowsOf(box);assert(#rows==34,'thirty-four rows')
     local tower=byLabel(box,'Tower bosses');assert(tower and tower.parent==box and tower.WBP_OptionSettings_ListContentLR.Current==0 and table.concat(tower.selections,'|')=='Leader|Pal + leader|Off','the tower boss row: three words, Leader shown, in the compass section')
     assert(not byLabel(box,"Research lab in each work's color") and not byLabel(box,'Research lab background in motion'),'no research lab rows: moved to Growing Grounds')
     assert(not byLabel(box,'Hardwood stands in'),'no hardwood row: hidden since 1.5.1')
@@ -421,7 +421,9 @@ do
     local ox,oy=byLabel(box,'Sideways offset'),byLabel(box,'Vertical offset')
     assert(ox and oy and ox.parent==box and table.concat(ox.selections,'|')=='0 px|50 px|100 px|150 px|200 px|300 px|400 px|500 px' and table.concat(oy.selections,'|')==table.concat(ox.selections,'|') and ox.WBP_OptionSettings_ListContentLR.Current==0 and oy.WBP_OptionSettings_ListContentLR.Current==0,'the offsets: eight steps, 0 shown')
     local order={};for _,r in ipairs(rowsOf(box)) do order[#order+1]=r.BP_PalTextBlock_Name.text:sub(1,5) end
-    local joined=table.concat(order,',');assert(joined:find('Zoom,,Place,Sidew,Verti,Opaci',1,true),'the offsets sit right under the place row: '..joined)
+    local joined=table.concat(order,',');assert(joined:find('Zoom,,Place,Sidew,Verti,Quest,Opaci',1,true),'the offsets sit right under the place row, the panels row right under the offsets: '..joined)
+    local panels=byLabel(box,'Quest and base panels')
+    assert(panels and panels.parent==box and table.concat(panels.selections,'|')=="Game's place|Below the minimap" and panels.WBP_OptionSettings_ListContentLR.Current==0,'the panels row: the game\'s place shown')
     assert(table.concat(byLabel(box,'Minimap text').selections,'|')=='Region and coordinates|Coordinates|Region|Nothing' and byLabel(box,'Top of the minimap').selections[2]=='Your view','info and direction')
     assert(table.concat(byLabel(box,'Size').selections,'|')=='Medium|Large|Extra large|Extra small|Small','five sizes, larger to the right')
     local function exact(label) for _,r in ipairs(rowsOf(box)) do if r.BP_PalTextBlock_Name.text==label then return r end end end
@@ -533,7 +535,7 @@ end
 do
     load();local w=appear()
     local w2=newWindow({address=w.address});E.notify(w2);run(100)
-    assert(ours(w2) and #rowsOf(ours(w2))==33 and #row1(w2).children==1,'a new window at an old address: its page has the panel')
+    assert(ours(w2) and #rowsOf(ours(w2))==34 and #row1(w2).children==1,'a new window at an old address: its page has the panel')
     local rows2=rowsOf(ours(w2));rows2[1].WBP_OptionSettings_ListContentSwitch.CurrentIsOn=false;fire(APPLY,w2.GameSettings)
     assert(logged('config.lua saved')==1 and get():find('    repairKeys = false,',1,true),'Apply reads the rows of the new window')
     -- the game builds its pages again: the scroll list cleared, the five added; the reset hook; the panel is made in the new page
@@ -542,9 +544,9 @@ do
     for _,x in ipairs({w3.GraphicSettings,w3.AudioSettings,w3.GameSettings,w3.OtherSettings,w3.KeySettings}) do w3.WBP_PalCommonScrollList:AddWidget(x);x:SetVisibility(1) end
     fire(RESET,w3);run(100);run(500)
     local new;for _,c in ipairs(w3.scroll.children) do if c.name:find('^ModSettingsPage') then new=c end end
-    assert(new and new~=old and named(new,'ModPanel_Palished_g1') and #rowsOf(new)==33,'a new page with Palished\'s panel in it')
+    assert(new and new~=old and named(new,'ModPanel_Palished_g1') and #rowsOf(new)==34,'a new page with Palished\'s panel in it')
     assert(#row1(w3).children==1 and row1(w3).children[1].visibility==4,'one tab, visible')
-    w3:finish();w3:clickMenu(button(w3));assert(new:IsVisible() and named(new,'ModPanel_Palished_g1'):IsVisible() and #rowsOf(named(new,'ModPanel_Palished_g1'))==33,'shown')
+    w3:finish();w3:clickMenu(button(w3));assert(new:IsVisible() and named(new,'ModPanel_Palished_g1'):IsVisible() and #rowsOf(named(new,'ModPanel_Palished_g1'))==34,'shown')
 end
 
 -- 8. The Pal Spheres video: its first frame as a picture at the opening, the video in its place once it has drawn a frame;
@@ -609,7 +611,7 @@ do
     assert(box.children[2].children[2].text=='Palished 1.7.0-beta: 更改将在下次启动幻兽帕鲁时生效；雕像显示和小地图会立即更改。','the note in Chinese')
     assert(titles(box)=='修理台,界面,工作台,装备,物品栏,指南针和地图,小地图,小地图外观,帕鲁球','the titles in Chinese: '..titles(box))
     local cjk='[\228-\233][\128-\191][\128-\191]' -- a character of U+4E00 to U+9FFF in UTF-8
-    local rows=rowsOf(box);assert(#rows==33,'all the rows')
+    local rows=rowsOf(box);assert(#rows==34,'all the rows')
     for _,r in ipairs(rows) do
         assert(r.BP_PalTextBlock_Name.text:find(cjk),'every row in Chinese: '..r.BP_PalTextBlock_Name.text)
         for _,c in ipairs(r.selections or {}) do assert(c:find(cjk) or c:find('^%d+%%$'),'every choice in Chinese: '..c) end
@@ -617,6 +619,9 @@ do
     local function exact(label) for _,r in ipairs(rowsOf(box)) do if r.BP_PalTextBlock_Name.text==label then return r end end end
     local place=exact('屏幕位置');assert(place and table.concat(place.selections,'|')=='左上|右上|左下|右下|左侧|右侧','the place in Chinese, the four corners and the two sides')
     local cx,cy=exact('水平偏移'),exact('垂直偏移');assert(cx and cy and table.concat(cx.selections,'|')=='0 像素|50 像素|100 像素|150 像素|200 像素|300 像素|400 像素|500 像素','the offsets in Chinese')
+    local pn=exact('任务与据点面板');assert(pn and table.concat(pn.selections,'|')=='游戏原位|小地图下方','the panels row in Chinese')
+    pn:SetSelecter_String(pn.selections,1);fire(LR,pn.WBP_OptionSettings_ListContentLR);fire(APPLY,w.GameSettings)
+    assert(get():find('minimapPanels = "below"',1,true) and E.shared.minimapPanels=='below','applied: config.lua keeps its English word, the minimap is given it')
     local map=exact('地图画面');assert(map and table.concat(map.selections,'|')=='普通|更暗|鲜艳|灰色','the map picture\'s choices')
     assert(exact('雕像') and table.concat(exact('雕像').selections,'|')=='关闭|拾取前隐藏','the game\'s word for an effigy')
     map:SetSelecter_String(map.selections,3);fire(LR,map.WBP_OptionSettings_ListContentLR);fire(APPLY,w.GameSettings)

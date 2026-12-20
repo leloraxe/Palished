@@ -120,6 +120,11 @@ function M.fit(place, size, sideways, vertical, above, canvas)
     return {X = limit(at.X, place.anchor.X, place.align.X, size, 0, canvas.X),
         Y = limit(at.Y, place.anchor.Y, place.align.Y, size, above or 0, canvas.Y)}
 end
+-- The game's quest and base panels (WBP_QuestAndBaseCampInfoCanvas_C, a child of the HUD's root canvas that fills it; inside,
+-- the quest list sits 28 units down from the top, right edge 60 from the screen's) move below a top-right minimap, as a choice:
+-- a render translation of the minimap's drawn bottom edge, plus a gap, less the 28 (seen in the game, 19 Dec 2026).
+M.PANEL_GAP, M.QUEST_TOP, M.QUEST = 12, 28, "WBP_QuestAndBaseCampInfoCanvas_C"
+function M.below(top, size) return math.max(0, top + size + M.PANEL_GAP - M.QUEST_TOP) end
 -- DT_WorldMapUIData's rows (GetMapUIRowData is not called: a run that did crashed the test game twice, STUDY.md)
 M.MAPS = {
     MainMap = {texture = "/Game/Pal/Texture/UI/Map/T_WorldMap.T_WorldMap",
@@ -265,6 +270,7 @@ function M.layout(s)
         saturation = tint[2], battle = s.minimapBattle ~= false, battleColor = color(s.minimapBattleColor, "red"),
         every = M.SMOOTH[s.minimapSmooth] or 0}
     l.at = M.position(l.place, s.minimapOffsetX, s.minimapOffsetY)
+    l.panels = s.minimapPanels == "below"
     l.sideways, l.vertical, l.above = M.pixels(s.minimapOffsetX), M.pixels(s.minimapOffsetY), l.region and TITLE + 2 or 0
     return l
 end
@@ -277,6 +283,7 @@ end
 
 local later, settings, supply
 local kept = {} -- game assets and imported pictures of this world, by path (forgotten at a map load: JEU.md)
+local pushed -- the quest and base panels moved: {hud, widget, y}; {hud, y, missing, at} while they are not found (forgotten at a map load)
 local P -- the panel drawn now: its widgets and what they show
 local huds, maps = {}, {} -- the live HUDs and world map screens the game announced
 local points, players = {}, {} -- the places and the player characters the game made, by address
@@ -424,6 +431,47 @@ local function readCanvas(hud)
 end
 -- Where the panel is drawn for a canvas size.
 local function drawnAt(l, canvas) return M.fit(l.place, l.size, l.sideways, l.vertical, l.above, canvas) end
+
+-- The game's quest and base panels among the HUD's root canvas's children: only an instance under the live HUD.
+local function findPanels(hud)
+    local _, root = canvasOf(hud)
+    for i = 0, root:GetChildrenCount() - 1 do
+        local c = root:GetChildAt(i)
+        if valid(c) and c:GetClass():GetFName():ToString() == M.QUEST then return c end
+    end
+end
+-- Put the quest and base panels at a translation of y (0: the game's place). Only a change of y or of HUD makes a call; the
+-- widget is looked for when a y other than 0 is wanted, and again every few seconds while it is missing.
+local function settle(hud, y, now)
+    if y == 0 then
+        local w = pushed and pushed.widget
+        pushed = nil
+        if valid(w) then
+            local ok, err = pcall(function() w:SetRenderTranslation({X = 0, Y = 0}) end)
+            if not ok then once("Minimap: could not put the quest and base panels back (" .. tostring(err) .. ")") end
+        end
+        return
+    end
+    local same = pushed and (pushed.hud == hud or Palished.same(pushed.hud, hud))
+    if same and pushed.y == y and not (pushed.missing and now - pushed.at >= CANVAS_EVERY) then return end
+    local w = same and pushed.widget
+    if not valid(w) then
+        local ok, found = pcall(findPanels, hud)
+        w = ok and found or nil
+    end
+    if valid(w) then
+        local ok, err = pcall(function() w:SetRenderTranslation({X = 0, Y = y}) end)
+        if ok then pushed = {hud = hud, widget = w, y = y}; return end
+        once("Minimap: could not move the quest and base panels (" .. tostring(err) .. ")")
+    else once("Minimap: the game's quest and base panels were not found, left where they are") end
+    pushed = {hud = hud, y = y, missing = true, at = now}
+end
+-- Where the panels go for the panel drawn now: below it when it is at the top right and the setting asks, else 0.
+local function panelsY()
+    local l = P.layout
+    if l.panels and l.place == M.PLACES.topright then return M.below(P.drawn.Y, P.size) end
+    return 0
+end
 
 -- The panel on a HUD: holder (place, opacity) > box (the mask) > clip > world (turns) > layer (moves) > picture, fog, icons;
 -- the arrow in the clip; the frame, the N and the coordinates over the box, the region above it, in the holder.
@@ -1003,10 +1051,12 @@ local function step(now)
     if not P.mapAt or now - P.mapAt >= MAP_EVERY then P.mapAt, P.mapShown = now, mapOpen() end
     if P.mapShown or not P.map then
         if not P.map then once("Minimap: hidden where the game knows no map (" .. tostring(P.mapName) .. ")") end
+        if not P.mapShown then settle(P.hud, 0, now) end -- the big map open: the panels stay where they are
         show(false)
         return
     end
     show(true)
+    settle(P.hud, panelsY(), now)
     local l, S = P.layout, P.size
     if P.sweeps then battle(me, now) end
     if slow and l.deep then -- switched once two looks in a row agree (the first, as a world loads, once said a cave: sandbox)
@@ -1115,6 +1165,8 @@ local function apply()
     end
     drop()
     if hud and M.layout(settings) then draw(hud) end
+    -- the panels are at the game's place at once unless the new panel keeps them below it (its first step moves them)
+    if not (P and P.layout.panels and P.layout.place == M.PLACES.topright) then settle(hud, 0) end
 end
 
 -- What is there already, when the minimap starts: the places, the players, the HUD and the map screen.
@@ -1141,7 +1193,7 @@ end
 return setmetatable(M, {__call = function(_, timer, shared, supplies)
     later, settings, supply = timer, shared, supplies
     RegisterLoadMapPreHook(function() -- handles of the world being left (JEU.md)
-        P, kept, huds, maps, points, players, relics, pals, boxes = nil, {}, {}, {}, {}, {}, {}, {}, nil
+        P, kept, huds, maps, points, players, relics, pals, boxes, pushed = nil, {}, {}, {}, {}, {}, {}, {}, nil, nil
         incidents = {}
     end)
     -- the HUD is made at each world: the panel goes in once it has run its Construct, from a timer
