@@ -20,9 +20,11 @@
 -- on _ServerInternal does not fire for a player's own sort, so it was not used.
 -- Acts only where the ammo slot runs (server_ammo.lua starts it: ammoSlot on, the machine that hosts the world, never with
 -- Palatable), and only when the last slot holds ammo and is the one server_ammo has filtered; else the game's sort runs as it does.
--- Not observed yet: a dedicated server with a joined client, the owner chain below from the hook's component to the player, a full
--- grid, the slot kept outside the list across a garbage collection. The success line says which way found the player; it is said
--- for the first sorts of each player, then once that the rest is not logged.
+-- Seen with this module in game (solo host, a click on the inventory's Sort button, 19 Dec 2026): the slot kept Arrow x9, the
+-- player was found by the owner chain, and the slot still held the stack a second later.
+-- Not observed yet: a dedicated server with a joined client, a full grid, the slot kept outside the list across a garbage
+-- collection. The success line says which way found the player; it is said for the first sorts of each player, then once that
+-- the rest is not logged.
 -- A = what server_ammo.lua lends: authority(), typeA(name), commonOfData(data), addressOf(object), playerOfCommon(address),
 -- playerByUId(uid).
 local Palished = require("palished")
@@ -131,6 +133,14 @@ return function(E, A)
             local good = back and valid(back) and addressOf(back) == H.addr
                 and read(function() return nameOf(back) end) == H.name and read(function() return back.StackCount end) == H.count
             if good then
+                -- The game counted the carried weight during the sort, without this slot (in game, 19 Dec 2026: NowItemWeight read
+                -- 855.58 after a kept sort of Arrow x9 and 855.80 again once the game's own OnUpdateSlotContent was called on the
+                -- slot): it is asked to count the slot again. A game call, not a write.
+                local told, why = pcall(function() H.common:OnUpdateSlotContent(H.slot) end)
+                if not told then
+                    once("recount", "Ammo slot: the game's recount after a kept sort failed (" .. tostring(why):gsub("%s+", " ")
+                        .. "): the carried weight may lack the ammo slot's stack until the inventory next changes; said once")
+                end
                 if who == "post" then
                     X.kept = X.kept + 1
                     saidKept(H, n)

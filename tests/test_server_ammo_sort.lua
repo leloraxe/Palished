@@ -99,14 +99,16 @@ local function newSlot(index)
 end
 
 local function newPlayer(n, size)
-    local p = { n = n, slots = {}, byObject = {}, sorts = 0 }
+    local p = { n = n, slots = {}, byObject = {}, sorts = 0, updates = {} }
     local items = {}
     for i = 0, size - 1 do
         local s = newSlot(i)
         p.slots[#p.slots + 1] = s; p.byObject[s.object] = s; items[#items + 1] = s.object
     end
     p.list = newList(items)
-    p.common = object("common" .. n, { ID = { ID = guid(2000 + n) }, ItemSlotArray = p.list.proxy })
+    p.common = object("common" .. n, { ID = { ID = guid(2000 + n) }, ItemSlotArray = p.list.proxy,
+        -- the game's own recount of a slot (weight, ammo count): which slot it was asked for, and whether it refuses
+        OnUpdateSlotContent = function(slot) p.updates[#p.updates + 1] = slot; if p.updateRaises then error("update refused") end end })
     p.data = object("inventoryData" .. n, {
         MyInventoryInfo = { CommonContainerId = { ID = guid(2000 + n) } },
         InventoryMultiHelper = object("helper" .. n, { Containers = { NULL, p.common } }),
@@ -258,14 +260,28 @@ do
     eq(p.list.pastEndReads, 0, "no read past the end of the list")
     eq(logged("^Ammo slot: player 1: the sort kept Arrow x9 in the ammo slot, slot 45 %(list of 46 slots; the player was found by the owner chain%)$"), 1, "one success line")
     eq(logged("ERROR"), 0, "and no ERROR")
+    -- the game counted the weight without the slot during the sort: it is asked to count that slot again, once
+    eq(#p.updates, 1, "the game's recount is asked once"); check(p.updates[1] == object, "for the ammo slot's object")
     -- it holds for the next sorts, and the tick finds nothing out of place
     sort(p); sort(p)
+    eq(#p.updates, 3, "and once per kept sort")
     eq(logged("the sort kept Arrow x9"), 3, "each sort says so"); eq(last(p).count, 9, "still there")
     local n = #W.logs; ticks(30); eq(#W.logs, n, "nothing else is said")
     eq(logged("^Ammo slot: hooked RequestSortInventory_ToServer %(try 1%)$"), 1, "the hook is registered, and said")
     eq(W.hookCalls, 1, "registered once")
 end
 
+-- 1b. The game's recount refuses: the slot is kept all the same, and the weight's doubt is said once.
+do
+    local _, p = usual()
+    p.updateRaises = true
+    local object = last(p).object
+    sort(p); sort(p)
+    check(p.list.items[46] == object, "the last slot is the same object"); eq(last(p).count, 9, "with its stack")
+    eq(logged("the sort kept Arrow x9"), 2, "both sorts kept it")
+    eq(logged("^Ammo slot: the game's recount after a kept sort failed %(.*update refused.*%): the carried weight may lack the ammo slot's stack until the inventory next changes; said once$"), 1, "the doubt is said once")
+    eq(logged("ERROR"), 0, "no ERROR: nothing is out of its list")
+end
 -- 2. An empty last slot: nothing is rebuilt, and nothing is said.
 do
     local _, p = usual()
