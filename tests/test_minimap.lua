@@ -524,9 +524,18 @@ do
     -- another size, a vertical offset, the limit
     load(below({minimapSize='large'}));hud,q=worldQ();step();check(tr(q.live)=='0,334','large: 40 + 310 + 12 - 28')
     load(below({minimapOffsetY='100'}));hud,q=worldQ();step();check(tr(q.live)=='0,384','100 down: 384')
-    load(below({minimapOffsetY='1000'}));E.viewport={X=1280,Y=720};hud,q=worldQ();step();check(tr(q.live)=='0,704','the limit counts: the panel at 460, 460 + 260 + 12 - 28')
-    load(below({minimapOffsetY='1000'}));hud,q=worldQ();step();check(tr(q.live)=='0,1064' and q.live.moves==1,'1920x1080: drawn at 820')
-    E.viewport={X=1280,Y=720};step(100);check(tr(q.live)=='0,704' and q.live.moves==2,'the window resized: the panels follow the drawn panel, one call')
+    -- room: the panels go below only while that keeps their top in the top half of the canvas, and only under a minimap that
+    -- stands over their column (right edge 60 from the screen's, 486 wide); else they stay at the game's place, untouched
+    local C={X=1920,Y=1080}
+    check(M.panels({X=-32,Y=40},260,C)==284 and M.panels({X=-32,Y=268},260,C)==512 and M.panels({X=-32,Y=269},260,C)==0,'the top half: 28 + 512 is the last that fits in 540')
+    check(M.panels({X=-545,Y=40},260,C)==284 and M.panels({X=-546,Y=40},260,C)==0 and M.panels({X=-1032,Y=40},260,C)==0,'beside the column: nothing to clear')
+    check(M.panels({X=-32,Y=40},260,nil)==284 and M.panels({X=-32,Y=820},260,nil)==0 and M.panels({X=-32,Y=40},260,{X=1280,Y=720})==284 and M.panels({X=-32,Y=140},260,{X=1280,Y=720})==0,'a canvas not known counts as 1080 high; a lower one has less room')
+    load(below({minimapOffsetY='1000'}));hud,q=worldQ();step(300);check(q.live.moves==nil,'1920x1080, drawn at 820 by the limit: the panels stay on screen, at the game\'s place, no call')
+    load(below({minimapOffsetY='1000'}));E.viewport={X=1280,Y=720};hud,q=worldQ();step(300);check(q.live.moves==nil,'1280x720, drawn at 460: the same')
+    load(below({minimapOffsetX='1000'}));hud,q=worldQ();step(300);check(q.live.moves==nil,'1000 sideways: the minimap is beside the panels, no call')
+    load(below({minimapOffsetX='500'}));hud,q=worldQ();step();check(tr(q.live)=='0,284','500 sideways: still over the column\'s left edge, below')
+    load(below({minimapOffsetY='200'}));hud,q=worldQ();step();check(tr(q.live)=='0,484' and q.live.moves==1,'200 down: 484, the last step that fits')
+    E.viewport={X=1280,Y=720};step(100);check(tr(q.live)=='0,0' and q.live.moves==2,'the window resized lower: no room below any more, back to the game\'s place, one call')
     -- live changes: the place, the offset, the setting, off and on again; back at once, one call for each change
     local s=below();load(s);hud,q=worldQ();step();check(q.live.moves==1,'start')
     s.minimapOffsetY='100';E.api.apply();check(q.live.moves==1,'a new offset: no step back to the game\'s place in between')

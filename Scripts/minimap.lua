@@ -125,6 +125,18 @@ end
 -- a render translation of the minimap's drawn bottom edge, plus a gap, less the 28 (seen in the game, 19 Dec 2026).
 M.PANEL_GAP, M.QUEST_TOP, M.QUEST = 12, 28, "WBP_QuestAndBaseCampInfoCanvas_C"
 function M.below(top, size) return math.max(0, top + size + M.PANEL_GAP - M.QUEST_TOP) end
+-- The translation for a top-right minimap drawn at `drawn`: M.below, while that keeps the panels' top in the top half of the
+-- canvas and the minimap stands over the panels' column (its right edge 60 from the screen's, 486 wide: seen in the game,
+-- 19 Dec 2026). Else 0, the game's place: at both offsets of 1000 the panels had followed the minimap off the screen (seen
+-- in the game, 20 Dec 2026). A canvas that is not known counts as the game's 1080 units high.
+M.QUEST_RIGHT, M.QUEST_WIDE, M.CANVAS_HIGH = 60, 486, 1080
+function M.panels(drawn, size, canvas)
+    if -drawn.X >= M.QUEST_RIGHT + M.QUEST_WIDE then return 0 end
+    local y = M.below(drawn.Y, size)
+    local high = M.known(canvas) and canvas.Y or M.CANVAS_HIGH
+    if M.QUEST_TOP + y > high / 2 then return 0 end
+    return y
+end
 -- DT_WorldMapUIData's rows (GetMapUIRowData is not called: a run that did crashed the test game twice, STUDY.md)
 M.MAPS = {
     MainMap = {texture = "/Game/Pal/Texture/UI/Map/T_WorldMap.T_WorldMap",
@@ -469,7 +481,7 @@ end
 -- Where the panels go for the panel drawn now: below it when it is at the top right and the setting asks, else 0.
 local function panelsY()
     local l = P.layout
-    if l.panels and l.place == M.PLACES.topright then return M.below(P.drawn.Y, P.size) end
+    if l.panels and l.place == M.PLACES.topright then return M.panels(P.drawn, P.size, P.canvas) end
     return 0
 end
 
@@ -1045,7 +1057,8 @@ local function step(now)
     end
     if now - P.canvasAt >= CANVAS_EVERY then -- the window may have been resized: the panel is kept on screen again
         P.canvasAt = now
-        local at = drawnAt(P.layout, readCanvas(P.hud))
+        P.canvas = readCanvas(P.hud)
+        local at = drawnAt(P.layout, P.canvas)
         if at.X ~= P.drawn.X or at.Y ~= P.drawn.Y then P.drawn = at; P.holderSlot:SetPosition(at) end
     end
     if not P.mapAt or now - P.mapAt >= MAP_EVERY then P.mapAt, P.mapShown = now, mapOpen() end
