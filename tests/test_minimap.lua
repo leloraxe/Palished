@@ -561,6 +561,45 @@ do
     load(below());hud,q=worldQ({none=true});step(300)
     check(find(hud.root,'Holder').visibility==3 and logged('quest and base panels were not found')==1 and logged('ERROR')==0,'not found: said once, the minimap drawn')
     step(400);check(logged('quest and base panels were not found')==1,'still once')
+    -- the block's height (20 Dec 2026): the panels' stack (the first child of the widget's own root) says how high it asks to
+    -- be; the panels go only as low as keeps its bottom above the bottom-right prompts (the canvas's last 290 units), never
+    -- behind them; a height not read limits nothing; read each 100 ms at most, only for "below" at the top right
+    check(M.PROMPTS==290 and M.panels({X=-32,Y=40},260,C,478)==284 and M.panels({X=-32,Y=40},260,C,479)==283 and M.panels({X=-32,Y=40},260,C,557)==205,'the block: 1080 - 290 - 28 - 478 = 284 is the last that fits whole')
+    check(M.panels({X=-32,Y=40},260,C,762)==0 and M.panels({X=-32,Y=40},260,C,2000)==0,'no room at all: the game\'s place')
+    check(M.panels({X=-32,Y=40},260,C,nil)==284 and M.panels({X=-32,Y=40},260,C,0)==284 and M.panels({X=-32,Y=40},260,C,'x')==284,'a height not known limits nothing')
+    check(M.panels({X=-32,Y=40},260,{X=1280,Y=720},200)==202 and M.panels({X=-32,Y=269},260,C,100)==0 and M.panels({X=-546,Y=40},260,C,100)==0,'the canvas\'s own height; the older limits first')
+    local function stack(q,high) local root=widget('CanvasPanel');local s=widget('VerticalBox');s.high=high;s.reads=0
+        function s:GetDesiredSize() self.reads=self.reads+1;if self.broken then error('no size') end;return {X=518,Y=self.high} end
+        root.children[1]=s;q.WidgetTree={RootWidget=root};return s end
+    load(below());hud,q=worldQ();local s=stack(q.live,557);step()
+    check(tr(q.live)=='0,205' and q.live.moves==1,'a block 557 high: 205, its bottom on the prompts\' top ('..tr(q.live)..')')
+    step(300);check(q.live.moves==1 and s.reads>=75 and s.reads<=102,'read each 100 ms at most, no call while nothing changes ('..s.reads..' reads)')
+    s.high=560;step(4);check(tr(q.live)=='0,202' and q.live.moves==2,'the block grew: followed within 4 steps ('..tr(q.live)..')');s.high=557;step(4)
+    s.high=300;step(31);check(tr(q.live)=='0,284' and q.live.moves==4,'the block shrank: fully below ('..tr(q.live)..')')
+    s.high=900;step(31);check(tr(q.live)=='0,0' and q.live.moves==5,'no room: back at the game\'s place ('..tr(q.live)..')')
+    s.high=400;step(31);check(tr(q.live)=='0,284' and q.live.moves==6,'room again: below again ('..tr(q.live)..')')
+    -- a reading that fails keeps the last height (a tall block does not go back behind the prompts); a height never read limits nothing
+    s.high=557;step(31);check(tr(q.live)=='0,205' and q.live.moves==7,'tall again: 205')
+    s.broken=true;step(62);check(tr(q.live)=='0,205' and q.live.moves==7 and logged('ERROR')==0,'a reading that fails keeps the last height ('..tr(q.live)..')')
+    load(below());hud,q=worldQ();s=stack(q.live,557);s.broken=true;step(62);check(tr(q.live)=='0,284' and q.live.moves==1 and logged('ERROR')==0,'a height never read limits nothing')
+    -- the stack replaced by the game (the kept one no longer valid): the new one is found through the widget and read
+    load(below());hud,q=worldQ();s=stack(q.live,557);step();s.alive=false;local s2=stack(q.live,300);step(31)
+    check(tr(q.live)=='0,284' and s2.reads>=1,'a new stack: found again and read ('..tr(q.live)..')')
+    -- the panels found late (not there at the first step): one move, straight to where the block fits
+    load(below());hud,q=worldQ({none=true});step(10);local late=questIn(hud.root);s=stack(late,557);step(200)
+    check(tr(late)=='0,205' and late.moves==1,'found late: one move, to 205 ('..tr(late)..', '..tostring(late.moves)..' moves)')
+    -- a new HUD in the same world (no map load) while the old one is still valid: its own block is read, not the old one's
+    load(below());hud,q=worldQ();s=stack(q.live,300);step(40);check(tr(q.live)=='0,284','the first HUD: 284')
+    local hudB=newHud();local wB=questIn(hudB.root);local sB=stack(wB,557);local before=s.reads
+    E.all[QUEST]={q.live,wB};E.hud=hudB;E.notify[HUD](hudB);jobs();step(100)
+    check(tr(wB)=='0,205' and wB.moves==1 and sB.reads>=1 and s.reads==before,'a new HUD: its own block read, one move to 205 ('..tr(wB)..', '..tostring(wB.moves)..' moves)')
+    -- beside the panels' column or past the top half: nothing to move, so the height is not read
+    load(below({minimapOffsetX='600'}));hud,q=worldQ();s=stack(q.live,557);step(300);check(s.reads==0 and q.live.moves==nil,'beside the column: not read ('..s.reads..')')
+    load(below({minimapOffsetY='1000'}));hud,q=worldQ();s=stack(q.live,557);step(300);check(s.reads==0 and q.live.moves==nil,'past the top half: not read ('..s.reads..')')
+    check(M.fitted(284,C,557)==205 and M.fitted(284,C,nil)==284 and M.fitted(100,C,557)==100 and M.fitted(284,nil,557)==205,'the limit alone')
+    load(settings({minimap='square',minimapPlace='topright',minimapPanels='game'}));hud,q=worldQ();s=stack(q.live,557);step(100)
+    check(s.reads==0 and q.live.moves==nil,'"game": the height is not read')
+    load(below({minimapPlace='topleft'}));hud,q=worldQ();s=stack(q.live,557);step(100);check(s.reads==0,'away from the top right: not read')
     -- a map load forgets the handle: the old world's panels are not touched again, the next world's HUD gets its own
     load(below());hud,q=worldQ();step();check(q.live.moves==1,'a world')
     E.preload();step(5);local hud2,q2=worldQ();step()

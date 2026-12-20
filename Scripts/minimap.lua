@@ -129,13 +129,24 @@ function M.below(top, size) return math.max(0, top + size + M.PANEL_GAP - M.QUES
 -- canvas and the minimap stands over the panels' column (its right edge 60 from the screen's, 486 wide: seen in the game,
 -- 19 Dec 2026). Else 0, the game's place: at both offsets of 1000 the panels had followed the minimap off the screen (seen
 -- in the game, 20 Dec 2026). A canvas that is not known counts as the game's 1080 units high.
-M.QUEST_RIGHT, M.QUEST_WIDE, M.CANVAS_HIGH = 60, 486, 1080
-function M.panels(drawn, size, canvas)
+-- `block` is the height the panels ask for (quests, then the base panel and what another mod adds to it), when it was read:
+-- they then go only as low as keeps their bottom above the game's Pal prompts ("Command Pal", "Summon Pal", "Throw Pal
+-- Sphere": three lines whose top is 290 units over the canvas's bottom edge), down to the game's place when nothing fits. In
+-- a base with Growing Grounds' card the block was 557 high and, fully below, hid its last three lines behind those prompts
+-- (seen in the game, 20 Dec 2026).
+M.QUEST_RIGHT, M.QUEST_WIDE, M.CANVAS_HIGH, M.PROMPTS = 60, 486, 1080, 290
+function M.panels(drawn, size, canvas, block)
     if -drawn.X >= M.QUEST_RIGHT + M.QUEST_WIDE then return 0 end
     local y = M.below(drawn.Y, size)
     local high = M.known(canvas) and canvas.Y or M.CANVAS_HIGH
     if M.QUEST_TOP + y > high / 2 then return 0 end
-    return y
+    return M.fitted(y, canvas, block)
+end
+-- y, limited so that a block `block` high ends above the Pal prompts; a height not known limits nothing.
+function M.fitted(y, canvas, block)
+    if type(block) ~= "number" or block <= 0 then return y end
+    local high = M.known(canvas) and canvas.Y or M.CANVAS_HIGH
+    return math.min(y, math.max(0, math.floor(high - M.PROMPTS - M.QUEST_TOP - block)))
 end
 -- DT_WorldMapUIData's rows (GetMapUIRowData is not called: a run that did crashed the test game twice, STUDY.md)
 M.MAPS = {
@@ -207,6 +218,7 @@ local BATTLE_EVERY = 250 -- ms between two looks at the fight music
 local MAP_EVERY = 100 -- ms between two looks at the world map (open: the minimap hides): not each frame
 local TITLE = 20 -- room over the panel for the region's name
 local CANVAS_EVERY = 3000 -- ms between two looks at the canvas's size (a window resized): not each frame
+local BLOCK_EVERY = 100 -- ms between two readings of the quest and base panels' height: not each frame
 local LAYOUTS = "/Script/UMG.Default__WidgetLayoutLibrary"
 local SYSTEM = "/Script/Engine.Default__KismetSystemLibrary"
 local STATICS = "/Script/Engine.Default__GameplayStatics"
@@ -478,11 +490,46 @@ local function settle(hud, y, now)
     else once("Minimap: the game's quest and base panels were not found, left where they are") end
     pushed = {hud = hud, y = y, missing = true, at = now}
 end
--- Where the panels go for the panel drawn now: below it when it is at the top right and the setting asks, else 0.
-local function panelsY()
+-- The height the quest and base panels ask for, in canvas units: their stack's desired size (the first child of the
+-- widget's own root canvas, seen in the game 20 Dec 2026). Read each BLOCK_EVERY at most and kept on the panel drawn, with
+-- the stack: as a world starts the height goes from 0 to its full size in steps over some seconds, and read once a second
+-- it left a tall block behind the prompts for up to a second each time (seen in the game, 20 Dec 2026). While there is no
+-- stack it is looked for at each step: through the widget already
+-- moved when that one is this HUD's, else among the HUD's children every few seconds (while the panels are missing, at
+-- the step where settle looks again, so that they are moved once, straight to where they fit). A reading that fails keeps
+-- the last height; nil while none was read: the panels are then not limited by it.
+local function blockHigh(now)
+    local b = P.block
+    if b and b.stack and now - b.at < BLOCK_EVERY then return b.high end
+    if not b then b = {looked = -math.huge}; P.block = b end
+    b.at = now
+    if not valid(b.stack) then
+        b.stack = nil
+        local mine = pushed and (pushed.hud == P.hud or Palished.same(pushed.hud, P.hud))
+        local w = mine and pushed.widget
+        if not valid(w) and now - (mine and pushed.missing and pushed.at or b.looked) >= CANVAS_EVERY then
+            b.looked = now
+            local ok, found = pcall(findPanels, P.hud)
+            w = ok and found or nil
+        end
+        if valid(w) then
+            local ok, stack = pcall(function() return w.WidgetTree.RootWidget:GetChildAt(0) end)
+            if ok and valid(stack) then b.stack = stack end
+        end
+        if not b.stack then return b.high end
+    end
+    local ok, high = pcall(function() return b.stack:GetDesiredSize().Y end)
+    if ok and type(high) == "number" and high > 0 then b.high = high end
+    return b.high
+end
+-- Where the panels go for the panel drawn now: below it when it is at the top right and the setting asks, else 0. The
+-- block's height is asked for only when there is something to limit.
+local function panelsY(now)
     local l = P.layout
-    if l.panels and l.place == M.PLACES.topright then return M.panels(P.drawn, P.size, P.canvas) end
-    return 0
+    if not (l.panels and l.place == M.PLACES.topright) then return 0 end
+    local y = M.panels(P.drawn, P.size, P.canvas)
+    if y == 0 then return 0 end
+    return M.fitted(y, P.canvas, blockHigh(now))
 end
 
 -- The panel on a HUD: holder (place, opacity) > box (the mask) > clip > world (turns) > layer (moves) > picture, fog, icons;
@@ -1069,7 +1116,7 @@ local function step(now)
         return
     end
     show(true)
-    settle(P.hud, panelsY(), now)
+    settle(P.hud, panelsY(now), now)
     local l, S = P.layout, P.size
     if P.sweeps then battle(me, now) end
     if slow and l.deep then -- switched once two looks in a row agree (the first, as a world loads, once said a cave: sandbox)
