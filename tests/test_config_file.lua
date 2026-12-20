@@ -75,6 +75,13 @@ do
     put('return { minimap = true, minimapSize = "huge" }');mm=read()
     assert(mm.minimap=='off' and mm.minimapSize=='medium' and #said==2,'true is no shape; a wrong size: medium')
     assert(said[1]:find('must be "off", "round" or "square"; kept "off"',1,true) or said[2]:find('must be "off", "round" or "square"; kept "off"',1,true),'said')
+    -- the dungeons (20 Dec 2026): "off" as shipped (none drawn), "all" and "open" words, a wrong one "off" again, said
+    put(nil);assert(C.read().minimapDungeons=='off','no file: off')
+    put('return { minimapDungeons = "all" }');mm=read();assert(mm.minimapDungeons=='all' and #said==0,'all: kept, nothing said')
+    put('return { minimapDungeons = "open" }');mm=read();assert(mm.minimapDungeons=='open' and #said==0,'open: kept, nothing said')
+    put('return { minimapDungeons = "gone" }');mm=read();assert(mm.minimapDungeons=='off' and #said==1,'an unknown word: off again, said')
+    assert(table.concat(C.CHOICES.minimapDungeons,',')=='off,all,open' and table.concat(C.MINIMAP,','):find('minimapEffigies,minimapDungeons,minimapPals',1,true),'three words; the minimap applies it at once')
+    put(shipped);assert(C.read().minimapDungeons=='off' and shipped:find('minimapDungeons = "off"',1,true),'the shipped file: off')
     put('return { minimapEffigies = "secret", minimapPals = "tame" }');mm=read()
     assert(mm.minimapEffigies=='secret' and mm.minimapPals=='off','effigies secret; a wrong word for the Pals: off')
     put('return { minimapUnderground = "view" }');mm=read();assert(mm.minimapUnderground=='view','underground: the view')

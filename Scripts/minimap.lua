@@ -5,7 +5,7 @@
 -- compass's pictures for the places the map shows nearby (fast travel, bases, dungeons, towers, supply drops), your custom
 -- markers and the other players. As choices (PK, 17 Dec): the effigies, secret until picked up ("it doesnt show what it is
 -- until it is collected, it becomes greyed with maybe a checkmark"; its shape in dark grey since 18 Dec), then the kind's own picture,
--- a little grey, with a check; the
+-- a little grey, with a check; the dungeons and sealed realms near you, a cleared one greyed with a check or left out; the
 -- wild Pals near you, their portraits on a ring (red for an alpha). Above it, the region name (the game's place-name banner
 -- keeps it); on it, the map's own coordinates (WBP_Map_Base "PrintPosition": (Y - 158000) / 459 and (X + 123888) / 459).
 -- + and - zoom while you play.
@@ -162,7 +162,7 @@ local function texture(name) return INGAME .. name .. "." .. name end
 M.KINDS = {
     {class = "PalLocationPointFastTravel", texture = texture("T_icon_compass_FTtower")},
     {class = "PalLocationPointBaseCamp", texture = texture("T_icon_compass_camp"), big = true},
-    {class = "PalLocationPointDungeonPortal", texture = texture("T_icon_compass_dungeon")},
+    {class = "PalLocationPointDungeonPortal", texture = texture("T_icon_compass_dungeon"), portal = true},
     {class = "PalLocationPoint_BossTower", texture = texture("T_icon_compass_tower"), big = true},
     {class = "PalLocationPoint_Supply", texture = texture("T_icon_compass_16"), supply = true},
 }
@@ -207,12 +207,24 @@ local UMG = "/Script/UMG."
 local ICON, ARROW, MOST = 20, 26, 48 -- an icon's side (an effigy's, a player's), the arrow's, the most icons shown
 local PLACE_ICON = 30 -- a place's side: its picture as large as a Pal's portrait on its ring (PK, 2026-12-18)
 local BIG_PLACE = 1.25 -- a base's and a boss tower's, of that (PK, 2026-12-18: "a bit bigger the bases icons and the boss one")
+local SMALL_PLACE = 0.8 -- a dungeon's, of that (PK, 2026-12-20, on the first picture at a place's size: "slighly smaller id argue")
 local EFFIGIES_MOST, PALS_MOST = 32, 24 -- the most effigies, and Pals, shown
 local PAL, ALPHA, ROUND = 18, 22, 4 -- a Pal's portrait, an alpha's, and how much wider its ring is
 local BADGE, BADGE_AT = 0.5, 0.3 -- a badge's side, and its centre from the icon's, right and down on the screen, in icon sides
 -- a picked effigy: its picture a little grey (PK, 2026-12-18: "a bit yes but I think I did too much"), a little dimmer
 local PICKED_SATURATION, PICKED = 0.45, {R = 0.88, G = 0.88, B = 0.88, A = 0.92}
 local SILHOUETTE = {R = 0.25, G = 0.25, B = 0.25, A = 1} -- an effigy not picked up: its shape all grey, darkened
+local WHITE, CLEARED = {R = 1, G = 1, B = 1, A = 1}, {R = 0.5, G = 0.5, B = 0.5, A = 0.92} -- a cleared dungeon: grey
+-- the dungeons (PK, 2026-12-20, after Nexus mod 6278 that marks them on the world map: "id like that on the minimap, the
+-- dungeon that are done are grey out like the effigies, customisable so the player can disabled it or remote the already done
+-- dungeons"). On 1.1 the game makes no place for a dungeon, even 8 m from its entrance (0 PalLocationPointDungeonPortal, seen
+-- in the game 20 Dec 2026), so the minimap draws them from the game's own dungeons: an instance model each (141 in the
+-- sandbox, the 18 sealed realms among them: a search by the base class returns those too), with where its entrance is on the
+-- land and its boss's state (EPalDungeonInstanceBossState: 0 Spawned, 1 Dead)
+local DUNGEON, DUNGEON_MODEL = texture("T_icon_compass_dungeon"), "PalDungeonInstanceModel"
+local DUNGEON_MODELS = {DUNGEON_MODEL, "PalDungeonInstanceModelFixedDungeon"} -- both are announced when the game makes one
+M.BOSS_DEAD = 1
+local DUNGEONS_STALE = 30000 -- ms without a look at the dungeons after which they are looked for afresh
 local SWEEP_HIGH, SWEEP_PERIOD = 0.07, 1600 -- a battle line's height (of the panel's side), ms to cross the panel
 local BATTLE_EVERY = 250 -- ms between two looks at the fight music
 local MAP_EVERY = 100 -- ms between two looks at the world map (open: the minimap hides): not each frame
@@ -286,6 +298,7 @@ function M.layout(s)
         range = M.ZOOMS[s.minimapZoom] or M.ZOOMS.medium, place = M.PLACES[s.minimapPlace] or M.PLACES.topleft,
         opacity = M.OPACITY[s.minimapOpacity] or 1, region = s.minimapInfo == "both" or s.minimapInfo == "region",
         coords = s.minimapInfo == "both" or s.minimapInfo == "coordinates", effigies = s.minimapEffigies == "secret",
+        dungeons = (s.minimapDungeons == "all" or s.minimapDungeons == "open") and s.minimapDungeons or nil,
         pals = s.minimapPals == "wild", deep = s.minimapUnderground == "view",
         placeIcon = sized(PLACE_ICON, s.minimapPlaceIcons),
         bigPlace = sized(PLACE_ICON * BIG_PLACE, s.minimapPlaceIcons), effigyIcon = sized(ICON, s.minimapEffigyIcons),
@@ -312,6 +325,7 @@ local P -- the panel drawn now: its widgets and what they show
 local huds, maps = {}, {} -- the live HUDs and world map screens the game announced
 local points, players = {}, {} -- the places and the player characters the game made, by address
 local relics, pals = {}, {} -- the effigies and the Pals the game made, by address
+local dungeons = {} -- the dungeons the game made (their instance models), by address: {model, at}
 local incidents = {} -- the raids on a base the game started this world, by address (the host's game only)
 local serial = 0 -- names of our widgets: never one that an earlier panel had (a name reused could replace a live widget)
 local failure -- the last error, said once
@@ -665,22 +679,68 @@ local function supplyPicture(at)
     local file = kind and supply.files[kind]
     if file and pcall(art, file) then return file end
 end
--- The icons near enough to show: {key, x, y, texture, size}, nearest first, MOST at most.
-local function gather(at, reach)
+-- Where a dungeon's entrance is on the land, read once it is known.
+local function entrance(d)
+    if not d.at then
+        pcall(function()
+            local w = d.model.RepFieldWarpPointLocation
+            if w.X == 0 and w.Y == 0 then w = d.model.FieldWarpPointTransform.Translation end
+            if w.X ~= 0 or w.Y ~= 0 then d.at = {X = w.X, Y = w.Y} end
+        end)
+    end
+    return d.at
+end
+-- The dungeons near enough, added to the icons found: one whose boss is beaten is marked cleared, or left out where only
+-- the open ones are wanted. Each one is checked at every look, as the places are: an address the game gave to another
+-- object can pass as valid (JEU.md), so a handle is not kept unseen. For the same reason the dungeons are looked for
+-- afresh when a panel first draws them and after DUNGEONS_STALE without a look (the big map open, a stay in a dungeon,
+-- the setting off); an object whose state is not a number is no dungeon and is forgotten.
+local function dungeonsNear(add, found, mode, now)
+    local side = math.floor(P.layout.placeIcon * SMALL_PLACE + 0.5)
+    if not P.dungeonsAt or now - P.dungeonsAt > DUNGEONS_STALE then
+        dungeons = {}
+        for _, o in ipairs(FindAllOf(DUNGEON_MODEL) or {}) do if live(o) then dungeons[o:GetAddress()] = {model = o} end end
+    end
+    P.dungeonsAt = now
+    for address, d in pairs(dungeons) do
+        if not valid(d.model) then dungeons[address] = nil
+        else
+            local w = d.at or entrance(d) -- no entrance yet: asked again
+            local f = w and add(address, w.X, w.Y, DUNGEON, side)
+            if f then
+                local ok, state = pcall(function() return d.model.BossState end)
+                if not ok or type(state) ~= "number" then
+                    found[#found] = nil
+                    dungeons[address] = nil
+                elseif state == M.BOSS_DEAD then
+                    if mode == "open" then found[#found] = nil else f.state = "cleared" end
+                end
+            end
+        end
+    end
+end
+-- The icons near enough to show: {key, x, y, texture, size, state}, nearest first, MOST at most.
+local function gather(at, reach, now)
     local found = {}
     local side = P.layout.placeIcon
     local function add(key, x, y, tex, size)
         local dx, dy = x - at.X, y - at.Y
         local d = dx * dx + dy * dy
-        if d <= reach * reach then found[#found + 1] = {key = key, x = x, y = y, texture = tex, d = d, size = size or side} end
+        if d > reach * reach then return end
+        local f = {key = key, x = x, y = y, texture = tex, d = d, size = size or side}
+        found[#found + 1] = f
+        return f
     end
+    local mode = P.layout.dungeons
     for address, e in pairs(points) do
         if not valid(e.point) then points[address] = nil
         else
             local w = where(e)
-            if w then add(address, w.X, w.Y, e.supply and supplyPicture(w) or e.texture, e.big and P.layout.bigPlace or nil) end
+            -- a dungeon's place, if the game makes one: left to the dungeons drawn below, not to show it twice
+            if w and not (mode and e.portal) then add(address, w.X, w.Y, e.supply and supplyPicture(w) or e.texture, e.big and P.layout.bigPlace or nil) end
         end
     end
+    if mode then dungeonsNear(add, found, mode, now) end
     local manager = StaticFindObject(UTILITY):GetLocationManager(P.pc)
     if valid(manager) then
         manager.CustomMarkers:ForEach(function(_, value)
@@ -779,6 +839,14 @@ local function dressEffigy(e, f)
     e.grey = grey
     e.img:SetColorAndOpacity(f.state and PICKED or f.secret and SILHOUETTE or {R = 1, G = 1, B = 1, A = 1})
     extra(e, "badge", f.state and clearMark() or nil, math.floor(e.size * BADGE + 0.5), 6, f.state)
+end
+-- A place, where the dungeons are drawn: a cleared one greyed with the game's check, as a picked effigy; any other in its
+-- colours (the image may have shown a cleared one before). The dungeon's picture is white, so taking its colour out shows
+-- nothing: it is dimmed to a plain grey instead (seen in the game, 20 Dec 2026).
+local function dressPlace(e, f)
+    local done = f.state == "cleared"
+    if done or e.dim then e.img:SetColorAndOpacity(done and CLEARED or WHITE); e.dim = done end
+    if done or e.badgeOn then extra(e, "badge", done and clearMark() or nil, math.floor(e.size * BADGE + 0.5), 6, done) end
 end
 -- A Pal: its ring, red for an alpha, which has the game's strong-enemy mark at its bottom right (PK, 2026-12-18: "add the
 -- boss icon on their bottom right").
@@ -1141,7 +1209,7 @@ local function step(now)
     end
     if slow then
         local reach = current() * 1.5
-        showIcons(P.icons, P.dungeon and {} or gather(at, reach))
+        showIcons(P.icons, P.dungeon and {} or gather(at, reach, now), l.dungeons == "all" and dressPlace or nil)
         if l.effigies then showIcons(P.effigies, P.dungeon and {} or effigiesNear(at, reach), dressEffigy) end
         if l.pals then showIcons(P.pals, palsNear(at, reach), dressPal) end
     end
@@ -1233,7 +1301,7 @@ end
 local function scan()
     for _, k in ipairs(M.KINDS) do
         for _, o in ipairs(FindAllOf(k.class) or {}) do
-            if live(o) then points[o:GetAddress()] = {point = o, texture = k.texture, supply = k.supply, big = k.big} end
+            if live(o) then points[o:GetAddress()] = {point = o, texture = k.texture, supply = k.supply, big = k.big, portal = k.portal} end
         end
     end
     for _, o in ipairs(FindAllOf("PalPlayerCharacter") or {}) do if live(o) then players[o:GetAddress()] = o end end
@@ -1254,6 +1322,7 @@ return setmetatable(M, {__call = function(_, timer, shared, supplies)
     later, settings, supply = timer, shared, supplies
     RegisterLoadMapPreHook(function() -- handles of the world being left (JEU.md)
         P, kept, huds, maps, points, players, relics, pals, boxes, pushed = nil, {}, {}, {}, {}, {}, {}, {}, nil, nil
+        dungeons = {}
         incidents = {}
     end)
     -- the HUD is made at each world: the panel goes in once it has run its Construct, from a timer
@@ -1267,8 +1336,11 @@ return setmetatable(M, {__call = function(_, timer, shared, supplies)
     NotifyOnNewObject(MAP, function(map) if live(map) then maps[map:GetAddress()] = map end end)
     for _, k in ipairs(M.KINDS) do
         NotifyOnNewObject("/Script/Pal." .. k.class, function(o)
-            if live(o) then points[o:GetAddress()] = {point = o, texture = k.texture, supply = k.supply, big = k.big} end
+            if live(o) then points[o:GetAddress()] = {point = o, texture = k.texture, supply = k.supply, big = k.big, portal = k.portal} end
         end)
+    end
+    for _, class in ipairs(DUNGEON_MODELS) do
+        NotifyOnNewObject("/Script/Pal." .. class, function(o) if live(o) then dungeons[o:GetAddress()] = {model = o} end end)
     end
     NotifyOnNewObject(PLAYER, function(o) if live(o) then players[o:GetAddress()] = o end end)
     NotifyOnNewObject("/Script/Pal.PalLevelObjectRelic", function(o) if live(o) then relics[o:GetAddress()] = {obj = o} end end)

@@ -48,8 +48,8 @@ local function widget(class,t)
     function t:SetRenderTransformAngle(a) self.angle=a;self.turns=(self.turns or 0)+1 end
     function t:RemoveFromParent() self.removed=true;if self.parent then for i,c in ipairs(self.parent.children) do if c==self then table.remove(self.parent.children,i) end end end end
     function t:AddChildToCanvas(w) assert(self.class=='CanvasPanel');self.children[#self.children+1]=w;w.parent=self;w.Slot=slot();return w.Slot end
-    function t:SetBrushFromTexture(tex) self.texture=tex end
-    function t:SetBrushFromMaterial(m) self.material=m end
+    function t:SetBrushFromTexture(tex) self.texture=tex;self.brush='texture' end
+    function t:SetBrushFromMaterial(m) self.material=m;self.brush='material' end
     function t:SetBrushResourceObject(o) self.resource=o end
     function t:SetColorAndOpacity(c) self.tint=c end
     function t:SetFont(f) self.Font={Size=f.Size,FontMaterial=f.FontMaterial} end
@@ -604,6 +604,89 @@ do
     load(below());hud,q=worldQ();step();check(q.live.moves==1,'a world')
     E.preload();step(5);local hud2,q2=worldQ();step()
     check(q.live.moves==1 and tr(q2.live)=='0,284' and q2.live.moves==1,'the next world: its own panels moved, the old ones left')
+end
+-- 6f. the dungeons (PK, 20 Dec 2026: "id like that on the minimap, the dungeon that are done are grey out like the effigies,
+-- customisable so the player can disabled it or remote the already done dungeons"): drawn from the game's dungeon models
+-- (the game makes no place for them on 1.1), at each one's entrance on the land; cleared while its BossState is Dead (1).
+-- "off" (default): none, the models not looked for; "all": those near, a cleared one grey with the game's check;
+-- "open": only those not cleared
+do
+    local function model(x,y,state,t) local m=obj({BossState=state,RepFieldWarpPointLocation={X=x*100,Y=y*100,Z=0}});for k,v in pairs(t or {}) do m[k]=v end;return m end
+    local function shown(hud)
+        local by,n={},0
+        for _,i in ipairs(all(hud.root.children[1],'Icon')) do if i.visibility==3 then n=n+1;local k=i.texture.path:match('T_icon_compass_[%w]+');by[k]=by[k] or {};by[k][#by[k]+1]=i end end
+        return by,n
+    end
+    local function checks(hud) local t={};for _,c in ipairs(all(hud.root.children[1],'Check')) do if c.visibility==3 then t[#t+1]=c end end return t end
+    local function grey(i) return i.brush=='texture' and i.tint and i.tint.R==0.5 and i.tint.G==0.5 and i.tint.B==0.5 and i.tint.A==0.92 end
+    local function plain(i) return i.brush=='texture' and (i.tint==nil or i.tint.R==1 and i.tint.A==1) end
+    local function count(by) return by.T_icon_compass_dungeon and #by.T_icon_compass_dungeon or 0 end
+    local M=load(settings())
+    check(M.layout(settings()).dungeons==nil and M.layout(settings({minimapDungeons='off'})).dungeons==nil and M.layout(settings({minimapDungeons='all'})).dungeons=='all' and M.layout(settings({minimapDungeons='open'})).dungeons=='open','the layout takes the word')
+    check(M.BOSS_DEAD==1,'Dead is 1 in the game\'s list')
+    -- two dungeons near (one cleared, the other a sealed realm), one far, and a fast travel point; a search by the base class
+    -- returns the sealed realms too
+    local function scene()
+        E.all.PalLocationPointFastTravel={point(-70,0)}
+        local m1,m2=model(60,0,1),model(0,80,0)
+        E.all.PalDungeonInstanceModel={m1,m2,model(9000,9000,1)}
+        return m1,m2
+    end
+    -- "off": none drawn, the models not looked for
+    load(settings());local m1,m2=scene();local hud=world();local before=E.searches;step(100)
+    local by,n=shown(hud)
+    check(n==1 and count(by)==0 and by.T_icon_compass_FTtower and E.searches==before,'off: no dungeon drawn, none looked for')
+    -- "all": both near ones, the cleared one a little grey with the game's check at its bottom right; the fast travel point plain
+    load(settings({minimapDungeons='all'}));m1,m2=scene();hud=world();before=E.searches;step(100)
+    by,n=shown(hud)
+    local g,p;for _,i in ipairs(by.T_icon_compass_dungeon or {}) do if grey(i) then g=i else p=i end end
+    check(n==3 and count(by)==2 and g and p and grey(g) and plain(p) and plain(by.T_icon_compass_FTtower[1]),'all: both near dungeons, the cleared one a little grey; the far one left out')
+    check(E.searches==before+1,'the dungeons looked for once ('..(E.searches-before)..')')
+    check(g.Slot.size.X==24 and p.Slot.size.X==24 and by.T_icon_compass_FTtower[1].Slot.size.X==30,'a little smaller than a place: 24 of 30')
+    local cs=checks(hud)
+    check(#cs==1 and cs[1].texture.path:find('T_icon_compass_ClearCheck',1,true) and cs[1].Slot.size.X==12 and math.abs(cs[1].Slot.position.X-(g.Slot.position.X+12+7.2-6))<1e-6,'the game\'s check at its bottom right')
+    -- the boss is back: plain again; beaten: grey again; the other beaten: grey too
+    m1.BossState=0;step(31);by=shown(hud)
+    check(count(by)==2 and plain(by.T_icon_compass_dungeon[1]) and plain(by.T_icon_compass_dungeon[2]) and #checks(hud)==0,'the boss is back: plain, no check')
+    m1.BossState=1;m2.BossState=1;step(31);by=shown(hud)
+    check(grey(by.T_icon_compass_dungeon[1]) and grey(by.T_icon_compass_dungeon[2]) and #checks(hud)==2,'both beaten: both grey')
+    -- the game removed a dungeon and made a new one (announced, its entrance known a moment later)
+    m1.alive=false;step(31);check(count((shown(hud)))==1,'a dungeon the game removed: gone')
+    local m3=obj({BossState=0,RepFieldWarpPointLocation={X=0,Y=0,Z=0},FieldWarpPointTransform={Translation={X=0,Y=0,Z=0}}})
+    E.notify['/Script/Pal.PalDungeonInstanceModel'](m3);step(31);check(count((shown(hud)))==1,'a new dungeon with no entrance yet: not drawn')
+    m3.RepFieldWarpPointLocation={X=-4000,Y=3000,Z=0};step(31);by=shown(hud)
+    check(count(by)==2 and #checks(hud)==1,'its entrance known: drawn, in its colours')
+    local sealed=model(20,-40,1);E.notify['/Script/Pal.PalDungeonInstanceModelFixedDungeon'](sealed);E.notify['/Script/Pal.PalDungeonInstanceModel'](sealed);step(31)
+    check(count((shown(hud)))==3 and #checks(hud)==2,'a sealed realm announced, even twice: drawn once')
+    -- a state that cannot be read: the dungeon is not drawn, nothing said as an error
+    setmetatable(m3,{__index=function(_,k) if k=='BossState' then error('gone') end end});m3.BossState=nil;step(31)
+    check(count((shown(hud)))==2 and logged('ERROR')==0,'a state that cannot be read: left out, no error')
+    -- a dungeon's place, if the game makes one, is not drawn a second time
+    load(settings({minimapDungeons='all'}));m1,m2=scene();E.all.PalLocationPointDungeonPortal={point(60,0)};hud=world();step()
+    check(count((shown(hud)))==2,'a dungeon with a place of the game: drawn once')
+    load(settings());scene();E.all.PalLocationPointDungeonPortal={point(60,0)};hud=world();step()
+    check(count((shown(hud)))==1,'off: the game\'s own place is still drawn, as before')
+    -- "open": the cleared one is not drawn, until its boss is back
+    load(settings({minimapDungeons='open'}));m1,m2=scene();hud=world();step()
+    by,n=shown(hud)
+    check(n==2 and count(by)==1 and plain(by.T_icon_compass_dungeon[1]) and by.T_icon_compass_FTtower and #checks(hud)==0,'open: the cleared dungeon left out')
+    m1.BossState=0;step(31);by,n=shown(hud);check(n==3 and count(by)==2,'its boss is back: drawn')
+    m2.BossState=1;step(31);check(count((shown(hud)))==1,'the other beaten: left out')
+    -- an object that is no dungeon any more at a far dungeon's address (its state reads as nothing), and the new dungeon
+    -- announced at the same entrance: one icon, the new one's
+    load(settings({minimapDungeons='all'}));E.all.PalDungeonInstanceModel={model(3000,0,1)};local old=E.all.PalDungeonInstanceModel[1]
+    hud=world();step(31);old.BossState=nil;E.notify['/Script/Pal.PalDungeonInstanceModel'](model(3000,0,1))
+    E.pc.Pawn.at.X=3000*100-5000;step(31)
+    by=shown(hud);check(count(by)==1 and grey(by.T_icon_compass_dungeon[1]) and #checks(hud)==1,'an address taken by another object: forgotten, the new dungeon drawn once ('..count(by)..')')
+    -- no look at the dungeons for more than 30 s (the big map open): they are looked for afresh, not read from old handles
+    load(settings({minimapDungeons='all'}));m1,m2=scene();hud=world();step(31);before=E.searches
+    local screen=obj({visible=true});function screen:IsVisible() return self.visible end;E.notify[MAP](screen)
+    step(950);m1.alive=false;E.all.PalDungeonInstanceModel={m2};screen.visible=false;step(35)
+    check(E.searches==before+1 and count((shown(hud)))==1,'after 30 s unseen: looked for afresh ('..(E.searches-before)..' searches)')
+    -- a map load forgets the dungeons; the next world's are looked for again
+    load(settings({minimapDungeons='all'}));m1,m2=scene();hud=world();step();check(#checks(hud)==1,'a world')
+    E.preload();E.all.PalDungeonInstanceModel={model(10,10,0)};local hud2=world();before=E.searches;step(31)
+    by=shown(hud2);check(count(by)==1 and #checks(hud2)==0 and E.searches==before+1,'the next world: its own dungeons, looked for once')
 end
 -- 7. the view that turns with you: the layer turns, the icons stay upright, the N where north is, the arrow from the view
 do
