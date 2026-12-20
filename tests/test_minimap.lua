@@ -2,7 +2,8 @@
 -- Off: nothing drawn. On: a panel in the live HUD's root canvas at the chosen place, cut by the round or square mask, with
 -- its frame; hidden until a step knows the map; the map's picture on a layer the size of the whole map at the zoom, moved so
 -- that the player is at the centre; the fog added once the game has made it; the places near enough on the layer (a hidden
--- one, a far one left out), custom markers with their own picture, other players following them, not you; a move writes
+-- one, a far one left out), custom markers with their own picture, other players following them, not you; the dungeons and
+-- the bosses near, the beaten ones grey with the game's check or left out; a move writes
 -- the layer's place alone; hidden while the world map is open and where the game knows no map (said once); + and - step the
 -- zoom within its steps; the view that turns with you turns the layer, keeps the icons upright and puts the N where north
 -- is; underground, the view from above in place of the picture; the region above it and the coordinates on it; the settings applied at once (redrawn, or taken away); a map load forgets all;
@@ -43,6 +44,7 @@ local function widget(class,t)
     t=obj(t);t.class=class;t.children={}
     function t:IsA(path) return path=='/Script/UMG.'..self.class end
     function t:SetVisibility(v) self.visibility=v end
+    function t:GetVisibility() return self.visibility end
     function t:SetRenderOpacity(o) self.opacity=o end
     function t:SetRenderTransformPivot(p) self.pivot=p end
     function t:SetRenderTransformAngle(a) self.angle=a;self.turns=(self.turns or 0)+1 end
@@ -118,14 +120,21 @@ local function load(s,supply)
     FText=function(x) return x end
     Key={OEM_PLUS=1,OEM_MINUS=2,ADD=3,SUBTRACT=4}
     RegisterKeyBind=function(k,fn) E.keys[k]=fn end
-    LoadAsset=function(path) E.loads=(E.loads or 0)+1;if path:find('T_Ghost_',1,true) or E.missing and E.missing[path:match('[^.]+$')] then return nil end return obj({path=path}) end
+    LoadAsset=function(path) E.loads=(E.loads or 0)+1;if path:find('T_Ghost_',1,true) or E.missing and E.missing[path:match('[^.]+$')] then return nil end
+        if path:find('DT_BossSpawnerLoactionData',1,true) then -- the map's boss list: E.bossRows {spawner, character, level, x, y} (m)
+            E.listReads=(E.listReads or 0)+1
+            local t=obj({path=path})
+            function t:ForEachRow(fn) for _,r in ipairs(E.bossRows or {}) do fn(name(r[1]),{SpawnerID=name(r[1]),CharacterID=name(r[2]),Level=r[3],Location={X=r[4]*100,Y=r[5]*100,Z=0}}) end end
+            return t
+        end
+        return obj({path=path}) end
     NotifyOnNewObject=function(path,fn) assert(not E.notify[path]);E.notify[path]=fn end
     RegisterLoadMapPreHook=function(fn) E.preload=fn end
     LoopInGameThreadWithDelay=function(ms,fn) assert(ms==1 and not E.tick);E.tick=fn end
     FindAllOf=function(class) E.searches=(E.searches or 0)+1;return E.all[class] end
     E.pc=obj({Pawn=pawn(0,0),ControlRotation={Yaw=0}})
     local data=obj({})
-    function data:GetMapNameByWorldLocation(at) assert(at.X and at.Z);if E.mapError then error(E.mapError) end return name(E.map) end
+    function data:GetMapNameByWorldLocation(at) assert(at.X and at.Z);if E.mapError then error(E.mapError) end;if E.mapOf and E.mapOf(at) then return name(E.mapOf(at)) end return name(E.map) end
     function data:GetRenderTargetByMapName(n) return E.rt end
     local manager=obj({CustomMarkers={ForEach=function(_,fn) for _,m in ipairs(E.markers) do fn(nil,{get=function() return m end}) end end}})
     local utility=obj({})
@@ -133,6 +142,7 @@ local function load(s,supply)
     function utility:GetLocalWorldMapData() return data end
     function utility:GetLocationManager() return manager end
     function utility:IsWildNPC(p) return p.wild==true end
+    function utility:GetRandomizerManager() return E.randomizer end
     function utility:GetLocalRecordData() -- the effigies picked up before, by kind
         local rec={}
         for kind,ids in pairs(E.record or {}) do
@@ -174,7 +184,26 @@ local function load(s,supply)
     local layouts=obj({}) -- the window: E.viewport (pixels) over E.scale; E.layouts false: the library is not there
     function layouts:GetViewportSize(ctx) assert(ctx==E.hud or E.hud==nil);E.viewReads=(E.viewReads or 0)+1;if E.viewError then error(E.viewError) end return E.viewport end
     function layouts:GetViewportScale(ctx) return E.scale end
+    E.created={}
+    local widgets=obj({})
+    function widgets:Create(ctx,class,pc)
+        assert(ctx==E.hud and class.path:find('WBP_Map_IconBoss.WBP_Map_IconBoss_C',1,true) and pc==E.pc)
+        local w=widget('UserWidget',{sets=0,updates=0})
+        w.CanvasPanel_Boss=widget('CanvasPanel');w.Image_ClearMark=widget('Image')
+        function w:SetRenderScale(v) self.scale=v end
+        function w:SetBoss(ch,level,spawner,och,ospawner,at,map) if E.setBossError then error('no such boss') end self.sets=self.sets+1;self.args={ch:ToString(),level,spawner:ToString(),och:ToString(),ospawner:ToString(),at,map:ToString()} end
+        function w:UpdateBossIconState()
+            self.updates=self.updates+1;E.updates=(E.updates or 0)+1
+            local done=E.defeated~=nil and E.defeated[self.args[3]]==true
+            self['Is Defeated']=done
+            self.Image_ClearMark:SetVisibility(done and 4 or 1)
+            self.CanvasPanel_Boss:SetVisibility(self.args[1]=='None' and 1 or 4) -- a person: the poster, no boss frame
+        end
+        E.created[#E.created+1]=w
+        return w
+    end
     StaticFindObject=function(path)
+        if path=='/Script/UMG.Default__WidgetBlueprintLibrary' then return widgets end
         if path=='/Script/UMG.Default__WidgetLayoutLibrary' then if E.layouts==false then error('unknown '..path) end return layouts end
         if path=='/Script/Pal.Default__PalUtility' then return utility end
         if path=='/Script/Engine.Default__KismetMaterialLibrary' then return materials end
@@ -688,6 +717,201 @@ do
     E.preload();E.all.PalDungeonInstanceModel={model(10,10,0)};local hud2=world();before=E.searches;step(31)
     by=shown(hud2);check(count(by)==1 and #checks(hud2)==0 and E.searches==before+1,'the next world: its own dungeons, looked for once')
 end
+-- 6g. the bosses (PK, 20 Dec 2026: "field bosses and towers on the minimap, like the dungeons ... a beaten one greyed with the
+-- game's check; a third word leaves the beaten ones out ... the game's own boss and tower pictures, at the size other places
+-- have"). The field bosses are the map's list, each drawn with the map's own boss icon (it shows the portrait, a "?" or a
+-- poster, and knows from the player's record whether they beat it); the towers' and the lone bosses' places (the World
+-- Tree's and the whale) ask their boss tower. "off" (default): the towers as before, nothing else, nothing read; "all": a
+-- beaten one grey with the game's check; "unbeaten": only the others.
+do
+    local TOWER,KEY,GATE='T_icon_compass_tower','T_icon_compass_KeyBoss','T_icon_compass_BossGate'
+    local function tower(x,y,beaten,kind)
+        local p=point(x,y);p.BossTower=obj({BossType=kind or 1,beaten=beaten,asks=0})
+        function p.BossTower:IsLocalBossDefeated() self.asks=self.asks+1;if self.broken then error('gone') end return self.beaten end
+        function p:IsA(path) return path=='/Script/Pal.PalLocationPoint_StandaloneBoss' and not self.other end -- other: another object at its address
+        return p
+    end
+    local function places(hud) -- the place icons shown, by picture
+        local by,n={},0
+        for _,i in ipairs(all(hud.root.children[1],'Icon')) do if i.visibility==3 then n=n+1;local k=i.texture.path:match('T_icon_compass_[%w]+');by[k]=by[k] or {};by[k][#by[k]+1]=i end end
+        return by,n
+    end
+    local function count(by,k) return by[k] and #by[k] or 0 end
+    local function checks(hud) local t={};for _,c in ipairs(all(hud.root.children[1],'Check')) do if c.visibility==3 then t[#t+1]=c end end return t end
+    local function grey(i) return i.tint and i.tint.R==0.5 and i.tint.G==0.5 and i.tint.B==0.5 and i.tint.A==0.92 end
+    local function plain(i) return i.tint==nil or i.tint.R==1 and i.tint.A==1 end
+    local function bosses() local t={};for _,w in ipairs(E.created) do if w.visibility==3 and not w.removed then t[w.args[3]]=w end end return t end
+    local function n(t) local c=0;for _ in pairs(t) do c=c+1 end return c end
+    local M=load(settings())
+    check(M.layout(settings()).bosses==nil and M.layout(settings({minimapBosses='off'})).bosses==nil and M.layout(settings({minimapBosses='open'})).bosses==nil
+        and M.layout(settings({minimapBosses='all'})).bosses=='all' and M.layout(settings({minimapBosses='unbeaten'})).bosses=='unbeaten','the layout takes the word')
+    -- near the player: two towers (one beaten), two lone bosses (the gate's beaten), one far; the map's list: a Pal boss (the
+    -- nearest), a beaten one, a person (twice in the list; the farthest), an oil rig, one far, one on the World Tree's map; a
+    -- fast travel point
+    local t1,t2,l1,l2,l3
+    local function scene()
+        t1,t2=tower(50,0,true,3),tower(-50,0,false,1)
+        l1,l2,l3=tower(0,60,false,10),tower(0,-60,true,13),tower(9000,0,false,11)
+        E.all.PalLocationPoint_BossTower={t1,t2}
+        E.all.PalLocationPoint_StandaloneBoss={l1,l2,l3}
+        E.all.PalLocationPointFastTravel={point(-70,0)}
+        E.bossRows={{'81_1_grass_FBOSS_1','BOSS_GrassPanda',30,20,20},{'81_1_forest_FBOSS_2','BOSS_FoxMage',28,-30,30},
+            {'BOSS_Male_Ninja','None',28,30,-40},{'BOSS_Male_Ninja','None',28,30,-40},{'REGION_Oilrig_2','None',30,-30,-30},
+            {'81_6_Ocean_FBOSS_1','BOSS_Umihebi',55,9000,9000},{'tree_FBOSS_1','BOSS_Tree',60,20,-20}}
+        E.mapOf=function(at) if at.X==2000 and at.Y==-2000 then return 'Tree' end end
+        E.defeated={['81_1_forest_FBOSS_2']=true}
+    end
+    -- "off": the towers as before (plain, the beaten one too), nothing else; the list and the lone bosses not looked for
+    load(settings());scene();local hud=world();local before,reads=E.searches,E.listReads;step(100)
+    local by,k=places(hud)
+    check(k==3 and count(by,TOWER)==2 and plain(by[TOWER][1]) and plain(by[TOWER][2]) and #checks(hud)==0,'off: the towers as before, no check ('..k..' icons)')
+    check(count(by,KEY)==0 and count(by,GATE)==0 and #E.created==0 and E.searches==before and E.listReads==reads and t1.BossTower.asks==0,'off: no boss drawn, read nor asked')
+    check(E.notify['/Script/Pal.PalLocationPoint_StandaloneBoss']==nil,'off: the lone places\' announcement not even asked for')
+    -- "all"
+    load(settings({minimapBosses='all'}));scene();hud=world();before=E.searches;step(100)
+    by,k=places(hud)
+    local beatenTower=grey(by[TOWER][1]) and by[TOWER][1] or by[TOWER][2]
+    local openTower=beatenTower==by[TOWER][1] and by[TOWER][2] or by[TOWER][1]
+    check(k==5 and count(by,TOWER)==2 and grey(beatenTower) and plain(openTower) and beatenTower.Slot.size.X==38,'all: the beaten tower grey, the other plain, both their size')
+    check(count(by,KEY)==1 and count(by,GATE)==1 and plain(by[KEY][1]) and grey(by[GATE][1]) and by[KEY][1].Slot.size.X==30 and by[GATE][1].Slot.size.X==30,'the lone bosses: a key, the last boss\'s gate beaten grey, at a place\'s size; the far one left out')
+    check(E.searches==before+1,'the lone bosses looked for once ('..(E.searches-before)..')')
+    local b=bosses()
+    check(n(b)==3 and b['81_1_grass_FBOSS_1'] and b['81_1_forest_FBOSS_2'] and b['BOSS_Male_Ninja'],'the field bosses near: three icons (the person once, no oil rig, the far one and the World Tree\'s left out)')
+    check(logged('Minimap: 5 field bosses read from the map\'s list')==1 and E.listReads==1,'the list read once: '..tostring(E.listReads))
+    local pal,done,person=b['81_1_grass_FBOSS_1'],b['81_1_forest_FBOSS_2'],b['BOSS_Male_Ninja']
+    check(table.concat({pal.args[1],pal.args[2],pal.args[3],pal.args[4],pal.args[5],pal.args[7]},',')=='BOSS_GrassPanda,30,81_1_grass_FBOSS_1,BOSS_GrassPanda,81_1_grass_FBOSS_1,MainMap' and pal.args[6].X==2000,'set to its boss, as the map sets its own')
+    check(pal.Slot.size.X==64 and math.abs(pal.scale.X-30/42)<1e-9 and math.abs(person.scale.X-30/42)<1e-9,'the boss frame as large as a place, the poster at the map\'s size beside it')
+    check(plain(pal) and grey(done) and plain(person) and done.Image_ClearMark.visibility==1,'the beaten boss grey, its own check taken out')
+    local cs=checks(hud)
+    check(#cs==3,'three checks: the tower, the gate, the field boss ('..#cs..')')
+    local mine;for _,c in ipairs(cs) do if math.abs(c.Slot.position.X-(done.Slot.position.X+32+9-7.5))<1e-6 and math.abs(c.Slot.position.Y-(done.Slot.position.Y+32+9-7.5))<1e-6 then mine=c end end
+    check(mine and mine.texture.path:find('T_icon_compass_ClearCheck',1,true) and mine.Slot.size.X==15,'the game\'s check at the boss\'s bottom right, as a dungeon\'s')
+    -- a look asks the state of the nearest field boss and of one more in turn among those not known beaten: here the person,
+    -- the one other open, at each look; the beaten one never
+    local u1,u2,u3=pal.updates,done.updates,person.updates
+    step(100)
+    check(pal.updates-u1>=3 and person.updates-u3==pal.updates-u1 and done.updates==u2,'the nearest asked at each look ('..(pal.updates-u1)..'), the other open one in turn ('..(person.updates-u3)..'), the beaten one not again')
+    -- beaten now: the field boss and the open tower grey; a lone boss's state asked at each look, a beaten one's no more
+    local asks,beatenAsks,towerAsks=l1.BossTower.asks,l2.BossTower.asks,t1.BossTower.asks
+    E.defeated['81_1_grass_FBOSS_1']=true;t2.BossTower.beaten=true;step(31)
+    by=places(hud)
+    check(grey(pal) and grey(by[TOWER][1]) and grey(by[TOWER][2]) and #checks(hud)==5 and l1.BossTower.asks==asks+1,'beaten since: grey, with a check')
+    check(l2.BossTower.asks==beatenAsks and t1.BossTower.asks==towerAsks,'a tower or a lone boss beaten before: not asked again')
+    -- out of reach: hidden; back: the same icons, set again (an icon keeps no other boss), none made
+    local made,sets=#E.created,pal.sets
+    E.pc.Pawn.at.X=500000;step(31);check(n(bosses())==0 and #checks(hud)==0,'far: no field boss shown')
+    E.pc.Pawn.at.X=0;step(31);check(n(bosses())==3 and #E.created==made and pal.sets>=sets,'back: drawn again, no icon made')
+    check(grey(bosses()['81_1_forest_FBOSS_2']) and grey(bosses()['81_1_grass_FBOSS_1']),'each asked when set: the beaten ones grey at once, the nearest or not')
+    E.defeated['BOSS_Male_Ninja']=true;E.pc.Pawn.at.X=500000;step(31);E.pc.Pawn.at.X=0;step(31)
+    local all3=true;for _,w in pairs(bosses()) do all3=all3 and grey(w) end
+    check(all3 and n(bosses())==3,'three beaten, set again: all grey at the first look, none waiting for its turn')
+    -- several open farther off: one of them asked at each look, in turn
+    load(settings({minimapBosses='all'}));scene()
+    E.bossRows[#E.bossRows+1]={'81_1_grass_FBOSS_7','BOSS_Kitsunebi',5,60,0};E.bossRows[#E.bossRows+1]={'81_1_grass_FBOSS_8','BOSS_PinkCat',5,-60,0}
+    hud=world();step(100)
+    local bb=bosses();local near0=bb['81_1_grass_FBOSS_1'].updates;local far0={}
+    for _,k in ipairs({'BOSS_Male_Ninja','81_1_grass_FBOSS_7','81_1_grass_FBOSS_8'}) do far0[k]=bb[k].updates end
+    step(100);local looks=bb['81_1_grass_FBOSS_1'].updates-near0;local sum,most=0,0
+    for k,u in pairs(far0) do local d=bb[k].updates-u;sum=sum+d;most=math.max(most,d) end
+    check(looks>=3 and sum==looks and most<looks and bb['81_1_forest_FBOSS_2'].updates==1,'three open farther off: one asked a look ('..sum..' in '..looks..' looks), the beaten one once')
+    -- a randomizer world whose manager is not made yet: the list's boss, asked again when the icon is next set
+    load(settings({minimapBosses='all'}));scene();hud=world();step(100)
+    check(bosses()['81_1_grass_FBOSS_1'] and logged('randomizer cannot be read')==0,'no randomizer manager yet: the list\'s boss, nothing said')
+    E.randomizer=obj({});function E.randomizer:GetBossRemap(n) if n:ToString()=='81_1_grass_FBOSS_1' then return name('81_6_Ocean_FBOSS_1') end return n end
+    E.pc.Pawn.at.X=500000;step(31);E.pc.Pawn.at.X=0;step(31)
+    check(bosses()['81_6_Ocean_FBOSS_1'],'the manager made: the boss the world moved here, once the icon is set again')
+    E.randomizer=nil
+    -- a randomizer world: the boss the world moved here, the spawner's own kept as the original
+    load(settings({minimapBosses='all'}));scene()
+    E.randomizer=obj({});function E.randomizer:GetBossRemap(n) if n:ToString()=='81_1_grass_FBOSS_1' then return name('81_6_Ocean_FBOSS_1') end return n end
+    hud=world();step(100);pal=bosses()['81_6_Ocean_FBOSS_1']
+    check(pal and pal.args[1]=='BOSS_Umihebi' and pal.args[2]==30 and pal.args[4]=='BOSS_GrassPanda' and pal.args[5]=='81_1_grass_FBOSS_1' and pal.args[6].X==2000,'randomizer: the world\'s boss at the spot, at the spot\'s level')
+    E.randomizer=nil
+    -- "unbeaten": the beaten ones left out; one beaten later goes, none comes back grey
+    load(settings({minimapBosses='unbeaten'}));scene();E.bossRows[#E.bossRows+1]={'81_1_grass_FBOSS_9','BOSS_Kitsunebi',5,250,0};hud=world();step(100)
+    by,k=places(hud);b=bosses()
+    check(k==3 and count(by,TOWER)==1 and plain(by[TOWER][1]) and count(by,KEY)==1 and count(by,GATE)==0,'unbeaten: the beaten tower and gate left out')
+    check(n(b)==2 and b['81_1_grass_FBOSS_1'] and b['BOSS_Male_Ninja'] and #checks(hud)==0,'unbeaten: the beaten field boss left out, no check')
+    E.defeated['BOSS_Male_Ninja']=true;l1.BossTower.beaten=true;step(31)
+    by,k=places(hud);check(k==2 and count(by,KEY)==0 and #checks(hud)==0,'beaten since: the lone boss left out at the next look')
+    step(100);check(n(bosses())==1 and bosses()['81_1_grass_FBOSS_1'] and #checks(hud)==0,'the field boss farther off: left out within as many looks as bosses near')
+    -- the beaten ones known give their icons back: one coming into reach takes one of them, none made
+    local made=#E.created;E.pc.Pawn.at.X=3000;step(31)
+    check(bosses()['81_1_grass_FBOSS_9'] and #E.created==made,'one coming near: drawn with an icon a beaten one gave back ('..(#E.created-made)..' made)')
+    -- a tower or a lone boss that cannot be asked: drawn plain and asked again, no error; another object at a lone place's
+    -- address is no lone boss: forgotten
+    load(settings({minimapBosses='all'}));scene();t1.BossTower.broken=true;l1.BossTower.broken=true;hud=world();step(100)
+    by=places(hud);check(count(by,TOWER)==2 and plain(by[TOWER][1]) and plain(by[TOWER][2]) and count(by,KEY)==1 and plain(by[KEY][1]) and logged('ERROR')==0,'a boss that cannot be asked: the tower and the lone boss plain')
+    local asked=l1.BossTower.asks;step(31);check(l1.BossTower.asks==asked+1,'asked again at the next look')
+    l1.BossTower.broken=false;l1.BossTower.beaten=true;step(31);by=places(hud)
+    check(count(by,KEY)==1 and grey(by[KEY][1]),'answering again: its state shown')
+    local l5=tower(0,50,false,11);l5.BossTower.broken=true;l5.other=true;E.notify['/Script/Pal.PalLocationPoint_StandaloneBoss'](l5);step(31)
+    check(count((places(hud)),KEY)==1,'another object at a lone place\'s address: left out')
+    l5.BossTower.broken=false;l5.other=false;step(31);check(count((places(hud)),KEY)==1,'forgotten: not asked again until looked for afresh')
+    -- the lone bosses: a new one announced is drawn; after 30 s unseen (the big map open) they are looked for afresh
+    load(settings({minimapBosses='all'}));scene();hud=world();step(31);before=E.searches
+    local l4=tower(-40,40,false,12);E.notify['/Script/Pal.PalLocationPoint_StandaloneBoss'](l4);step(31)
+    check(count((places(hud)),KEY)==2,'a lone boss announced: drawn')
+    local screen=obj({visible=true});function screen:IsVisible() return self.visible end;E.notify[MAP](screen)
+    step(950);l1.alive=false;E.all.PalLocationPoint_StandaloneBoss={l2};screen.visible=false;step(35)
+    by=places(hud);check(E.searches==before+1 and count(by,KEY)==0 and count(by,GATE)==1,'after 30 s unseen: looked for afresh ('..(E.searches-before)..' searches)')
+    -- the list or the icon missing (a later game): the field bosses off for this panel, said once; the rest of the minimap stays
+    load(settings({minimapBosses='all'}));scene();E.missing={WBP_Map_IconBoss_C=true};hud=world();step(100)
+    by,k=places(hud);check(k==5 and #E.created==0 and logged('ERROR Minimap, the field bosses off until the next world or settings change: ')==1,'no boss icon: the places stay, said once')
+    E.missing=nil;step(31);check(#E.created==0 and logged('ERROR')==1,'not tried again on this panel')
+    E.api.apply();step(31);check(n(bosses())==3,'the next panel tries again')
+    -- the view turns: a boss icon stays upright, as the others
+    load(settings({minimapBosses='all',minimapTurn='turn'}));scene();E.bossRows[#E.bossRows+1]={'81_1_grass_FBOSS_9','BOSS_Kitsunebi',5,250,0}
+    hud=world();E.pc.ControlRotation.Yaw=40;step(31)
+    local up=true;for _,w in pairs(bosses()) do up=up and w.angle==40 end
+    check(up and n(bosses())==3,'turned: the boss icons upright')
+    E.pc.Pawn.at.X=3000;step(31);local late=bosses()['81_1_grass_FBOSS_9'] -- 220 m: in reach, the others too
+    check(late and late.angle==40 and #E.created==4,'one made while the view is turned: upright too')
+    -- a zoom moves the boss icons with the rest
+    load(settings({minimapBosses='all'}));scene();hud=world();step(31)
+    local w=bosses()['81_1_grass_FBOSS_1'];local x0=w.Slot.position.X
+    E.keys[Key.OEM_PLUS]();step();check(w.Slot.position.X~=x0,'+: the boss icon placed again on the layer ('..x0..' then '..w.Slot.position.X..')')
+    -- in a dungeon: none of the land above
+    load(settings({minimapBosses='all',minimapUnderground='view'}));scene()
+    E.all.PalDungeonAreaVolume={volume(0,0,-70000,34000,22000,14000)};hud=world();E.rt=obj({});step(31)
+    check(n(bosses())==3,'above: the field bosses')
+    E.pc.Pawn.at.Z=-72000;step(60);check(n(bosses())==0,'in a dungeon: none')
+    E.pc.Pawn.at.Z=0;step(60);check(n(bosses())==3,'out: back')
+    -- twenty near: the sixteen nearest
+    load(settings({minimapBosses='all'}));scene();for i=1,17 do E.bossRows[#E.bossRows+1]={'81_2_FBOSS_'..i,'BOSS_Kitsunebi',5,50+i*5,0} end
+    hud=world();step(31);local b20=bosses()
+    check(n(b20)==16 and b20['81_2_FBOSS_13'] and not b20['81_2_FBOSS_14'],'twenty near: the sixteen nearest ('..n(b20)..')')
+    -- one boss coming near and one going at each look: each look still asks one of those already there, in turn, never only
+    -- the new one (asked anyway); over twelve looks the turn goes round them all
+    load(settings({minimapBosses='all'}));scene()
+    for i=1,12 do
+        E.bossRows[#E.bossRows+1]={'81_3_FBOSS_'..i,'BOSS_Kitsunebi',5,0,225+i} -- comes in at the i-th look
+        E.bossRows[#E.bossRows+1]={'81_4_FBOSS_'..i,'BOSS_PinkCat',5,0,i-225.5} -- goes out at the i-th look
+    end
+    hud=world();step(31)
+    local steady,sums=true,''
+    for i=1,12 do
+        local there,was=bosses(),{} -- those there before this look, the nearest and the beaten one aside
+        there['81_1_grass_FBOSS_1'],there['81_1_forest_FBOSS_2']=nil,nil
+        for k,w in pairs(there) do was[k]=w.updates end
+        E.pc.Pawn.at.Y=i*100;step(31) -- the Pal boss stays the nearest
+        local now,sum=bosses(),0 -- the one gone gave its icon to the new one: not counted
+        for k,u in pairs(was) do if now[k]==there[k] then sum=sum+there[k].updates-u end end
+        sums=sums..sum
+        steady=steady and sum==1 and now['81_3_FBOSS_'..i]~=nil and now['81_4_FBOSS_'..i]==nil and n(now)==15
+    end
+    check(steady,'one coming near and one going at each look: one of those there asked at each look too ('..sums..')')
+    -- an error once some are drawn: those taken away too, said once
+    load(settings({minimapBosses='all'}));scene();E.bossRows[#E.bossRows+1]={'81_1_grass_FBOSS_9','BOSS_Kitsunebi',5,250,0};hud=world();step(31)
+    check(n(bosses())==3,'three drawn')
+    E.setBossError=true;E.pc.Pawn.at.X=3000;step(31)
+    check(n(bosses())==0 and logged('ERROR Minimap, the field bosses off until the next world or settings change: ')==1,'a boss icon that cannot be set: all taken away, said once')
+    E.setBossError=nil
+    -- a map load forgets them: the next world's list and lone bosses are read again
+    load(settings({minimapBosses='all'}));scene();hud=world();step(31);reads=E.listReads or 0
+    E.preload();local hud2=world();before=E.searches;step(31)
+    check((E.listReads or 0)==reads+1 and E.searches==before+1 and n(bosses())==3,'the next world: its own list and lone bosses')
+end
 -- 7. the view that turns with you: the layer turns, the icons stay upright, the N where north is, the arrow from the view
 do
     load(settings({minimap='square',minimapTurn='turn',minimapSize='small',minimapPlace='right',minimapOpacity='80',minimapInfo='coordinates'}))
@@ -1036,4 +1260,4 @@ end
 
 print=realprint
 os.execute('rm -rf "'..dir..'"')
-print('PASS: minimap: '..checks..' checks; off draws nothing; the panel in the live HUD at its place, masked round or square with its frame; the map\'s picture on one layer around the player, the fog once the game has it; near places, markers, other players; effigies secret on a medallion until picked up, then a little grey with the game\'s check; wild Pals\' portraits, alphas ringed red with the game\'s strong-enemy mark, following them; raiders and foes on a red ring; supply drops with the supply pictures; each kind of icon\'s size; the frame, text and picture colours; the battle lines while the fight music plays; the smoothness; underground (a cave by its rays, a dungeon by its volume) the view from above at its own zoom, taken again only when far enough; a move writes the layer alone; hidden with the world map open or no map; + and - within the steps; the turning view; settings applied at once; a map load; errors said once, nothing left behind')
+print('PASS: minimap: '..checks..' checks; off draws nothing; the panel in the live HUD at its place, masked round or square with its frame; the map\'s picture on one layer around the player, the fog once the game has it; near places, markers, other players; effigies secret on a medallion until picked up, then a little grey with the game\'s check; the bosses near with the game\'s pictures, a beaten one grey with its check or left out, asked no more; wild Pals\' portraits, alphas ringed red with the game\'s strong-enemy mark, following them; raiders and foes on a red ring; supply drops with the supply pictures; each kind of icon\'s size; the frame, text and picture colours; the battle lines while the fight music plays; the smoothness; underground (a cave by its rays, a dungeon by its volume) the view from above at its own zoom, taken again only when far enough; a move writes the layer alone; hidden with the world map open or no map; + and - within the steps; the turning view; settings applied at once; a map load; errors said once, nothing left behind')

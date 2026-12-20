@@ -13,12 +13,12 @@ local M = {}
 -- the rows of the Palished tab of the Mod Settings menu
 M.NAMES = {"repairKeys", "durabilityBar", "unarmedTile", "equipmentLayout", "ammoSlot", "ammoExtraSlot", "missedSpheres",
     "craftRing", "craftTime", "compassSupplyDrops", "compassBosses", "towerBosses", "collectionCount", "minimap", "minimapTurn",
-    "minimapSize", "minimapZoom", "minimapPlace", "minimapOffsetX", "minimapOffsetY", "minimapPanels", "minimapOpacity", "minimapInfo", "minimapEffigies", "minimapDungeons", "minimapPals",
+    "minimapSize", "minimapZoom", "minimapPlace", "minimapOffsetX", "minimapOffsetY", "minimapPanels", "minimapOpacity", "minimapInfo", "minimapEffigies", "minimapDungeons", "minimapBosses", "minimapPals",
     "minimapUnderground", "minimapPlaceIcons", "minimapEffigyIcons", "minimapPalIcons", "minimapFrameColor", "minimapTint",
     "minimapBattle", "minimapBattleColor", "minimapSmooth"}
 -- the minimap's settings (minimap.lua): the Palished tab applies them at once
 M.MINIMAP = {"minimap", "minimapTurn", "minimapSize", "minimapZoom", "minimapPlace", "minimapOffsetX", "minimapOffsetY", "minimapPanels", "minimapOpacity", "minimapInfo",
-    "minimapEffigies", "minimapDungeons", "minimapPals", "minimapUnderground", "minimapPlaceIcons", "minimapEffigyIcons", "minimapPalIcons", "minimapFrameColor", "minimapTint",
+    "minimapEffigies", "minimapDungeons", "minimapBosses", "minimapPals", "minimapUnderground", "minimapPlaceIcons", "minimapEffigyIcons", "minimapPalIcons", "minimapFrameColor", "minimapTint",
     "minimapBattle", "minimapBattleColor", "minimapSmooth"}
 -- every switch of config.lua: the menu's, and settingsTab, which the menu does not show (it would turn itself off)
 M.ALL = {table.unpack(M.NAMES)}
@@ -41,7 +41,8 @@ M.CHOICES = {collectionCount = {"all", "compact", "off"}, equipmentLayout = {"no
     minimapSize = {"medium", "large", "xlarge", "xsmall", "small"}, minimapZoom = {"medium", "near", "far"},
     minimapPlace = {"topleft", "topright", "bottomleft", "bottomright", "left", "right"},
     minimapOffsetX = {"0", "50", "100", "150", "200", "300", "400", "500"}, minimapOffsetY = {"0", "50", "100", "150", "200", "300", "400", "500"}, minimapPanels = {"game", "below"}, minimapOpacity = {"100", "80", "60"},
-    minimapInfo = {"both", "coordinates", "region", "off"}, minimapEffigies = {"off", "secret"}, minimapDungeons = {"off", "all", "open"}, minimapPals = {"off", "wild"},
+    minimapInfo = {"both", "coordinates", "region", "off"}, minimapEffigies = {"off", "secret"}, minimapDungeons = {"off", "all", "open"}, minimapBosses = {"off", "all", "unbeaten"},
+    minimapPals = {"off", "wild"},
     minimapUnderground = {"off", "view"}, minimapPlaceIcons = {"medium", "large", "xlarge", "small"},
     minimapEffigyIcons = {"medium", "large", "xlarge", "small"}, minimapPalIcons = {"medium", "large", "xlarge", "small"},
     minimapFrameColor = {"white", "gold", "black", "red", "blue", "green", "purple"},

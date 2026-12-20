@@ -80,8 +80,16 @@ do
     put('return { minimapDungeons = "all" }');mm=read();assert(mm.minimapDungeons=='all' and #said==0,'all: kept, nothing said')
     put('return { minimapDungeons = "open" }');mm=read();assert(mm.minimapDungeons=='open' and #said==0,'open: kept, nothing said')
     put('return { minimapDungeons = "gone" }');mm=read();assert(mm.minimapDungeons=='off' and #said==1,'an unknown word: off again, said')
-    assert(table.concat(C.CHOICES.minimapDungeons,',')=='off,all,open' and table.concat(C.MINIMAP,','):find('minimapEffigies,minimapDungeons,minimapPals',1,true),'three words; the minimap applies it at once')
+    assert(table.concat(C.CHOICES.minimapDungeons,',')=='off,all,open' and table.concat(C.MINIMAP,','):find('minimapEffigies,minimapDungeons,minimapBosses,minimapPals',1,true),'three words; the minimap applies it at once')
     put(shipped);assert(C.read().minimapDungeons=='off' and shipped:find('minimapDungeons = "off"',1,true),'the shipped file: off')
+    -- the bosses (20 Dec 2026): "off" as shipped (none drawn, the towers as before), "all" and "unbeaten" words, a wrong one
+    -- "off" again, said; a row of the tab, after the dungeons', applied at once by the minimap
+    put(nil);assert(C.read().minimapBosses=='off','no file: off')
+    put('return { minimapBosses = "all" }');mm=read();assert(mm.minimapBosses=='all' and #said==0,'all: kept, nothing said')
+    put('return { minimapBosses = "unbeaten" }');mm=read();assert(mm.minimapBosses=='unbeaten' and #said==0,'unbeaten: kept, nothing said')
+    put('return { minimapBosses = "open" }');mm=read();assert(mm.minimapBosses=='off' and #said==1 and said[1]:find('minimapBosses must be "off", "all" or "unbeaten"',1,true),'the dungeons\' word is not the bosses\': off again, said: '..tostring(said[1]))
+    assert(table.concat(C.CHOICES.minimapBosses,',')=='off,all,unbeaten' and table.concat(C.NAMES,','):find('minimapDungeons,minimapBosses,minimapPals',1,true),'three words; its row after the dungeons\'')
+    put(shipped);assert(C.read().minimapBosses=='off' and shipped:find('minimapBosses = "off"',1,true),'the shipped file: off')
     put('return { minimapEffigies = "secret", minimapPals = "tame" }');mm=read()
     assert(mm.minimapEffigies=='secret' and mm.minimapPals=='off','effigies secret; a wrong word for the Pals: off')
     put('return { minimapUnderground = "view" }');mm=read();assert(mm.minimapUnderground=='view','underground: the view')

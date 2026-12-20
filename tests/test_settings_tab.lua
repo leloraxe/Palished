@@ -319,7 +319,7 @@ local APPLY,RESET,SETUP=PAGE..':ApplySettings',WINDOW..':ResetInnerSettingWidget
 local function load(opts)
     opts=opts or {}
     world(opts)
-    E.jobs={};E.registers={};E.shared={collectionCount=opts.mode or 'all',minimap='off',minimapTurn='north',minimapSize='medium',minimapZoom='medium',minimapPlace='topleft',minimapOffsetX='0',minimapOffsetY='0',minimapOpacity='100',minimapInfo='both',minimapEffigies='off',minimapDungeons='off',minimapPals='off',minimapUnderground='off'};E.turnedOn={};E.minimaps=0
+    E.jobs={};E.registers={};E.shared={collectionCount=opts.mode or 'all',minimap='off',minimapTurn='north',minimapSize='medium',minimapZoom='medium',minimapPlace='topleft',minimapOffsetX='0',minimapOffsetY='0',minimapOpacity='100',minimapInfo='both',minimapEffigies='off',minimapDungeons='off',minimapBosses='off',minimapPals='off',minimapUnderground='off'};E.turnedOn={};E.minimaps=0
     RegisterHook=function(p,fn)
         E.registers[p]=(E.registers[p] or 0)+1
         if E.unloaded then error('no UFunction '..p) end -- the loader refuses a function whose package is not loaded
@@ -366,7 +366,7 @@ do
     assert(named(box,'PalishedPicture6').parent==box and named(box,'PalishedPicture6').Slot.HorizontalAlignment==2,'compass: above its rows, centred')
     assert(named(box,'PalishedPicture6').texture.name=='settings-compass','compass picture')
     assert(not named(box,'PalishedPicture1') and not named(box,'PalishedPicture3') and not named(box,'PalishedPicture7') and not named(box,'PalishedPicture8'),'no picture where the words are enough')
-    local rows=rowsOf(box);assert(#rows==35,'thirty-five rows')
+    local rows=rowsOf(box);assert(#rows==36,'thirty-six rows')
     local tower=byLabel(box,'Tower bosses');assert(tower and tower.parent==box and tower.WBP_OptionSettings_ListContentLR.Current==0 and table.concat(tower.selections,'|')=='Leader|Pal + leader|Off','the tower boss row: three words, Leader shown, in the compass section')
     assert(not byLabel(box,"Research lab in each work's color") and not byLabel(box,'Research lab background in motion'),'no research lab rows: moved to Growing Grounds')
     assert(not byLabel(box,'Hardwood stands in'),'no hardwood row: hidden since 1.5.1')
@@ -428,6 +428,9 @@ do
     assert(table.concat(byLabel(box,'Size').selections,'|')=='Medium|Large|Extra large|Extra small|Small','five sizes, larger to the right')
     local function exact(label) for _,r in ipairs(rowsOf(box)) do if r.BP_PalTextBlock_Name.text==label then return r end end end
     assert(table.concat(exact('Dungeons').selections,'|')=='Off|All, cleared ones greyed|Only those not cleared' and exact('Dungeons').WBP_OptionSettings_ListContentLR.Current==0,'the dungeons row: off by default')
+    local bosses=exact('Bosses');assert(bosses and table.concat(bosses.selections,'|')=='Off|All, beaten ones greyed|Only those not beaten' and bosses.WBP_OptionSettings_ListContentLR.Current==0,'the bosses row: three words, off by default')
+    local order={};for _,r in ipairs(rowsOf(box)) do order[#order+1]=r.BP_PalTextBlock_Name.text end
+    assert(table.concat(order,'|'):find('Dungeons|Bosses|Pals',1,true),'the bosses row: after the dungeons\'')
     assert(table.concat(exact('Effigies').selections,'|')=='Off|Hidden until picked up' and table.concat(exact('Pals').selections,'|')=='Off|Wild Pals and raiders' and table.concat(exact('Underground').selections,'|')=='Off|View from above','effigies, Pals and underground, off first')
     -- its look, in a section of its own: icon sizes, colours, the battle lines on, the smoothness every frame
     local look=named(box,'PalishedSection8');assert(look and look.text=='Minimap look','the look\'s section')
@@ -536,7 +539,7 @@ end
 do
     load();local w=appear()
     local w2=newWindow({address=w.address});E.notify(w2);run(100)
-    assert(ours(w2) and #rowsOf(ours(w2))==35 and #row1(w2).children==1,'a new window at an old address: its page has the panel')
+    assert(ours(w2) and #rowsOf(ours(w2))==36 and #row1(w2).children==1,'a new window at an old address: its page has the panel')
     local rows2=rowsOf(ours(w2));rows2[1].WBP_OptionSettings_ListContentSwitch.CurrentIsOn=false;fire(APPLY,w2.GameSettings)
     assert(logged('config.lua saved')==1 and get():find('    repairKeys = false,',1,true),'Apply reads the rows of the new window')
     -- the game builds its pages again: the scroll list cleared, the five added; the reset hook; the panel is made in the new page
@@ -545,9 +548,9 @@ do
     for _,x in ipairs({w3.GraphicSettings,w3.AudioSettings,w3.GameSettings,w3.OtherSettings,w3.KeySettings}) do w3.WBP_PalCommonScrollList:AddWidget(x);x:SetVisibility(1) end
     fire(RESET,w3);run(100);run(500)
     local new;for _,c in ipairs(w3.scroll.children) do if c.name:find('^ModSettingsPage') then new=c end end
-    assert(new and new~=old and named(new,'ModPanel_Palished_g1') and #rowsOf(new)==35,'a new page with Palished\'s panel in it')
+    assert(new and new~=old and named(new,'ModPanel_Palished_g1') and #rowsOf(new)==36,'a new page with Palished\'s panel in it')
     assert(#row1(w3).children==1 and row1(w3).children[1].visibility==4,'one tab, visible')
-    w3:finish();w3:clickMenu(button(w3));assert(new:IsVisible() and named(new,'ModPanel_Palished_g1'):IsVisible() and #rowsOf(named(new,'ModPanel_Palished_g1'))==35,'shown')
+    w3:finish();w3:clickMenu(button(w3));assert(new:IsVisible() and named(new,'ModPanel_Palished_g1'):IsVisible() and #rowsOf(named(new,'ModPanel_Palished_g1'))==36,'shown')
 end
 
 -- 8. The Pal Spheres video: its first frame as a picture at the opening, the video in its place once it has drawn a frame;
@@ -612,7 +615,7 @@ do
     assert(box.children[2].children[2].text=='Palished 1.8.0-beta: 更改将在下次启动幻兽帕鲁时生效；雕像显示和小地图会立即更改。','the note in Chinese')
     assert(titles(box)=='修理台,界面,工作台,装备,物品栏,指南针和地图,小地图,小地图外观,帕鲁球','the titles in Chinese: '..titles(box))
     local cjk='[\228-\233][\128-\191][\128-\191]' -- a character of U+4E00 to U+9FFF in UTF-8
-    local rows=rowsOf(box);assert(#rows==35,'all the rows')
+    local rows=rowsOf(box);assert(#rows==36,'all the rows')
     for _,r in ipairs(rows) do
         assert(r.BP_PalTextBlock_Name.text:find(cjk),'every row in Chinese: '..r.BP_PalTextBlock_Name.text)
         for _,c in ipairs(r.selections or {}) do assert(c:find(cjk) or c:find('^%d+%%$'),'every choice in Chinese: '..c) end

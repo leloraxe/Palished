@@ -26,6 +26,7 @@ return {
     minimapInfo = "both",           -- "both" (the region above it, the coordinates on it), "coordinates", "region" or "off"
     minimapEffigies = "off",        -- effigies on it: "off", or "secret" (a dark grey shape until picked up, then its picture with a check)
     minimapDungeons = "off",        -- dungeon and sealed realm entrances on it: "off", "all" (those near you; one whose boss is beaten is greyed, with a check) or "open" (only those whose boss is not beaten)
+    minimapBosses = "off",          -- bosses on it: "off", "all" (the field bosses, towers, World Tree bosses and the whale near you, with the map's own boss icons; one you have beaten is greyed, with a check) or "unbeaten" (only those you have not beaten)
     minimapPals = "off",            -- Pals on it: "off", or "wild" (the wild Pals near you, alphas ringed red; raiders and their Pals on a red ring)
     minimapUnderground = "off",     -- in a dungeon or a cave: "off", or "view" (the floor around you seen from above, nearer)
     minimapPlaceIcons = "medium",   -- the size of places' icons (fast travel, bases, dungeons...; bases and towers a little larger): "medium", "large", "xlarge" or "small"

@@ -6,9 +6,10 @@
 -- markers and the other players. As choices (PK, 17 Dec): the effigies, secret until picked up ("it doesnt show what it is
 -- until it is collected, it becomes greyed with maybe a checkmark"; its shape in dark grey since 18 Dec), then the kind's own picture,
 -- a little grey, with a check; the dungeons and sealed realms near you, a cleared one greyed with a check or left out; the
--- wild Pals near you, their portraits on a ring (red for an alpha). Above it, the region name (the game's place-name banner
--- keeps it); on it, the map's own coordinates (WBP_Map_Base "PrintPosition": (Y - 158000) / 459 and (X + 123888) / 459).
--- + and - zoom while you play.
+-- bosses near you (the field bosses with the map's own boss icon, the towers, the World Tree's bosses and the whale), one you
+-- beat greyed with a check or left out; the wild Pals near you, their portraits on a ring (red for an alpha). Above it, the
+-- region name (the game's place-name banner keeps it); on it, the map's own coordinates (WBP_Map_Base "PrintPosition":
+-- (Y - 158000) / 459 and (X + 123888) / 459). + and - zoom while you play.
 -- How it is drawn (seen in a sandboxed test game, 17 Dec 2026, .local/minimap-20261217/STUDY.md of the repo):
 --   * in the live WBP_PlayerUI, the HUD that holds the compass: its WidgetTree's root canvas. A template of it lives in
 --     the widget class; Palished.live leaves that one out (a panel under it is never drawn);
@@ -47,8 +48,8 @@
 -- pictures are on (supply_markers.lua tells what fell there); a picked effigy's check is the compass's own (the game's
 -- "cleared" check), an alpha's mark the game's strong-enemy one; and while the fight music plays (the player's
 -- PlayerBattleSituation, CurrentMaxRank above None: a raid's too), two lines that sweep the panel, on unless turned off.
--- Not done (later steps, STUDY.md): bosses (the map draws them with its own boss widget), enemies, the notes (their ids are
--- not the record's keys), a key that drops a custom marker, a large view on a key.
+-- Not done (later steps, STUDY.md): enemies, the notes (their ids are not the record's keys), a key that drops a custom
+-- marker, a large view on a key.
 local Palished = require("palished")
 local valid, live, Visibility = Palished.valid, Palished.live, Palished.Visibility
 local log, once = Palished.logger()
@@ -163,7 +164,7 @@ M.KINDS = {
     {class = "PalLocationPointFastTravel", texture = texture("T_icon_compass_FTtower")},
     {class = "PalLocationPointBaseCamp", texture = texture("T_icon_compass_camp"), big = true},
     {class = "PalLocationPointDungeonPortal", texture = texture("T_icon_compass_dungeon"), portal = true},
-    {class = "PalLocationPoint_BossTower", texture = texture("T_icon_compass_tower"), big = true},
+    {class = "PalLocationPoint_BossTower", texture = texture("T_icon_compass_tower"), big = true, tower = true},
     {class = "PalLocationPoint_Supply", texture = texture("T_icon_compass_16"), supply = true},
 }
 M.ARROW, M.MEMBER = texture("T_icon_map_player"), texture("T_icon_map_member")
@@ -224,7 +225,28 @@ local WHITE, CLEARED = {R = 1, G = 1, B = 1, A = 1}, {R = 0.5, G = 0.5, B = 0.5,
 local DUNGEON, DUNGEON_MODEL = texture("T_icon_compass_dungeon"), "PalDungeonInstanceModel"
 local DUNGEON_MODELS = {DUNGEON_MODEL, "PalDungeonInstanceModelFixedDungeon"} -- both are announced when the game makes one
 M.BOSS_DEAD = 1
-local DUNGEONS_STALE = 30000 -- ms without a look at the dungeons after which they are looked for afresh
+local STALE = 30000 -- ms without a look at the dungeons, or at the lone bosses, after which they are looked for afresh
+-- the bosses (PK, 2026-12-20: "field bosses and towers on the minimap, like the dungeons ... a beaten one greyed with the
+-- game's check; a third word leaves the beaten ones out. Use the game's own boss and tower pictures, at the size other places
+-- have"). Read in the game, 20 Dec 2026 (.local/sort-probe-20261219/probe-b1.log):
+--   * the field bosses, the Pal alphas and the people with a bounty, are the world map's list (DT_BossSpawnerLoactionData: 159
+--     rows, 33 of them a second copy of another, 7 on the World Tree's map). The map draws each with its boss icon
+--     (WBP_Map_IconBoss): the Pal's portrait in the boss frame, a "?" while its place is not found (86 of 159 in the test
+--     world), a person's bounty poster; it reads its check from the player's record (NormalBossDefeatFlag, by spawner);
+--   * the towers' places (PalLocationPoint_BossTower, 8) and those of the bosses that stand alone (PalLocationPoint_
+--     StandaloneBoss, 5: the World Tree's three middle bosses, its last boss and the whale) are all made with the world, 13 km
+--     away too. Each holds its boss tower, which says whether this player beat its boss (IsLocalBossDefeated, the record's).
+local BOSS_ICON = "/Game/Pal/Blueprint/UI/UserInterface/Map/WBP_Map_IconBoss.WBP_Map_IconBoss_C"
+local BOSS_LIST = "/Game/Pal/DataTable/UI/DT_BossSpawnerLoactionData.DT_BossSpawnerLoactionData"
+local WIDGETS = "/Script/UMG.Default__WidgetBlueprintLibrary"
+local LONE = "PalLocationPoint_StandaloneBoss"
+-- a lone boss's picture: the compass's, as the map's (WBP_Map_StandAloneBossIcon): the gate for the World Tree's last boss
+-- (EPalBossType WorldTreeBoss, 13), the key for the others
+local KEY_BOSS, GATE_BOSS, LAST_BOSS = texture("T_icon_compass_KeyBoss"), texture("T_icon_compass_BossGate"), 13
+-- the map's boss icon, in its units: its box, and the boss frame in it, which is drawn as large as a place; a person's poster
+-- fills the box, its picture about half of it (drawn at a place's size it was 16 px beside a 28 px frame, shots/b4-bounty.png)
+local BOSS_BOX, BOSS_FRAME = 64, 42
+local BOSSES_MOST = 16 -- the most field bosses shown
 local SWEEP_HIGH, SWEEP_PERIOD = 0.07, 1600 -- a battle line's height (of the panel's side), ms to cross the panel
 local BATTLE_EVERY = 250 -- ms between two looks at the fight music
 local MAP_EVERY = 100 -- ms between two looks at the world map (open: the minimap hides): not each frame
@@ -299,6 +321,7 @@ function M.layout(s)
         opacity = M.OPACITY[s.minimapOpacity] or 1, region = s.minimapInfo == "both" or s.minimapInfo == "region",
         coords = s.minimapInfo == "both" or s.minimapInfo == "coordinates", effigies = s.minimapEffigies == "secret",
         dungeons = (s.minimapDungeons == "all" or s.minimapDungeons == "open") and s.minimapDungeons or nil,
+        bosses = (s.minimapBosses == "all" or s.minimapBosses == "unbeaten") and s.minimapBosses or nil,
         pals = s.minimapPals == "wild", deep = s.minimapUnderground == "view",
         placeIcon = sized(PLACE_ICON, s.minimapPlaceIcons),
         bigPlace = sized(PLACE_ICON * BIG_PLACE, s.minimapPlaceIcons), effigyIcon = sized(ICON, s.minimapEffigyIcons),
@@ -326,6 +349,9 @@ local huds, maps = {}, {} -- the live HUDs and world map screens the game announ
 local points, players = {}, {} -- the places and the player characters the game made, by address
 local relics, pals = {}, {} -- the effigies and the Pals the game made, by address
 local dungeons = {} -- the dungeons the game made (their instance models), by address: {model, at}
+local lone = {} -- the places of the bosses that stand alone, by address: {point, at, texture, beaten}
+local loneHooked -- their announcement, asked for at the first look that wants them (never while the bosses are off)
+local fieldBosses -- the map's field bosses, read once a world the first time they are drawn: {list, byName}
 local incidents = {} -- the raids on a base the game started this world, by address (the host's game only)
 local serial = 0 -- names of our widgets: never one that an earlier panel had (a name reused could replace a live widget)
 local failure -- the last error, said once
@@ -404,7 +430,7 @@ local function scaleLayer()
     P.layerSlot:SetSize({X = side, Y = side})
     P.imageSlot:SetSize({X = side, Y = side})
     P.fogSlot:SetSize({X = side, Y = side})
-    for _, pool in ipairs({P.icons, P.effigies, P.pals}) do for _, e in ipairs(pool) do e.cx = nil end end
+    for _, pool in ipairs({P.icons, P.effigies, P.pals, P.bosses}) do for _, e in ipairs(pool) do e.cx = nil end end
     if P.deep and P.deep.at then placeDeep() end
     P.at = nil
 end
@@ -559,7 +585,7 @@ local function build(hud)
     assert(valid(pc), "no player controller")
     range = range or l.range
     local S = l.size
-    local p = {hud = hud, pc = pc, layout = l, size = S, icons = {}, effigies = {}, pals = {}, mates = {},
+    local p = {hud = hud, pc = pc, layout = l, size = S, icons = {}, effigies = {}, pals = {}, bosses = {}, mates = {},
         scale = S / (2 * range),
         data = utility:GetLocalWorldMapData(pc)}
     assert(valid(p.data), "no world map data")
@@ -693,11 +719,11 @@ end
 -- The dungeons near enough, added to the icons found: one whose boss is beaten is marked cleared, or left out where only
 -- the open ones are wanted. Each one is checked at every look, as the places are: an address the game gave to another
 -- object can pass as valid (JEU.md), so a handle is not kept unseen. For the same reason the dungeons are looked for
--- afresh when a panel first draws them and after DUNGEONS_STALE without a look (the big map open, a stay in a dungeon,
+-- afresh when a panel first draws them and after STALE without a look (the big map open, a stay in a dungeon,
 -- the setting off); an object whose state is not a number is no dungeon and is forgotten.
 local function dungeonsNear(add, found, mode, now)
     local side = math.floor(P.layout.placeIcon * SMALL_PLACE + 0.5)
-    if not P.dungeonsAt or now - P.dungeonsAt > DUNGEONS_STALE then
+    if not P.dungeonsAt or now - P.dungeonsAt > STALE then
         dungeons = {}
         for _, o in ipairs(FindAllOf(DUNGEON_MODEL) or {}) do if live(o) then dungeons[o:GetAddress()] = {model = o} end end
     end
@@ -719,6 +745,55 @@ local function dungeonsNear(add, found, mode, now)
         end
     end
 end
+-- Whether this player beat the boss of a tower's place (or a lone boss's): true or false as the game says, nil when it
+-- cannot be asked; and the boss's type.
+local function towerBeaten(point)
+    local ok, done, kind = pcall(function()
+        local t = point.BossTower
+        return t:IsLocalBossDefeated(), t.BossType
+    end)
+    if ok and type(done) == "boolean" then return done, kind end
+end
+-- The icon just found, f, is a boss this player beat: cleared, or taken out where only the others are wanted.
+local function beaten(f, found, bosses)
+    if bosses == "unbeaten" then found[#found] = nil else f.state = "cleared" end
+end
+-- The lone bosses near enough (the World Tree's and the whale), added to the icons found, as the dungeons are: each place is
+-- checked at every look, looked for afresh when a panel first draws them and after STALE without a look. One whose boss
+-- does not answer is drawn plain and asked again, as a tower is, while it is a lone boss's place; another object at its
+-- address is forgotten. Its picture is read once, and a boss once beaten is not asked again.
+local function loneNear(add, found, bosses, now)
+    if not loneHooked then
+        loneHooked = true
+        NotifyOnNewObject("/Script/Pal." .. LONE, function(o) if live(o) then lone[o:GetAddress()] = {point = o} end end)
+    end
+    if not P.loneAt or now - P.loneAt > STALE then
+        lone = {}
+        for _, o in ipairs(FindAllOf(LONE) or {}) do if live(o) then lone[o:GetAddress()] = {point = o} end end
+    end
+    P.loneAt = now
+    for address, b in pairs(lone) do
+        if not valid(b.point) then lone[address] = nil
+        else
+            local w = where(b)
+            local f = w and add(address, w.X, w.Y, b.texture or KEY_BOSS)
+            if f then
+                local done, kind = b.beaten, nil
+                if not done then done, kind = towerBeaten(b.point) end
+                if done == nil then
+                    if not pcall(function() assert(b.point:IsA("/Script/Pal." .. LONE)) end) then
+                        found[#found] = nil
+                        lone[address] = nil
+                    end
+                else
+                    b.texture = b.texture or (kind == LAST_BOSS and GATE_BOSS or KEY_BOSS)
+                    f.texture = b.texture
+                    if done then b.beaten = true; beaten(f, found, bosses) end
+                end
+            end
+        end
+    end
+end
 -- The icons near enough to show: {key, x, y, texture, size, state}, nearest first, MOST at most.
 local function gather(at, reach, now)
     local found = {}
@@ -731,16 +806,22 @@ local function gather(at, reach, now)
         found[#found + 1] = f
         return f
     end
-    local mode = P.layout.dungeons
+    local mode, bosses = P.layout.dungeons, P.layout.bosses
     for address, e in pairs(points) do
         if not valid(e.point) then points[address] = nil
         else
             local w = where(e)
             -- a dungeon's place, if the game makes one: left to the dungeons drawn below, not to show it twice
-            if w and not (mode and e.portal) then add(address, w.X, w.Y, e.supply and supplyPicture(w) or e.texture, e.big and P.layout.bigPlace or nil) end
+            if w and not (mode and e.portal) then
+                local f = add(address, w.X, w.Y, e.supply and supplyPicture(w) or e.texture, e.big and P.layout.bigPlace or nil)
+                -- a tower whose boss this player beat, when the bosses are drawn (one that cannot be asked: as before); a
+                -- boss beaten stays beaten: not asked again
+                if f and bosses and e.tower and (e.beaten or towerBeaten(e.point)) then e.beaten = true; beaten(f, found, bosses) end
+            end
         end
     end
     if mode then dungeonsNear(add, found, mode, now) end
+    if bosses then loneNear(add, found, bosses, now) end
     local manager = StaticFindObject(UTILITY):GetLocationManager(P.pc)
     if valid(manager) then
         manager.CustomMarkers:ForEach(function(_, value)
@@ -854,6 +935,126 @@ local function dressPal(e, f)
     extra(e, "ring", f.state and ALPHA_RING or RING, f.size + P.layout.ring, 2, true)
     local mark = f.state and f.state:find("alpha") and alphaMark() or nil
     extra(e, "badge", mark, math.floor(f.size * 0.55 + 0.5), 4, mark ~= nil)
+end
+-- The map's field bosses, read once a world the first time they are drawn: each spawner once (a second row at the same spot
+-- left out), the oil rigs left out (the map gives them no boss), with the map each one is on.
+local function text(v) if type(v) == "string" then return v end return v:ToString() end
+local function bossList()
+    if fieldBosses then return fieldBosses end
+    local list, byName, seen = {}, {}, {}
+    game(BOSS_LIST):ForEachRow(function(_, row)
+        local name, at = text(row.SpawnerID), row.Location
+        local key = "boss " .. name .. " " .. at.X .. " " .. at.Y
+        if not seen[key] and not name:lower():find("oilrig", 1, true) then
+            seen[key] = true
+            local b = {key = key, name = name, character = text(row.CharacterID), level = row.Level, at = vec(at)}
+            list[#list + 1] = b
+            byName[name] = byName[name] or b
+        end
+    end)
+    for _, b in ipairs(list) do b.map = text(P.data:GetMapNameByWorldLocation(b.at)) end
+    fieldBosses = {list = list, byName = byName}
+    log("Minimap: " .. #list .. " field bosses read from the map's list")
+    return fieldBosses
+end
+-- The boss a randomizer world puts at a spawner, asked as boss_markers.lua asks it, once a world: {character, spawner}, or
+-- nil in a usual world or when it cannot be asked (said once: the list's boss is shown). Before the game made its randomizer
+-- manager, nothing is kept: asked again when an icon is next set to this boss.
+local function remap(b)
+    if b.random == nil then
+        local ok, answer = pcall(function()
+            local manager = StaticFindObject(UTILITY):GetRandomizerManager(P.pc)
+            if not valid(manager) then return nil end
+            local to = text(manager:GetBossRemap(FName(b.name)))
+            if to == b.name or to == "None" then return false end
+            local row = fieldBosses.byName[to]
+            assert(row, "unknown boss " .. to)
+            return {character = row.character, spawner = to}
+        end)
+        if not ok then
+            once("Minimap: the randomizer cannot be read, the usual bosses are shown (" .. tostring(answer) .. ")")
+            answer = false
+        end
+        b.random = answer
+    end
+    return b.random or nil
+end
+-- The field bosses near, on the map the player is on: {key, x, y, d, boss}, nearest first, BOSSES_MOST at most; where only
+-- the others are wanted, without those known beaten (they would take the place of farther ones).
+local function bossesNear(at, reach, unbeaten)
+    local found = {}
+    for _, b in ipairs(bossList().list) do
+        if b.map == P.mapName and not (unbeaten and b.done) then
+            local dx, dy = b.at.X - at.X, b.at.Y - at.Y
+            local d = dx * dx + dy * dy
+            if d <= reach * reach then found[#found + 1] = {key = b.key, x = b.at.X, y = b.at.Y, d = d, boss = b} end
+        end
+    end
+    table.sort(found, function(a, b) return a.d < b.d end)
+    while #found > BOSSES_MOST do found[#found] = nil end
+    return found
+end
+-- A field boss's icon: the map's own boss icon, made the first time, set to the boss (again when it showed another). Its
+-- frame is drawn as large as a place; a person's poster keeps the size the map gives it beside the frame.
+local function setBoss(e, b)
+    if not e.img then
+        local w = StaticFindObject(WIDGETS):Create(P.hud, game(BOSS_ICON), P.pc)
+        assert(valid(w), "Could not make a boss icon")
+        e.img, e.box, e.shown = w, BOSS_BOX, true
+        e.slot = put(P.layer, w, 0, 0, BOSS_BOX, BOSS_BOX, 5)
+        w:SetRenderTransformPivot({X = 0.5, Y = 0.5})
+        w:SetVisibility(Visibility.HitTestInvisible)
+        if P.turn and P.turn ~= 0 then w:SetRenderTransformAngle(P.turn) end
+    end
+    local w, r = e.img, remap(b) or {}
+    w:SetBoss(FName(r.character or b.character), b.level, FName(r.spawner or b.name), FName(b.character), FName(b.name), b.at,
+        FName(b.map))
+    e.done, e.row = nil, b -- its state not asked yet
+    local side = P.layout.placeIcon
+    local scale = side / BOSS_FRAME
+    if e.scale ~= scale then w:SetRenderScale({X = scale, Y = scale}); e.scale = scale end
+    e.size, e.cx = side, nil
+end
+-- A field boss at a look: its state, when asked of its icon (the game's: found or "?", beaten from the player's record;
+-- once beaten, not asked again); one this player beat greyed with the game's check, as a cleared dungeon (its own check
+-- taken out: it would be greyed too), or hidden where only the others are wanted.
+local function dressBoss(e, bosses, ask)
+    local w = e.img
+    if e.done == nil or ask and not e.done then
+        w:UpdateBossIconState()
+        e.done = w["Is Defeated"] == true
+        if e.done then w.Image_ClearMark:SetVisibility(Visibility.Collapsed); e.row.done = true end
+    end
+    local done = e.done
+    local on = not (done and bosses == "unbeaten")
+    if e.shown ~= on then w:SetVisibility(on and Visibility.HitTestInvisible or Visibility.Collapsed); e.shown = on end
+    local grey = done and on
+    if (e.dim or false) ~= grey then w:SetColorAndOpacity(grey and CLEARED or WHITE); e.dim = grey end
+    extra(e, "badge", clearMark(), math.floor(e.size * BADGE + 0.5), 6, grey)
+end
+-- The field bosses near, in their pool: an icon keeps its boss while it stays near; the others take free icons. A look asks
+-- the state of a new one, of the nearest (the one fought) and of one more in turn among the others not known beaten: one
+-- beaten farther off greys within as many looks as there are such bosses near.
+local function showBosses(found, bosses)
+    local want, free = {}, {}
+    for _, f in ipairs(found) do want[f.key] = f end
+    for _, e in ipairs(P.bosses) do
+        local f = e.key and want[e.key]
+        if f then f.e = e else hide(e); free[#free + 1] = e end
+    end
+    for _, f in ipairs(found) do
+        local e = f.e
+        if not e then
+            e = table.remove(free)
+            if not e then e = {}; P.bosses[#P.bosses + 1] = e end
+            setBoss(e, f.boss)
+            e.key, e.x, e.y, f.e = f.key, f.x, f.y, e
+        end
+    end
+    local open = {}
+    for i, f in ipairs(found) do if i > 1 and f.e.done == false then open[#open + 1] = f end end -- a new one is asked anyway
+    P.bossTurn = #open > 0 and (P.bossTurn or 0) % #open + 1 or nil
+    for i, f in ipairs(found) do dressBoss(f.e, bosses, i == 1 or f == open[P.bossTurn]) end
 end
 -- The effigies the player picked up before, by id, from their record (as collection_count.lua reads it); read once a panel:
 -- one picked up since says so itself (bPickedInClient).
@@ -992,7 +1193,8 @@ local function place(e, turn)
     local cy = math.floor(v * P.side * 10 + 0.5) / 10
     local t = e.badgeOn and turn or 0
     if e.cx == cx and e.cy == cy and e.t == t then return end
-    e.slot:SetPosition({X = cx - e.size / 2, Y = cy - e.size / 2})
+    local half = (e.box or e.size) / 2 -- a boss icon's box is larger than what it draws
+    e.slot:SetPosition({X = cx - half, Y = cy - half})
     if e.ringOn then e.ringSlot:SetPosition({X = cx - e.ringSize / 2, Y = cy - e.ringSize / 2}) end
     if e.badgeOn then -- the badge stays at the icon's bottom right on the screen: turned back on the layer
         local a = math.rad(t)
@@ -1156,6 +1358,13 @@ local function battle(me, now)
     end
 end
 
+-- An error, said once while it stays the same.
+local function fail(what, err)
+    if failure ~= tostring(err) then
+        failure = tostring(err)
+        log("ERROR Minimap" .. what .. failure)
+    end
+end
 local function step(now)
     if not P then return end
     if not live(P.hud) or not valid(P.pc) then drop(); return end
@@ -1209,7 +1418,17 @@ local function step(now)
     end
     if slow then
         local reach = current() * 1.5
-        showIcons(P.icons, P.dungeon and {} or gather(at, reach, now), l.dungeons == "all" and dressPlace or nil)
+        local greyed = l.dungeons == "all" or l.bosses == "all" -- a place may be cleared
+        showIcons(P.icons, P.dungeon and {} or gather(at, reach, now), greyed and dressPlace or nil)
+        if l.bosses and not P.noBosses then -- in a dungeon, none (theirs are of the land far above)
+            -- an error of theirs (the map's list or icon missing from a later game) leaves the rest of the minimap
+            local ok, err = pcall(function() showBosses(P.dungeon and {} or bossesNear(at, reach, l.bosses == "unbeaten"), l.bosses) end)
+            if not ok then
+                P.noBosses = true
+                for _, e in ipairs(P.bosses) do pcall(hide, e) end
+                fail(", the field bosses off until the next world or settings change: ", err)
+            end
+        end
         if l.effigies then showIcons(P.effigies, P.dungeon and {} or effigiesNear(at, reach), dressEffigy) end
         if l.pals then showIcons(P.pals, palsNear(at, reach), dressPal) end
     end
@@ -1226,7 +1445,7 @@ local function step(now)
     end
     -- icons placed on the layer once, and again after a zoom; a player's and a Pal's as they move
     local turn = l.turn and P.pc.ControlRotation.Yaw or 0
-    for _, pool in ipairs({P.icons, P.effigies, P.pals}) do
+    for _, pool in ipairs({P.icons, P.effigies, P.pals, P.bosses}) do
         for _, e in ipairs(pool) do if e.key then place(e, turn) end end
     end
     -- the layer: placed again once the player moved a tenth of a unit
@@ -1238,7 +1457,7 @@ local function step(now)
     end
     if P.turn ~= turn then
         P.world:SetRenderTransformAngle(-turn)
-        for _, pool in ipairs({P.icons, P.effigies, P.pals}) do -- icons stay upright
+        for _, pool in ipairs({P.icons, P.effigies, P.pals, P.bosses}) do -- icons stay upright
             for _, e in ipairs(pool) do
                 if e.img then e.img:SetRenderTransformAngle(turn) end
                 if e.badge then e.badge:SetRenderTransformAngle(turn) end
@@ -1257,13 +1476,6 @@ local function step(now)
     if P.coords then
         local c = M.coords(at.X, at.Y)
         if P.text ~= c then P.coords:SetText(FText(c)); P.text = c end
-    end
-end
--- An error, said once while it stays the same.
-local function fail(what, err)
-    if failure ~= tostring(err) then
-        failure = tostring(err)
-        log("ERROR Minimap" .. what .. failure)
     end
 end
 -- Called every frame (the loop's least delay): a step when its time came, by the Smoothness setting.
@@ -1301,7 +1513,7 @@ end
 local function scan()
     for _, k in ipairs(M.KINDS) do
         for _, o in ipairs(FindAllOf(k.class) or {}) do
-            if live(o) then points[o:GetAddress()] = {point = o, texture = k.texture, supply = k.supply, big = k.big, portal = k.portal} end
+            if live(o) then points[o:GetAddress()] = {point = o, texture = k.texture, supply = k.supply, big = k.big, portal = k.portal, tower = k.tower} end
         end
     end
     for _, o in ipairs(FindAllOf("PalPlayerCharacter") or {}) do if live(o) then players[o:GetAddress()] = o end end
@@ -1322,7 +1534,7 @@ return setmetatable(M, {__call = function(_, timer, shared, supplies)
     later, settings, supply = timer, shared, supplies
     RegisterLoadMapPreHook(function() -- handles of the world being left (JEU.md)
         P, kept, huds, maps, points, players, relics, pals, boxes, pushed = nil, {}, {}, {}, {}, {}, {}, {}, nil, nil
-        dungeons = {}
+        dungeons, lone, fieldBosses = {}, {}, nil
         incidents = {}
     end)
     -- the HUD is made at each world: the panel goes in once it has run its Construct, from a timer
@@ -1336,7 +1548,7 @@ return setmetatable(M, {__call = function(_, timer, shared, supplies)
     NotifyOnNewObject(MAP, function(map) if live(map) then maps[map:GetAddress()] = map end end)
     for _, k in ipairs(M.KINDS) do
         NotifyOnNewObject("/Script/Pal." .. k.class, function(o)
-            if live(o) then points[o:GetAddress()] = {point = o, texture = k.texture, supply = k.supply, big = k.big, portal = k.portal} end
+            if live(o) then points[o:GetAddress()] = {point = o, texture = k.texture, supply = k.supply, big = k.big, portal = k.portal, tower = k.tower} end
         end)
     end
     for _, class in ipairs(DUNGEON_MODELS) do
