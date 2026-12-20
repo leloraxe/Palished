@@ -31,7 +31,7 @@ Turn it on in game. Open Settings › Mod Settings › Palished. Under Minimap, 
 - Follow your route. Keep north at the top or let the map turn with you. See nearby bases, fast travel, towers, supply drops and your own markers. Unexplored land stays covered.
 - Choose what you see. Show wild Pals and raiders, highlight alphas or look for effigies. A grey silhouette keeps the kind of effigy a surprise until you pick it up.
 - Go underground. Turn on Underground for a closer view of the floor around you in a dungeon or cave. It has its own zoom.
-- Make it yours. Pick the size, position, opacity, icon sizes and colours. Adjust map brightness, switch to greyscale or try Vivid. Set the refresh rate and choose whether battle lines appear.
+- Make it yours. Pick the size, opacity, icon sizes and colours. Put the map in any corner, or on the left or right side, and slide it away from the edge: it always stays whole on the screen. At the top right, the game’s quest and base panels can sit just below it. Adjust map brightness, switch to greyscale or try Vivid. Set the refresh rate and choose whether battle lines appear.
 
 The Palished tab supports English and Simplified Chinese (简体中文). Minimap and collection changes take effect when you apply. Restart for other settings. Keep your config.lua when updating.
 
@@ -53,7 +53,7 @@ A Pal Sphere that catches nothing is lost in the game. With Palished, one sphere
 
 A slot just for ammo
 
-Put ammo in the last inventory slot and matching pickups join the stack. The slot appears under the Sphere Module. You get one extra slot once you own an inventory pouch.
+Put ammo in the last inventory slot and matching pickups join the stack. The stack stays there when you sort your inventory. The slot appears under the Sphere Module. You get one extra slot once you own an inventory pouch.
 
 To give the extra slot back, turn off “Ammo slot is one slot more” before removing Palished. Restart and load your world. On a server, set ammoExtraSlot = false there and restart. Leave room for the game to sort your items. A full inventory keeps the slot until a later load. This option is unavailable alongside Palatable.
 

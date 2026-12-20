@@ -1,3 +1,21 @@
+1.8.0-beta — Minimap in any corner, and ammo that stays put when you sort
+
+The ammo slot now keeps its ammo when you sort your inventory. Before, sorting moved the stack back into the grid. This works where the world is hosted: your own game in solo or as a co-op host, or a dedicated server once it has this version.
+Put the minimap where you like. Under Minimap, “Place on the screen” offers the four corners and the left or right side. “Sideways offset” and “Vertical offset” slide it away from the edge, and it always stays whole on the screen.
+With the minimap at the top right, “Quest and base panels” can move the game’s panels just below it. They keep the game’s place when they would no longer fit in the top half of the screen.
+The top left stays the default, so nothing moves until you choose. Both changes came from your comments. Thank you!
+Upgrading from 1.6? Read the note at the top of the description first: the bed fix, bed count and stuck-Pal rescue left Palished in 1.7.
+Keep your config.lua when updating. The new settings start at their defaults.
+Seen in game on Palworld 1.1, in solo and on a dedicated server with a player who had no Palished. Not tried yet: sorting from a controller, and ultrawide or 4:3 screens.
+Made for Palworld 1.1 with UE4SS for Palworld 4.0.0.
+
+We’d love to hear how the new places feel in your game. Share a comment, your experience or a bug report so we can investigate.
+https://www.nexusmods.com/palworld/mods/6048?tab=posts
+https://www.curseforge.com/palworld/lua-code-mods/palished
+https://github.com/leloraxe/Palished/issues
+
+Made with OpenAI Codex and Claude under LeLorax's direction.
+
 1.7.0-beta — Custom minimap, tower portraits and Simplified Chinese
 
 Palished 1.7 removes the bed fix, bed count and stuck-Pal rescue. They’re moving to the next Growing Grounds update (0.2.9-beta). If you rely on them, stay on Palished 1.6.0-beta until that update is available.

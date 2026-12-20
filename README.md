@@ -84,7 +84,7 @@ Remove only the `Palished` folder and its loader-list entry while the game is cl
 
 ## Version and testing
 
-**1.7.0-beta** adds the optional minimap, tower boss portraits, Simplified Chinese settings and a way to return the extra inventory slot. [Read the release notes](publishing/changelog.txt).
+**1.8.0-beta** lets you put the minimap in any corner or on a side and slide it from there, and keeps the ammo slot's stack in place when you sort the inventory. [Read the release notes](publishing/changelog.txt).
 
 Tested on Palworld **1.1** (game build 27199634, dedicated server v1.1.0.106683) with UE4SS Palworld **4.0.0** (Okaetsu/RE-UE4SS, 30afe5ff), running Windows executables through Wine/Proton. Use one loader only: the Workshop UE4SS and a manual install together crash the game. Automated checks cover menu/disabled-button guards, native repair routes, Ctrl priority, cooldown, localized button hints, the durability HUD, the unarmed icon, the equipment layout, the craft ring (also at a dedicated server's uneven pace), the craft time, the compass markers, boss and tower boss icons, the minimap, the collection count, the ammo slot, its extra slot and its way back, the missed spheres, the Palatable link, the Mod Settings menu and its Palished tab, and the feature switches of `config.lua`.
 

@@ -1,4 +1,4 @@
-Palished 1.7.0-beta — Custom Minimap and QoL Fixes
+Palished 1.8.0-beta — Custom Minimap and QoL Fixes
 
 UPDATING FROM 1.6?
 The bed fix, bed count and stuck-Pal rescue are leaving Palished for the next
@@ -24,6 +24,9 @@ TURN ON THE MINIMAP
 Open Settings > Mod Settings > Palished. Under Minimap, choose Round or Square
 and apply. It starts off. Use + and - to zoom while playing. Choose North or
 Your view, and turn on wild Pals, effigies or the underground view separately.
+Place on the screen puts it in any corner, or on the left or right side. The
+two offsets slide it away from the edge; it always stays whole on the screen.
+At the top right, Quest and base panels can move the game's panels below it.
 The Palished tab also supports Simplified Chinese. File settings stay in English.
 
 Only ONE UE4SS. Two loaders crash the game. We test with the UE4SS from step 3. If you use the Steam Workshop
