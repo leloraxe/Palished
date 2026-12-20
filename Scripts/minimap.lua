@@ -76,13 +76,30 @@ M.OPACITY = {["100"] = 1, ["80"] = 0.8, ["60"] = 0.6}
 -- underground: what + and - step through there, and where it starts, cm from the centre to the edge
 M.DEEP_STEPS, M.DEEP = {2500, 4000, 6000, 7500, 10000}, 4000
 -- where the panel goes on the HUD's canvas: anchor, alignment, offset (the game's HUD of 1.1: the party list at the bottom
--- left, the quest and base panels at the top right: "topright" sits over them, offered on request, 19 Dec 2026)
+-- left, the weapon and sphere boxes at the bottom right, the quest and base panels at the top right, the compass at the top
+-- centre: "topright" sits over the quest panels, the bottom corners over the party list and the weapon boxes, offered on
+-- request, 19 Dec 2026). The bottom corners are the top ones mirrored across the horizontal axis, same margins.
 M.PLACES = {
     topleft = {anchor = {X = 0, Y = 0}, align = {X = 0, Y = 0}, at = {X = 32, Y = 40}},
     topright = {anchor = {X = 1, Y = 0}, align = {X = 1, Y = 0}, at = {X = -32, Y = 40}}, -- topleft mirrored across the vertical axis
+    bottomleft = {anchor = {X = 0, Y = 1}, align = {X = 0, Y = 1}, at = {X = 32, Y = -40}},
+    bottomright = {anchor = {X = 1, Y = 1}, align = {X = 1, Y = 1}, at = {X = -32, Y = -40}},
     left = {anchor = {X = 0, Y = 0.5}, align = {X = 0, Y = 0.5}, at = {X = 32, Y = -60}},
     right = {anchor = {X = 1, Y = 0.5}, align = {X = 1, Y = 0.5}, at = {X = -32, Y = -60}},
 }
+-- the player's offsets, pixels of the HUD's 1080p canvas, whole numbers from 0 to 1000 (a word of the tab's steps, or a
+-- number of config.lua; anything else is 0)
+function M.pixels(v)
+    v = tonumber(v)
+    if v and v >= 0 and v <= 1000 and v == math.floor(v) then return math.floor(v) end
+    return 0
+end
+-- A place's offset on the canvas with the player's: sideways moves it away from its side edge, toward the middle of the
+-- screen; vertically away from the top or bottom edge toward the middle, and down for the middle places.
+function M.position(place, sideways, vertical)
+    return {X = place.at.X + (place.anchor.X == 1 and -1 or 1) * M.pixels(sideways),
+        Y = place.at.Y + (place.anchor.Y == 1 and -1 or 1) * M.pixels(vertical)}
+end
 -- DT_WorldMapUIData's rows (GetMapUIRowData is not called: a run that did crashed the test game twice, STUDY.md)
 M.MAPS = {
     MainMap = {texture = "/Game/Pal/Texture/UI/Map/T_WorldMap.T_WorldMap",
@@ -214,7 +231,7 @@ local function sized(side, word) return math.floor(side * (M.ICON_SCALES[word] o
 function M.layout(s)
     if s.minimap ~= "round" and s.minimap ~= "square" then return nil end
     local tint = M.TINTS[s.minimapTint] or M.TINTS.normal
-    return {round = s.minimap == "round", turn = s.minimapTurn == "turn", size = M.SIZES[s.minimapSize] or M.SIZES.medium,
+    local l = {round = s.minimap == "round", turn = s.minimapTurn == "turn", size = M.SIZES[s.minimapSize] or M.SIZES.medium,
         range = M.ZOOMS[s.minimapZoom] or M.ZOOMS.medium, place = M.PLACES[s.minimapPlace] or M.PLACES.topleft,
         opacity = M.OPACITY[s.minimapOpacity] or 1, region = s.minimapInfo == "both" or s.minimapInfo == "region",
         coords = s.minimapInfo == "both" or s.minimapInfo == "coordinates", effigies = s.minimapEffigies == "secret",
@@ -225,6 +242,8 @@ function M.layout(s)
         frame = color(s.minimapFrameColor, "white"), tint = {R = tint[1], G = tint[1], B = tint[1], A = 1},
         saturation = tint[2], battle = s.minimapBattle ~= false, battleColor = color(s.minimapBattleColor, "red"),
         every = M.SMOOTH[s.minimapSmooth] or 0}
+    l.at = M.position(l.place, s.minimapOffsetX, s.minimapOffsetY)
+    return l
 end
 -- The words for the log.
 function M.describe(l, range)
@@ -391,7 +410,7 @@ local function build(hud)
         local hs = root:AddChildToCanvas(p.holder)
         hs:SetAnchors({Minimum = l.place.anchor, Maximum = l.place.anchor})
         hs:SetAlignment(l.place.align)
-        hs:SetPosition(l.place.at)
+        hs:SetPosition(l.at)
         hs:SetSize({X = S, Y = S})
         p.holder:SetRenderOpacity(l.opacity)
         p.holder:SetVisibility(Visibility.Collapsed) -- shown by the first step that knows the map

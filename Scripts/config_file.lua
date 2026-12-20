@@ -13,11 +13,11 @@ local M = {}
 -- the rows of the Palished tab of the Mod Settings menu
 M.NAMES = {"repairKeys", "durabilityBar", "unarmedTile", "equipmentLayout", "ammoSlot", "ammoExtraSlot", "missedSpheres",
     "craftRing", "craftTime", "compassSupplyDrops", "compassBosses", "towerBosses", "collectionCount", "minimap", "minimapTurn",
-    "minimapSize", "minimapZoom", "minimapPlace", "minimapOpacity", "minimapInfo", "minimapEffigies", "minimapPals",
+    "minimapSize", "minimapZoom", "minimapPlace", "minimapOffsetX", "minimapOffsetY", "minimapOpacity", "minimapInfo", "minimapEffigies", "minimapPals",
     "minimapUnderground", "minimapPlaceIcons", "minimapEffigyIcons", "minimapPalIcons", "minimapFrameColor", "minimapTint",
     "minimapBattle", "minimapBattleColor", "minimapSmooth"}
 -- the minimap's settings (minimap.lua): the Palished tab applies them at once
-M.MINIMAP = {"minimap", "minimapTurn", "minimapSize", "minimapZoom", "minimapPlace", "minimapOpacity", "minimapInfo",
+M.MINIMAP = {"minimap", "minimapTurn", "minimapSize", "minimapZoom", "minimapPlace", "minimapOffsetX", "minimapOffsetY", "minimapOpacity", "minimapInfo",
     "minimapEffigies", "minimapPals", "minimapUnderground", "minimapPlaceIcons", "minimapEffigyIcons", "minimapPalIcons", "minimapFrameColor", "minimapTint",
     "minimapBattle", "minimapBattleColor", "minimapSmooth"}
 -- every switch of config.lua: the menu's, and settingsTab, which the menu does not show (it would turn itself off)
@@ -39,7 +39,8 @@ M.ALL[#M.ALL + 1] = "settingsTab"
 M.CHOICES = {collectionCount = {"all", "compact", "off"}, equipmentLayout = {"normal", "compact"},
     towerBosses = {"leader", "duo", "off"}, minimap = {"off", "round", "square"}, minimapTurn = {"north", "turn"},
     minimapSize = {"medium", "large", "xlarge", "xsmall", "small"}, minimapZoom = {"medium", "near", "far"},
-    minimapPlace = {"topleft", "topright", "left", "right"}, minimapOpacity = {"100", "80", "60"},
+    minimapPlace = {"topleft", "topright", "bottomleft", "bottomright", "left", "right"},
+    minimapOffsetX = {"0", "50", "100", "150", "200", "300", "400", "500"}, minimapOffsetY = {"0", "50", "100", "150", "200", "300", "400", "500"}, minimapOpacity = {"100", "80", "60"},
     minimapInfo = {"both", "coordinates", "region", "off"}, minimapEffigies = {"off", "secret"}, minimapPals = {"off", "wild"},
     minimapUnderground = {"off", "view"}, minimapPlaceIcons = {"medium", "large", "xlarge", "small"},
     minimapEffigyIcons = {"medium", "large", "xlarge", "small"}, minimapPalIcons = {"medium", "large", "xlarge", "small"},
@@ -47,6 +48,20 @@ M.CHOICES = {collectionCount = {"all", "compact", "off"}, equipmentLayout = {"no
     minimapTint = {"normal", "darker", "vivid", "grey"},
     minimapBattleColor = {"red", "orange", "yellow", "purple", "blue", "white"}, minimapSmooth = {"frame", "30", "15"}}
 M.DISPLAYS = M.CHOICES.collectionCount
+-- the choices that also take a free number (PK, 19 Dec 2026: "what offsets"): the minimap's offsets, in pixels of the HUD's
+-- 1080p canvas, a whole number from 0 to 1000 as a number or a string, read as the string of its digits ("75"); the tab
+-- shows the nearest of its steps and leaves the number in the file unless its row is changed
+M.NUMBERS = {minimapOffsetX = true, minimapOffsetY = true}
+M.MOST = 1000
+-- A free number's digits, or nil when v is not a whole number from 0 to M.MOST (a number or a string of digits).
+function M.whole(v)
+    if type(v) == "string" then
+        if not v:match("^%d+$") or #v > 6 then return nil end
+        v = tonumber(v)
+    end
+    if type(v) == "number" and v >= 0 and v <= M.MOST and v == math.floor(v) then return string.format("%d", v) end
+    return nil
+end
 -- the choices that were ON/OFF switches in 1.5.0-beta, and the word each value reads as: the aligned columns turned off
 -- have no layout of their own any more, so they read as Normal
 M.SWITCHED = {collectionCount = {[true] = "all", [false] = "off"}, equipmentLayout = {[true] = "normal", [false] = "normal"}}
@@ -88,6 +103,10 @@ function M.read(say)
         if RETIRED[name] then -- read below
         elseif values[name] == nil then
             say("unknown setting " .. tostring(name) .. " ignored")
+        elseif M.NUMBERS[name] then
+            local whole = M.whole(v)
+            if whole then values[name] = whole
+            else say(name .. " must be a whole number from 0 to " .. M.MOST .. '; kept "' .. M.CHOICES[name][1] .. '"') end
         elseif M.CHOICES[name] then
             local words = M.CHOICES[name]
             if M.SWITCHED[name] and (v == true or v == false) then values[name] = M.SWITCHED[name][v]

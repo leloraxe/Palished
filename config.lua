@@ -18,7 +18,9 @@ return {
     minimapTurn = "north",          -- the minimap's top: "north", or "turn" with your view
     minimapSize = "medium",         -- "medium", "large", "xlarge", "xsmall" or "small"
     minimapZoom = "medium",         -- from its centre to its edge: "medium" (150 m), "near" (75 m) or "far" (300 m)
-    minimapPlace = "topleft",       -- "topleft", "topright", "left" or "right" of the screen
+    minimapPlace = "topleft",       -- a corner or a side of the screen: "topleft", "topright", "bottomleft", "bottomright", "left" or "right". The game's own panels sit at the top right (quests, bases), the bottom left (party) and the bottom right (weapons)
+    minimapOffsetX = "0",           -- pixels it moves away from its side edge, toward the middle of the screen (1080p canvas): "0", "50", "100", "150", "200", "300", "400", "500", or any whole number from 0 to 1000
+    minimapOffsetY = "0",           -- pixels it moves away from the top or bottom edge, toward the middle (down for "left" and "right"): the same steps or any whole number from 0 to 1000
     minimapOpacity = "100",         -- "100", "80" or "60" percent
     minimapInfo = "both",           -- "both" (the region above it, the coordinates on it), "coordinates", "region" or "off"
     minimapEffigies = "off",        -- effigies on it: "off", or "secret" (a dark grey shape until picked up, then its picture with a check)

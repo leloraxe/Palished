@@ -346,6 +346,51 @@ do
     check(s.anchors.Minimum.X==1 and s.anchors.Maximum.X==1 and s.anchors.Minimum.Y==0 and s.align.X==1 and s.align.Y==0 and s.position.X==-32 and s.position.Y==40 and s.size.X==260,'drawn at the top right: anchor (1,0), alignment (1,0), offset (-32,40)')
 end
 
+-- 6c. the six places (the bottom corners are the top ones mirrored across the horizontal axis) and the player's offsets (19 Dec
+-- 2026): sideways moves the panel away from its side edge, toward the middle; vertically away from the top or bottom edge,
+-- toward the middle, and down for the middle places; whole pixels of the 1080p canvas, 0 for anything else
+do
+    local M=load(settings());local P=M.PLACES
+    check(P.bottomleft and P.bottomleft.anchor.X==0 and P.bottomleft.anchor.Y==1 and P.bottomleft.align.X==0 and P.bottomleft.align.Y==1
+        and P.bottomleft.at.X==32 and P.bottomleft.at.Y==-40,'bottomleft: topleft mirrored across the horizontal axis')
+    check(P.bottomright and P.bottomright.anchor.X==1 and P.bottomright.anchor.Y==1 and P.bottomright.align.X==1 and P.bottomright.align.Y==1
+        and P.bottomright.at.X==-32 and P.bottomright.at.Y==-40,'bottomright: topright mirrored across the horizontal axis')
+    local n=0;for _ in pairs(P) do n=n+1 end;check(n==6,'six places')
+    local function at(place,x,y) local l=M.layout(settings({minimapPlace=place,minimapOffsetX=x,minimapOffsetY=y}));return l.at.X,l.at.Y end
+    local function same(place,ex,msg) local x,y=at(place,ex[1],ex[2]);check(x==ex[3] and y==ex[4],msg..': '..x..','..y) end
+    -- offsets 0 or absent: each place's own slot value (the default draws as before)
+    for name,pl in pairs(P) do local x,y=at(name);check(x==pl.at.X and y==pl.at.Y,name..' with no offset: its own position') end
+    check(M.layout(settings()).at.X==32 and M.layout(settings()).at.Y==40,'the default: topleft, 32 and 40 as before')
+    check(M.layout(settings({minimapPlace='nowhere'})).place==P.topleft,'an unknown place: topleft')
+    -- the signs: corners (away from the edges), the middle places (sideways away from the edge, vertical down)
+    same('topleft',{'100','50',132,90},'topleft: right and down')
+    same('topright',{'100','50',-132,90},'topright: left and down')
+    same('bottomleft',{'100','50',132,-90},'bottomleft: right and up')
+    same('bottomright',{'100','50',-132,-90},'bottomright: left and up')
+    same('left',{'100','50',132,-10},'left: right, and down')
+    same('right',{'100','50',-132,-10},'right: left, and down')
+    -- numbers and strings, a whole number between 0 and 1000, else 0
+    same('topleft',{75,'0',107,40},'a number as it is')
+    same('topleft',{'75','1000',107,1040},'a free number as it is, up to 1000')
+    same('topleft',{'-5','20.5',32,40},'negative or fractional: 0')
+    same('topleft',{'1001','soon',32,40},'too large or not a number: 0')
+    same('topleft',{true,{},32,40},'nothing like a number: 0')
+    -- what is drawn takes the offsets: the slot of the bottom right with 60 and 20, and of the right with 0 and 100
+    load(settings({minimapPlace='bottomright',minimap='square',minimapOffsetX='60',minimapOffsetY=20}))
+    local hud=world();step()
+    local s=hud.root.children[1].Slot
+    check(s.anchors.Minimum.X==1 and s.anchors.Maximum.Y==1 and s.align.X==1 and s.align.Y==1 and s.position.X==-92 and s.position.Y==-60 and s.size.X==260,'drawn at the bottom right: anchor and alignment (1,1), 60 and 20 away from the corner')
+    load(settings({minimapPlace='right',minimap='round',minimapOffsetY='100'}))
+    hud=world();step()
+    s=hud.root.children[1].Slot
+    check(s.anchors.Minimum.Y==0.5 and s.position.X==-32 and s.position.Y==40,'drawn at the right: 100 down from the middle')
+    -- the pieces that follow the panel stay in it: the title above, at the bottom corners as at the top ones
+    load(settings({minimapPlace='bottomleft',minimap='square'}))
+    hud=world();step()
+    local holder=hud.root.children[1]
+    check(holder.Slot.align.Y==1 and find(holder,'Title').Slot.position.Y==-22,'the region title stays 22 above the panel, in its holder')
+end
+
 -- 7. the view that turns with you: the layer turns, the icons stay upright, the N where north is, the arrow from the view
 do
     load(settings({minimap='square',minimapTurn='turn',minimapSize='small',minimapPlace='right',minimapOpacity='80',minimapInfo='coordinates'}))

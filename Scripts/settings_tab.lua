@@ -53,6 +53,8 @@ local LABELS = {
     minimapSize = "Size",
     minimapZoom = "Zoom, centre to edge",
     minimapPlace = "Place on the screen",
+    minimapOffsetX = "Sideways offset",
+    minimapOffsetY = "Vertical offset",
     minimapOpacity = "Opacity",
     minimapInfo = "Minimap text",
     minimapEffigies = "Effigies",
@@ -71,7 +73,9 @@ local LABELS = {
 local CHOICES = {collectionCount = {"All", "Compact", "Off"}, equipmentLayout = {"Normal", "Compact"},
     towerBosses = {"Leader", "Pal + leader", "Off"}, minimap = {"Off", "Round", "Square"},
     minimapTurn = {"North", "Your view"}, minimapSize = {"Medium", "Large", "Extra large", "Extra small", "Small"}, minimapZoom = {"150 m", "75 m", "300 m"},
-    minimapPlace = {"Top left", "Top right", "Left", "Right"}, minimapOpacity = {"100%", "80%", "60%"},
+    minimapPlace = {"Top left", "Top right", "Bottom left", "Bottom right", "Left", "Right"},
+    minimapOffsetX = {"0 px", "50 px", "100 px", "150 px", "200 px", "300 px", "400 px", "500 px"},
+    minimapOffsetY = {"0 px", "50 px", "100 px", "150 px", "200 px", "300 px", "400 px", "500 px"}, minimapOpacity = {"100%", "80%", "60%"},
     minimapInfo = {"Region and coordinates", "Coordinates", "Region", "Nothing"}, minimapEffigies = {"Off", "Hidden until picked up"},
     minimapPals = {"Off", "Wild Pals and raiders"},
     minimapUnderground = {"Off", "View from above"}, minimapPlaceIcons = {"Medium", "Large", "Extra large", "Small"},
@@ -90,8 +94,8 @@ local SECTIONS = {
     {"Equipment", {"equipmentLayout", "ammoSlot", "ammoExtraSlot"}, follows = {"equipmentLayout", "settings-layout-"}, beside = true},
     {"Inventory", {"collectionCount"}, follows = {"collectionCount", "settings-effigies-"}, beside = true},
     {"Compass and map", {"compassSupplyDrops", "compassBosses", "towerBosses"}, picture = "settings-compass"},
-    {"Minimap", {"minimap", "minimapTurn", "minimapSize", "minimapZoom", "minimapPlace", "minimapOpacity", "minimapInfo",
-        "minimapEffigies", "minimapPals", "minimapUnderground"}},
+    {"Minimap", {"minimap", "minimapTurn", "minimapSize", "minimapZoom", "minimapPlace", "minimapOffsetX", "minimapOffsetY",
+        "minimapOpacity", "minimapInfo", "minimapEffigies", "minimapPals", "minimapUnderground"}},
     {"Minimap look", {"minimapPlaceIcons", "minimapEffigyIcons", "minimapPalIcons", "minimapFrameColor", "minimapTint",
         "minimapBattle", "minimapBattleColor", "minimapSmooth"}},
     -- "Base" (bed count, bed snap, stuck Pals) left with the base care for Growing Grounds 0.2.9-beta (PK, 2026-12-16)
@@ -211,7 +215,8 @@ local function value(row)
     return row.row.WBP_OptionSettings_ListContentSwitch.CurrentIsOn == true
 end
 local function choice(row, values)
-    if row.choices then values[row.key] = Config.CHOICES[row.key][value(row) + 1] or Config.default(row.key)
+    if row.kept and value(row) == row.keptIndex then values[row.key] = row.kept -- a free number of config.lua, its row untouched
+    elseif row.choices then values[row.key] = Config.CHOICES[row.key][value(row) + 1] or Config.default(row.key)
     else values[row.key] = value(row) end
 end
 local function fill(p, values)
@@ -221,6 +226,17 @@ local function fill(p, values)
         if row.choices then
             local index = 0
             for i, word in ipairs(Config.CHOICES[row.key]) do if word == v then index = i - 1 end end
+            row.kept = nil
+            if Config.NUMBERS[row.key] and v ~= Config.CHOICES[row.key][index + 1] then
+                -- a number of config.lua that is not a step: the row shows the nearest step (the lower of two) and the number stays
+                -- in the file unless the row changes
+                local best
+                for i, word in ipairs(Config.CHOICES[row.key]) do
+                    if not best or math.abs(tonumber(word) - tonumber(v)) < math.abs(tonumber(Config.CHOICES[row.key][best]) - tonumber(v)) then best = i end
+                end
+                index = best - 1
+                row.kept, row.keptIndex = v, index
+            end
             row.row:SetSelecter_String(row.choices, index)
         else
             row.row:SetSwitcher(v ~= false)
@@ -348,6 +364,7 @@ local function changed(context)
                         local now = value(row)
                         if now == row.shown then return end
                         row.shown = now
+                        row.kept = nil -- the player moved the row: its step is the value now
                         shared(function() ModsTab.changed(p.owner) end)
                         if row.choices then pictures(p) end
                         return

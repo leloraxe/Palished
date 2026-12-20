@@ -51,10 +51,21 @@ do
     put(nil);assert(C.read().minimap=='off' and C.read().minimapZoom=='medium' and C.read().minimapPlace=='topleft','no file: the minimap off, its defaults')
     put('return { minimap = "round", minimapTurn = "turn", minimapOpacity = "60", minimapInfo = "off" }')
     local mm=read();assert(mm.minimap=='round' and mm.minimapTurn=='turn' and mm.minimapOpacity=='60' and mm.minimapInfo=='off' and #said==0,'the minimap\'s words')
-    for _,p in ipairs({'topleft','left','right','topright'}) do
+    for _,p in ipairs({'topleft','left','right','topright','bottomleft','bottomright'}) do
         put('return { minimapPlace = "'..p..'" }');mm=read();assert(mm.minimapPlace==p and #said==0,'minimapPlace '..p..' is a word: kept, nothing said')
     end
-    put('return { minimapPlace = "bottomright" }');mm=read();assert(mm.minimapPlace=='topleft','an unknown place: topleft again')
+    put('return { minimapPlace = "middle" }');mm=read();assert(mm.minimapPlace=='topleft' and #said==1,'an unknown place: topleft again, said')
+    assert(table.concat(C.CHOICES.minimapPlace,',')=='topleft,topright,bottomleft,bottomright,left,right','the six places, in this order')
+    -- the offsets: "0" as shipped; a step, a free whole number from 0 to 1000 as a number or a string is kept as its digits
+    put(nil);mm=C.read();assert(mm.minimapOffsetX=='0' and mm.minimapOffsetY=='0','no file: both offsets 0')
+    put('return { minimapOffsetX = "150", minimapOffsetY = 50 }');mm=read();assert(mm.minimapOffsetX=='150' and mm.minimapOffsetY=='50' and #said==0,'a step as a word or a number')
+    put('return { minimapOffsetX = 75, minimapOffsetY = "1000" }');mm=read();assert(mm.minimapOffsetX=='75' and mm.minimapOffsetY=='1000' and #said==0,'a free number is kept, not a step, nothing said')
+    put('return { minimapOffsetX = 12.0 }');mm=read();assert(mm.minimapOffsetX=='12' and #said==0,'a float with a whole value')
+    for _,bad in ipairs({'-1','1001','"-5"','12.5','"12.5"','"abc"','"1e2"','"0x10"','"7 px"','true','{}',"''"}) do
+        put('return { minimapOffsetY = '..bad..' }');mm=read()
+        assert(mm.minimapOffsetY=='0' and #said==1 and said[1]=='minimapOffsetY must be a whole number from 0 to 1000; kept "0"','a bad offset '..bad..': 0, said: '..tostring(said[1]))
+    end
+    assert(C.whole(7)=='7' and C.whole('007')=='7' and C.whole(1001)==nil and C.whole(nil)==nil,'whole')
     put('return { minimap = true, minimapSize = "huge" }');mm=read()
     assert(mm.minimap=='off' and mm.minimapSize=='medium' and #said==2,'true is no shape; a wrong size: medium')
     assert(said[1]:find('must be "off", "round" or "square"; kept "off"',1,true) or said[2]:find('must be "off", "round" or "square"; kept "off"',1,true),'said')
@@ -71,6 +82,15 @@ do
     assert(C.save({equipmentLayout='normal'}));local line=get():match('\n(    equipmentLayout = "normal",%s+%-%- aligned columns)\n')
     assert(line and line:find('--',1,true)==37,'a switch line takes a word, comment in its column: '..tostring(line))
     assert(read().equipmentLayout=='normal','the word written wins over the old food line')
+end
+
+-- the offsets written: a free number the player did not change is written back as it is
+do
+    put('return {\n    minimapOffsetX = 75, -- mine\n}\n');local C=module()
+    assert(C.save({minimapOffsetX=C.read().minimapOffsetX,minimapOffsetY='100'}))
+    local text=get();assert(text:find('minimapOffsetX = "75", -- mine',1,true) and text:find('    minimapOffsetY = "100",',1,true),'saved: '..text)
+    local back=C.read();assert(back.minimapOffsetX=='75' and back.minimapOffsetY=='100','reads back')
+    put(shipped);assert(C.read().minimapOffsetX=='0' and shipped:find('minimapOffsetX = "0"',1,true) and shipped:find('minimapOffsetY = "0"',1,true),'the shipped file: both offsets 0')
 end
 
 -- 3. writing into the shipped file: only the values change, comments stay in their column, other lines stay
