@@ -942,7 +942,7 @@ do
     E.record={HungerReduction={string.format('%08X%08X%08X%08X',3,0,0xffffffff,255)}}
     hud=world();step()
     local holder=hud.root.children[1]
-    check(logged('Loaded: minimap (round, north up, 260 wide, 150 m, effigies; + and - zoom)')==1,'said in the load line')
+    check(logged('Loaded: minimap (round, north up, 260 wide, 150 m, effigies secret; + and - zoom)')==1,'said in the load line')
     local function shown()
         local by={}
         for _,i in ipairs(all(holder,'Icon')) do if i.visibility==3 then by[i.texture.file or i.texture.path:match('T_itemicon_Relic[_%d]*')]=i end end
@@ -994,6 +994,85 @@ do
     check(k.angle==90 and i.angle==90,'upright')
     E.pc.ControlRotation.Yaw=0;step()
     check(math.abs(k.Slot.position.X-(i.Slot.position.X+10+6-5))<1e-6 and k.angle==0,'the view turned back')
+end
+
+-- 7b2. effigies shown (PK, 2026-12-20: "Shown + kind row", for a player who could not tell them apart): each in its kind's
+-- picture and colours until picked up, then a little grey with the check; one kind alone, chosen by its Pal, the others
+-- left out before the nearest are counted; each effigy's kind read once, and not at all while every kind is shown
+do
+    local M=load(settings())
+    check(M.layout(settings({minimapEffigies='shown'})).effigies=='shown' and M.layout(settings({minimapEffigies='secret'})).effigies=='secret'
+        and M.layout(settings()).effigies==nil and M.layout(settings({minimapEffigies='on'})).effigies==nil,'the layout takes the effigies\' word')
+    check(M.layout(settings()).effigyKind==nil and M.layout(settings({minimapEffigyKind='all'})).effigyKind==nil
+        and M.layout(settings({minimapEffigyKind='mimog'})).effigyKind==nil and M.layout(settings({minimapEffigyKind='lifmunk'})).effigyKind==0
+        and M.layout(settings({minimapEffigyKind='yakumo'})).effigyKind==11,'the kind: all, or one by its Pal (Mimog\'s has none in the world)')
+    local src=io.open(root..'Scripts/config_file.lua'):read('a')
+    local words={};for w in src:match('minimapEffigyKind = (%b{})'):gmatch('"(%a+)"') do words[#words+1]=w end
+    local same=#words==13 and words[1]=='all'
+    for i=2,#words do same=same and M.EFFIGY_KINDS[words[i]]==i-2 end
+    check(same,'the settings\' words are the kinds, in RelicType order: '..table.concat(words,','))
+    local function counted(r) -- its kind read through a counter
+        local k=r.RelicType;r.RelicType=nil
+        return setmetatable(r,{__index=function(t,key) if key=='RelicType' then E.kindReads=(E.kindReads or 0)+1;return k end end})
+    end
+    local function relics() return {counted(relic(20,0,0,false,1)),counted(relic(0,30,3,true,2)),counted(relic(-25,0,1,false,3)),counted(relic(500,0,0,false,4))} end
+    local function shown(holder)
+        local by,n={},0
+        for _,i in ipairs(all(holder,'Icon')) do if i.visibility==3 then by[i.texture.path:match('T_itemicon_Relic[_%d]*')]=i;n=n+1 end end
+        return by,n
+    end
+    local function checks(holder) local c=0;for _,k in ipairs(all(holder,'Check')) do if k.visibility==3 then c=c+1 end end return c end
+    -- shown, every kind: each its own picture, in colour until picked up
+    local s=settings({minimapEffigies='shown'});load(s);E.all.PalLevelObjectRelic=relics()
+    E.record={HungerReduction={string.format('%08X%08X%08X%08X',3,0,0xffffffff,255)}}
+    local hud=world();step()
+    local holder=hud.root.children[1];local by,n=shown(holder)
+    check(n==3 and by.T_itemicon_Relic and by.T_itemicon_Relic_03 and by.T_itemicon_Relic_01,'shown: the three near, each its own kind\'s picture; the far one left out')
+    local open=by.T_itemicon_Relic
+    check(open.brush=='texture' and open.tint.R==1 and open.tint.G==1 and open.tint.A==1 and open.Slot.size.X==20,'not picked up: its kind\'s picture in its colours, full size')
+    check(by.T_itemicon_Relic_03.material and by.T_itemicon_Relic_03.material.params.Saturation==0.45 and by.T_itemicon_Relic_03.tint.R==0.88
+        and by.T_itemicon_Relic_01.material and checks(holder)==2,'picked up, by flag or by record: a little grey, with the check')
+    -- picked up now: grey with its check
+    E.all.PalLevelObjectRelic[1].bPickedInClient=true;step(30)
+    by=shown(holder);check(by.T_itemicon_Relic.brush=='material' and by.T_itemicon_Relic.tint.R==0.88 and checks(holder)==3,'picked up now: grey, with the check')
+    -- an image that showed a grey one shows one not picked up: its picture back, in colour (a new one near, or a world reset)
+    E.all.PalLevelObjectRelic[1].bPickedInClient=false;step(30)
+    by=shown(holder);check(by.T_itemicon_Relic.brush=='texture' and by.T_itemicon_Relic.tint.R==1 and checks(holder)==2,'not picked up again: in colour, its check gone')
+    -- one kind: the others left out; set at once from the tab
+    s.minimapEffigyKind='munchill';E.api.apply();step()
+    holder=hud.root.children[1];by,n=shown(holder)
+    check(n==1 and by.T_itemicon_Relic_03,'Munchill alone: only its effigy')
+    check(logged('effigies shown (kind 3)')==1,'the load line says the kind')
+    s.minimapEffigies='secret';s.minimapEffigyKind='lifmunk';E.api.apply();step()
+    holder=hud.root.children[1];by,n=shown(holder)
+    check(n==1 and by.T_itemicon_Relic and by.T_itemicon_Relic.material and by.T_itemicon_Relic.material.params.Saturation==1 and by.T_itemicon_Relic.tint.R==0.25,
+        'Lifmunk alone, kept secret: its dark shape alone')
+    s.minimapEffigyKind='yakumo';E.api.apply();step();check(select(2,shown(hud.root.children[1]))==0,'a kind with none near: none')
+    -- the kind before the nearest: 33 of one kind nearer, one of the other farther
+    local function crowd() local rs={};for i=1,33 do rs[i]=counted(relic(i,0,1,false,100+i)) end;rs[34]=counted(relic(0,60,0,false,200));return rs end
+    load(settings({minimapEffigies='shown'}));E.all.PalLevelObjectRelic=crowd();E.kindReads=0
+    hud=world();step();by,n=shown(hud.root.children[1])
+    check(n==32 and not by.T_itemicon_Relic,'every kind: the 32 nearest, the farther Lifmunk left out')
+    check(E.kindReads==32,'every kind: only the drawn ones\' kind read, once each: '..E.kindReads)
+    step(30);check(E.kindReads==32,'and not read again')
+    load(settings({minimapEffigies='shown',minimapEffigyKind='lifmunk'}));E.all.PalLevelObjectRelic=crowd();E.kindReads=0
+    hud=world();step();by,n=shown(hud.root.children[1])
+    check(n==1 and by.T_itemicon_Relic,'Lifmunk alone: the farther one shown, the 33 nearer Lambs left out before the count')
+    check(E.kindReads==34,'each near effigy\'s kind read once: '..E.kindReads)
+    step(30);check(E.kindReads==34,'and never again')
+    -- an effigy whose kind reads nothing: read once all the same; drawn with the first kind's picture, left out of any kind
+    local blank=counted(relic(10,0,nil,false,300))
+    load(settings({minimapEffigies='shown'}));E.all.PalLevelObjectRelic={blank};E.kindReads=0
+    hud=world();step();step(90);by,n=shown(hud.root.children[1])
+    check(n==1 and by.T_itemicon_Relic and E.kindReads==1,'no kind: the first kind\'s picture, read once: '..E.kindReads)
+    load(settings({minimapEffigies='shown',minimapEffigyKind='lifmunk'}));E.all.PalLevelObjectRelic={blank};blank.alive=true;E.kindReads=0
+    hud=world();step();step(90);check(select(2,shown(hud.root.children[1]))==0 and E.kindReads==1,'no kind: in no kind\'s list, read once: '..E.kindReads)
+    -- a game without a kind's picture: a "?" for that kind alone, said once; the minimap stays
+    load(settings({minimapEffigies='shown'}));E.missing={T_itemicon_Relic_05=true}
+    E.all.PalLevelObjectRelic={relic(20,0,5,false,1),relic(0,30,5,true,2),relic(-25,0,1,false,3)};hud=world();step();step(30);E.missing=nil
+    local q,pics={},{};for _,x in ipairs(all(hud.root.children[1],'Icon')) do if x.visibility==3 then if x.texture.file=='minimap-effigy.png' then q[#q+1]=x else pics[#pics+1]=x end end end
+    check(#q==2 and #pics==1 and pics[1].texture.path:find('T_itemicon_Relic_01',1,true) and logged('no picture for the effigies of kind 5')==1
+        and logged('ERROR')==0,'no Herbil picture: a "?" for both Herbils, picked or not, said once; the Lamball its own; no error')
 end
 
 -- 7c. wild Pals: their portraits on a ring, an alpha's larger with the red ring; a party or base Pal left out, a far one
@@ -1260,4 +1339,4 @@ end
 
 print=realprint
 os.execute('rm -rf "'..dir..'"')
-print('PASS: minimap: '..checks..' checks; off draws nothing; the panel in the live HUD at its place, masked round or square with its frame; the map\'s picture on one layer around the player, the fog once the game has it; near places, markers, other players; effigies secret on a medallion until picked up, then a little grey with the game\'s check; the bosses near with the game\'s pictures, a beaten one grey with its check or left out, asked no more; wild Pals\' portraits, alphas ringed red with the game\'s strong-enemy mark, following them; raiders and foes on a red ring; supply drops with the supply pictures; each kind of icon\'s size; the frame, text and picture colours; the battle lines while the fight music plays; the smoothness; underground (a cave by its rays, a dungeon by its volume) the view from above at its own zoom, taken again only when far enough; a move writes the layer alone; hidden with the world map open or no map; + and - within the steps; the turning view; settings applied at once; a map load; errors said once, nothing left behind')
+print('PASS: minimap: '..checks..' checks; off draws nothing; the panel in the live HUD at its place, masked round or square with its frame; the map\'s picture on one layer around the player, the fog once the game has it; near places, markers, other players; effigies secret on a medallion until picked up, or shown in their kind\'s picture, then a little grey with the game\'s check, all kinds or one; the bosses near with the game\'s pictures, a beaten one grey with its check or left out, asked no more; wild Pals\' portraits, alphas ringed red with the game\'s strong-enemy mark, following them; raiders and foes on a red ring; supply drops with the supply pictures; each kind of icon\'s size; the frame, text and picture colours; the battle lines while the fight music plays; the smoothness; underground (a cave by its rays, a dungeon by its volume) the view from above at its own zoom, taken again only when far enough; a move writes the layer alone; hidden with the world map open or no map; + and - within the steps; the turning view; settings applied at once; a map load; errors said once, nothing left behind')

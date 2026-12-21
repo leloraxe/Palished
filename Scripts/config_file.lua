@@ -13,12 +13,12 @@ local M = {}
 -- the rows of the Palished tab of the Mod Settings menu
 M.NAMES = {"repairKeys", "durabilityBar", "unarmedTile", "equipmentLayout", "ammoSlot", "ammoExtraSlot", "missedSpheres",
     "craftRing", "craftTime", "compassSupplyDrops", "compassBosses", "towerBosses", "collectionCount", "minimap", "minimapTurn",
-    "minimapSize", "minimapZoom", "minimapPlace", "minimapOffsetX", "minimapOffsetY", "minimapPanels", "minimapOpacity", "minimapInfo", "minimapEffigies", "minimapDungeons", "minimapBosses", "minimapPals",
+    "minimapSize", "minimapZoom", "minimapPlace", "minimapOffsetX", "minimapOffsetY", "minimapPanels", "minimapOpacity", "minimapInfo", "minimapEffigies", "minimapEffigyKind", "minimapDungeons", "minimapBosses", "minimapPals",
     "minimapUnderground", "minimapPlaceIcons", "minimapEffigyIcons", "minimapPalIcons", "minimapFrameColor", "minimapTint",
     "minimapBattle", "minimapBattleColor", "minimapSmooth"}
 -- the minimap's settings (minimap.lua): the Palished tab applies them at once
 M.MINIMAP = {"minimap", "minimapTurn", "minimapSize", "minimapZoom", "minimapPlace", "minimapOffsetX", "minimapOffsetY", "minimapPanels", "minimapOpacity", "minimapInfo",
-    "minimapEffigies", "minimapDungeons", "minimapBosses", "minimapPals", "minimapUnderground", "minimapPlaceIcons", "minimapEffigyIcons", "minimapPalIcons", "minimapFrameColor", "minimapTint",
+    "minimapEffigies", "minimapEffigyKind", "minimapDungeons", "minimapBosses", "minimapPals", "minimapUnderground", "minimapPlaceIcons", "minimapEffigyIcons", "minimapPalIcons", "minimapFrameColor", "minimapTint",
     "minimapBattle", "minimapBattleColor", "minimapSmooth"}
 -- every switch of config.lua: the menu's, and settingsTab, which the menu does not show (it would turn itself off)
 M.ALL = {table.unpack(M.NAMES)}
@@ -31,7 +31,9 @@ M.ALL[#M.ALL + 1] = "settingsTab"
 -- leader's portrait, PK's pick; "duo", the Pal with its leader; "off"
 -- the minimap (PK, 2026-12-17: "fairly customisable", north up by default, "configurable with user direction"): off as the
 -- game has none; its shape, direction, size, zoom (m from the centre to the edge), place, opacity (%) and its text; the
--- effigies, "secret" (a dark grey shape until picked up, then its picture with a check), the wild Pals, and underground the floor seen from
+-- effigies, "secret" (a dark grey shape until picked up, then its picture with a check) or "shown" (each its kind's picture;
+-- PK, 20 Dec 2026, for a player who could not tell them apart), and which kind, all or one (the Pals of the 12 kinds the
+-- world holds, in EPalRelicType's order: Mimog's has none in it), the wild Pals, and underground the floor seen from
 -- above, "view": off as the game shows none of them. Its look (PK, 2026-12-18): each kind of icon's size, places as large
 -- as a Pal's portrait at "medium"; the frame and text's colour, the map picture's tint; the battle lines, two lines that
 -- sweep it while the fight music plays, on as PK asked ("if the player wants to disable"), and their colour; how often it
@@ -41,7 +43,8 @@ M.CHOICES = {collectionCount = {"all", "compact", "off"}, equipmentLayout = {"no
     minimapSize = {"medium", "large", "xlarge", "xsmall", "small"}, minimapZoom = {"medium", "near", "far"},
     minimapPlace = {"topleft", "topright", "bottomleft", "bottomright", "left", "right"},
     minimapOffsetX = {"0", "50", "100", "150", "200", "300", "400", "500"}, minimapOffsetY = {"0", "50", "100", "150", "200", "300", "400", "500"}, minimapPanels = {"game", "below"}, minimapOpacity = {"100", "80", "60"},
-    minimapInfo = {"both", "coordinates", "region", "off"}, minimapEffigies = {"off", "secret"}, minimapDungeons = {"off", "all", "open"}, minimapBosses = {"off", "all", "unbeaten"},
+    minimapInfo = {"both", "coordinates", "region", "off"}, minimapEffigies = {"off", "secret", "shown"},
+    minimapEffigyKind = {"all", "lifmunk", "lamball", "pengullet", "munchill", "rooby", "herbil", "tanzee", "depresso", "cattiva", "lunaris", "relaxaurus", "yakumo"}, minimapDungeons = {"off", "all", "open"}, minimapBosses = {"off", "all", "unbeaten"},
     minimapPals = {"off", "wild"},
     minimapUnderground = {"off", "view"}, minimapPlaceIcons = {"medium", "large", "xlarge", "small"},
     minimapEffigyIcons = {"medium", "large", "xlarge", "small"}, minimapPalIcons = {"medium", "large", "xlarge", "small"},

@@ -5,7 +5,8 @@
 -- compass's pictures for the places the map shows nearby (fast travel, bases, dungeons, towers, supply drops), your custom
 -- markers and the other players. As choices (PK, 17 Dec): the effigies, secret until picked up ("it doesnt show what it is
 -- until it is collected, it becomes greyed with maybe a checkmark"; its shape in dark grey since 18 Dec), then the kind's own picture,
--- a little grey, with a check; the dungeons and sealed realms near you, a cleared one greyed with a check or left out; the
+-- a little grey, with a check, or each with its kind's picture from the start, all kinds or one (PK, 20 Dec); the dungeons
+-- and sealed realms near you, a cleared one greyed with a check or left out; the
 -- bosses near you (the field bosses with the map's own boss icon, the towers, the World Tree's bosses and the whale), one you
 -- beat greyed with a check or left out; the wild Pals near you, their portraits on a ring (red for an alpha). Above it, the
 -- region name (the game's place-name banner keeps it); on it, the map's own coordinates (WBP_Map_Base "PrintPosition":
@@ -172,6 +173,9 @@ M.ARROW, M.MEMBER = texture("T_icon_map_player"), texture("T_icon_map_member")
 -- kind 12, Mimog's, has none in the world)
 M.RELICS = {[0] = "CapturePower", "HungerReduction", "SwimSpeed", "FoodDecayReduction", "JumpPower", "GliderSpeed",
     "ClimbSpeed", "StatusAilmentResist", "StaminaReduction", "SphereHoming", "ExpBonus", "RainbowPassiveRate"}
+-- the minimapEffigyKind words: each kind's Pal, its RelicType ("all" and any other word: every kind)
+M.EFFIGY_KINDS = {lifmunk = 0, lamball = 1, pengullet = 2, munchill = 3, rooby = 4, herbil = 5, tanzee = 6, depresso = 7,
+    cattiva = 8, lunaris = 9, relaxaurus = 10, yakumo = 11}
 function M.relicTexture(kind)
     if type(kind) ~= "number" or kind < 0 or kind > 12 then kind = 0 end
     local name = kind == 0 and "T_itemicon_Relic" or string.format("T_itemicon_Relic_%02d", math.floor(kind))
@@ -319,7 +323,9 @@ function M.layout(s)
     local l = {round = s.minimap == "round", turn = s.minimapTurn == "turn", size = M.SIZES[s.minimapSize] or M.SIZES.medium,
         range = M.ZOOMS[s.minimapZoom] or M.ZOOMS.medium, place = M.PLACES[s.minimapPlace] or M.PLACES.topleft,
         opacity = M.OPACITY[s.minimapOpacity] or 1, region = s.minimapInfo == "both" or s.minimapInfo == "region",
-        coords = s.minimapInfo == "both" or s.minimapInfo == "coordinates", effigies = s.minimapEffigies == "secret",
+        coords = s.minimapInfo == "both" or s.minimapInfo == "coordinates",
+        effigies = (s.minimapEffigies == "secret" or s.minimapEffigies == "shown") and s.minimapEffigies or nil,
+        effigyKind = M.EFFIGY_KINDS[s.minimapEffigyKind],
         dungeons = (s.minimapDungeons == "all" or s.minimapDungeons == "open") and s.minimapDungeons or nil,
         bosses = (s.minimapBosses == "all" or s.minimapBosses == "unbeaten") and s.minimapBosses or nil,
         pals = s.minimapPals == "wild", deep = s.minimapUnderground == "view",
@@ -337,7 +343,8 @@ end
 -- The words for the log.
 function M.describe(l, range)
     return (l.round and "round" or "square") .. ", " .. (l.turn and "turns with you" or "north up") .. ", " .. l.size
-        .. " wide, " .. math.floor((range or l.range) / 100) .. " m" .. (l.effigies and ", effigies" or "")
+        .. " wide, " .. math.floor((range or l.range) / 100) .. " m" .. (l.effigies and ", effigies " .. l.effigies or "")
+        .. (l.effigies and l.effigyKind and " (kind " .. l.effigyKind .. ")" or "")
         .. (l.pals and ", wild Pals" or "") .. (l.deep and ", underground view" or "")
 end
 
@@ -1076,7 +1083,6 @@ local function record()
     P.record = set
     return set
 end
--- The near effigies: a dark grey shape until picked up, then the kind's picture; nearest first, EFFIGIES_MOST at most.
 -- The shape of a secret effigy: the first kind's picture, asked once a world (nil when the game has none).
 local function shapeOf()
     if kept.shape == nil then
@@ -1086,7 +1092,18 @@ local function shapeOf()
     end
     return kept.shape or nil
 end
-local function effigiesNear(at, reach)
+-- A kind's picture, asked once a world (nil, said once, when the game has none: a "?" in its place).
+local function kindPicture(kind)
+    local path = M.relicTexture(kind)
+    if kept[path] == false then return nil end
+    if pcall(game, path) then return path end
+    kept[path] = false
+    once("Minimap: the game has no picture for the effigies of kind " .. tostring(kind) .. "; a \"?\" for them")
+end
+-- The near effigies of the kind asked (any when nil), nearest first, EFFIGIES_MOST at most: "secret", a dark grey shape until
+-- picked up; "shown", the kind's picture from the start (PK, 2026-12-20: "Shown + kind row"); picked up, the kind's picture.
+-- An effigy's kind is read once (false when it reads nothing: no kind asked takes it, and it shows the first kind's picture).
+local function effigiesNear(at, reach, kind, shown)
     local found = {}
     for address, r in pairs(relics) do
         if not valid(r.obj) then relics[address] = nil
@@ -1099,7 +1116,10 @@ local function effigiesNear(at, reach)
                 local dx, dy = r.at.X - at.X, r.at.Y - at.Y
                 local d = dx * dx + dy * dy
                 if d <= reach * reach then
-                    found[#found + 1] = {key = address, x = r.at.X, y = r.at.Y, d = d, relic = r, size = P.layout.effigyIcon}
+                    if kind and r.kind == nil then r.kind = r.obj.RelicType or false end -- once: it never changes
+                    if not kind or r.kind == kind then
+                        found[#found + 1] = {key = address, x = r.at.X, y = r.at.Y, d = d, relic = r, size = P.layout.effigyIcon}
+                    end
                 end
             end
         end
@@ -1108,11 +1128,13 @@ local function effigiesNear(at, reach)
     while #found > EFFIGIES_MOST do found[#found] = nil end
     for _, f in ipairs(found) do
         local r = f.relic
-        if not r.id then r.kind, r.id = r.obj.RelicType, guid(r.obj.LevelObjectInstanceId) end
+        if r.kind == nil then r.kind = r.obj.RelicType or false end
+        if not r.id then r.id = guid(r.obj.LevelObjectInstanceId) end
         f.state = r.obj.bPickedInClient == true or (P.record or record())[r.id] == true
         f.z = 4
-        if f.state then f.texture = M.relicTexture(r.kind)
-        elseif shapeOf() then -- the first kind's shape, grey
+        local picture = (f.state or shown) and kindPicture(r.kind)
+        if picture then f.texture = picture
+        elseif not (f.state or shown) and shapeOf() then -- the first kind's shape, grey
             f.texture, f.secret = shapeOf(), true
         else f.texture = EFFIGY end -- the game without that picture: a "?"
     end
@@ -1429,7 +1451,7 @@ local function step(now)
                 fail(", the field bosses off until the next world or settings change: ", err)
             end
         end
-        if l.effigies then showIcons(P.effigies, P.dungeon and {} or effigiesNear(at, reach), dressEffigy) end
+        if l.effigies then showIcons(P.effigies, P.dungeon and {} or effigiesNear(at, reach, l.effigyKind, l.effigies == "shown"), dressEffigy) end
         if l.pals then showIcons(P.pals, palsNear(at, reach), dressPal) end
     end
     if P.under then -- the view from above, taken again once the player went far enough from where it was

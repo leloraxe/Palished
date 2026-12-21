@@ -3,7 +3,8 @@
 -- A Chinese word is the game's own where the game has one, read in its English and Chinese text tables (DT_UI_Common_Text,
 -- DT_ItemNameText, DT_MapObjectNameText, 18 Dec 2026): 帕鲁球 Pal Sphere, 帕鲁球模块 Sphere Module, 雕像 effigy, 手记
 -- journals, 金币 gold, 修理台 repair bench, 工作台 workbench, 耐久度 durability, 徒手 bare hands, 弹药 ammo, 物品栏 inventory,
--- 装备 equipment, 据点 base, 高塔 tower, 头目 boss, 补给物资 supplies, 区域 region, 不透明度 opacity, 颜色 colour, 关闭 off.
+-- 装备 equipment, 据点 base, 高塔 tower, 头目 boss, 补给物资 supplies, 区域 region, 不透明度 opacity, 颜色 colour, 关闭 off; the
+-- effigies' Pals, their item names without 雕像 (DT_ItemNameText_Common, 20 Dec 2026).
 -- What this file does not change: the shared "Mod Settings" button and tabs (mods_tab.lua, the same file in every mod), the
 -- game's own words Palished shows (ON/OFF, the ammo slot's title, the region names), and the log. Traditional Chinese
 -- (zh-Hant) and the other languages read English.
@@ -48,6 +49,7 @@ M.ZH_HANS = {
     ["Opacity"] = "不透明度",
     ["Minimap text"] = "小地图文字",
     ["Effigies"] = "雕像",
+    ["Effigy kind"] = "雕像种类",
     ["Dungeons"] = "地下城",
     ["Bosses"] = "头目",
     ["Pals"] = "帕鲁",
@@ -103,6 +105,19 @@ M.ZH_HANS = {
     ["Region"] = "区域",
     ["Nothing"] = "无",
     ["Hidden until picked up"] = "拾取前隐藏",
+    ["Shown, picked up ones greyed"] = "显示，已拾取的变灰",
+    ["Lifmunk"] = "翠叶鼠",
+    ["Lamball"] = "棉悠悠",
+    ["Pengullet"] = "企丸丸",
+    ["Munchill"] = "肚肚鳄",
+    ["Rooby"] = "燎火鹿",
+    ["Herbil"] = "达鼠泥",
+    ["Tanzee"] = "新叶猿",
+    ["Depresso"] = "瞅什魔",
+    ["Cattiva"] = "捣蛋猫",
+    ["Lunaris"] = "秘斯媞雅",
+    ["Relaxaurus"] = "佩克龙",
+    ["Yakumo"] = "八云犬",
     ["All, cleared ones greyed"] = "全部，已通关的变灰",
     ["Only those not cleared"] = "仅未通关的",
     ["All, beaten ones greyed"] = "全部，已击败的变灰",

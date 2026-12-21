@@ -80,7 +80,7 @@ do
     put('return { minimapDungeons = "all" }');mm=read();assert(mm.minimapDungeons=='all' and #said==0,'all: kept, nothing said')
     put('return { minimapDungeons = "open" }');mm=read();assert(mm.minimapDungeons=='open' and #said==0,'open: kept, nothing said')
     put('return { minimapDungeons = "gone" }');mm=read();assert(mm.minimapDungeons=='off' and #said==1,'an unknown word: off again, said')
-    assert(table.concat(C.CHOICES.minimapDungeons,',')=='off,all,open' and table.concat(C.MINIMAP,','):find('minimapEffigies,minimapDungeons,minimapBosses,minimapPals',1,true),'three words; the minimap applies it at once')
+    assert(table.concat(C.CHOICES.minimapDungeons,',')=='off,all,open' and table.concat(C.MINIMAP,','):find('minimapEffigies,minimapEffigyKind,minimapDungeons,minimapBosses,minimapPals',1,true),'three words; the minimap applies it at once')
     put(shipped);assert(C.read().minimapDungeons=='off' and shipped:find('minimapDungeons = "off"',1,true),'the shipped file: off')
     -- the bosses (20 Dec 2026): "off" as shipped (none drawn, the towers as before), "all" and "unbeaten" words, a wrong one
     -- "off" again, said; a row of the tab, after the dungeons', applied at once by the minimap
@@ -90,6 +90,16 @@ do
     put('return { minimapBosses = "open" }');mm=read();assert(mm.minimapBosses=='off' and #said==1 and said[1]:find('minimapBosses must be "off", "all" or "unbeaten"',1,true),'the dungeons\' word is not the bosses\': off again, said: '..tostring(said[1]))
     assert(table.concat(C.CHOICES.minimapBosses,',')=='off,all,unbeaten' and table.concat(C.NAMES,','):find('minimapDungeons,minimapBosses,minimapPals',1,true),'three words; its row after the dungeons\'')
     put(shipped);assert(C.read().minimapBosses=='off' and shipped:find('minimapBosses = "off"',1,true),'the shipped file: off')
+    -- the effigies shown and their kind (20 Dec 2026): "shown" a third word; the kind "all" as shipped, one by its Pal, a
+    -- wrong one (Mimog's, none in the world) "all" again, said; a row after the effigies', applied at once by the minimap
+    put('return { minimapEffigies = "shown" }');mm=read();assert(mm.minimapEffigies=='shown' and #said==0,'shown: kept, nothing said')
+    assert(table.concat(C.CHOICES.minimapEffigies,',')=='off,secret,shown','three words, off first')
+    put(nil);assert(C.read().minimapEffigyKind=='all','no file: every kind')
+    put('return { minimapEffigyKind = "lunaris" }');mm=read();assert(mm.minimapEffigyKind=='lunaris' and #said==0,'a kind: kept, nothing said')
+    put('return { minimapEffigyKind = "mimog" }');mm=read();assert(mm.minimapEffigyKind=='all' and #said==1 and said[1]:find('minimapEffigyKind must be',1,true),'Mimog: none in the world, all again, said')
+    assert(#C.CHOICES.minimapEffigyKind==13 and C.CHOICES.minimapEffigyKind[1]=='all' and C.CHOICES.minimapEffigyKind[13]=='yakumo','all, then the twelve kinds')
+    assert(table.concat(C.NAMES,','):find('minimapEffigies,minimapEffigyKind,minimapDungeons',1,true),'its row right after the effigies\'')
+    put(shipped);assert(C.read().minimapEffigyKind=='all' and shipped:find('minimapEffigyKind = "all"',1,true),'the shipped file: every kind')
     put('return { minimapEffigies = "secret", minimapPals = "tame" }');mm=read()
     assert(mm.minimapEffigies=='secret' and mm.minimapPals=='off','effigies secret; a wrong word for the Pals: off')
     put('return { minimapUnderground = "view" }');mm=read();assert(mm.minimapUnderground=='view','underground: the view')
