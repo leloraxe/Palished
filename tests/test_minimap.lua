@@ -144,7 +144,10 @@ local function load(s,supply)
     function utility:GetGameSetting() return {CaptureExpBonusMaxCount=E.target} end
     function utility:GetLocalPlayerController() return E.pc end
     function utility:GetLocalWorldMapData() return data end
-    function utility:GetLocationManager() return manager end
+    function utility:GetLocationManager()
+        if E.managerError then error('marker manager unavailable') end
+        return manager
+    end
     function utility:IsWildNPC(p) return p.wild==true end
     function utility:GetRandomizerManager() return E.randomizer end
     function utility:GetLocalRecordData() -- the effigies picked up before, by kind
@@ -291,6 +294,25 @@ do
     check(math.abs(y+260/30)<0.2,'approach restores original pin position')
     s.minimapMarkers='off';E.api.apply();step()
     check(#all(hud.root.children[1],'Icon')==0,'pins off even when near')
+end
+do
+    load(settings({minimapMarkers='edge'}))
+    E.markers={{IconType=1},{IconLocation={X=60000,Y=0,Z=0},IconType=2},
+        {IconLocation={X=70000,Y=0,Z=0},IconType=3},{IconLocation={X=80000,Y=0,Z=0},IconType=4}}
+    E.mapOf=function(at) if at.X==60000 then error('stale marker') end end
+    E.missing={T_icon_compass_03=true}
+    E.all.PalLocationPointFastTravel={point(10,10)}
+    local hud=world();step()
+    local function visible()
+        local n=0
+        for _,i in ipairs(all(hud.root,'Icon')) do if i.visibility==3 then n=n+1 end end
+        return n
+    end
+    check(visible()==2 and hud.root.children[1].visibility==3,'bad marker data, map lookup or texture leaves the valid pin and nearby place')
+    E.managerError=true;step(31)
+    check(visible()==1,'manager failure drops only pins')
+    E.managerError=false;E.mapOf=nil;E.missing=nil;step(31)
+    check(visible()==4,'pin lookup and texture recover without reloading')
 end
 do
     local s=settings({minimapEffigies='missing',minimapShowLamball=false})

@@ -875,6 +875,33 @@ local function loneNear(add, found, bosses, now)
         end
     end
 end
+-- A marker can disappear while the game updates the list. Skip only the bad
+-- entry and try it again on the next slow look. No marker reads in Off mode.
+local function customMarkers(at, reach, found)
+    local mode = P.layout.markers
+    if mode == "off" then return end
+    local function read(value)
+        local v = value:get()
+        local w = v.IconLocation
+        local x, y = w.X, w.Y
+        local d = (x - at.X)^2 + (y - at.Y)^2
+        local edge = mode == "edge"
+        if edge then
+            if P.data:GetMapNameByWorldLocation(w):ToString() ~= P.mapName then return end
+        elseif d > reach * reach then return end
+        found[#found + 1] = {key = "marker " .. x .. " " .. y, x = x, y = y, size = P.layout.placeIcon,
+            texture = M.markerTexture(v.IconType), pin = edge, d = d}
+    end
+    local ok, err = pcall(function()
+        local manager = StaticFindObject(UTILITY):GetLocationManager(P.pc)
+        if not valid(manager) then return end
+        manager.CustomMarkers:ForEach(function(_, value)
+            local good, why = pcall(read, value)
+            if not good then once("Minimap: skipped a custom marker (" .. tostring(why) .. ")") end
+        end)
+    end)
+    if not ok then once("Minimap: custom markers unavailable (" .. tostring(err) .. ")") end
+end
 -- The icons near enough to show: {key, x, y, texture, size, state}, nearest first, MOST at most.
 local function gather(at, reach, now)
     local found = {}
@@ -903,31 +930,16 @@ local function gather(at, reach, now)
     end
     if mode then dungeonsNear(add, found, mode, now) end
     if bosses then loneNear(add, found, bosses, now) end
-    local markers = P.layout.markers
-    local manager = markers ~= "off" and StaticFindObject(UTILITY):GetLocationManager(P.pc)
-    local pins = markers == "edge" and {} or nil
-    if manager and valid(manager) then
-        manager.CustomMarkers:ForEach(function(_, value)
-            local v = value:get()
-            local w = v.IconLocation
-            local key = "marker " .. w.X .. " " .. w.Y
-            local tex = M.markerTexture(v.IconType)
-            if pins then
-                if P.data:GetMapNameByWorldLocation(w):ToString() == P.mapName then
-                    pins[#pins + 1] = {key = key, x = w.X, y = w.Y, size = side, texture = tex, pin = true,
-                        d = (w.X - at.X)^2 + (w.Y - at.Y)^2}
-                end
-            else add(key, w.X, w.Y, tex) end
-        end)
-    end
-    -- Include up to four pins beyond the normal search distance, nearest first.
-    if pins then
+    local pins = {}
+    customMarkers(at, reach, pins)
+    if #pins > 0 then
         table.sort(pins, function(a, b) return a.d < b.d end)
         local distant = 0
         for _, f in ipairs(pins) do
             if f.d > reach * reach then distant = distant + 1 end
             if distant > 4 then break end
-            found[#found + 1] = f
+            if pcall(game, f.texture) then found[#found + 1] = f
+            else once("Minimap: missing custom marker picture " .. f.texture) end
         end
     end
     table.sort(found, function(a, b) return a.d < b.d end)
