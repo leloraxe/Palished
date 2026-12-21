@@ -373,8 +373,9 @@ local incidents = {} -- the raids on a base the game started this world, by addr
 local serial = 0 -- names of our widgets: never one that an earlier panel had (a name reused could replace a live widget)
 local failure -- the last error, said once
 local zoomBy = 0 -- presses of + and - not applied yet
-local range -- the zoom now, cm: the setting's until + or - is pressed, until the game closes or the settings change
-local deep -- the zoom underground, cm: M.DEEP until + or - is pressed there, as long as `range`
+-- Session zooms outlive the panel. Changing a preset resets just that view.
+local range, air, deep
+local groundSetting, airSetting
 local boxes -- the dungeons' volumes, read once a world the first time the player is deep enough for one
 local last -- when the last step ran, ms
 
@@ -549,7 +550,7 @@ local function inFlight(me)
     return valid(movement) and movement.MovementMode == 5
 end
 local function flight(me, now)
-    if not P.flyRange then return false end
+    if not air then return false end
     local refresh = false
     if now >= (P.nextRide or 0) then
         P.nextRide = now + 150
@@ -565,7 +566,7 @@ local function flight(me, now)
     end
     if P.start then
         local t = math.min(1, (now - P.start) / 400)
-        local target = P.flying and P.flyRange or range
+        local target = P.flying and air or range
         P.visibleRange = P.from + (target - P.from) * t * t * (3 - 2 * t)
         if t == 1 then P.start, refresh = nil, true end
         if not P.under then
@@ -654,7 +655,7 @@ end
 
 -- The panel on a HUD: holder (place, opacity) > box (the mask) > clip > world (turns) > layer (moves) > picture, fog, icons;
 -- the arrow in the clip; the frame, the N and the coordinates over the box, the region above it, in the holder.
-local function build(hud)
+local function build(hud, wasFlying)
     drop()
     local l = M.layout(settings)
     if not l then return end
@@ -663,10 +664,12 @@ local function build(hud)
     local utility = StaticFindObject(UTILITY)
     local pc = utility:GetLocalPlayerController(hud)
     assert(valid(pc), "no player controller")
-    range = range or l.range
+    if groundSetting ~= l.range then groundSetting, range = l.range, l.range end
+    if airSetting ~= l.fly then airSetting, air = l.fly, l.fly end
+    local flying = wasFlying == true and air ~= nil
     local S = l.size
     local p = {hud = hud, pc = pc, layout = l, size = S, icons = {}, effigies = {}, pals = {}, bosses = {}, mates = {},
-        scale = S / (2 * range), flyRange = l.fly, flying = false,
+        scale = S / (2 * (flying and air or range)), flying = flying, visibleRange = flying and air or nil,
         data = utility:GetLocalWorldMapData(pc)}
     assert(valid(p.data), "no world map data")
     local ok, err = pcall(function()
@@ -762,7 +765,7 @@ local function build(hud)
         error(err, 0)
     end
     P = p
-    log(string.format("Minimap: drawn on the HUD (%s) in %.0f ms", M.describe(l, range), (os.clock() - started) * 1000))
+    log(string.format("Minimap: drawn on the HUD (%s) in %.0f ms", M.describe(l, current()), (os.clock() - started) * 1000))
 end
 
 -- A place's point on the world, read once (a place does not move); false when the map does not show it, nil while it is
@@ -1642,8 +1645,8 @@ local function step(now)
             local dir = zoomBy > 0 and 1 or -1
             if P.under then deep = M.zoom(deep, dir, M.DEEP_STEPS)
             elseif P.flying then
-                P.flyRange = M.zoom(P.flyRange, dir)
-                P.visibleRange, P.start = P.flyRange, nil
+                air = M.zoom(air, dir)
+                P.visibleRange, P.start = air, nil
             else
                 range = M.zoom(range, dir)
                 P.visibleRange, P.start = nil, nil
@@ -1659,7 +1662,7 @@ local function step(now)
     end
     if slow then
         local reach = current() * 1.5
-        if P.start and not P.under then reach = math.max(reach, (P.flying and P.flyRange or range) * 1.5) end
+        if P.start and not P.under then reach = math.max(reach, (P.flying and air or range) * 1.5) end
         local greyed = l.dungeons == "all" or l.bosses == "all" -- a place may be cleared
         showIcons(P.icons, P.dungeon and {} or gather(at, reach, now), greyed and dressPlace or nil)
         if l.bosses and not P.noBosses then -- in a dungeon, none (theirs are of the land far above)
@@ -1734,20 +1737,20 @@ local function tick()
     end
 end
 
-local function draw(hud)
-    local ok, err = pcall(build, hud)
+local function draw(hud, wasFlying)
+    local ok, err = pcall(build, hud, wasFlying)
     if not ok then fail(": ", err) end
 end
 -- The settings changed (the Palished tab): drawn again, or taken away when turned off.
 local function apply()
-    range, deep = nil, nil
+    local wasFlying = P and P.flying
     local hud = P and P.hud
     if not live(hud) then
         hud = nil
         for k, h in pairs(huds) do if live(h) then hud = h else huds[k] = nil end end
     end
     drop()
-    if hud and M.layout(settings) then draw(hud) end
+    if hud and M.layout(settings) then draw(hud, wasFlying) end
     -- the panels are at the game's place at once unless the new panel keeps them below it (its first step moves them)
     if not (P and P.layout.panels and P.layout.place == M.PLACES.topright) then settle(hud, 0) end
 end

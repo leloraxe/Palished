@@ -269,6 +269,12 @@ do
     check(math.abs(layer.Slot.size.X-base/3)<0.01,'450 m in the air')
     E.keys[Key.SUBTRACT]();step()
     check(math.abs(layer.Slot.size.X-base/4)<0.01,'manual airborne zoom')
+    E.settings.minimapMarkers='edge';E.api.apply();step()
+    layer=find(hud.root,'Layer')
+    check(math.abs(layer.Slot.size.X-base/4)<0.01,'pin setting keeps the airborne zoom without a flash of ground zoom')
+    E.settings.minimapFlyZoom='300';E.api.apply();step()
+    layer=find(hud.root,'Layer')
+    check(math.abs(layer.Slot.size.X-base/2)<0.01,'an explicit flying range replaces the manual airborne zoom')
     E.mount=nil;step(20)
     check(math.abs(layer.Slot.size.X-base)<0.01,'dismount restores 150 m')
 end
@@ -529,11 +535,20 @@ do
     local ft;for _,i in ipairs(all(holder,'Icon')) do if i.visibility==3 then ft=i end end
     local u=M.uv(map,5000,0);check(ft and math.abs(ft.Slot.position.X-(math.floor(u*layer.Slot.size.X*10+0.5)/10-15))<1e-6,'the icon placed again for the zoom')
     E.keys[Key.ADD]();step();check(math.abs(layer.Slot.size.X-(map.maxX-map.minX)*260/20000)<1e-6,'+: 100 m')
-    -- the settings applied: the setting's zoom again
-    E.api.apply();step()
-    local again=hud.root.children[1];check(again~=holder and holder.removed and math.abs(find(again,'Layer').Slot.size.X-(map.maxX-map.minX)*260/15000)<1e-6,'applied: redrawn, the setting\'s zoom')
+    E.settings.minimapShowLamball=false;E.api.apply();step()
+    check(find(hud.root,'Layer').Slot.size.X==layer.Slot.size.X,'a species switch keeps the manual ground zoom')
+    E.settings.minimapZoom='medium';E.api.apply();step()
+    local again=hud.root.children[1];check(again~=holder and holder.removed and math.abs(find(again,'Layer').Slot.size.X-(map.maxX-map.minX)*260/30000)<1e-6,'applied: redrawn, the setting\'s zoom')
 end
 
+do
+    load(settings({minimapUnderground='view'}))
+    E.hits=5;local hud=world();step(61)
+    E.keys[Key.ADD]();step()
+    local side=find(hud.root,'Layer').Slot.size.X
+    E.settings.minimapEffigies='missing';E.api.apply();step(61)
+    check(find(hud.root,'Layer').Slot.size.X==side and E.shot.width==3.2*2500,'changing a filter preserves the underground zoom')
+end
 -- 6b. the places: top right is top left mirrored across the vertical axis (same offsets, the right edge); the old three as before
 do
     local M=load(settings());local P=M.PLACES
