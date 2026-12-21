@@ -52,6 +52,7 @@
 -- Not done (later steps, STUDY.md): enemies, the notes (their ids are not the record's keys), a key that drops a custom
 -- marker, a large view on a key.
 local Palished = require("palished")
+local Config = require("config_file")
 local valid, live, Visibility = Palished.valid, Palished.live, Palished.Visibility
 local log, once = Palished.logger()
 
@@ -174,8 +175,8 @@ M.ARROW, M.MEMBER = texture("T_icon_map_player"), texture("T_icon_map_member")
 M.RELICS = {[0] = "CapturePower", "HungerReduction", "SwimSpeed", "FoodDecayReduction", "JumpPower", "GliderSpeed",
     "ClimbSpeed", "StatusAilmentResist", "StaminaReduction", "SphereHoming", "ExpBonus", "RainbowPassiveRate"}
 -- the minimapEffigyKind words: each kind's Pal, its RelicType ("all" and any other word: every kind)
-M.EFFIGY_KINDS = {lifmunk = 0, lamball = 1, pengullet = 2, munchill = 3, rooby = 4, herbil = 5, tanzee = 6, depresso = 7,
-    cattiva = 8, lunaris = 9, relaxaurus = 10, yakumo = 11}
+M.EFFIGY_KINDS = {}
+for i, name in ipairs(Config.EFFIGY_NAMES) do M.EFFIGY_KINDS[name:lower()] = i - 1 end
 function M.relicTexture(kind)
     if type(kind) ~= "number" or kind < 0 or kind > 12 then kind = 0 end
     local name = kind == 0 and "T_itemicon_Relic" or string.format("T_itemicon_Relic_%02d", math.floor(kind))
@@ -317,6 +318,8 @@ local function color(word, default)
     return {R = c[1], G = c[2], B = c[3], A = 1}
 end
 local function sized(side, word) return math.floor(side * (M.ICON_SCALES[word] or 1) + 0.5) end
+local HOLD = {h = "H", leftalt = "LeftAlt", rightalt = "RightAlt", mouse5 = "ThumbMouseButton2"}
+local FLIGHT = {["150"] = 15000, ["300"] = 30000, ["450"] = 45000, ["600"] = 60000}
 function M.layout(s)
     if s.minimap ~= "round" and s.minimap ~= "square" then return nil end
     local tint = M.TINTS[s.minimapTint] or M.TINTS.normal
@@ -324,17 +327,24 @@ function M.layout(s)
         range = M.ZOOMS[s.minimapZoom] or M.ZOOMS.medium, place = M.PLACES[s.minimapPlace] or M.PLACES.topleft,
         opacity = M.OPACITY[s.minimapOpacity] or 1, region = s.minimapInfo == "both" or s.minimapInfo == "region",
         coords = s.minimapInfo == "both" or s.minimapInfo == "coordinates",
-        effigies = (s.minimapEffigies == "secret" or s.minimapEffigies == "shown") and s.minimapEffigies or nil,
+        effigies = (s.minimapEffigies == "secret" or s.minimapEffigies == "shown" or s.minimapEffigies == "missing") and s.minimapEffigies or nil,
         effigyKind = M.EFFIGY_KINDS[s.minimapEffigyKind],
         dungeons = (s.minimapDungeons == "all" or s.minimapDungeons == "open") and s.minimapDungeons or nil,
         bosses = (s.minimapBosses == "all" or s.minimapBosses == "unbeaten") and s.minimapBosses or nil,
-        pals = s.minimapPals == "wild", deep = s.minimapUnderground == "view",
+        fly = FLIGHT[s.minimapFlyZoom], hold = HOLD[s.minimapEnlarge], markers = s.minimapMarkers,
+        counts = s.minimapPals == "counts", pals = s.minimapPals == "wild" or s.minimapPals == "counts", deep = s.minimapUnderground == "view",
         placeIcon = sized(PLACE_ICON, s.minimapPlaceIcons),
         bigPlace = sized(PLACE_ICON * BIG_PLACE, s.minimapPlaceIcons), effigyIcon = sized(ICON, s.minimapEffigyIcons),
         pal = sized(PAL, s.minimapPalIcons), alpha = sized(ALPHA, s.minimapPalIcons), ring = sized(ROUND, s.minimapPalIcons),
         frame = color(s.minimapFrameColor, "white"), tint = {R = tint[1], G = tint[1], B = tint[1], A = 1},
         saturation = tint[2], battle = s.minimapBattle ~= false, battleColor = color(s.minimapBattleColor, "red"),
         every = M.SMOOTH[s.minimapSmooth] or 0}
+    for i, name in ipairs(Config.EFFIGY_NAMES) do
+        if s["minimapShow" .. name] == false then
+            l.excluded = l.excluded or {}
+            l.excluded[i - 1] = true
+        end
+    end
     l.at = M.position(l.place, s.minimapOffsetX, s.minimapOffsetY)
     l.panels = s.minimapPanels == "below"
     l.sideways, l.vertical, l.above = M.pixels(s.minimapOffsetX), M.pixels(s.minimapOffsetY), l.region and TITLE + 2 or 0
@@ -421,7 +431,7 @@ local function drop()
 end
 
 -- The zoom shown now: underground, its own.
-local function current() return P.under and deep or range end
+local function current() return P.under and deep or P.visibleRange or range end
 -- The view from above on the layer, where it was taken, its width at the zoom now.
 local function placeDeep()
     local d = P.deep
@@ -501,7 +511,70 @@ local function readCanvas(hud)
     once("Minimap: the HUD canvas's size is not known, so the panel is not kept on screen")
 end
 -- Where the panel is drawn for a canvas size.
-local function drawnAt(l, canvas) return M.fit(l.place, l.size, l.sideways, l.vertical, l.above, canvas) end
+local function drawnAt(l, canvas, factor)
+    factor = factor or 1
+    return M.fit(l.place, l.size * factor, l.sideways, l.vertical, l.above * factor, canvas)
+end
+-- Grow inward from the chosen anchor. Keep the same layer, mask and world range.
+local function resize(held)
+    local l, canvas = P.layout, P.canvas
+    local factor = held and 1.75 or 1
+    if held and M.known(canvas) then
+        factor = math.max(1, math.min(factor, canvas.X / l.size, canvas.Y / (l.size + l.above)))
+    end
+    if factor ~= (P.factor or 1) then
+        P.holder:SetRenderTransformPivot(l.place.align)
+        P.holder:SetRenderScale({X = factor, Y = factor})
+        P.factor = factor
+    end
+    P.held = held
+    local pos = drawnAt(l, canvas, factor)
+    if pos.X ~= P.drawn.X or pos.Y ~= P.drawn.Y then P.drawn = pos; P.holderSlot:SetPosition(pos) end
+end
+local function hold(now)
+    if not P.layout.hold or now < (P.nextKey or 0) then return end
+    P.nextKey = now + 32
+    local ok, held = pcall(function() return P.pc:IsInputKeyDown({KeyName = FName(P.layout.hold)}) end)
+    if not ok then
+        once("Minimap: hold to enlarge unavailable (" .. tostring(held) .. ")")
+        P.layout.hold, held = nil, false
+    end
+    if held ~= P.held then resize(held) end
+end
+-- Only a mounted Pal in MOVE_Flying counts. Keep the two manual zooms independent.
+local function inFlight(me)
+    local mount = StaticFindObject(UTILITY):GetRidePal(me)
+    if not valid(mount) then return false end
+    local movement = mount.CharacterMovement
+    return valid(movement) and movement.MovementMode == 5
+end
+local function flight(me, now)
+    if not P.flyRange then return false end
+    local refresh = false
+    if now >= (P.nextRide or 0) then
+        P.nextRide = now + 150
+        local ok, flying = pcall(inFlight, me)
+        if not ok then
+            once("Minimap: flight zoom unavailable (" .. tostring(flying) .. ")")
+            P.nextRide, flying = math.huge, false
+        end
+        if flying ~= P.flying then
+            P.flying, P.from, P.start = flying, P.visibleRange or range, now
+            refresh = true
+        end
+    end
+    if P.start then
+        local t = math.min(1, (now - P.start) / 400)
+        local target = P.flying and P.flyRange or range
+        P.visibleRange = P.from + (target - P.from) * t * t * (3 - 2 * t)
+        if t == 1 then P.start, refresh = nil, true end
+        if not P.under then
+            P.scale = P.size / (2 * current())
+            scaleLayer()
+        end
+    end
+    return refresh and not P.under
+end
 
 -- The game's quest and base panels among the HUD's root canvas's children: only an instance under the live HUD.
 local function findPanels(hud)
@@ -574,7 +647,7 @@ end
 local function panelsY(now)
     local l = P.layout
     if not (l.panels and l.place == M.PLACES.topright) then return 0 end
-    local y = M.panels(P.drawn, P.size, P.canvas)
+    local y = M.panels(P.drawn, P.size * (P.factor or 1), P.canvas)
     if y == 0 then return 0 end
     return M.fitted(y, P.canvas, blockHigh(now))
 end
@@ -593,7 +666,7 @@ local function build(hud)
     range = range or l.range
     local S = l.size
     local p = {hud = hud, pc = pc, layout = l, size = S, icons = {}, effigies = {}, pals = {}, bosses = {}, mates = {},
-        scale = S / (2 * range),
+        scale = S / (2 * range), flyRange = l.fly, flying = false,
         data = utility:GetLocalWorldMapData(pc)}
     assert(valid(p.data), "no world map data")
     local ok, err = pcall(function()
@@ -667,6 +740,7 @@ local function build(hud)
             return t
         end
         local least = Palished.minFontSize(hud) -- the game's own smallest-text option
+        p.makeText = text
         p.north = text("North", 12, "Bold")
         p.north:SetText(FText("N"))
         p.northSlot = put(p.holder, p.north, S / 2 - 10, -4, 20, 20, 3)
@@ -829,13 +903,32 @@ local function gather(at, reach, now)
     end
     if mode then dungeonsNear(add, found, mode, now) end
     if bosses then loneNear(add, found, bosses, now) end
-    local manager = StaticFindObject(UTILITY):GetLocationManager(P.pc)
-    if valid(manager) then
+    local markers = P.layout.markers
+    local manager = markers ~= "off" and StaticFindObject(UTILITY):GetLocationManager(P.pc)
+    local pins = markers == "edge" and {} or nil
+    if manager and valid(manager) then
         manager.CustomMarkers:ForEach(function(_, value)
             local v = value:get()
             local w = v.IconLocation
-            add("marker " .. w.X .. " " .. w.Y, w.X, w.Y, M.markerTexture(v.IconType))
+            local key = "marker " .. w.X .. " " .. w.Y
+            local tex = M.markerTexture(v.IconType)
+            if pins then
+                if P.data:GetMapNameByWorldLocation(w):ToString() == P.mapName then
+                    pins[#pins + 1] = {key = key, x = w.X, y = w.Y, size = side, texture = tex, pin = true,
+                        d = (w.X - at.X)^2 + (w.Y - at.Y)^2}
+                end
+            else add(key, w.X, w.Y, tex) end
         end)
+    end
+    -- Include up to four pins beyond the normal search distance, nearest first.
+    if pins then
+        table.sort(pins, function(a, b) return a.d < b.d end)
+        local distant = 0
+        for _, f in ipairs(pins) do
+            if f.d > reach * reach then distant = distant + 1 end
+            if distant > 4 then break end
+            found[#found + 1] = f
+        end
     end
     table.sort(found, function(a, b) return a.d < b.d end)
     while #found > MOST do found[#found] = nil end
@@ -879,6 +972,8 @@ local function hide(e)
     if e.shown then e.img:SetVisibility(Visibility.Collapsed); e.shown = false end
     if e.badgeOn then extra(e, "badge", nil, nil, nil, false) end
     if e.ringOn then extra(e, "ring", nil, nil, nil, false) end
+    if e.labelOn then e.label:SetVisibility(Visibility.Collapsed); e.labelOn = false end
+    e.count = nil
     e.key, e.x, e.y, e.pawn = nil, nil, nil, nil
 end
 -- What is near on the layer, in a pool of icons: an icon already there stays as it is (a Pal's moves at each step); the
@@ -889,7 +984,7 @@ local function showIcons(pool, found, dress)
     for _, e in ipairs(pool) do
         if not e.player then
             local f = e.key and want[e.key]
-            if f and (f.pawn or e.x == f.x and e.y == f.y) and e.texture == f.texture and e.state == f.state then
+            if f and (f.pawn or e.x == f.x and e.y == f.y) and e.texture == f.texture and e.state == f.state and e.count == f.count then
                 want[e.key] = nil
             else hide(e); free[#free + 1] = e end
         end
@@ -900,6 +995,7 @@ local function showIcons(pool, found, dress)
             if not e then e = {}; pool[#pool + 1] = e end
             icon(e, f.texture, f.size, f.z)
             if dress then dress(e, f) end
+            e.pin, e.count = f.pin, f.count
             e.key, e.x, e.y, e.cx, e.state, e.pawn = f.key, f.x, f.y, nil, f.state, f.pawn
         end
     end
@@ -939,6 +1035,15 @@ end
 -- A Pal: its ring, red for an alpha, which has the game's strong-enemy mark at its bottom right (PK, 2026-12-18: "add the
 -- boss icon on their bottom right").
 local function dressPal(e, f)
+    if f.count then
+        if not e.label then
+            e.label = P.makeText("Count", 10, "Bold")
+            e.labelSlot = put(P.clip, e.label, 0, 0, 46, 18, 6)
+            e.label:SetVisibility(Visibility.Collapsed)
+        end
+        e.label:SetText(FText(f.count))
+        e.label:SetColorAndOpacity({SpecifiedColor = color(f.complete and "green" or "white", "white"), ColorUseRule = 0})
+    end
     extra(e, "ring", f.state and ALPHA_RING or RING, f.size + P.layout.ring, 2, true)
     local mark = f.state and f.state:find("alpha") and alphaMark() or nil
     extra(e, "badge", mark, math.floor(f.size * 0.55 + 0.5), 4, mark ~= nil)
@@ -1100,10 +1205,15 @@ local function kindPicture(kind)
     kept[path] = false
     once("Minimap: the game has no picture for the effigies of kind " .. tostring(kind) .. "; a \"?\" for them")
 end
--- The near effigies of the kind asked (any when nil), nearest first, EFFIGIES_MOST at most: "secret", a dark grey shape until
--- picked up; "shown", the kind's picture from the start (PK, 2026-12-20: "Shown + kind row"); picked up, the kind's picture.
--- An effigy's kind is read once (false when it reads nothing: no kind asked takes it, and it shows the first kind's picture).
-local function effigiesNear(at, reach, kind, shown)
+local function picked(r)
+    if r.obj.bPickedInClient == true then return true end
+    if not r.id then r.id = guid(r.obj.LevelObjectInstanceId) end
+    return (P.record or record())[r.id] == true
+end
+-- Filter before the nearest 32. Read the kind lazily unless filtering by species.
+local function effigiesNear(at, reach)
+    local kind, excluded = P.layout.effigyKind, P.layout.excluded
+    local missing, shown = P.layout.effigies == "missing", P.layout.effigies ~= "secret"
     local found = {}
     for address, r in pairs(relics) do
         if not valid(r.obj) then relics[address] = nil
@@ -1116,8 +1226,8 @@ local function effigiesNear(at, reach, kind, shown)
                 local dx, dy = r.at.X - at.X, r.at.Y - at.Y
                 local d = dx * dx + dy * dy
                 if d <= reach * reach then
-                    if kind and r.kind == nil then r.kind = r.obj.RelicType or false end -- once: it never changes
-                    if not kind or r.kind == kind then
+                    if (kind or excluded) and r.kind == nil then r.kind = r.obj.RelicType or false end -- once: it never changes
+                    if (not kind or r.kind == kind) and not (excluded and excluded[r.kind]) and not (missing and picked(r)) then
                         found[#found + 1] = {key = address, x = r.at.X, y = r.at.Y, d = d, relic = r, size = P.layout.effigyIcon}
                     end
                 end
@@ -1129,8 +1239,7 @@ local function effigiesNear(at, reach, kind, shown)
     for _, f in ipairs(found) do
         local r = f.relic
         if r.kind == nil then r.kind = r.obj.RelicType or false end
-        if not r.id then r.id = guid(r.obj.LevelObjectInstanceId) end
-        f.state = r.obj.bPickedInClient == true or (P.record or record())[r.id] == true
+        f.state = not missing and picked(r)
         f.z = 4
         local picture = (f.state or shown) and kindPicture(r.kind)
         if picture then f.texture = picture
@@ -1167,12 +1276,32 @@ local function foesNow(me)
     end)
     return now
 end
+-- Palworld 1.0 lowered the target from 12 to 5. Older records can still exceed the live target.
+-- A failed read leaves the portraits alone. Zero is meaningful only after a successful read.
+local function captures(utility)
+    if P.nextCounts and P.now < P.nextCounts then return P.counts end
+    P.nextCounts = P.now + 2000
+    local counts = {}
+    local ok, err = pcall(function()
+        local target = utility:GetGameSetting(P.pc).CaptureExpBonusMaxCount
+        assert(type(target) == "number" and target > 0, "no capture bonus target")
+        P.target = target
+        utility:GetLocalRecordData(P.pc).PalCaptureBonusCount.Items:ForEach(function(_, entry)
+            local item = entry:get()
+            counts[item.Key:ToString()] = item.Value
+        end)
+    end)
+    if not ok then once("Minimap: capture progress unavailable (" .. tostring(err) .. ")") end
+    P.counts = ok and counts or nil
+    return P.counts
+end
 -- The wild Pals near, and the raiders and other foes (not wild: a party or a base Pal is neither): a Pal with its
 -- portrait, a person with the game's picture of one, on a red ring; an alpha larger, ringed red, with the strong-enemy
 -- mark. A wild Pal that fights the player keeps its look.
 local function palsNear(at, reach)
     local utility = StaticFindObject(UTILITY)
     local found = {}
+    local counts = P.layout.counts and captures(utility)
     local foes = foesNow(P.pc.Pawn)
     for address, pawn in pairs(foes) do if not pals[address] then pals[address] = {pawn = pawn, person = true} end end
     for address, p in pairs(pals) do
@@ -1195,7 +1324,12 @@ local function palsNear(at, reach)
                     p.texture = portraitOf(id) or RING
                 end
                 local state = p.alpha and (foe and "alpha foe" or "alpha") or (foe and "foe" or false)
-                found[#found + 1] = {key = address, x = w.X, y = w.Y, d = d, pawn = p.pawn, state = state,
+                local count, complete
+                if wild and counts then
+                    local n = counts[p.id] or counts[p.id:gsub("^%u+_", "")] or 0
+                    count, complete = math.min(n, P.target) .. "/" .. P.target, n >= P.target
+                end
+                found[#found + 1] = {key = address, x = w.X, y = w.Y, d = d, pawn = p.pawn, state = state, count = count, complete = complete,
                     texture = p.texture, size = p.alpha and P.layout.alpha or P.layout.pal, z = 3}
             end)
             if not ok then -- a Pal just made may not have its parameters yet: asked again, left out after ten tries
@@ -1209,8 +1343,16 @@ local function palsNear(at, reach)
     return found
 end
 -- An icon's place on the layer, written when it changed (the check's also when the view turned).
-local function place(e, turn)
-    local u, v = M.uv(P.map, e.x, e.y)
+local function place(e, turn, at)
+    local x, y = e.x, e.y
+    if e.pin then
+        local dx, dy = x - at.X, y - at.Y
+        local px, py = M.offset(dx, dy, turn)
+        local distance = P.layout.round and math.sqrt(px * px + py * py) or math.max(math.abs(px), math.abs(py))
+        local limit = ((P.size - e.size) / 2 - 5) / P.scale
+        if distance > limit then x, y = at.X + dx * limit / distance, at.Y + dy * limit / distance end
+    end
+    local u, v = M.uv(P.map, x, y)
     local cx = math.floor(u * P.side * 10 + 0.5) / 10
     local cy = math.floor(v * P.side * 10 + 0.5) / 10
     local t = e.badgeOn and turn or 0
@@ -1226,6 +1368,54 @@ local function place(e, turn)
     end
     e.cx, e.cy, e.t = cx, cy, t
 end
+-- Keep the numbers upright on the fixed clip. Try below, above, then either side.
+-- In a crowd omit a label before covering a portrait, the player or another count.
+local function room(e, x, y, radius)
+    local ax, ay = math.abs(x), math.abs(y)
+    if ax + 14 > radius or ay + 9 > radius then return false end
+    if P.layout.round and (ax + 14)^2 + (ay + 9)^2 > radius^2 then return false end
+    if ax < 25 and ay < 20 then return false end
+    if P.coords and ax < 57 and math.abs(y - radius + 27) < 17 then return false end
+    for _, other in ipairs(P.pals) do
+        if other.key and other ~= e then
+            local r = other.ringSize / 2
+            if math.abs(x - other.px) < r + 13 and math.abs(y - other.py) < r + 8 then return false end
+            if other.lx and math.abs(x - other.lx) < 28 and math.abs(y - other.ly) < 17 then return false end
+        end
+    end
+    return true
+end
+local function labels(at, turn)
+    local half = P.size / 2
+    for _, e in ipairs(P.pals) do
+        if e.key then
+            local x, y = M.offset(e.x - at.X, e.y - at.Y, turn)
+            e.px, e.py, e.lx = x * P.scale, y * P.scale, nil
+        end
+    end
+    for _, e in ipairs(P.pals) do
+        if e.count then
+            local x, y, r = e.px, e.py, e.ringSize / 2
+            local vertical = math.max(20, r + 8)
+            local radius = half - 3
+            if math.max(math.abs(x), math.abs(y)) <= radius and (not P.layout.round or x*x + y*y <= radius^2) then
+                if room(e, x, y + vertical, radius) then e.lx, e.ly = x, y + vertical
+                elseif room(e, x, y - vertical, radius) then e.lx, e.ly = x, y - vertical
+                elseif room(e, x + r + 14, y, radius) then e.lx, e.ly = x + r + 14, y
+                elseif room(e, x - r - 14, y, radius) then e.lx, e.ly = x - r - 14, y end
+            end
+            if e.lx and (e.lx ~= e.lastX or e.ly ~= e.lastY) then
+                e.labelSlot:SetPosition({X = half + e.lx - 23, Y = half + e.ly - 9})
+                e.lastX, e.lastY = e.lx, e.ly
+            end
+            if (e.lx ~= nil) ~= e.labelOn then
+                e.labelOn = e.lx ~= nil
+                e.label:SetVisibility(e.labelOn and Visibility.HitTestInvisible or Visibility.Collapsed)
+            end
+        end
+    end
+end
+
 -- The other players: their icons follow them at every step.
 local function showPlayers()
     local me = P.pc.Pawn
@@ -1404,8 +1594,7 @@ local function step(now)
     if now - P.canvasAt >= CANVAS_EVERY then -- the window may have been resized: the panel is kept on screen again
         P.canvasAt = now
         P.canvas = readCanvas(P.hud)
-        local at = drawnAt(P.layout, P.canvas)
-        if at.X ~= P.drawn.X or at.Y ~= P.drawn.Y then P.drawn = at; P.holderSlot:SetPosition(at) end
+        resize(P.held)
     end
     if not P.mapAt or now - P.mapAt >= MAP_EVERY then P.mapAt, P.mapShown = now, mapOpen() end
     if P.mapShown or not P.map then
@@ -1414,6 +1603,7 @@ local function step(now)
         show(false)
         return
     end
+    hold(now)
     show(true)
     settle(P.hud, panelsY(now), now)
     local l, S = P.layout, P.size
@@ -1424,11 +1614,19 @@ local function step(now)
         elseif P.change then P.change = nil; setUnder(under, dungeon)
         else P.change = true end
     end
+    if flight(me, now) then slow = true end
     if zoomBy ~= 0 then
         local before = current()
         while zoomBy ~= 0 do
             local dir = zoomBy > 0 and 1 or -1
-            if P.under then deep = M.zoom(deep, dir, M.DEEP_STEPS) else range = M.zoom(range, dir) end
+            if P.under then deep = M.zoom(deep, dir, M.DEEP_STEPS)
+            elseif P.flying then
+                P.flyRange = M.zoom(P.flyRange, dir)
+                P.visibleRange, P.start = P.flyRange, nil
+            else
+                range = M.zoom(range, dir)
+                P.visibleRange, P.start = nil, nil
+            end
             zoomBy = zoomBy - dir
         end
         if current() ~= before then
@@ -1440,6 +1638,7 @@ local function step(now)
     end
     if slow then
         local reach = current() * 1.5
+        if P.start and not P.under then reach = math.max(reach, (P.flying and P.flyRange or range) * 1.5) end
         local greyed = l.dungeons == "all" or l.bosses == "all" -- a place may be cleared
         showIcons(P.icons, P.dungeon and {} or gather(at, reach, now), greyed and dressPlace or nil)
         if l.bosses and not P.noBosses then -- in a dungeon, none (theirs are of the land far above)
@@ -1451,7 +1650,7 @@ local function step(now)
                 fail(", the field bosses off until the next world or settings change: ", err)
             end
         end
-        if l.effigies then showIcons(P.effigies, P.dungeon and {} or effigiesNear(at, reach, l.effigyKind, l.effigies == "shown"), dressEffigy) end
+        if l.effigies then showIcons(P.effigies, P.dungeon and {} or effigiesNear(at, reach), dressEffigy) end
         if l.pals then showIcons(P.pals, palsNear(at, reach), dressPal) end
     end
     if P.under then -- the view from above, taken again once the player went far enough from where it was
@@ -1468,8 +1667,9 @@ local function step(now)
     -- icons placed on the layer once, and again after a zoom; a player's and a Pal's as they move
     local turn = l.turn and P.pc.ControlRotation.Yaw or 0
     for _, pool in ipairs({P.icons, P.effigies, P.pals, P.bosses}) do
-        for _, e in ipairs(pool) do if e.key then place(e, turn) end end
+        for _, e in ipairs(pool) do if e.key then place(e, turn, at) end end
     end
+    if l.counts then labels(at, turn) end
     -- the layer: placed again once the player moved a tenth of a unit
     local map = P.map
     if not P.at or math.abs(at.X - P.at.X) * P.scale > 0.1 or math.abs(at.Y - P.at.Y) * P.scale > 0.1 then

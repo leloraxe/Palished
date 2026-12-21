@@ -93,7 +93,7 @@ do
     -- the effigies shown and their kind (20 Dec 2026): "shown" a third word; the kind "all" as shipped, one by its Pal, a
     -- wrong one (Mimog's, none in the world) "all" again, said; a row after the effigies', applied at once by the minimap
     put('return { minimapEffigies = "shown" }');mm=read();assert(mm.minimapEffigies=='shown' and #said==0,'shown: kept, nothing said')
-    assert(table.concat(C.CHOICES.minimapEffigies,',')=='off,secret,shown','three words, off first')
+    assert(table.concat(C.CHOICES.minimapEffigies,',')=='off,secret,shown,missing','four words, off first')
     put(nil);assert(C.read().minimapEffigyKind=='all','no file: every kind')
     put('return { minimapEffigyKind = "lunaris" }');mm=read();assert(mm.minimapEffigyKind=='lunaris' and #said==0,'a kind: kept, nothing said')
     put('return { minimapEffigyKind = "mimog" }');mm=read();assert(mm.minimapEffigyKind=='all' and #said==1 and said[1]:find('minimapEffigyKind must be',1,true),'Mimog: none in the world, all again, said')

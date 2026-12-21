@@ -52,6 +52,9 @@ local LABELS = {
     minimapTurn = "Top of the minimap",
     minimapSize = "Size",
     minimapZoom = "Zoom, centre to edge",
+    minimapFlyZoom = "Zoom while flying",
+    minimapEnlarge = "Hold to enlarge",
+    minimapMarkers = "Custom map markers",
     minimapPlace = "Place on the screen",
     minimapOffsetX = "Sideways offset",
     minimapOffsetY = "Vertical offset",
@@ -77,16 +80,17 @@ local LABELS = {
 local CHOICES = {collectionCount = {"All", "Compact", "Off"}, equipmentLayout = {"Normal", "Compact"},
     towerBosses = {"Leader", "Pal + leader", "Off"}, minimap = {"Off", "Round", "Square"},
     minimapTurn = {"North", "Your view"}, minimapSize = {"Medium", "Large", "Extra large", "Extra small", "Small"}, minimapZoom = {"150 m", "75 m", "300 m"},
+    minimapFlyZoom = {"Off", "150 m", "300 m", "450 m", "600 m"}, minimapEnlarge = {"Off", "H", "Left Alt", "Right Alt", "Mouse 5"},
+    minimapMarkers = {"Nearby", "Off", "Nearby and distant at edge"},
     minimapPlace = {"Top left", "Top right", "Bottom left", "Bottom right", "Left", "Right"},
     minimapOffsetX = {"0 px", "50 px", "100 px", "150 px", "200 px", "300 px", "400 px", "500 px"},
     minimapOffsetY = {"0 px", "50 px", "100 px", "150 px", "200 px", "300 px", "400 px", "500 px"},
     minimapPanels = {"Game's place", "Below the minimap"}, minimapOpacity = {"100%", "80%", "60%"},
-    minimapInfo = {"Region and coordinates", "Coordinates", "Region", "Nothing"}, minimapEffigies = {"Off", "Hidden until picked up", "Shown, picked up ones greyed"},
-    minimapEffigyKind = {"All", "Lifmunk", "Lamball", "Pengullet", "Munchill", "Rooby", "Herbil", "Tanzee", "Depresso", "Cattiva",
-        "Lunaris", "Relaxaurus", "Yakumo"},
+    minimapInfo = {"Region and coordinates", "Coordinates", "Region", "Nothing"}, minimapEffigies = {"Off", "Hidden until picked up", "Shown, picked up ones greyed", "Missing only"},
+    minimapEffigyKind = {"All", table.unpack(Config.EFFIGY_NAMES)},
     minimapDungeons = {"Off", "All, cleared ones greyed", "Only those not cleared"},
     minimapBosses = {"Off", "All, beaten ones greyed", "Only those not beaten"},
-    minimapPals = {"Off", "Wild Pals and raiders"},
+    minimapPals = {"Off", "Wild Pals and raiders", "With capture progress"},
     minimapUnderground = {"Off", "View from above"}, minimapPlaceIcons = {"Medium", "Large", "Extra large", "Small"},
     minimapEffigyIcons = {"Medium", "Large", "Extra large", "Small"}, minimapPalIcons = {"Medium", "Large", "Extra large", "Small"},
     minimapFrameColor = {"White", "Gold", "Black", "Red", "Blue", "Green", "Purple"},
@@ -96,6 +100,12 @@ local CHOICES = {collectionCount = {"All", "Compact", "Off"}, equipmentLayout = 
 -- picture: a file of Pictures/; follows: instead, the row whose choice the picture shows (Pictures/<prefix><word>.jpg, the
 -- word config.lua writes); video: instead, Pictures/<video>.mp4 over its first frame, <video>.jpg; beside: the picture on the
 -- right of the rows (PK: the small ones), else above them, centred (the wide compass)
+local species = {}
+for _, name in ipairs(Config.EFFIGY_NAMES) do
+    local key = "minimapShow" .. name
+    LABELS[key] = name
+    species[#species + 1] = key
+end
 local SECTIONS = {
     {"Repair bench", {"repairKeys"}},
     {"HUD", {"durabilityBar", "unarmedTile"}, picture = "settings-hud", beside = true},
@@ -103,11 +113,13 @@ local SECTIONS = {
     {"Equipment", {"equipmentLayout", "ammoSlot", "ammoExtraSlot"}, follows = {"equipmentLayout", "settings-layout-"}, beside = true},
     {"Inventory", {"collectionCount"}, follows = {"collectionCount", "settings-effigies-"}, beside = true},
     {"Compass and map", {"compassSupplyDrops", "compassBosses", "towerBosses"}, picture = "settings-compass"},
-    {"Minimap", {"minimap", "minimapTurn", "minimapSize", "minimapZoom", "minimapPlace", "minimapOffsetX", "minimapOffsetY",
+    {"Minimap", {"minimap", "minimapTurn", "minimapSize", "minimapZoom", "minimapFlyZoom", "minimapEnlarge",
+        "minimapMarkers", "minimapPlace", "minimapOffsetX", "minimapOffsetY",
         "minimapPanels", "minimapOpacity", "minimapInfo", "minimapEffigies", "minimapEffigyKind", "minimapDungeons", "minimapBosses",
         "minimapPals", "minimapUnderground"}},
     {"Minimap look", {"minimapPlaceIcons", "minimapEffigyIcons", "minimapPalIcons", "minimapFrameColor", "minimapTint",
         "minimapBattle", "minimapBattleColor", "minimapSmooth"}},
+    {"Effigy species", species},
     -- "Base" (bed count, bed snap, stuck Pals) left with the base care for Growing Grounds 0.2.9-beta (PK, 2026-12-16)
     {"Pal Spheres", {"missedSpheres"}, video = "settings-spheres"}, -- the listing's clip, 480 wide (PK, 2026-12-13)
 }

@@ -45,6 +45,7 @@ local function widget(class,t)
     function t:IsA(path) return path=='/Script/UMG.'..self.class end
     function t:SetVisibility(v) self.visibility=v end
     function t:GetVisibility() return self.visibility end
+    function t:SetRenderScale(v) self.scale=v end
     function t:SetRenderOpacity(o) self.opacity=o end
     function t:SetRenderTransformPivot(p) self.pivot=p end
     function t:SetRenderTransformAngle(a) self.angle=a;self.turns=(self.turns or 0)+1 end
@@ -138,6 +139,9 @@ local function load(s,supply)
     function data:GetRenderTargetByMapName(n) return E.rt end
     local manager=obj({CustomMarkers={ForEach=function(_,fn) for _,m in ipairs(E.markers) do fn(nil,{get=function() return m end}) end end}})
     local utility=obj({})
+    function E.pc:IsInputKeyDown(key) E.keyRead=key.KeyName:ToString();return E.held==true end
+    function utility:GetRidePal(me) assert(me==E.pc.Pawn);E.rides=(E.rides or 0)+1;return E.mount end
+    function utility:GetGameSetting() return {CaptureExpBonusMaxCount=E.target} end
     function utility:GetLocalPlayerController() return E.pc end
     function utility:GetLocalWorldMapData() return data end
     function utility:GetLocationManager() return manager end
@@ -145,6 +149,10 @@ local function load(s,supply)
     function utility:GetRandomizerManager() return E.randomizer end
     function utility:GetLocalRecordData() -- the effigies picked up before, by kind
         local rec={}
+        if E.bonus then rec.PalCaptureBonusCount={Items={ForEach=function(_,fn)
+            E.reads=(E.reads or 0)+1
+            for k,v in pairs(E.bonus) do fn(nil,{get=function() return {Key=name(k),Value=v} end}) end
+        end}} end
         for kind,ids in pairs(E.record or {}) do
             rec['RelicObtainForInstanceFlag_'..kind]={Items={ForEach=function(_,fn) for _,id in ipairs(ids) do fn(nil,{get=function() return {Key=name(id),Value=true} end}) end end}}
         end
@@ -190,7 +198,6 @@ local function load(s,supply)
         assert(ctx==E.hud and class.path:find('WBP_Map_IconBoss.WBP_Map_IconBoss_C',1,true) and pc==E.pc)
         local w=widget('UserWidget',{sets=0,updates=0})
         w.CanvasPanel_Boss=widget('CanvasPanel');w.Image_ClearMark=widget('Image')
-        function w:SetRenderScale(v) self.scale=v end
         function w:SetBoss(ch,level,spawner,och,ospawner,at,map) if E.setBossError then error('no such boss') end self.sets=self.sets+1;self.args={ch:ToString(),level,spawner:ToString(),och:ToString(),ospawner:ToString(),at,map:ToString()} end
         function w:UpdateBossIconState()
             self.updates=self.updates+1;E.updates=(E.updates or 0)+1
@@ -233,6 +240,96 @@ local function world()
     local hud=newHud();E.notify[HUD](hud);E.hud=hud
     jobs()
     return hud
+end
+
+-- Ground, air and held size are separate. A mid-flight turn-around starts at the visible range.
+do
+    load(settings());world();step(10)
+    check(not E.rides and not E.keyRead,'no input or mount polling by default')
+    load(settings({minimapFlyZoom='450',minimapEnlarge='h',minimapPlace='topright'}))
+    local hud=world();step()
+    local holder=hud.root.children[1];local layer=find(holder,'Layer')
+    local base=layer.Slot.size.X
+    E.held=true;step(2)
+    check(E.keyRead=='H' and holder.scale.X==1.75 and holder.pivot.X==1 and layer.Slot.size.X==base,'hold grows inward without zooming')
+    E.held=false;step(2)
+    check(holder.scale.X==1 and holder==hud.root.children[1],'release restores the same panel')
+    E.mount=obj({CharacterMovement=obj({MovementMode=1})});step(6)
+    check(layer.Slot.size.X==base,'a grounded mount keeps the walking range')
+    E.mount.CharacterMovement.MovementMode=5;step(9)
+    check(layer.Slot.size.X<base and layer.Slot.size.X>base/3,'smooth takeoff')
+    E.mount.CharacterMovement.MovementMode=1;step(20)
+    check(math.abs(layer.Slot.size.X-base)<0.01,'landing mid-transition restores ground zoom')
+    E.mount.CharacterMovement.MovementMode=5;step(20)
+    check(math.abs(layer.Slot.size.X-base/3)<0.01,'450 m in the air')
+    E.keys[Key.SUBTRACT]();step()
+    check(math.abs(layer.Slot.size.X-base/4)<0.01,'manual airborne zoom')
+    E.mount=nil;step(20)
+    check(math.abs(layer.Slot.size.X-base)<0.01,'dismount restores 150 m')
+end
+do
+    local s=settings({minimapMarkers='edge',minimapTurn='turn'})
+    load(s);E.markers={{IconLocation={X=40000,Y=40000,Z=0},IconType=3},{IconLocation={X=10000,Y=0,Z=1},IconType=2}}
+    E.mapOf=function(at) if at.Z==1 then return 'AnotherMap' end end
+    local hud=world();step()
+    local function offset()
+        local holder=hud.root.children[1]
+        local icons=all(holder,'Icon')
+        check(#icons==1,'only the pin on this map')
+        local pos,origin=icons[1].Slot.position,find(holder,'Layer').Slot.position
+        return pos.X+15+origin.X-130,pos.Y+15+origin.Y-130
+    end
+    local x,y=offset()
+    check(math.abs(math.sqrt(x*x+y*y)-110)<0.2 and x>0 and y<0,'round edge keeps the bearing')
+    s.minimap='square';E.api.apply();step();x,y=offset()
+    check(math.abs(x-110)<0.2 and math.abs(y+110)<0.2,'square pin reaches the corner')
+    E.pc.ControlRotation.Yaw=45;step();x,y=offset()
+    check(math.abs(math.sqrt(x*x+y*y)-110)<0.2,'square clamp follows rotation')
+    E.pc.Pawn.at={X=39000,Y=40000,Z=0};step();x,y=offset()
+    check(math.abs(y+260/30)<0.2,'approach restores original pin position')
+    s.minimapMarkers='off';E.api.apply();step()
+    check(#all(hud.root.children[1],'Icon')==0,'pins off even when near')
+end
+do
+    local s=settings({minimapEffigies='missing',minimapShowLamball=false})
+    load(s)
+    local a={relic(1,0,1,false,1),relic(2,0,0,false,2)}
+    E.record={CapturePower={string.format('%08X%08X%08X%08X',2,0,0xffffffff,255)}}
+    for i=3,41 do a[i]=relic(i,0,3,true,i) end
+    a[42]=relic(42,0,11,false,42);E.all.PalLevelObjectRelic=a
+    local hud=world();step()
+    local function visible()
+        local t={}
+        for _,e in ipairs(all(hud.root.children[1],'Icon')) do if e.visibility==3 then t[#t+1]=e end end
+        return t
+    end
+    check(#visible()==1 and visible()[1].texture.path:find('Relic_11'),'disabled, previously picked and freshly picked filtered before the 32 limit')
+    a[42].bPickedInClient=true;step(31)
+    check(#visible()==0,'last pickup removes the species')
+    s.minimapShowLamball=true;E.api.apply();step()
+    check(#visible()==1 and visible()[1].texture.path:find('Relic_01'),'turning one species back on')
+    s.minimapEffigyKind='lamball';s.minimapShowLamball=false;E.api.apply();step()
+    check(#visible()==0,'an explicit switch also applies to a single selected kind')
+end
+do
+    load(settings({minimapPals='counts',minimapTurn='turn'}))
+    E.target=5;E.bonus={SheepBall=12,PinkCat=2}
+    E.all.PalMonsterCharacter={pal(50,0,'BOSS_SheepBall'),pal(20,0,'PinkCat'),pal(0,90,'PinkCat_Ice'),pal(0,-80,'Tame',false)}
+    local hud=world();step()
+    local function labels()
+        local t,n={},0
+        for _,w in ipairs(all(hud.root,'Count')) do if w.visibility==3 then t[w.text]=w;n=n+1 end end
+        return t,n
+    end
+    local t,n=labels()
+    check(n==3 and t['0/5'] and t['2/5'] and t['5/5'] and t['5/5'].tint.SpecifiedColor.G==E.module.COLORS.green[2],'live goal, legacy overrun clamped, variant separate, tame excluded')
+    check(t['5/5'].Slot.position.Y+9<130-50*260/30000*100,'count moves above a neighbouring portrait')
+    E.pc.ControlRotation.Yaw=90;step(5)
+    check(not t['5/5'].angle and E.reads==1,'upright without rereading the record every frame')
+    E.bonus.PinkCat=3;E.target=8;E.pc.ControlRotation.Yaw=0;step(90)
+    t,n=labels();check(n==3 and t['3/8'] and t['8/8'] and not t['2/5'],'counter refresh and custom goal')
+    E.bonus=nil;step(90);t,n=labels()
+    check(n==0 and #all(hud.root,'Icon')==3 and hud.root.children[1].visibility==3,'missing record hides counts and leaves portraits')
 end
 
 -- 1. the sums: the map's own place of a point, its coordinates, the zoom's steps, a direction turned, what the settings mean

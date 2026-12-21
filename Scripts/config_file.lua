@@ -12,15 +12,21 @@ local Palished = require("palished")
 local M = {}
 -- the rows of the Palished tab of the Mod Settings menu
 M.NAMES = {"repairKeys", "durabilityBar", "unarmedTile", "equipmentLayout", "ammoSlot", "ammoExtraSlot", "missedSpheres",
-    "craftRing", "craftTime", "compassSupplyDrops", "compassBosses", "towerBosses", "collectionCount", "minimap", "minimapTurn",
-    "minimapSize", "minimapZoom", "minimapPlace", "minimapOffsetX", "minimapOffsetY", "minimapPanels", "minimapOpacity", "minimapInfo", "minimapEffigies", "minimapEffigyKind", "minimapDungeons", "minimapBosses", "minimapPals",
-    "minimapUnderground", "minimapPlaceIcons", "minimapEffigyIcons", "minimapPalIcons", "minimapFrameColor", "minimapTint",
+    "craftRing", "craftTime", "compassSupplyDrops", "compassBosses", "towerBosses", "collectionCount"}
+-- These rows apply as soon as the player saves the tab.
+M.MINIMAP = {"minimap", "minimapTurn", "minimapSize", "minimapZoom", "minimapFlyZoom", "minimapEnlarge",
+    "minimapMarkers", "minimapPlace", "minimapOffsetX", "minimapOffsetY", "minimapPanels", "minimapOpacity", "minimapInfo",
+    "minimapEffigies", "minimapEffigyKind", "minimapDungeons", "minimapBosses", "minimapPals", "minimapUnderground",
+    "minimapPlaceIcons", "minimapEffigyIcons", "minimapPalIcons", "minimapFrameColor", "minimapTint",
     "minimapBattle", "minimapBattleColor", "minimapSmooth"}
--- the minimap's settings (minimap.lua): the Palished tab applies them at once
-M.MINIMAP = {"minimap", "minimapTurn", "minimapSize", "minimapZoom", "minimapPlace", "minimapOffsetX", "minimapOffsetY", "minimapPanels", "minimapOpacity", "minimapInfo",
-    "minimapEffigies", "minimapEffigyKind", "minimapDungeons", "minimapBosses", "minimapPals", "minimapUnderground", "minimapPlaceIcons", "minimapEffigyIcons", "minimapPalIcons", "minimapFrameColor", "minimapTint",
-    "minimapBattle", "minimapBattleColor", "minimapSmooth"}
--- every switch of config.lua: the menu's, and settingsTab, which the menu does not show (it would turn itself off)
+-- RelicType order, starting with Lifmunk (0).
+M.EFFIGY_NAMES = {"Lifmunk", "Lamball", "Pengullet", "Munchill", "Rooby", "Herbil", "Tanzee", "Depresso", "Cattiva",
+    "Lunaris", "Relaxaurus", "Yakumo"}
+for _, name in ipairs(M.EFFIGY_NAMES) do
+    M.MINIMAP[#M.MINIMAP + 1] = "minimapShow" .. name
+end
+for _, key in ipairs(M.MINIMAP) do M.NAMES[#M.NAMES + 1] = key end
+-- Every row plus settingsTab, which the menu does not show (it would turn itself off).
 M.ALL = {table.unpack(M.NAMES)}
 M.ALL[#M.ALL + 1] = "settingsTab"
 -- the settings that take a word, first word the default: the effigy display, and the equipment screen's layout (PK,
@@ -41,11 +47,13 @@ M.ALL[#M.ALL + 1] = "settingsTab"
 M.CHOICES = {collectionCount = {"all", "compact", "off"}, equipmentLayout = {"normal", "compact"},
     towerBosses = {"leader", "duo", "off"}, minimap = {"off", "round", "square"}, minimapTurn = {"north", "turn"},
     minimapSize = {"medium", "large", "xlarge", "xsmall", "small"}, minimapZoom = {"medium", "near", "far"},
+    minimapFlyZoom = {"off", "150", "300", "450", "600"}, minimapEnlarge = {"off", "h", "leftalt", "rightalt", "mouse5"},
+    minimapMarkers = {"nearby", "off", "edge"},
     minimapPlace = {"topleft", "topright", "bottomleft", "bottomright", "left", "right"},
     minimapOffsetX = {"0", "50", "100", "150", "200", "300", "400", "500"}, minimapOffsetY = {"0", "50", "100", "150", "200", "300", "400", "500"}, minimapPanels = {"game", "below"}, minimapOpacity = {"100", "80", "60"},
-    minimapInfo = {"both", "coordinates", "region", "off"}, minimapEffigies = {"off", "secret", "shown"},
+    minimapInfo = {"both", "coordinates", "region", "off"}, minimapEffigies = {"off", "secret", "shown", "missing"},
     minimapEffigyKind = {"all", "lifmunk", "lamball", "pengullet", "munchill", "rooby", "herbil", "tanzee", "depresso", "cattiva", "lunaris", "relaxaurus", "yakumo"}, minimapDungeons = {"off", "all", "open"}, minimapBosses = {"off", "all", "unbeaten"},
-    minimapPals = {"off", "wild"},
+    minimapPals = {"off", "wild", "counts"},
     minimapUnderground = {"off", "view"}, minimapPlaceIcons = {"medium", "large", "xlarge", "small"},
     minimapEffigyIcons = {"medium", "large", "xlarge", "small"}, minimapPalIcons = {"medium", "large", "xlarge", "small"},
     minimapFrameColor = {"white", "gold", "black", "red", "blue", "green", "purple"},
