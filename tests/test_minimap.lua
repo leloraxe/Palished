@@ -140,7 +140,11 @@ local function load(s,supply)
     local manager=obj({CustomMarkers={ForEach=function(_,fn) for _,m in ipairs(E.markers) do fn(nil,{get=function() return m end}) end end}})
     local utility=obj({})
     function E.pc:IsInputKeyDown(key) E.keyRead=key.KeyName:ToString();return E.held==true end
-    function utility:GetRidePal(me) assert(me==E.pc.Pawn);E.rides=(E.rides or 0)+1;return E.mount end
+    function utility:GetPlayerCharacter(pc) assert(pc==E.pc);return E.rider or pc.Pawn end
+    function utility:GetRidePal(me)
+        E.rides=(E.rides or 0)+1
+        if me==E.rider then return E.mount end
+    end
     function utility:GetGameSetting() return {CaptureExpBonusMaxCount=E.target} end
     function utility:GetLocalPlayerController() return E.pc end
     function utility:GetLocalWorldMapData() return data end
@@ -259,7 +263,9 @@ do
     check(E.keyRead=='H' and holder.scale.X==1.75 and holder.pivot.X==1 and layer.Slot.size.X==base,'hold grows inward without zooming')
     E.held=false;step(2)
     check(holder.scale.X==1 and holder==hud.root.children[1],'release restores the same panel')
-    E.mount=obj({CharacterMovement=obj({MovementMode=1})});step(6)
+    E.rider=E.pc.Pawn
+    E.mount=pawn(0,0);E.mount.CharacterMovement=obj({MovementMode=1})
+    E.pc.Pawn=E.mount;step(6)
     check(layer.Slot.size.X==base,'a grounded mount keeps the walking range')
     E.mount.CharacterMovement.MovementMode=5;step(9)
     check(layer.Slot.size.X<base and layer.Slot.size.X>base/3,'smooth takeoff')
@@ -275,7 +281,7 @@ do
     E.settings.minimapFlyZoom='300';E.api.apply();step()
     layer=find(hud.root,'Layer')
     check(math.abs(layer.Slot.size.X-base/2)<0.01,'an explicit flying range replaces the manual airborne zoom')
-    E.mount=nil;step(20)
+    E.pc.Pawn=E.rider;E.mount=nil;step(20)
     check(math.abs(layer.Slot.size.X-base)<0.01,'dismount restores 150 m')
 end
 do

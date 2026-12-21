@@ -543,18 +543,22 @@ local function hold(now)
     if held ~= P.held then resize(held) end
 end
 -- Only a mounted Pal in MOVE_Flying counts. Keep the two manual zooms independent.
-local function inFlight(me)
-    local mount = StaticFindObject(UTILITY):GetRidePal(me)
+local function inFlight()
+    -- The controller possesses the mount during a ride. GetRidePal needs the rider.
+    local utility = StaticFindObject(UTILITY)
+    local rider = utility:GetPlayerCharacter(P.pc)
+    if not valid(rider) then return false end
+    local mount = utility:GetRidePal(rider)
     if not valid(mount) then return false end
     local movement = mount.CharacterMovement
     return valid(movement) and movement.MovementMode == 5
 end
-local function flight(me, now)
+local function flight(now)
     if not air then return false end
     local refresh = false
     if now >= (P.nextRide or 0) then
         P.nextRide = now + 150
-        local ok, flying = pcall(inFlight, me)
+        local ok, flying = pcall(inFlight)
         if not ok then
             once("Minimap: flight zoom unavailable (" .. tostring(flying) .. ")")
             P.nextRide, flying = math.huge, false
@@ -1650,7 +1654,7 @@ local function step(now)
         elseif P.change then P.change = nil; setUnder(under, dungeon)
         else P.change = true end
     end
-    if flight(me, now) then slow = true end
+    if flight(now) then slow = true end
     if zoomBy ~= 0 then
         local before = current()
         while zoomBy ~= 0 do
