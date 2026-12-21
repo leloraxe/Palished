@@ -992,6 +992,7 @@ local function hide(e)
     if e.shown then e.img:SetVisibility(Visibility.Collapsed); e.shown = false end
     if e.badgeOn then extra(e, "badge", nil, nil, nil, false) end
     if e.ringOn then extra(e, "ring", nil, nil, nil, false) end
+    if e.px then e.px, P.labelsDirty = nil, true end
     if e.labelOn then e.label:SetVisibility(Visibility.Collapsed); e.labelOn = false end
     e.count = nil
     e.key, e.x, e.y, e.pawn = nil, nil, nil, nil
@@ -1410,13 +1411,24 @@ local function room(e, x, y, radius)
     return true
 end
 local function labels(at, turn)
-    local half = P.size / 2
+    -- One rotation for the whole group. Keep the last layout until a portrait
+    -- moves half a HUD unit, appears or disappears (including pooled widgets).
+    local c, s = M.offset(0, 1, turn)
+    c, s = c * P.scale, s * P.scale
+    local changed = P.labelsDirty
     for _, e in ipairs(P.pals) do
         if e.key then
-            local x, y = M.offset(e.x - at.X, e.y - at.Y, turn)
-            e.px, e.py, e.lx = x * P.scale, y * P.scale, nil
+            local dx, dy = e.x - at.X, e.y - at.Y
+            local x, y = dy * c + dx * s, dy * s - dx * c
+            if not e.px or math.abs(x - e.px) >= 0.5 or math.abs(y - e.py) >= 0.5 then
+                e.px, e.py, changed = x, y, true
+            end
+            e.lx = nil
         end
     end
+    if not changed then return end
+    P.labelsDirty = false
+    local half = P.size / 2
     for _, e in ipairs(P.pals) do
         if e.count then
             local x, y, r = e.px, e.py, e.ringSize / 2

@@ -407,6 +407,33 @@ do
     check(n==0 and #all(hud.root,'Icon')==3 and hud.root.children[1].visibility==3,'missing record hides counts and leaves portraits')
 end
 
+do
+    load(settings({minimapPals='counts',minimapTurn='turn'}))
+    E.target=5;E.bonus={PinkCat=1}
+    local p=pal(60,0,'PinkCat')
+    E.all.PalMonsterCharacter={p}
+    local hud=world();step()
+    local label=find(hud.root,'Count')
+    local slot=label.Slot
+    local writes=slot.writes
+    p.at.Y=25;step(10)
+    check(slot.writes==writes,'subpixel movement leaves the label alone')
+    p.at.Y=65;step()
+    check(slot.writes==writes+1,'small movements accumulate until the position needs updating')
+    E.pc.ControlRotation.Yaw=90;step()
+    check(slot.position.X+23<130 and slot.position.Y+9>130,'one shared rotation keeps the count under the portrait')
+    local lower=slot.position.Y
+    local blocker=pal(60,-23,'Other')
+    E.notify['/Script/Pal.PalMonsterCharacter'](blocker);step(31)
+    check(slot.position.Y<lower,'a new neighbour moves a stationary label')
+    blocker.alive=false;step()
+    check(slot.position.Y==lower,'removing a neighbour frees its space at once')
+    E.bonus.PinkCat=5;step(90)
+    local active=0
+    for _,w in ipairs(all(hud.root,'Count')) do if w.visibility==3 and w.text=='5/5' then active=active+1 end end
+    check(active==1,'a pooled label can change at the same position')
+end
+
 -- 1. the sums: the map's own place of a point, its coordinates, the zoom's steps, a direction turned, what the settings mean
 do
     local M=load(settings({minimap='off'}))
