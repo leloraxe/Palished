@@ -315,6 +315,30 @@ do
     check(visible()==4,'pin lookup and texture recover without reloading')
 end
 do
+    load(settings({minimapMarkers='edge'}))
+    local places={}
+    for i=1,48 do places[i]=point(i*2,0) end
+    E.all.PalLocationPointFastTravel=places
+    for i=6,1,-1 do E.markers[#E.markers+1]={IconLocation={X=50000,Y=i*10000,Z=0},IconType=i} end
+    local hud=world();step()
+    local function counts()
+        local pins,n={},0
+        for _,i in ipairs(all(hud.root,'Icon')) do
+            if i.visibility==3 then
+                local k=i.texture.path:match('T_icon_compass_(%d+)')
+                if k then pins[#pins+1]=k end
+                n=n+1
+            end
+        end
+        table.sort(pins)
+        return table.concat(pins,','),n
+    end
+    local pins,n=counts()
+    check(n==48 and pins=='01,02,03,04','a crowded map reserves slots for four closest distant pins and stays bounded')
+    E.markers={};step(31);pins,n=counts()
+    check(n==48 and pins=='','removing pins returns all slots to nearby places')
+end
+do
     local s=settings({minimapEffigies='missing',minimapShowLamball=false})
     load(s)
     local a={relic(1,0,1,false,1),relic(2,0,0,false,2)}

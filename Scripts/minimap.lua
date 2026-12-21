@@ -930,20 +930,25 @@ local function gather(at, reach, now)
     end
     if mode then dungeonsNear(add, found, mode, now) end
     if bosses then loneNear(add, found, bosses, now) end
-    local pins = {}
+    -- Reserve up to four of the existing place slots for the nearest distant
+    -- edge pins. A full set of ordinary places must not evict the player's route.
+    local pins, reserved = {}, 0
     customMarkers(at, reach, pins)
     if #pins > 0 then
         table.sort(pins, function(a, b) return a.d < b.d end)
-        local distant = 0
         for _, f in ipairs(pins) do
-            if f.d > reach * reach then distant = distant + 1 end
-            if distant > 4 then break end
-            if pcall(game, f.texture) then found[#found + 1] = f
-            else once("Minimap: missing custom marker picture " .. f.texture) end
+            if not pcall(game, f.texture) then once("Minimap: missing custom marker picture " .. f.texture)
+            elseif f.d <= reach * reach then found[#found + 1] = f
+            else
+                reserved = reserved + 1
+                pins[reserved] = f
+                if reserved == 4 then break end
+            end
         end
     end
     table.sort(found, function(a, b) return a.d < b.d end)
-    while #found > MOST do found[#found] = nil end
+    while #found > MOST - reserved do found[#found] = nil end
+    for i = 1, reserved do found[#found + 1] = pins[i] end
     return found
 end
 -- An icon of the layer, made the first time: its picture at its side (ICON unless said), shown.
