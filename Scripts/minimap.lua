@@ -31,7 +31,7 @@
 -- of its own, the scene capture (an engine actor the game does not save), taken away with the panel.
 -- The effigies are all made with the world (407 PalLevelObjectRelic, each kind's count in collection_count.lua): one search
 -- at the start finds them; one picked up stays in the world with bPickedInClient, and its LevelObjectInstanceId is the key of
--- the player's record (RelicObtainForInstanceFlag_<kind>), read once a panel for those picked up before. The Pals come as the
+-- the player's record (RelicObtainForInstanceFlag_<kind>), refreshed for late pickups. The Pals come as the
 -- game makes them (PalMonsterCharacter, NotifyOnNewObject); the game's own PalUtility:IsWildNPC tells a wild one from a
 -- party or base Pal; an alpha's CharacterID starts with BOSS_ (sandbox, 17 Dec 2026).
 -- Underground, as a choice (PK, 17 Dec: "id like if the map accounts for undergrounds, where it zoom in and show the map
@@ -1168,25 +1168,27 @@ local function showBosses(found, bosses)
     P.bossTurn = #open > 0 and (P.bossTurn or 0) % #open + 1 or nil
     for i, f in ipairs(found) do dressBoss(f.e, bosses, i == 1 or f == open[P.bossTurn]) end
 end
--- The effigies the player picked up before, by id, from their record (as collection_count.lua reads it); read once a panel:
--- one picked up since says so itself (bPickedInClient).
+-- Pickup flags may arrive after the HUD. Remember confirmed IDs for this panel and
+-- retry unknown ones at most once every five seconds, even if a list started empty.
 local function guid(g)
     return string.format("%08X%08X%08X%08X", g.A & 0xffffffff, g.B & 0xffffffff, g.C & 0xffffffff, g.D & 0xffffffff)
 end
 local function record()
-    local set = {}
-    local rec = StaticFindObject(UTILITY):GetLocalRecordData(P.pc)
+    P.recordAt = P.now
+    local ok, rec = pcall(function() return StaticFindObject(UTILITY):GetLocalRecordData(P.pc) end)
+    if not ok or not rec then
+        once("Minimap: waiting for the effigy record")
+        return
+    end
     for i = 0, #M.RELICS do -- each kind's list alone: one that cannot be read leaves the others
         local ok, err = pcall(function()
             rec["RelicObtainForInstanceFlag_" .. M.RELICS[i]].Items:ForEach(function(_, element)
                 local item = element:get()
-                if item.Value == true then set[item.Key:ToString()] = true end
+                if item.Value == true then P.record[item.Key:ToString()] = true end
             end)
         end)
         if not ok then once("Minimap: the effigies picked up before could not all be read (" .. tostring(err) .. ")") end
     end
-    P.record = set
-    return set
 end
 -- The shape of a secret effigy: the first kind's picture, asked once a world (nil when the game has none).
 local function shapeOf()
@@ -1208,7 +1210,9 @@ end
 local function picked(r)
     if r.obj.bPickedInClient == true then return true end
     if not r.id then r.id = guid(r.obj.LevelObjectInstanceId) end
-    return (P.record or record())[r.id] == true
+    P.record = P.record or {}
+    if not P.record[r.id] and (not P.recordAt or P.now - P.recordAt >= 5000) then record() end
+    return P.record[r.id] == true
 end
 -- Filter before the nearest 32. Read the kind lazily unless filtering by species.
 local function effigiesNear(at, reach)

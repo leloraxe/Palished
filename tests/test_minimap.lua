@@ -148,6 +148,8 @@ local function load(s,supply)
     function utility:IsWildNPC(p) return p.wild==true end
     function utility:GetRandomizerManager() return E.randomizer end
     function utility:GetLocalRecordData() -- the effigies picked up before, by kind
+        E.recordReads=(E.recordReads or 0)+1
+        if E.recordUnavailable then error('record still loading') end
         local rec={}
         if E.bonus then rec.PalCaptureBonusCount={Items={ForEach=function(_,fn)
             E.reads=(E.reads or 0)+1
@@ -310,6 +312,27 @@ do
     check(#visible()==1 and visible()[1].texture.path:find('Relic_01'),'turning one species back on')
     s.minimapEffigyKind='lamball';s.minimapShowLamball=false;E.api.apply();step()
     check(#visible()==0,'an explicit switch also applies to a single selected kind')
+end
+do
+    load(settings({minimapEffigies='missing'}))
+    E.all.PalLevelObjectRelic={relic(42,0,0,false,42),relic(23,0,1,false,23)}
+    E.recordUnavailable=true
+    local hud=world();step(60)
+    local function visible()
+        local n=0
+        for _,e in ipairs(all(hud.root,'Icon')) do if e.visibility==3 then n=n+1 end end
+        return n
+    end
+    check(E.recordReads==1 and visible()==2,'delayed record leaves the map up, one read for both species')
+    E.recordUnavailable=false
+    E.record={CapturePower={string.format('%08X%08X%08X%08X',42,0,0xffffffff,255)},HungerReduction={}}
+    step(150)
+    check(visible()==1,'late record hides a collected effigy without a settings reload')
+    E.record={HungerReduction={string.format('%08X%08X%08X%08X',23,0,0xffffffff,255)}}
+    step(180)
+    check(visible()==0,'initially empty list fills in and prior confirmed pickups survive a partial read')
+    local reads=E.recordReads;step(180)
+    check(E.recordReads==reads,'no retries when every nearby pickup is confirmed')
 end
 do
     load(settings({minimapPals='counts',minimapTurn='turn'}))
