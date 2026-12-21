@@ -24,6 +24,13 @@ TURN ON THE MINIMAP
 Open Settings > Mod Settings > Palished. Under Minimap, choose Round or Square
 and apply. It starts off. Use + and - to zoom while playing. Choose North or
 Your view, and turn on wild Pals, effigies or the underground view separately.
+Choose Zoom while flying to set a separate distance for flying mounts.
+Hold to enlarge lets you choose a key for a bigger map until you release it.
+Custom map markers can stay nearby, appear at the edge too, or turn off.
+Under Effigies, Missing only hides anything you already picked up. Leave
+Effigy kind on All to combine the switches under Effigy species.
+Under Pals, With capture progress shows the bonus count for each wild Pal.
+A green number means you have earned the full capture bonus for that species.
 Place on the screen puts it in any corner, or on the left or right side. The
 two offsets slide it away from the edge; it always stays whole on the screen.
 At the top right, Quest and base panels can move the game's panels below it.
