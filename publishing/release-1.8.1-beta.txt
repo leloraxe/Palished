@@ -1,0 +1,17 @@
+1.8.1-beta — Pick which effigies appear on your minimap
+
+Each effigy now has its own picture. Choose Missing only to hide collected ones, or keep them greyed with a check. Pick one kind or leave Effigy kind on All and switch any of the 12 species on or off. You can still keep their identities a surprise until pickup.
+Choose a separate zoom for flying mounts. Land to return to your ground zoom, or hold a key to enlarge the map temporarily. Changing filters keeps your zoom.
+Custom markers stay nearby by default. Hide them or show directions to up to four distant pins at the edge.
+Under Pals, choose With capture progress to see the capture bonus beside wild Pals. Green means complete. Crowded labels move aside or hide.
+Show nearby dungeons and bosses. Grey out cleared targets or hide them. Tall quest and base panels leave room for the Pal commands.
+Keep your config.lua when updating. The minimap still starts off on a fresh install. Turn it on in Settings > Mod Settings > Palished.
+Upgrading from 1.6? Growing Grounds 0.2.9-beta or later now handles the bed fix, bed count and stuck-Pal rescue.
+Tested in solo play on Palworld 1.1.1 with UE4SS for Palworld 4.0.0. The new minimap options still need dedicated multiplayer testing.
+
+Thanks for suggesting the effigy filters! We’d love to hear how the map feels in your game. Share ideas or report bugs so we can investigate.
+https://www.nexusmods.com/palworld/mods/6048?tab=posts
+https://www.curseforge.com/palworld/lua-code-mods/palished
+https://github.com/leloraxe/Palished/issues
+
+Made with OpenAI Codex and Claude under LeLorax's direction.

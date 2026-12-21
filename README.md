@@ -4,7 +4,7 @@
 
 Spot wild Pals, find your base and explore dungeons with a customizable minimap. Zoom as you play, track tower bosses, pick up missed Pal Spheres and give ammo its own slot. Choose what shows in Mod Settings.
 
-**Upgrading from 1.6?** Palished 1.7 removes the bed fix, bed count and stuck-Pal rescue. They’re moving to the next [Growing Grounds](https://www.nexusmods.com/palworld/mods/6047) update (0.2.9-beta). If you rely on them, stay on Palished 1.6.0-beta until that update is available.
+**Upgrading from 1.6?** [Growing Grounds](https://www.nexusmods.com/palworld/mods/6047) 0.2.9-beta or later now handles the bed fix, bed count and stuck-Pal rescue. If you need those features without Growing Grounds, keep Palished 1.6.0-beta.
 
 ## How to install
 
@@ -34,7 +34,7 @@ You need **Palworld 1.1 on Steam** and a free mod loader, **UE4SS for Palworld 4
 
 Open Settings › Mod Settings › Palished. Under Minimap, choose Round or Square and apply. The map starts off. Use + and - to zoom as you play.
 
-- **Follow your route.** Keep north at the top or let the map turn with you. See bases, fast travel points, towers and supply drops. Custom map markers start on Nearby. You can hide them or keep distant pins on the rim. Unexplored land stays covered.
+- **Follow your route.** Keep north at the top or let the map turn with you. See bases, fast travel points, towers and supply drops. Custom map markers start on Nearby. You can hide them or keep up to four distant pins on the rim. Unexplored land stays covered.
 - **Zoom out in flight.** Choose a distance under Zoom while flying. The map eases back to your ground zoom when you land. Use + and - to adjust each view separately. Hold to enlarge lets you pick H, either Alt key or Mouse 5 for a bigger view until you let go.
 - **Hunt for effigies.** Choose Missing only to see pictures of the ones you still need. Each disappears as you collect it. To keep the surprise, choose Hidden until picked up. To keep collected ones on the map, choose Shown. Pick one Effigy kind or leave it on All and switch off any combination under Effigy species.
 - **Track catches.** Pals can show wild Pals and raiders, with a red ring for alphas. Choose With capture progress to see each wild Pal’s capture bonus progress. Green means complete. In a crowd, numbers give way to portraits.
@@ -87,11 +87,11 @@ Remove only the `Palished` folder and its loader-list entry while the game is cl
 
 ## Version and testing
 
-**1.8.0-beta** lets you put the minimap in any corner or on a side and slide it from there, and keeps the ammo slot's stack in place when you sort the inventory. [Read the release notes](publishing/changelog.txt).
+**1.8.1-beta** adds individual effigy filters, capture progress, flight zoom, a hold key for a larger map, distant pins, dungeons and bosses. [Read the release notes](publishing/changelog.txt).
 
-Tested on Palworld **1.1** (game build 27199634, dedicated server v1.1.0.106683) with UE4SS Palworld **4.0.0** (Okaetsu/RE-UE4SS, 30afe5ff), running Windows executables through Wine/Proton. Use one loader only: the Workshop UE4SS and a manual install together crash the game. Automated checks cover menu/disabled-button guards, native repair routes, Ctrl priority, cooldown, localized button hints, the durability HUD, the unarmed icon, the equipment layout, the craft ring (also at a dedicated server's uneven pace), the craft time, the compass markers, boss and tower boss icons, the minimap, the collection count, the ammo slot, its extra slot and its way back, the missed spheres, the Palatable link, the Mod Settings menu and its Palished tab, and the feature switches of `config.lua`.
+The new minimap features were tested in solo play on Palworld **1.1.1** (build 27405241) with UE4SS Palworld **4.0.0** (Okaetsu/RE-UE4SS, 30afe5ff), running Windows executables through Wine/Proton. Use one loader only: the Workshop UE4SS and a manual install together crash the game. Automated checks cover menu/disabled-button guards, native repair routes, Ctrl priority, cooldown, localized button hints, the durability HUD, the unarmed icon, the equipment layout, the craft ring (also at a dedicated server's uneven pace), the craft time, the compass markers, boss and tower boss icons, the minimap, the collection count, the ammo slot, its extra slot and its way back, the missed spheres, the Palatable link, the Mod Settings menu and its Palished tab, and the feature switches of `config.lua`.
 
-The minimap was tested in a solo world and a dungeon. Multiplayer markers, live raids and open-world cave detection still need more testing.
+The minimap was tested in a solo world and a dungeon. Dedicated multiplayer with the new filters, live raids and open-world cave detection still need more testing.
 
 Not verified across other game/loader versions, native Windows OS installations, controller bindings, or other HUD mods. A meteorite far from you may keep the game's own icon on the world map, when the game has not loaded it yet. A randomizer world's bosses were checked in Completely Random (five bosses), not in Randomize by Region; a defeated moved boss's blue check is not seen yet. The effigy totals are the effigies and notes placed in the world in this game version; a game update that places more leaves them behind. UI names may change in future game updates. The durability HUD is for the equipped tool/weapon, not every inventory item.
 

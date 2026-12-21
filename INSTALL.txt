@@ -1,10 +1,9 @@
-Palished 1.8.0-beta — Custom Minimap and QoL Fixes
+Palished 1.8.1-beta — Custom Minimap and QoL Fixes
 
 UPDATING FROM 1.6?
-The bed fix, bed count and stuck-Pal rescue are leaving Palished for the next
-Growing Grounds update (0.2.9-beta). Growing Grounds 0.2.8 does not take over
-from Palished 1.7. If you rely on these fixes, keep Palished 1.6.0-beta until
-that update is available. Keep your config.lua when updating.
+Growing Grounds 0.2.9-beta or later now handles the bed fix, bed count and
+stuck-Pal rescue. If you still need those features without Growing Grounds,
+keep Palished 1.6.0-beta. Keep your config.lua when updating.
 https://www.nexusmods.com/palworld/mods/6047
 
 HOW TO INSTALL
@@ -108,8 +107,9 @@ UE4SS-settings.ini, or change HotReloadKey. Restart Palworld after installing.
 Upgrading from 1.1.2 or earlier: delete the old PKRepairKeys folder and its
 line in the loader's mods list first.
 
-Tested: Palworld 1.1 (build 27199634; server v1.1.0.106683), UE4SS Palworld 4.0.0
-(30afe5ff), Windows executable via Wine/Proton. Earlier versions: 1.0.5.102999, UE4SS 2281fa31.
+Tested in solo play on Palworld 1.1.1 (build 27405241) with UE4SS for Palworld
+4.0.0 (30afe5ff) via Wine/Proton. The new minimap options still need testing
+on a dedicated server. Earlier versions: 1.0.5.102999, UE4SS 2281fa31.
 On 1.2.0 the author confirmed R and Ctrl+R in game. 1.3.0's features were seen
 on the author's dedicated server; 1.3.1 fixed a crash of the boss icons after
 a return to the title screen. New in 1.4.0, seen in game by the author: the

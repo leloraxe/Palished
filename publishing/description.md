@@ -4,7 +4,7 @@
 
 **Spot wild Pals, find your way home and follow dungeon paths without opening the world map. Turn on your custom minimap in Settings › Mod Settings › Palished.**
 
-**Upgrading from 1.6?** Palished 1.7 removes the bed fix, bed count and stuck-Pal rescue. They’re moving to the next Growing Grounds update (0.2.9-beta). If you rely on them, stay on Palished 1.6.0-beta until that update is available.
+**Upgrading from 1.6?** Growing Grounds 0.2.9-beta or later now handles the bed fix, bed count and stuck-Pal rescue. If you need those features without Growing Grounds, keep Palished 1.6.0-beta.
 
 ## How to install
 
@@ -34,10 +34,13 @@ You need **Palworld 1.1 on Steam** and a free mod loader, **UE4SS for Palworld 4
 
 ![Palished minimap at a base, near wild Pals and in a dungeon](https://raw.githubusercontent.com/leloraxe/Palished/6f930a948e203ad6504a64f78ccf9eb965dde9bc/assets/showcase/card-minimap.png)
 
-- **Follow your route.** Keep north at the top or let the map turn with you. See nearby bases, fast travel, towers, supply drops and your own markers. Unexplored land stays covered.
-- **Choose what you see.** Show wild Pals and raiders, highlight alphas or look for effigies. A grey silhouette keeps the kind of effigy a surprise until you pick it up.
+- **Follow your route.** Keep north at the top or let the map turn with you. Custom markers start on Nearby. Hide them or show directions to up to four distant pins at the edge. Unexplored land stays covered.
+- **Hunt for effigies.** Choose Missing only to see pictures of the ones you still need. Pick one Effigy kind or leave it on All and switch any of the 12 species on or off under Effigy species. You can also keep collected ones greyed with a check or hide each picture until pickup.
+- **Zoom in flight.** Choose a separate distance for flying mounts. Land to return to your ground zoom. Hold to enlarge lets you pick a key for a bigger view until you let go.
+- **Track catches.** Show wild Pals and raiders, with a red ring for alphas. Choose With capture progress to see the bonus count for each wild Pal. Green means complete.
+- **Find a challenge.** Show nearby dungeons, sealed realms and bosses. Grey out cleared targets with a check or hide them. Dungeon entrances can reappear when their bosses return.
 - **Go underground.** Turn on Underground for a closer view of the floor around you in a dungeon or cave. It has its own zoom.
-- **Make it yours.** Pick the size, opacity, icon sizes and colours. Put the map in any corner, or on the left or right side, and slide it away from the edge: it always stays whole on the screen. At the top right, the game’s quest and base panels can sit just below it. Adjust map brightness, switch to greyscale or try Vivid. Set the refresh rate and choose whether battle lines appear.
+- **Make it yours.** Choose the shape, size, opacity, colours and refresh rate. Resize effigy, Pal and place icons separately. Pick a corner or side and adjust the offsets. At the top right, quest and base panels can sit below the map when they fit. Tall panels leave space for Pal commands.
 
 The Palished tab supports English and Simplified Chinese (简体中文). Minimap and collection changes take effect when you apply. Restart for other settings. Keep your config.lua when updating.
 
