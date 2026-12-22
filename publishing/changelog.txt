@@ -7,7 +7,7 @@ Notes start off and use the blue page from the inventory counter. Under Collecti
 Appearance now groups colours, opacity and refresh rate. Tracking groups Pals, bosses, dungeons and custom markers. Keep your config.lua when updating.
 The minimap listens for pickups and still checks periodically if the game event is unavailable. The inventory shares one set of hooks. Tower icons wait for the game to be ready. The Palished settings panel opens faster. Smaller icons and a lighter video reduce the download size.
 
-Fixed a bug where choosing “Below the minimap” pushed the Pal inspection bar off screen. Your Pal’s level, status and passive skills stay visible while the quest and base panels move. Thanks for reporting it!
+Fixed a bug where choosing “Below the minimap” pushed the Pal inspection bar off screen. Your Pal’s level, status and passive skills stay visible. When the quest and base panels get too tall, they move to the left of the minimap if there’s room and return below as the list shrinks. Thanks for reporting it!
 
 Thanks for suggesting journal notes! Tell us how the map works in your world, and please report any missing or misplaced notes so we can investigate.
 https://www.nexusmods.com/palworld/mods/6048?tab=posts

@@ -327,7 +327,7 @@ local function findPanels(hud)
             local stack = Palished.child(main, "VerticalBox")
             if valid(stack) and stack:IsA(UMG .. "VerticalBox") and Palished.child(stack, "Overlay_QuestInfo") then
                 local t = stack.RenderTransform.Translation
-                return {hud = hud, parent = main, stack = stack, x = t.X, y = t.Y, shift = 0}
+                return {hud = hud, parent = main, stack = stack, x = t.X, y = t.Y, dx = 0, dy = 0}
             end
         end
     end
@@ -336,28 +336,30 @@ end
 local function attached(b)
     return valid(b.stack) and Palished.same(b.parent, b.stack:GetParent())
 end
-local function translate(b, shift)
-    b.stack:SetRenderTranslation({X = b.x, Y = b.y + shift})
-    b.shift = shift
+local function translate(b, dx, dy)
+    b.stack:SetRenderTranslation({X = b.x + dx, Y = b.y + dy})
+    b.dx, b.dy = dx, dy
 end
 local function restorePanels()
     local b = pushed
     pushed = nil
-    if b and b.shift and b.shift ~= 0 then
-        local ok, err = pcall(function() if attached(b) then translate(b, 0) end end)
+    if b and b.stack and (b.dx ~= 0 or b.dy ~= 0) then
+        local ok, err = pcall(function() if attached(b) then translate(b, 0, 0) end end)
         if not ok then once("Minimap: could not put the quest and base panels back (" .. tostring(err) .. ")") end
     end
 end
 
--- The base list grows in steps. Limit its bottom edge above the Pal controls
--- as it grows, without a tree walk or a render write every frame.
+-- The list grows in steps. Recheck its size at most every 100 ms while
+-- stationary, and immediately when the minimap moves or changes size.
 local function settle(now)
     local l = P.layout
-    local y = l.panels and l.place == M.PLACES.topright and M.panels(P.drawn, P.size * (P.factor or 1), P.canvas) or 0
-    if y == 0 then return restorePanels() end
+    if not l.panels or l.place ~= M.PLACES.topright or not M.inColumn(P.drawn, P.canvas) then
+        return restorePanels()
+    end
+    local size = P.size * (P.factor or 1)
     if pushed and pushed.hud ~= P.hud then restorePanels() end
     local b = pushed
-    if b and now < b.nextCheck and (not b.stack or b.request == y and b.canvas == P.canvas) then return end
+    if b and now < b.nextCheck and (not b.stack or b.drawn == P.drawn and b.size == size and b.canvas == P.canvas) then return end
     if not b or not attached(b) then
         local ok, found = pcall(findPanels, P.hud)
         if not ok or not found then
@@ -367,12 +369,15 @@ local function settle(now)
         end
         b, pushed = found, found
     end
-    b.request, b.canvas, b.nextCheck = y, P.canvas, now + BLOCK_EVERY
-    local ok, high = pcall(function() return b.stack:GetDesiredSize().Y end)
-    if ok and type(high) == "number" and high > 0 then b.high = high end
-    local shift = M.fitted(y, P.canvas, b.high)
-    if shift ~= b.shift then
-        local moved, err = pcall(translate, b, shift)
+    b.drawn, b.size, b.canvas, b.nextCheck = P.drawn, size, P.canvas, now + BLOCK_EVERY
+    local ok, wide, high = pcall(function()
+        local desired = b.stack:GetDesiredSize()
+        return desired.X, desired.Y
+    end)
+    if ok and type(high) == "number" and high > 0 then b.wide, b.high = wide, high end
+    local dx, dy = M.panels(P.drawn, size, P.canvas, b.high, b.wide)
+    if dx ~= b.dx or dy ~= b.dy then
+        local moved, err = pcall(translate, b, dx, dy)
         if not moved then once("Minimap: could not move the quest and base panels (" .. tostring(err) .. ")") end
     end
 end

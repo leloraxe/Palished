@@ -68,28 +68,32 @@ end
 -- from the top and 60 from the right. Leave the other children in place.
 M.PANEL_GAP, M.QUEST_TOP, M.QUEST = 12, 28, "WBP_QuestAndBaseCampInfoCanvas_C"
 function M.below(top, size) return math.max(0, top + size + M.PANEL_GAP - M.QUEST_TOP) end
--- The translation for a top-right minimap drawn at `drawn`: M.below, while that keeps the panels' top in the top half of the
--- canvas and the minimap stands over the panels' column (its right edge 60 from the screen's, 486 wide: seen in the game,
--- 19 Dec 2026). Else 0, the game's place: at both offsets of 1000 the panels had followed the minimap off the screen (seen
--- in the game, 20 Dec 2026). A canvas that is not known counts as the game's 1080 units high.
--- `block` is the height the panels ask for (quests, then the base panel and what another mod adds to it), when it was read:
--- they then go only as low as keeps their bottom above the game's Pal prompts ("Command Pal", "Summon Pal", "Throw Pal
--- Sphere": three lines whose top is 290 units over the canvas's bottom edge), down to the game's place when nothing fits. In
--- a base with Growing Grounds' card the block was 557 high and, fully below, hid its last three lines behind those prompts
--- (seen in the game, 20 Dec 2026).
+-- The native column is 486 wide. The Pal commands occupy the bottom 290
+-- units and the compass labels reach about 120 from the top on a 1080 HUD.
 M.QUEST_RIGHT, M.QUEST_WIDE, M.CANVAS_HIGH, M.PROMPTS = 60, 486, 1080, 290
-function M.panels(drawn, size, canvas, block)
-    if -drawn.X >= M.QUEST_RIGHT + M.QUEST_WIDE then return 0 end
-    local y = M.below(drawn.Y, size)
-    local high = M.known(canvas) and canvas.Y or M.CANVAS_HIGH
-    if M.QUEST_TOP + y > high / 2 then return 0 end
-    return M.fitted(y, canvas, block)
+local SIDE_TOP = 140
+local function canvasHeight(canvas)
+    return M.known(canvas) and canvas.Y or M.CANVAS_HIGH
 end
--- y, limited so that a block `block` high ends above the Pal prompts; a height not known limits nothing.
-function M.fitted(y, canvas, block)
-    if type(block) ~= "number" or block <= 0 then return y end
-    local high = M.known(canvas) and canvas.Y or M.CANVAS_HIGH
-    return math.min(y, math.max(0, math.floor(high - M.PROMPTS - M.QUEST_TOP - block)))
+-- A minimap dragged clear of the column needs no widget lookup or measurement.
+function M.inColumn(drawn, canvas)
+    return -drawn.X < M.QUEST_RIGHT + M.QUEST_WIDE and drawn.Y < canvasHeight(canvas) - M.PROMPTS
+end
+-- Render translation of the quest/base stack. Prefer below, then left with
+-- the same gap. If neither fits, preserve the old limit above the controls.
+function M.panels(drawn, size, canvas, block, width)
+    local below = M.below(drawn.Y, size)
+    local height = canvasHeight(canvas)
+    local upper = M.QUEST_TOP + below <= height / 2
+    if type(block) ~= "number" or block <= 0 then return 0, upper and below or 0 end
+    local room = math.max(0, math.floor(height - M.PROMPTS - M.QUEST_TOP - block))
+    if upper and below <= room then return 0, below end
+    if drawn.Y >= M.QUEST_TOP + block then return 0, 0 end
+    local right = drawn.X - size - M.PANEL_GAP -- relative to the right screen edge
+    if M.known(canvas) and canvas.X + right >= math.max(M.QUEST_WIDE, width or 0) then
+        return right + M.QUEST_RIGHT, math.min(SIDE_TOP - M.QUEST_TOP, room)
+    end
+    return 0, upper and room or 0
 end
 -- DT_WorldMapUIData's rows (GetMapUIRowData is not called: a run that did crashed the test game twice, STUDY.md)
 M.MAPS = {

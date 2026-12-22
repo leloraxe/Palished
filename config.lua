@@ -24,7 +24,7 @@ return {
     minimapPlace = "topleft",       -- a corner or a side of the screen: "topleft", "topright", "bottomleft", "bottomright", "left" or "right". The game's own panels sit at the top right (quests, bases), the bottom left (party) and the bottom right (weapons)
     minimapOffsetX = "0",           -- pixels it moves away from its side edge, toward the middle of the screen (1080p canvas): "0", "50", "100", "150", "200", "300", "400", "500", or any whole number from 0 to 1000. The minimap itself always stays whole on the screen: a number that would push it off stops at the edge
     minimapOffsetY = "0",           -- pixels it moves away from the top or bottom edge, toward the middle (down for "left" and "right"): the same steps or any whole number from 0 to 1000
-    minimapPanels = "game",         -- the game's quest and base panels (top right): "game" (where the game puts them) or "below" (moved under the minimap when it is at the top right and they still fit in the top half of the screen; a tall block stops above the Pal command prompts at the bottom right; they go back at once if it moves away or is off)
+    minimapPanels = "game",         -- quest and base panels at the top right: "game" (original position) or "below" (under the minimap, moving to its left if the list gets too tall and there is room)
     minimapOpacity = "100",         -- "100", "80" or "60" percent
     minimapInfo = "both",           -- "both" (the region above it, the coordinates on it), "coordinates", "region" or "off"
     minimapNotes = "off",           -- journal notes: "off", "shown" (collected notes marked with a check) or "missing"
