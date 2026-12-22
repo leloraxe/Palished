@@ -19,9 +19,8 @@ M.MINIMAP = {"minimap", "minimapTurn", "minimapSize", "minimapZoom", "minimapFly
     "minimapEffigies", "minimapEffigyKind", "minimapNotes", "minimapDungeons", "minimapBosses", "minimapPals", "minimapUnderground",
     "minimapPlaceIcons", "minimapEffigyIcons", "minimapCollectedGrey", "minimapCollectedFade", "minimapPalIcons", "minimapFrameColor", "minimapTint",
     "minimapBattle", "minimapBattleColor", "minimapSmooth"}
--- RelicType order, starting with Lifmunk (0).
-M.EFFIGY_NAMES = {"Lifmunk", "Lamball", "Pengullet", "Munchill", "Rooby", "Herbil", "Tanzee", "Depresso", "Cattiva",
-    "Lunaris", "Relaxaurus", "Yakumo"}
+local Collections = require("collections")
+M.EFFIGY_NAMES = Collections.names
 for _, name in ipairs(M.EFFIGY_NAMES) do
     M.MINIMAP[#M.MINIMAP + 1] = "minimapShow" .. name
 end
@@ -55,7 +54,7 @@ M.CHOICES = {collectionCount = {"all", "compact", "off"}, equipmentLayout = {"no
     minimapCollectedFade = {"light", "medium", "strong", "off"},
     minimapNotes = {"off", "shown", "missing"},
     minimapInfo = {"both", "coordinates", "region", "off"}, minimapEffigies = {"off", "secret", "shown", "missing"},
-    minimapEffigyKind = {"all", "lifmunk", "lamball", "pengullet", "munchill", "rooby", "herbil", "tanzee", "depresso", "cattiva", "lunaris", "relaxaurus", "yakumo"}, minimapDungeons = {"off", "all", "open"}, minimapBosses = {"off", "all", "unbeaten"},
+    minimapEffigyKind = Collections.choices, minimapDungeons = {"off", "all", "open"}, minimapBosses = {"off", "all", "unbeaten"},
     minimapPals = {"off", "wild", "counts"},
     minimapUnderground = {"off", "view"}, minimapPlaceIcons = {"medium", "large", "xlarge", "small"},
     minimapEffigyIcons = {"medium", "large", "xlarge", "small"}, minimapPalIcons = {"medium", "large", "xlarge", "small"},

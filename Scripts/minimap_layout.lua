@@ -1,5 +1,5 @@
 -- Minimap geometry and settings. Pure Lua, no world or widget handles.
-local Config = require("config_file")
+local Collections = require("collections")
 local M = {ICON = 20, TITLE = 20}
 M.SMOOTH = {frame = 0, ["30"] = 1000 / 30, ["15"] = 1000 / 15} -- ms between two steps at least
 M.ICON_SCALES = {small = 0.75, medium = 1, large = 1.25, xlarge = 1.5}
@@ -100,9 +100,7 @@ M.MAPS = {
     Tree = {texture = "/Game/Pal/Texture/UI/Map/T_TreeMap.T_TreeMap",
         minX = 347351.5, minY = -818197, maxX = 689148.5, maxY = -476400},
 }
--- the minimapEffigyKind words: each kind's Pal, its RelicType ("all" and any other word: every kind)
-M.EFFIGY_KINDS = {}
-for i, name in ipairs(Config.EFFIGY_NAMES) do M.EFFIGY_KINDS[name:lower()] = i - 1 end
+M.EFFIGY_KINDS = Collections.kinds
 local PLACE_ICON = 30 -- a place's side: its picture as large as a Pal's portrait on its ring (PK, 2026-12-18)
 local BIG_PLACE = 1.25 -- a base's and a boss tower's, of that (PK, 2026-12-18: "a bit bigger the bases icons and the boss one")
 local PAL, ALPHA, ROUND = 18, 22, 4 -- a Pal's portrait, an alpha's, and how much wider its ring is
@@ -175,7 +173,7 @@ function M.layout(s)
         frame = M.color(s.minimapFrameColor, "white"), tint = {R = tint[1], G = tint[1], B = tint[1], A = 1},
         saturation = tint[2], battle = s.minimapBattle ~= false, battleColor = M.color(s.minimapBattleColor, "red"),
         every = M.SMOOTH[s.minimapSmooth] or 0}
-    for i, name in ipairs(Config.EFFIGY_NAMES) do
+    for i, name in ipairs(Collections.names) do
         if s["minimapShow" .. name] == false then
             l.excluded = l.excluded or {}
             l.excluded[i - 1] = true

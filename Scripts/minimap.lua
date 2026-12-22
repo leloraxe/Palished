@@ -71,15 +71,7 @@ M.KINDS = {
     {class = "PalLocationPoint_Supply", texture = texture("T_icon_compass_16"), supply = true},
 }
 M.ARROW, M.MEMBER = texture("T_icon_map_player"), texture("T_icon_map_member")
--- the effigies: the item picture of each kind by RelicType, and its list in the player's record (as collection_count.lua;
--- kind 12, Mimog's, has none in the world)
-M.RELICS = {[0] = "CapturePower", "HungerReduction", "SwimSpeed", "FoodDecayReduction", "JumpPower", "GliderSpeed",
-    "ClimbSpeed", "StatusAilmentResist", "StaminaReduction", "SphereHoming", "ExpBonus", "RainbowPassiveRate"}
-function M.relicTexture(kind)
-    if type(kind) ~= "number" or kind < 0 or kind > 12 then kind = 0 end
-    local name = kind == 0 and "T_itemicon_Relic" or string.format("T_itemicon_Relic_%02d", math.floor(kind))
-    return "/Game/Others/InventoryItemIcon/Texture/" .. name .. "." .. name
-end
+local Collections = require("collections")
 -- a Pal's portrait by its CharacterID, a prefix such as an alpha's BOSS_ left out
 function M.portrait(id)
     id = id:gsub("^%u+_", "")
@@ -979,9 +971,9 @@ local function record()
         if not read then once("Minimap: could not read collected notes (" .. tostring(err) .. ")") end
     end
     if not P.layout.effigies then return end
-    for i = 0, #M.RELICS do -- each kind's list alone: one that cannot be read leaves the others
+    for _, relic in ipairs(Collections.relics) do -- each kind's list alone: one that cannot be read leaves the others
         local ok, err = pcall(function()
-            rec["RelicObtainForInstanceFlag_" .. M.RELICS[i]].Items:ForEach(function(_, element)
+            rec[relic.flag].Items:ForEach(function(_, element)
                 local item = element:get()
                 if item.Value == true then P.record[item.Key:ToString()] = true end
             end)
@@ -992,7 +984,7 @@ end
 -- The shape of a secret effigy: the first kind's picture, asked once a world (nil when the game has none).
 local function shapeOf()
     if kept.shape == nil then
-        local path = M.relicTexture(0)
+        local path = Collections.relics[1].texture
         kept.shape = pcall(game, path) and path or false
         if not kept.shape then once("Minimap: the game has no effigy picture; a \"?\" for the effigies not picked up") end
     end
@@ -1000,7 +992,7 @@ local function shapeOf()
 end
 -- A kind's picture, asked once a world (nil, said once, when the game has none: a "?" in its place).
 local function kindPicture(kind)
-    local path = M.relicTexture(kind)
+    local path = (Collections.relics[(kind or 0) + 1] or Collections.relics[1]).texture
     if kept[path] == false then return nil end
     if pcall(game, path) then return path end
     kept[path] = false

@@ -32,30 +32,10 @@ local UTILITY = "/Script/Pal.Default__PalUtility"
 local WIDGETS = "/Script/UMG.Default__WidgetBlueprintLibrary"
 local OPERATION = "/Script/Pal.Default__PalCharacterStatusOperation"
 local RANKS = "/Game/Pal/DataTable/Player/DT_PlayerStatusRankMasterDataTable.DT_PlayerStatusRankMasterDataTable"
-local PICTURES = "/Game/Others/InventoryItemIcon/Texture/"
--- EPalRelicType (its value is the place in this list, from 0), its item's picture (the item list's rows Relic,
--- Relic_01 ... follow the kinds' order), and how many the world holds: every effigy actor of the world map's cells
--- and of every other map (build 25246127, Pal-Windows.pak of 2026-09-16).
-local EFFIGIES = {
-    {"CapturePower", "T_itemicon_Relic", 155}, -- Lifmunk
-    {"HungerReduction", "T_itemicon_Relic_01", 30},
-    {"SwimSpeed", "T_itemicon_Relic_02", 30},
-    {"FoodDecayReduction", "T_itemicon_Relic_03", 30},
-    {"JumpPower", "T_itemicon_Relic_04", 30},
-    {"GliderSpeed", "T_itemicon_Relic_05", 30},
-    {"ClimbSpeed", "T_itemicon_Relic_06", 30},
-    {"StatusAilmentResist", "T_itemicon_Relic_07", 30},
-    {"StaminaReduction", "T_itemicon_Relic_08", 30},
-    {"SphereHoming", "T_itemicon_Relic_09", 4},
-    {"ExpBonus", "T_itemicon_Relic_10", 4},
-    {"RainbowPassiveRate", "T_itemicon_Relic_11", 4},
-}
-local MIMOG = {"MoveSpeed", "T_itemicon_Relic_12", nil, kind = 12} -- none in the world
--- The pictures of the grid's twelve items after the notes and Lifmunk, in the order of the boxes: Mimog, then the other kinds.
-local ORDER = {MIMOG[2]}
-for i = 2, #EFFIGIES do ORDER[#ORDER + 1] = EFFIGIES[i][2] end
-local NOTES = 64 -- one for each row of the game's note list (DT_NoteMasterDataTable), all placed in the world
--- A game update that places more leaves these numbers behind.
+local Collections = require("collections")
+local EFFIGIES, MIMOG, NOTES = Collections.relics, Collections.mimog, Collections.notes
+local ORDER = {MIMOG.texture}
+for i = 2, #EFFIGIES do ORDER[i] = EFFIGIES[i].texture end
 
 -- In the inventory's units. The grid and the money run from the stats rows' left edge to the money's right edge
 -- (490 to 780).
@@ -161,7 +141,7 @@ local function counts(context)
     local record = utility:GetLocalRecordData(context)
     if not valid(record) then return end
     local effigies = {}
-    for i, e in ipairs(EFFIGIES) do effigies[i] = picked(record["RelicObtainForInstanceFlag_" .. e[1]]) end
+    for i, e in ipairs(EFFIGIES) do effigies[i] = picked(record[e.flag]) end
     local mimog, detail
     local ok, err = pcall(function()
         local n, kept, spent, rank = obtained(context, record, MIMOG.kind)
@@ -228,8 +208,7 @@ local function kept(k)
     local ok, same = pcall(function() return k.tex:GetFName():ToString() == k.name and k.tex:GetClass():GetAddress() == k.class end)
     if ok and same then return k.tex end
 end
-local function effigyPicture(name)
-    local path = PICTURES .. name .. "." .. name
+local function effigyPicture(path)
     local tex = kept(pictures[path])
     if tex then return tex end
     if inHook or missing[path] then return end
@@ -433,11 +412,11 @@ local function prepare(window)
     end
     if valid(window) then notePicture(window) end
     if mode == "all" then
-        for _, e in ipairs(EFFIGIES) do effigyPicture(e[2]) end
-        effigyPicture(MIMOG[2])
+        for _, e in ipairs(EFFIGIES) do effigyPicture(e.texture) end
+        effigyPicture(MIMOG.texture)
     else -- compact shows Lifmunk and one kind at a time: the cycle's step loads each next one
         -- (after a switch to "all" in the settings, the first opening dresses the other boxes on the next tick, as after a free)
-        effigyPicture(EFFIGIES[1][2])
+        effigyPicture(EFFIGIES[1].texture)
         effigyPicture(ORDER[turn] or ORDER[1])
     end
 end
@@ -480,30 +459,30 @@ local function show(window, since)
     current = {window=window:GetAddress()}
     local sum, world, kinds = 0, 0, {}
     for i, e in ipairs(EFFIGIES) do
-        sum, world = sum + effigies[i], world + e[3]
-        kinds[#kinds + 1] = e[1] .. " " .. effigies[i] .. "/" .. e[3]
+        sum, world = sum + effigies[i], world + e.total
+        kinds[#kinds + 1] = e.stat .. " " .. effigies[i] .. "/" .. e.total
     end
     local tr = clock()
     local notePic, found = notePicture(window), {}
     local t2 = clock()
     for i, e in ipairs(EFFIGIES) do
-        if i == 1 or mode == "all" then found[i] = effigyPicture(e[2]) end
+        if i == 1 or mode == "all" then found[i] = effigyPicture(e.texture) end
     end
-    local mimogPicture = mode == "all" and effigyPicture(MIMOG[2])
+    local mimogPicture = mode == "all" and effigyPicture(MIMOG.texture)
     local t3 = clock()
     local lines = LINES[mode]
     -- top line: the notes, then Lifmunk over the two other thirds
     box(window, money, lines, 0, 0, 1, notePic, false, notes .. "/" .. NOTES, NOTE)
-    box(window, money, lines, 1, 0, COLUMNS - 1, found[1], true, effigies[1] .. "/" .. EFFIGIES[1][3], EFFIGIES[1][2])
+    box(window, money, lines, 1, 0, COLUMNS - 1, found[1], true, effigies[1] .. "/" .. EFFIGIES[1].total, EFFIGIES[1].texture)
     -- Mimog, then the other kinds in the game's order
     local items = {{picture=ORDER[1], text=mimog and tostring(mimog) or "?"}}
-    for i = 2, #EFFIGIES do items[#items + 1] = {picture=ORDER[i], text=effigies[i] .. "/" .. EFFIGIES[i][3]} end
+    for i = 2, #EFFIGIES do items[#items + 1] = {picture=ORDER[i], text=effigies[i] .. "/" .. EFFIGIES[i].total} end
     if mode == "compact" then -- one box under the top line, the whole width, from kind to kind
         local r, coin = box(window, money, lines, 0, 1, COLUMNS, nil, true, items[1].text)
         cycle(window, r, coin, items)
     else -- three to a line
-        local pictureOf = {[MIMOG[2]] = mimogPicture}
-        for i = 2, #EFFIGIES do pictureOf[EFFIGIES[i][2]] = found[i] end
+        local pictureOf = {[MIMOG.texture] = mimogPicture}
+        for i = 2, #EFFIGIES do pictureOf[EFFIGIES[i].texture] = found[i] end
         for n, it in ipairs(items) do
             box(window, money, lines, (n - 1) % COLUMNS, 1 + (n - 1) // COLUMNS, 1, pictureOf[it.picture], true, it.text,
                 it.picture)
@@ -565,7 +544,7 @@ return function(timer, shared, lifecycle)
     })
     if not lifecycle then inventory.start() end
     local world = 0
-    for _, e in ipairs(EFFIGIES) do world = world + e[3] end
+    for _, e in ipairs(EFFIGIES) do world = world + e.total end
     log("Loaded: effigies of each kind and notes picked up, out of the world's " .. world .. " and " .. NOTES
         .. ", and Mimog effigies obtained, above the money in the inventory (" .. tostring(settings.collectionCount) .. ")")
 end

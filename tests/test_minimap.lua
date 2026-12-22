@@ -1287,8 +1287,7 @@ do
     check(M.layout(settings()).effigyKind==nil and M.layout(settings({minimapEffigyKind='all'})).effigyKind==nil
         and M.layout(settings({minimapEffigyKind='mimog'})).effigyKind==nil and M.layout(settings({minimapEffigyKind='lifmunk'})).effigyKind==0
         and M.layout(settings({minimapEffigyKind='yakumo'})).effigyKind==11,'the kind: all, or one by its Pal (Mimog\'s has none in the world)')
-    local src=io.open(root..'Scripts/config_file.lua'):read('a')
-    local words={};for w in src:match('minimapEffigyKind = (%b{})'):gmatch('"(%a+)"') do words[#words+1]=w end
+    local words=require("config_file").CHOICES.minimapEffigyKind
     local same=#words==13 and words[1]=='all'
     for i=2,#words do same=same and M.EFFIGY_KINDS[words[i]]==i-2 end
     check(same,'the settings\' words are the kinds, in RelicType order: '..table.concat(words,','))
