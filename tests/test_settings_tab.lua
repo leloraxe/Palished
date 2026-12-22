@@ -35,7 +35,7 @@ local function leftPath(which) return WINDOW..':BndEvt__WBP_OptionSettings_WBP_O
 local E,n
 local function obj(t) t=t or {};n=n+1;t.address=t.address or n;t.alive=true
     function t:IsValid() return self.alive end
-    function t:GetAddress() return self.address end
+    function t:GetAddress() E.addressReads=(E.addressReads or 0)+1;return self.address end
     function t:GetFName() local s=self.name or 'X';return {ToString=function() return s end} end
     function t:HasAnyFlags(f) return self.flags and (self.flags&f)~=0 or false end
     function t:SetVisibility(v) self.visibility=v end
@@ -84,7 +84,7 @@ local function text(name) local t=obj({name=name,Font={Size=18},ColorAndOpacity=
 local function image(name) local i=obj({name=name,kind='/Script/UMG.Image',Brush={id=name},ColorAndOpacity={R=1,G=0.8}})
     function i:SetBrush(b) self.brush=b end
     function i:SetBrushResourceObject(o) assert(o.alive,'a live texture');self.resource=o end
-    function i:SetBrushFromTexture(t,match) assert(match==true,'pictures at their own size');assert(t.alive,'a live texture');self.texture=t end
+    function i:SetBrushFromTexture(t,match) E.brushWrites=(E.brushWrites or 0)+1;assert(match==true,'pictures at their own size');assert(t.alive,'a live texture');self.texture=t end
     function i:SetColorAndOpacity(c) self.color=c end
     return i end
 local function row(name) -- WBP_OptionSettings_ListContent: its Construct sets the label to the class's default text
@@ -354,7 +354,7 @@ do
     local tips=box.children[2];assert(tips.name=='ModPanel_Palished_Tips' and tips.Slot.Padding.Left==30 and #tips.children==3,'the tips box')
     assert(tips.children[1].brush.id=='Image_52' and tips.children[3].brush.id=='Image_105' and tips.children[3].Slot.HorizontalAlignment==1,'its background and icon')
     local note=tips.children[2];assert(note.text=='Palished 1.8.2-beta: changes apply the next time Palworld starts; the effigy display and the minimap change at once.' and note.font==14 and note.color.yellow and note.Slot.Padding.Left==40,'its text')
-    assert(titles(box)=='Repair bench,HUD,Workbenches,Equipment,Inventory,Compass and map,Minimap,Minimap look,Effigy species,Pal Spheres','sections in order')
+    assert(titles(box)=='General,Repair bench,HUD,Workbenches,Equipment,Inventory,Compass and map,Pal Spheres,Minimap,Appearance,Tracking,Collectibles,Effigy species','sections in order')
     local hud=named(box,'PalishedSection2');assert(hud.font==18 and hud.Slot.Padding.Top==6,'titles in the Common titles\' style')
     local pic=named(box,'PalishedPicture2');assert(pic.texture.name=='settings-hud','HUD picture')
     local side=named(box,'PalishedSide2');assert(pic.parent==side and side.children[1].name=='PalishedRows2' and side.children[2]==pic,'HUD: rows on the left, picture on the right')
@@ -414,6 +414,13 @@ do
     fire(SWITCH,dur.WBP_OptionSettings_ListContentSwitch);assert(w.GameSettings.SomethingChanged==false,'hover: nothing changed, nothing to apply')
     dur:SetSwitcher(true);fire(SWITCH,dur.WBP_OptionSettings_ListContentSwitch);assert(w.GameSettings.SomethingChanged==true,'turned back: a change');dur:SetSwitcher(false);fire(SWITCH,dur.WBP_OptionSettings_ListContentSwitch)
     w.GameSettings.SomethingChanged=false;fire(LR,byLabel(box,'Effigies').WBP_OptionSettings_ListContentLR);assert(w.GameSettings.SomethingChanged==false,'hover over the effigy row: nothing')
+    local reads, brushes = E.addressReads, E.brushWrites
+    fire(LR,byLabel(box,'Minimap (').WBP_OptionSettings_ListContentLR)
+    assert(E.addressReads-reads<=3 and E.brushWrites==brushes,'hover uses bounded address lookup and no picture refresh')
+    local opacity=byLabel(box,'Opacity')
+    opacity:SetSelecter_String(opacity.selections,1);fire(LR,opacity.WBP_OptionSettings_ListContentLR)
+    assert(E.brushWrites==brushes,'unrelated choice does not refresh pictures')
+    opacity:SetSelecter_String(opacity.selections,0);fire(LR,opacity.WBP_OptionSettings_ListContentLR)
     -- the minimap's rows: words, in their own section, the shipped choices shown
     local mini,zoom,place=byLabel(box,'Minimap ('),byLabel(box,'Zoom, centre to edge'),byLabel(box,'Place on the screen')
     assert(mini and mini.parent==box and mini.WBP_OptionSettings_ListContentLR.Current==0 and table.concat(mini.selections,'|')=='Off|Round|Square','the minimap row: Off shown')
@@ -421,7 +428,7 @@ do
     local ox,oy=byLabel(box,'Sideways offset'),byLabel(box,'Vertical offset')
     assert(ox and oy and ox.parent==box and table.concat(ox.selections,'|')=='0 px|50 px|100 px|150 px|200 px|300 px|400 px|500 px' and table.concat(oy.selections,'|')==table.concat(ox.selections,'|') and ox.WBP_OptionSettings_ListContentLR.Current==0 and oy.WBP_OptionSettings_ListContentLR.Current==0,'the offsets: eight steps, 0 shown')
     local order={};for _,r in ipairs(rowsOf(box)) do order[#order+1]=r.BP_PalTextBlock_Name.text:sub(1,5) end
-    local joined=table.concat(order,',');assert(joined:find('Zoom,,Zoom ,Hold ,Custo,Place,Sidew,Verti,Quest,Opaci',1,true),'the offsets sit right under the place row, the panels row right under the offsets: '..joined)
+    local joined=table.concat(order,',');assert(joined:find('Zoom,,Zoom ,Hold ,Place,Sidew,Verti,Quest,Under,Opaci',1,true),'the offsets sit right under the place row, the panels row right under the offsets: '..joined)
     local panels=byLabel(box,'Quest and base panels')
     assert(panels and panels.parent==box and table.concat(panels.selections,'|')=="Game's place|Below the minimap" and panels.WBP_OptionSettings_ListContentLR.Current==0,'the panels row: the game\'s place shown')
     assert(table.concat(byLabel(box,'Minimap text').selections,'|')=='Region and coordinates|Coordinates|Region|Nothing' and byLabel(box,'Top of the minimap').selections[2]=='Your view','info and direction')
@@ -437,14 +444,14 @@ do
     local kind=exact('Effigy kind')
     assert(kind and table.concat(kind.selections,'|')=='All|Lifmunk|Lamball|Pengullet|Munchill|Rooby|Herbil|Tanzee|Depresso|Cattiva|Lunaris|Relaxaurus|Yakumo'
         and kind.WBP_OptionSettings_ListContentLR.Current==0,'the effigy kind row: all, then the twelve by their Pals, all shown')
-    assert(table.concat(order,'|'):find('Effigies|Effigy kind|Journal notes|Dungeons',1,true),'the effigy kind row: right after the effigies\'')
+    assert(table.concat(order,'|'):find('Effigies|Effigy kind|Journal notes|Effigy and note icons',1,true),'the effigy kind row: right after the effigies\'')
     for _,label in ipairs({"Grey out collected icons","Collected icon transparency"}) do
         assert(table.concat(exact(label).selections,"|")=="Light|Medium|Strong|Off")
     end
     assert(table.concat(exact("Journal notes").selections,"|")=="Off|Shown with checks|Missing only")
     assert(table.concat(exact('Effigies').selections,'|')=='Off|Hidden until picked up|Shown with checks|Missing only' and table.concat(exact('Pals').selections,'|')=='Off|Wild Pals and raiders|With capture progress' and table.concat(exact('Underground').selections,'|')=='Off|View from above','effigies, Pals and underground, off first')
     -- its look, in a section of its own: icon sizes, colours, the battle lines on, the smoothness every frame
-    local look=named(box,'PalishedSection8');assert(look and look.text=='Minimap look','the look\'s section')
+    local look=named(box,'PalishedSection8');assert(look and look.text=='Appearance','the look\'s section')
     assert(table.concat(exact('Place icons').selections,'|')=='Medium|Large|Extra large|Small' and exact('Pal icons') and exact('Effigy and note icons'),'three icon sizes')
     assert(table.concat(exact('Frame and text colour').selections,'|')=='White|Gold|Black|Red|Blue|Green|Purple' and table.concat(exact('Map picture').selections,'|')=='Normal|Darker|Vivid|Grey','colours and tint')
     local battle=exact('Battle lines while the fight music plays');assert(battle and battle.WBP_OptionSettings_ListContentSwitch.CurrentIsOn==true and exact('Battle lines colour').selections[1]=='Red','the battle lines: on, red')
@@ -624,7 +631,7 @@ do
     put(SHIPPED);load();E.language='zh-Hans'
     local w=appear();local box=ours(w)
     assert(box.children[2].children[2].text=='Palished 1.8.2-beta: 更改将在下次启动幻兽帕鲁时生效；雕像显示和小地图会立即更改。','the note in Chinese')
-    assert(titles(box)=='修理台,界面,工作台,装备,物品栏,指南针和地图,小地图,小地图外观,小地图雕像筛选,帕鲁球','the titles in Chinese: '..titles(box))
+    assert(titles(box)=='常规,修理台,界面,工作台,装备,物品栏,指南针和地图,帕鲁球,小地图,外观,追踪,收藏品,小地图雕像筛选','the titles in Chinese: '..titles(box))
     local cjk='[\228-\233][\128-\191][\128-\191]' -- a character of U+4E00 to U+9FFF in UTF-8
     local rows=rowsOf(box);assert(#rows==55,'all the rows')
     for _,r in ipairs(rows) do
@@ -648,9 +655,9 @@ do
     assert(get():find('    minimapEffigyKind = "cattiva",',1,true) and E.shared.minimapEffigyKind=='cattiva','applied: config.lua keeps its English word, the minimap is given it at once')
     map:SetSelecter_String(map.selections,3);fire(LR,map.WBP_OptionSettings_ListContentLR);fire(APPLY,w.GameSettings)
     assert(get():find('    minimapTint = "grey",',1,true),'applied: config.lua keeps its English word')
-    E.language='zh-Hant';local w2=appear();assert(titles(ours(w2)):find('^Repair bench,HUD,'),'Traditional Chinese: English')
-    E.language='zh-cn';local w3=appear();assert(titles(ours(w3)):find('^修理台,'),'zh-cn, any case, as the game compares: Chinese')
-    E.language='zh-tw';local w4=appear();assert(titles(ours(w4)):find('^Repair bench,'),'zh-tw: English')
+    E.language='zh-Hant';local w2=appear();assert(titles(ours(w2)):find('^General,Repair bench,HUD,'),'Traditional Chinese: English')
+    E.language='zh-cn';local w3=appear();assert(titles(ours(w3)):find('^常规,修理台,'),'zh-cn, any case, as the game compares: Chinese')
+    E.language='zh-tw';local w4=appear();assert(titles(ours(w4)):find('^General,Repair bench,'),'zh-tw: English')
     local words=require('words')
     for _,lang in ipairs({'ZH-hAnS','zh-Hans-CN','zh-CN','ZH-sg'}) do
         assert(words.say(lang)('Repair bench')=='修理台',lang)

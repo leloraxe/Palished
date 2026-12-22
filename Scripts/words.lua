@@ -15,6 +15,10 @@ M.ZH_HANS = {
     -- the panel's note and its section titles
     ["changes apply the next time Palworld starts; the effigy display and the minimap change at once."] =
         "更改将在下次启动幻兽帕鲁时生效；雕像显示和小地图会立即更改。",
+    ["General"] = "常规",
+    ["Appearance"] = "外观",
+    ["Tracking"] = "追踪",
+    ["Collectibles"] = "收藏品",
     ["Repair bench"] = "修理台",
     ["HUD"] = "界面",
     ["Workbenches"] = "工作台",

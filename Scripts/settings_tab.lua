@@ -119,18 +119,18 @@ local SECTIONS = {
     {"Equipment", {"equipmentLayout", "ammoSlot", "ammoExtraSlot"}, follows = {"equipmentLayout", "settings-layout-"}, beside = true},
     {"Inventory", {"collectionCount"}, follows = {"collectionCount", "settings-effigies-"}, beside = true},
     {"Compass and map", {"compassSupplyDrops", "compassBosses", "towerBosses"}, picture = "settings-compass"},
+    {"Pal Spheres", {"missedSpheres"}, video = "settings-spheres", id = 10},
     {"Minimap", {"minimap", "minimapTurn", "minimapSize", "minimapZoom", "minimapFlyZoom", "minimapEnlarge",
-        "minimapMarkers", "minimapPlace", "minimapOffsetX", "minimapOffsetY",
-        "minimapPanels", "minimapOpacity", "minimapInfo", "minimapEffigies", "minimapEffigyKind", "minimapNotes", "minimapDungeons", "minimapBosses",
-        "minimapPals", "minimapUnderground"}},
-    {"Minimap look", {"minimapPlaceIcons", "minimapEffigyIcons", "minimapCollectedGrey", "minimapCollectedFade", "minimapPalIcons", "minimapFrameColor", "minimapTint",
-        "minimapBattle", "minimapBattleColor", "minimapSmooth"}},
-    {"Effigy species", species},
-    -- "Base" (bed count, bed snap, stuck Pals) left with the base care for Growing Grounds 0.2.9-beta (PK, 2026-12-16)
-    {"Pal Spheres", {"missedSpheres"}, video = "settings-spheres"}, -- the listing's clip, 480 wide (PK, 2026-12-13)
+        "minimapPlace", "minimapOffsetX", "minimapOffsetY", "minimapPanels", "minimapUnderground"}, id = 7},
+    {"Appearance", {"minimapOpacity", "minimapInfo", "minimapFrameColor", "minimapTint",
+        "minimapBattle", "minimapBattleColor", "minimapSmooth"}, id = 8},
+    {"Tracking", {"minimapMarkers", "minimapDungeons", "minimapBosses", "minimapPals", "minimapPlaceIcons", "minimapPalIcons"}, id = 11},
+    {"Collectibles", {"minimapEffigies", "minimapEffigyKind", "minimapNotes", "minimapEffigyIcons", "minimapCollectedGrey", "minimapCollectedFade"}, id = 12},
+    {"Effigy species", species, id = 9},
 }
 local CENTER = 2 -- EHorizontalAlignment
 
+local controls = {} -- active control address -> page and row; cleared with the window
 local pages = {} -- window address -> {owner, box = Palished's panel, rows, byKey}
 local hooked, failure = {}, nil
 local settings, onEffigies, onMinimap, later
@@ -151,8 +151,8 @@ end
 
 -- The pictures that follow a row: each shows the choice its row holds now; imported again if the engine let the texture
 -- go (JEU.md).
-local function pictures(p)
-    for _, e in ipairs(p.follows) do
+local function pictures(p, key)
+    for _, e in pairs(key and (p.follows[key] and {p.follows[key]} or {}) or p.follows) do
         local row = p.byKey[e.key]
         if valid(e.image) and row and valid(row.row) then
             local words = Config.CHOICES[e.key]
@@ -170,7 +170,7 @@ local function pictures(p)
 end
 
 -- The Pal Spheres picture plays the listing's clip (PK, 2026-12-13: he likes it moving, not a load on the game) as one
--- video, Pictures/settings-spheres.mp4 (H.264, 10 frames a second, 680 KB instead of 3.7 MB of frames), played by the
+-- video, Pictures/settings-spheres.mp4 (H.264, 10 frames a second, 357 KB instead of 3.7 MB of frames), played by the
 -- engine's own media player: in the game under Proton it plays MP4 and refuses WebM (tested 2026-12-15). Its first frame,
 -- settings-spheres.jpg, shows at once; the video takes its place once it has drawn a frame (its texture has a width), so
 -- a game that cannot play it (a Windows without its media codecs, say) keeps the still picture. It plays only while the
@@ -294,6 +294,7 @@ local function build(owner)
         once("Palished section: already on this page, left as it is")
         return true
     end
+    controls = {} -- a rebuilt panel replaces every old control handle
     local common = owner.GameSettings.VerticalBox_Common
     local widgets = StaticFindObject(WIDGETS)
     local pc = StaticFindObject(UTILITY):GetLocalPlayerController(owner)
@@ -301,7 +302,9 @@ local function build(owner)
     local sample = child(common, "WBP_OptionSettings_Common_HideCraftExpLog")
     local rowClass = LoadAsset(ROW)
     local t1 = os.clock()
-    for si, section in ipairs(SECTIONS) do
+    ModsTab.title(owner, box, "PalishedSectionGeneral", say("General"))
+    for index, section in ipairs(SECTIONS) do
+        local si = section.id or index
         ModsTab.title(owner, box, "PalishedSection" .. si, say(section[1]))
         local holder = box -- where the section's rows go
         if section.picture or section.follows or section.video then
@@ -323,7 +326,7 @@ local function build(owner)
                 s6:SetPadding({Left = 0, Top = 2, Right = 0, Bottom = 8})
             end
             if section.follows then
-                p.follows[#p.follows + 1] = {key = section.follows[1], prefix = section.follows[2], image = image, textures = {}}
+                p.follows[section.follows[1]] = {key = section.follows[1], prefix = section.follows[2], image = image, textures = {}}
             else
                 local tp = os.clock()
                 local tex = import(owner, section.picture or section.video)
@@ -345,6 +348,8 @@ local function build(owner)
             local r = {key = key, row = row, choices = shown}
             p.rows[#p.rows + 1] = r
             p.byKey[key] = r
+            local control = shown and row.WBP_OptionSettings_ListContentLR or row.WBP_OptionSettings_ListContentSwitch
+            if valid(control) then controls[control:GetAddress()] = {page = p, row = r} end
         end
         spent.rows = spent.rows + os.clock() - tr
     end
@@ -383,23 +388,19 @@ local function changed(context)
         local control = context:get()
         if not valid(control) then return end
         local address = control:GetAddress()
-        for _, p in pairs(pages) do
-            if not p.filling and valid(p.owner) then
-                for _, row in ipairs(p.rows) do
-                    local c = valid(row.row) and (row.choices and row.row.WBP_OptionSettings_ListContentLR or row.row.WBP_OptionSettings_ListContentSwitch)
-                    if valid(c) and c:GetAddress() == address then
-                        -- the hook fires on hover too (Pak of Two's options.lua notes it): only a value that moved is a change
-                        local now = value(row)
-                        if now == row.shown then return end
-                        row.shown = now
-                        row.kept = nil -- the player moved the row: its step is the value now
-                        shared(function() ModsTab.changed(p.owner) end)
-                        if row.choices then pictures(p) end
-                        return
-                    end
-                end
-            end
-        end
+        local entry = controls[address]
+        if not entry then return end
+        local p, row = entry.page, entry.row
+        if pages[p.address] ~= p or p.filling or not valid(p.owner) or not valid(p.box) or not valid(row.row) then return end
+        local c = row.choices and row.row.WBP_OptionSettings_ListContentLR or row.row.WBP_OptionSettings_ListContentSwitch
+        if not valid(c) or c:GetAddress() ~= address then return end
+        -- Hover fires the same hook; only an actual movement marks settings changed.
+        local now = value(row)
+        if now == row.shown then return end
+        row.shown = now
+        row.kept = nil
+        shared(function() ModsTab.changed(p.owner) end)
+        if row.choices then pictures(p, row.key) end
     end)
 end
 
@@ -477,8 +478,9 @@ end
 
 return function(timer, shared, effigies, minimap)
     later, settings, onEffigies, onMinimap = timer, shared, effigies, minimap
-    RegisterLoadMapPreHook(function() pages = {}; ModsTab.forget() end) -- handles of the world being left (JEU.md)
+    RegisterLoadMapPreHook(function() pages = {}; controls = {}; ModsTab.forget() end) -- handles of the world being left (JEU.md)
     NotifyOnNewObject(WINDOW, function(owner)
+        controls = {}
         pages = {} -- one Settings window at a time: a record is of a window that is gone, its address may be this one's
         later(100, function() adopt(owner, true) end) -- after the window ran its Construct and made its pages
     end)
