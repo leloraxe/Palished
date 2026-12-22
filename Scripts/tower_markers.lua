@@ -46,7 +46,6 @@ local CHARACTERS = {
 }
 
 local pick -- 1 leader, 2 duo
-local utility, widgets, bossType
 -- Game assets by path, kept (a lookup by path costs 17 to 27 ms in this game) and forgotten when a map loads: a handle
 -- from another world can pass IsValid (JEU.md). As boss_markers.lua.
 local kept = {}
@@ -55,18 +54,14 @@ local searched = -math.huge
 local compass = {} -- holder address -> {holder, icon, name, shown (the check), skip}
 local map = {} -- map icon address -> {widget, icon, skip}
 
-local function game(path)
+-- Resolve only when a live glyph needs it. LoadAsset requires the first engine tick.
+local function asset(path)
     local o = kept[path]
     if valid(o) then return o end
-    o = LoadAsset(path)
-    assert(valid(o), "Unavailable: " .. path)
-    kept[path] = o
-    return o
-end
-local function asset(path) -- /Script objects: found by path without that cost
-    local o = StaticFindObject(path)
+    if path:sub(1, 8) == "/Script/" then o = StaticFindObject(path) end
     if not valid(o) then o = LoadAsset(path) end
     assert(valid(o), "Unavailable: " .. path)
+    kept[path] = o
     return o
 end
 local function key(g) return string.format("%d:%d:%d:%d", g.A, g.B, g.C, g.D) end
@@ -74,8 +69,7 @@ local function key(g) return string.format("%d:%d:%d:%d", g.A, g.B, g.C, g.D) en
 -- The boss type's name ("GrassBoss"): from the enum, whose values may move between game versions.
 local function typeName(tower)
     if not valid(tower) then return nil end
-    bossType = valid(bossType) and bossType or asset(BOSS_TYPE)
-    local n = bossType:GetNameByValue(tower.BossType):ToString()
+    local n = asset(BOSS_TYPE):GetNameByValue(tower.BossType):ToString()
     return n:match("::(.+)$") or n
 end
 
@@ -100,7 +94,7 @@ end
 -- Its keys are "<boss type>_<difficulty>" (PK's game on his server, 2026-12-16: "GrassBoss_Normal=1", seven of eight).
 local function beaten(context)
     local out = {}
-    local record = utility:GetLocalRecordData(context)
+    local record = asset(UTILITY):GetLocalRecordData(context)
     if not valid(record) then return out end
     local said = {}
     record.TowerBossDefeatCount.Items:ForEach(function(_, element)
@@ -118,7 +112,7 @@ end
 
 -- The map's boss icon showing this boss, without the "?" of an unfound field boss; the check is set by the caller.
 local function boss(context, name, at)
-    local icon = widgets:Create(context, game(ICON), utility:GetLocalPlayerController(context))
+    local icon = asset(WIDGETS):Create(context, asset(ICON), asset(UTILITY):GetLocalPlayerController(context))
     assert(valid(icon), "Could not create a tower boss icon")
     local id = FName(CHARACTERS[name][pick])
     icon:SetBoss(id, 0, FName("None"), id, FName("None"), at, FName("None"))
@@ -187,7 +181,7 @@ local function tick()
             compass[k] = nil -- a field boss of boss_markers.lua
         elseif not c.icon and not c.skip and holder.MyLocationID.A ~= 0 then
             if here == nil then
-                local me = utility:GetPalmi(holder)
+                local me = asset(UTILITY):GetPalmi(holder)
                 here = valid(me) and me:K2_GetActorLocation() or false
             end
             if here then
@@ -217,24 +211,28 @@ local function guarded()
 end
 
 local function remember(list, o, entry)
-    if valid(o) then list[o:GetAddress()] = entry end
+    if not valid(o) then return end
+    local address = o:GetAddress()
+    list[address] = entry
+    return address
 end
 
 return function(later, choice)
     pick = choice == "duo" and 2 or 1
-    utility = asset(UTILITY)
-    widgets = asset(WIDGETS)
     RegisterLoadMapPreHook(function()
-        kept, towers, searched, compass, map, bossType = {}, {}, -math.huge, {}, {}, nil -- the world being left (JEU.md)
+        kept, towers, searched, compass, map = {}, {}, -math.huge, {}, {} -- the world being left (JEU.md)
     end)
     -- Each new glyph is remembered; the tick dresses it once its id or tower is set (the game sets them in the same
     -- frame). A map icon is looked at on the next frame too, so a beaten boss shows as the map opens.
     NotifyOnNewObject(COMPASS_ICON, function(o) remember(compass, o, {holder=o}) end)
     NotifyOnNewObject(MAP_ICON, function(o)
         local m = {widget=o}
-        remember(map, o, m)
+        local address = remember(map, o, m)
+        if not address then return end
         later(0, function()
-            if valid(m.widget) and not m.icon and not m.skip then try(m, function() dressMap(m, beaten(m.widget)) end) end
+            if map[address] == m and valid(m.widget) and not m.icon and not m.skip then
+                try(m, function() dressMap(m, beaten(m.widget)) end)
+            end
         end)
     end)
     -- A mod loaded in the middle of a game finds the glyphs that already exist (one second after load: see main.lua).

@@ -98,12 +98,14 @@ local function load(choice)
     local enum=obj({});function enum:GetNameByValue(v) return name('EPalBossType::'..assert(TYPES[v],'no such value')) end
     E.pc=obj({});E.iconClass=obj({})
     local found={[WIDGETS]=widgets,[UTILITY]=utility,[BOSS_TYPE]=enum}
-    StaticFindObject=function(path) assert(not path:find('^/Game/'),'looked up by its /Game path: '..path);return found[path] end
+    local started=false
+    StaticFindObject=function(path) assert(started,'asset lookup before the first tick');assert(not path:find('^/Game/'),'looked up by its /Game path: '..path);return found[path] end
     LoadAsset=function(path) assert(path==ICON);E.loads=(E.loads or 0)+1;return E.iconClass end
     RegisterLoadMapPreHook=function(fn) E.mapHook=fn end
     LoopInGameThreadWithDelay=function(ms,fn) assert(ms==1000 and not E.loop);E.loop=fn end
     local later=function(ms,fn) E.jobs[#E.jobs+1]={t=E.now+ms,fn=fn,seq=#E.jobs} end
     assert(_G.load(SRC,'@tower_markers.lua'))()(later,choice)
+    started=true
     return E
 end
 local function advance(ms)
@@ -210,6 +212,15 @@ do
     E.beaten.GrassBoss=1
     advance(1000)
     assert(E.records==reads and logged('ERROR')==0,'discarded icon never read or written')
+end
+
+-- The next-frame task must ignore a glyph that still looks valid after travel.
+do
+    load('leader')
+    E.beaten={GrassBoss_Normal=1}
+    local old=new(MAP_ICON,mapIcon(tower(1,300)))
+    E.mapHook();advance(0)
+    assert(not E.made and old.Icon.visibility==0 and logged('ERROR')==0,'no deferred write to the old map')
 end
 
 realprint('tower_markers: all checks passed')
