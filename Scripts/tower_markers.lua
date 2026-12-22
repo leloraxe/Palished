@@ -196,7 +196,7 @@ local function tick()
                 if dx * dx + dy * dy + dz * dz < NEAR * NEAR then try(c, dressCompass, c) end
             end
         end
-        if c.icon and c.shown ~= true then
+        if compass[k] == c and c.icon and c.shown ~= true then
             done = done or beaten(holder)
             local on = done[c.name] == true
             if c.shown ~= on then check(c.icon, on); c.shown = on end -- a beaten boss stays beaten: not asked again

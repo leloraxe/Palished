@@ -192,9 +192,24 @@ do
     advance(3000);assert(not iconIn(h) and logged('ERROR tower bosses')==1,'not tried again, said once')
     local h2=new(COMPASS_ICON,holder(guid(42),100));advance(1000);assert(iconIn(h2),'the next glyph still made')
     h2.alive=false;advance(1000)
+    assert(logged('ERROR tower bosses')==1,'dead dressed holder never reaches the defeat record')
     E.mapHook();E.locations={}
     local h3=new(COMPASS_ICON,holder(guid(41),100));advance(1000)
     assert(not iconIn(h3) and E.searches==2,'after a map load: the towers searched again')
+end
+
+-- A collected nested icon must not be updated after its entry is discarded.
+do
+    load('leader')
+    E.locations={location(guid(51),tower(1,100))}
+    local h=new(COMPASS_ICON,holder(guid(51),100));advance(1000)
+    local i=iconIn(h);assert(i)
+    local reads=E.records
+    i.alive=false
+    i.Image_ClearMark.SetVisibility=function() error('write through dead icon') end
+    E.beaten.GrassBoss=1
+    advance(1000)
+    assert(E.records==reads and logged('ERROR')==0,'discarded icon never read or written')
 end
 
 realprint('tower_markers: all checks passed')
