@@ -29,7 +29,7 @@ A minimap that travels with you
 Turn it on in game. Open Settings › Mod Settings › Palished. Under Minimap, choose Round or Square and apply. The map starts off. Use + and - to zoom as you play.
 
 - Follow your route. Keep north at the top or let the map turn with you. Custom markers start on Nearby. Hide them or show directions to up to four distant pins at the edge. Unexplored land stays covered.
-- Find journal notes. In Collectibles, choose Missing only or Shown with checks. Notes start off and use the journal symbol from Palworld. Adjust greying and transparency independently for collected notes and effigies. The check stays visible.
+- Find journal notes. In Collectibles, choose Missing only or Shown with checks. Notes start off and use the blue page from the inventory counter. Adjust greying and transparency independently for collected notes and effigies. The check stays visible.
 - Hunt for effigies. Choose Missing only to see pictures of the ones you still need. Pick one Effigy kind or leave it on All and switch any of the 12 species on or off under Effigy species. You can also keep collected ones greyed with a check or hide each picture until pickup.
 - Zoom in flight. Choose a separate distance for flying mounts. Land to return to your ground zoom. Hold to enlarge lets you pick a key for a bigger view until you let go.
 - Track catches. Show wild Pals and raiders, with a red ring for alphas. Choose With capture progress to see the bonus count for each wild Pal. Green means complete.

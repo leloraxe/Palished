@@ -13,7 +13,7 @@ package.path=root..'Scripts/?.lua;'..package.path
 local SRC=assert(io.open(root..'Scripts/minimap.lua')):read('a')
 local dir=os.tmpname();os.remove(dir);assert(os.execute('mkdir -p "'..dir..'/Scripts" "'..dir..'/Icons"'))
 local function touch(name) local f=assert(io.open(dir..'/Icons/'..name,'w'));f:write('png');f:close() end
-for _,n in ipairs({'minimap-round.png','minimap-square.png','minimap-round-frame.png','minimap-square-frame.png','minimap-effigy.png','minimap-check.png','minimap-pal.png','minimap-alpha.png','minimap-sweep.png','supply-crate.png','supply-meteorite.png'}) do touch(n) end
+for _,n in ipairs({'collection-note.png','minimap-round.png','minimap-square.png','minimap-round-frame.png','minimap-square-frame.png','minimap-effigy.png','minimap-check.png','minimap-pal.png','minimap-alpha.png','minimap-sweep.png','supply-crate.png','supply-meteorite.png'}) do touch(n) end
 local realprint=print
 local checks=0
 local function check(c,m) checks=checks+1;if not c then error(m,2) end end
@@ -1162,10 +1162,14 @@ do
     local function visibleNotes()
         local n,grey=0,0
         for _,i in ipairs(all(hud.root,'Icon')) do
-            if i.visibility==3 and i.texture.path=='/Game/Pal/Texture/UI/InGame/T_prt_option_symbol.T_prt_option_symbol' then
-                check(i.tint.A==(i.tint.R<1 and 0.78 or 1),"only collected notes fade")
+            if i.visibility==3 and i.texture.file=='collection-note.png' then
+                if i.tint.R>0 then
+                    check(i.tint.A==0.78 and i.tint.B<1,"collected page partly grey and faded")
+                    grey=grey+1
+                else
+                    check(i.tint.A==1 and i.tint.G==0.584 and i.tint.B==1,"same blue page as the inventory")
+                end
                 n=n+1
-                if i.tint.R<1 then grey=grey+1 end
             end
         end
         return n,grey
@@ -1211,10 +1215,12 @@ do
                     icons=icons+1
                     if i.texture.path and i.texture.path:find('Relic_01') then
                         check(i.tint.A==1 and i.tint.R==1 and not i.material,'uncollected stays unchanged')
-                    elseif i.texture.path==E.module.NOTE then
-                        local tone=({off=1, light=0.88, medium=0.62, strong=0.40})[grey]
-                        check(i.tint.A==alpha and i.tint.R==tone and i.tint.G==tone and i.tint.B==tone
-                            and not i.material,'journal brightness independent of transparency')
+                    elseif i.texture.file=='collection-note.png' then
+                        local t=i.tint
+                        check(t.A==alpha and not i.material,'journal fade independent of tint')
+                        if grey=='off' then check(t.R==0 and t.G==0.584 and t.B==1,'inventory blue preserved')
+                        elseif grey=='strong' then check(t.R==t.G and t.G==t.B,'full grey')
+                        else check(t.R>0 and t.R<t.G and t.G<t.B and math.abs(t.B-t.R-0.88*(1-saturation))<0.001,'partial grey') end
                     else
                         check(i.tint.A==alpha and i.tint.R==(grey=='off' and 1 or 0.88)
                             and (i.material and i.material.params.Saturation or 0)==saturation,grey..' / '..fade)

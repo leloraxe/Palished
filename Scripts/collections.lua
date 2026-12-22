@@ -1,6 +1,6 @@
 -- Palworld's placed relics in EPalRelicType order. Only persist plain data.
 -- The totals are a census of the world, not the number currently streamed in.
-local M = {notes = 64, names = {}, choices = {"all"}, kinds = {}}
+local M = {notes = 64, noteIcon = "collection-note.png", names = {}, choices = {"all"}, kinds = {}}
 M.relics = {
     {name="Lifmunk",    stat="CapturePower",        total=155},
     {name="Lamball",    stat="HungerReduction",      total=30},

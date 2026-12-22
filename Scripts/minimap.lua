@@ -41,7 +41,6 @@ local SWEEP = "minimap-sweep.png" -- a battle line: a soft white band, tinted
 -- the game's own: the compass's "cleared" check (a defeated boss's), and the strong-enemy mark
 local CLEAR, STRONG = texture("T_icon_compass_ClearCheck"), texture("T_icon_enemy_strong")
 local HUMAN = texture("T_character_common_human_00") -- a person's picture, for a raider who is not a Pal
-M.NOTE = texture("T_prt_option_symbol") -- symbol used by the game’s journal screen (WBP_Option_Note)
 -- the game's UI material that takes the colour out of a picture: its "Texture", and "Saturation", how much colour it takes
 -- out (0 none, 1 all: grey; below 0 it adds some); names read in the pak, the direction seen in the sandbox (18 Dec 2026)
 local SATURATION = "/Game/Pal/Material/UI/Ingame/M_UI_ColorSaturation.M_UI_ColorSaturation"
@@ -779,13 +778,15 @@ end
 -- custom icon" than a "?"; then "shape alone", "no colors", not on a medallion); picked up, its kind's picture a little
 -- grey with the game's check ("use the one from the game when a boss is completed").
 local function dressEffigy(e, f)
-    local note = f.texture == M.NOTE
+    local note = f.texture == Collections.noteIcon
     local amount = f.state and not note and P.layout.pickedGrey or f.secret and 1 or nil
     local grey = amount and pcall(function() e.img:SetBrushFromMaterial(saturated(f.texture, amount)) end)
     if e.grey and not grey then e.img:SetBrushFromTexture(art(f.texture), false) end -- this image showed a grey one
     e.grey = grey
-    local pickedTint = note and P.layout.noteTint or P.layout.pickedTint
-    e.img:SetColorAndOpacity(f.state and pickedTint or f.secret and SILHOUETTE or WHITE)
+    local tint
+    if note then tint = f.state and P.layout.noteTint or Layout.NOTE_BLUE
+    else tint = f.state and P.layout.pickedTint or f.secret and SILHOUETTE or WHITE end
+    e.img:SetColorAndOpacity(tint)
     extra(e, "badge", f.state and clearMark() or nil, math.floor(e.size * BADGE + 0.5), 6, f.state)
 end
 -- A place, where the dungeons are drawn: a cleared one greyed with the game's check, as a picked effigy; any other in its
@@ -914,7 +915,7 @@ local function relicPicture(kind, secret)
         or "Minimap: no picture for the effigies of kind " .. tostring(kind) .. "; a ? for them")
     return EFFIGY
 end
-local markers = require("minimap_markers")(M.NOTE, relicPicture, once)
+local markers = require("minimap_markers")(relicPicture, once)
 
 -- The raiders and the player's foes, by address (PK, 2026-12-18: "during a raid ... the raiders, the goons ... didn't
 -- have an icon"): the people of each raid on a base and their Pals (the raid's incident keeps their AI controllers: the

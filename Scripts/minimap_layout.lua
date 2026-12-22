@@ -105,7 +105,8 @@ local PLACE_ICON = 30 -- a place's side: its picture as large as a Pal's portrai
 local BIG_PLACE = 1.25 -- a base's and a boss tower's, of that (PK, 2026-12-18: "a bit bigger the bases icons and the boss one")
 local PAL, ALPHA, ROUND = 18, 22, 4 -- a Pal's portrait, an alpha's, and how much wider its ring is
 -- Collected notes and effigies fade together. The separate check stays opaque.
-local NOTE_GREY = {light = 0.88, medium = 0.62, strong = 0.40, off = 1}
+-- The inventory tints the white page with the coin colour (#00C9FF in sRGB).
+M.NOTE_BLUE = {R = 0, G = 0.584, B = 1, A = 1}
 local PICKED_GREY = {off = 0, light = 0.45, medium = 0.7, strong = 1}
 local PICKED_ALPHA = {off = 1, light = 0.78, medium = 0.6, strong = 0.4}
 -- A point of the world on a map's picture, 0..1 each way (WorldLocationToWidgetOffset).
@@ -150,8 +151,9 @@ function M.layout(s)
     local tint = M.TINTS[s.minimapTint] or M.TINTS.normal
     local grey = PICKED_GREY[s.minimapCollectedGrey] or PICKED_GREY.light
     local shade = grey == 0 and 1 or 0.88
-    -- The native journal glyph is nearly white. Desaturating it has no visible range.
-    local tone = NOTE_GREY[s.minimapCollectedGrey] or 0.88
+    -- Mix toward the page's linear luminance before tinting the white mask.
+    local blue, neutral = M.NOTE_BLUE, grey * 0.49
+    local function channel(c) return (c * (1 - grey) + neutral) * shade end
     local alpha = PICKED_ALPHA[s.minimapCollectedFade] or PICKED_ALPHA.light
     local l = {round = s.minimap == "round", turn = s.minimapTurn == "turn", size = M.SIZES[s.minimapSize] or M.SIZES.medium,
         range = M.ZOOMS[s.minimapZoom] or M.ZOOMS.medium, place = M.PLACES[s.minimapPlace] or M.PLACES.topleft,
@@ -160,7 +162,7 @@ function M.layout(s)
         effigies = (s.minimapEffigies == "secret" or s.minimapEffigies == "shown" or s.minimapEffigies == "missing") and s.minimapEffigies or nil,
         pickedGrey = grey > 0 and grey or nil,
         pickedTint = {R = shade, G = shade, B = shade, A = alpha},
-        noteTint = {R = tone, G = tone, B = tone, A = alpha},
+        noteTint = {R = channel(blue.R), G = channel(blue.G), B = channel(blue.B), A = alpha},
         notes = (s.minimapNotes == "shown" or s.minimapNotes == "missing") and s.minimapNotes or nil,
         effigyKind = M.EFFIGY_KINDS[s.minimapEffigyKind],
         dungeons = (s.minimapDungeons == "all" or s.minimapDungeons == "open") and s.minimapDungeons or nil,

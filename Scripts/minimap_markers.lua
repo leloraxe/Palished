@@ -41,7 +41,7 @@ local function matches(r, layout)
     return (not layout.effigyKind or layout.effigyKind == r.kind) and not (layout.excluded and layout.excluded[r.kind])
 end
 
-return function(noteIcon, picture, once)
+return function(picture, once)
     local M = {}
     local function tracker(kind)
         local class = "PalLevelObject" .. kind
@@ -105,7 +105,7 @@ return function(noteIcon, picture, once)
         for _, f in ipairs(found) do
             local r = f.source
             f.state = mode ~= "missing" and picked(panel, r, note, once)
-            if note then f.texture = noteIcon
+            if note then f.texture = Collections.noteIcon
             else
                 if r.kind == nil then r.kind = r.obj.RelicType or false end
                 f.texture, f.secret = picture(r.kind, not f.state and mode == "secret")
