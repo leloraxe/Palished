@@ -16,8 +16,8 @@ M.NAMES = {"repairKeys", "durabilityBar", "unarmedTile", "equipmentLayout", "amm
 -- These rows apply as soon as the player saves the tab.
 M.MINIMAP = {"minimap", "minimapTurn", "minimapSize", "minimapZoom", "minimapFlyZoom", "minimapEnlarge",
     "minimapMarkers", "minimapPlace", "minimapOffsetX", "minimapOffsetY", "minimapPanels", "minimapOpacity", "minimapInfo",
-    "minimapEffigies", "minimapEffigyKind", "minimapDungeons", "minimapBosses", "minimapPals", "minimapUnderground",
-    "minimapPlaceIcons", "minimapEffigyIcons", "minimapPalIcons", "minimapFrameColor", "minimapTint",
+    "minimapEffigies", "minimapEffigyKind", "minimapNotes", "minimapDungeons", "minimapBosses", "minimapPals", "minimapUnderground",
+    "minimapPlaceIcons", "minimapEffigyIcons", "minimapCollectedGrey", "minimapCollectedFade", "minimapPalIcons", "minimapFrameColor", "minimapTint",
     "minimapBattle", "minimapBattleColor", "minimapSmooth"}
 -- RelicType order, starting with Lifmunk (0).
 M.EFFIGY_NAMES = {"Lifmunk", "Lamball", "Pengullet", "Munchill", "Rooby", "Herbil", "Tanzee", "Depresso", "Cattiva",
@@ -51,6 +51,9 @@ M.CHOICES = {collectionCount = {"all", "compact", "off"}, equipmentLayout = {"no
     minimapMarkers = {"nearby", "off", "edge"},
     minimapPlace = {"topleft", "topright", "bottomleft", "bottomright", "left", "right"},
     minimapOffsetX = {"0", "50", "100", "150", "200", "300", "400", "500"}, minimapOffsetY = {"0", "50", "100", "150", "200", "300", "400", "500"}, minimapPanels = {"game", "below"}, minimapOpacity = {"100", "80", "60"},
+    minimapCollectedGrey = {"light", "medium", "strong", "off"},
+    minimapCollectedFade = {"light", "medium", "strong", "off"},
+    minimapNotes = {"off", "shown", "missing"},
     minimapInfo = {"both", "coordinates", "region", "off"}, minimapEffigies = {"off", "secret", "shown", "missing"},
     minimapEffigyKind = {"all", "lifmunk", "lamball", "pengullet", "munchill", "rooby", "herbil", "tanzee", "depresso", "cattiva", "lunaris", "relaxaurus", "yakumo"}, minimapDungeons = {"off", "all", "open"}, minimapBosses = {"off", "all", "unbeaten"},
     minimapPals = {"off", "wild", "counts"},

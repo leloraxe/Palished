@@ -1,3 +1,16 @@
+1.8.2-beta — Find journal notes on the minimap
+
+Open Settings > Mod Settings > Palished > Minimap and look for Journal notes.
+Choose Missing only to see nearby notes you still need. Choose Shown with checks to keep collected notes visible.
+Notes start off. Keep your config.lua when updating. Under Minimap look, set the size of effigies and notes. Adjust greying and transparency separately for collected icons. The check stays visible even with both effects off.
+
+Thanks for suggesting journal notes! Tell us how the map works in your world, and please report any missing or misplaced notes so we can investigate.
+https://www.nexusmods.com/palworld/mods/6048?tab=posts
+https://www.curseforge.com/palworld/lua-code-mods/palished
+https://github.com/leloraxe/Palished/issues
+
+Made with OpenAI Codex and Claude under lelorax's direction.
+
 1.8.1-beta — Pick which effigies appear on your minimap
 
 Each effigy now has its own picture. Choose Missing only to hide collected ones, or keep them greyed with a check. Pick one kind or leave Effigy kind on All and switch any of the 12 species on or off. You can still keep their identities a surprise until pickup.

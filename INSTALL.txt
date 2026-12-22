@@ -1,4 +1,4 @@
-Palished 1.8.1-beta — Custom Minimap and QoL Fixes
+Palished 1.8.2-beta — Custom Minimap and QoL Fixes
 
 UPDATING FROM 1.6?
 Growing Grounds 0.2.9-beta or later now handles the bed fix, bed count and
@@ -26,6 +26,9 @@ Your view, and turn on wild Pals, effigies or the underground view separately.
 Choose Zoom while flying to set a separate distance for flying mounts.
 Hold to enlarge lets you choose a key for a bigger map until you release it.
 Custom map markers can stay nearby, appear at the edge too, or turn off.
+Journal notes starts off. Choose Missing only to hide collected notes or
+Shown with checks to keep them visible. Under Minimap look, adjust the size,
+greying and transparency of effigies and notes. Only collected icons fade.
 Under Effigies, Missing only hides anything you already picked up. Leave
 Effigy kind on All to combine the switches under Effigy species.
 Under Pals, With capture progress shows the bonus count for each wild Pal.

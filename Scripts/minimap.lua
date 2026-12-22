@@ -49,7 +49,7 @@
 -- pictures are on (supply_markers.lua tells what fell there); a picked effigy's check is the compass's own (the game's
 -- "cleared" check), an alpha's mark the game's strong-enemy one; and while the fight music plays (the player's
 -- PlayerBattleSituation, CurrentMaxRank above None: a raid's too), two lines that sweep the panel, on unless turned off.
--- Not done (later steps, STUDY.md): enemies, the notes (their ids are not the record's keys), a key that drops a custom
+-- Not done (later steps, STUDY.md): enemies, a key that drops a custom
 -- marker, a large view on a key.
 local Palished = require("palished")
 local Config = require("config_file")
@@ -194,6 +194,7 @@ local SWEEP = "minimap-sweep.png" -- a battle line: a soft white band, tinted
 -- the game's own: the compass's "cleared" check (a defeated boss's), and the strong-enemy mark
 local CLEAR, STRONG = texture("T_icon_compass_ClearCheck"), texture("T_icon_enemy_strong")
 local HUMAN = texture("T_character_common_human_00") -- a person's picture, for a raider who is not a Pal
+M.NOTE = texture("T_prt_option_symbol") -- symbol used by the game’s journal screen (WBP_Option_Note)
 -- the game's UI material that takes the colour out of a picture: its "Texture", and "Saturation", how much colour it takes
 -- out (0 none, 1 all: grey; below 0 it adds some); names read in the pak, the direction seen in the sandbox (18 Dec 2026)
 local SATURATION = "/Game/Pal/Material/UI/Ingame/M_UI_ColorSaturation.M_UI_ColorSaturation"
@@ -217,8 +218,9 @@ local SMALL_PLACE = 0.8 -- a dungeon's, of that (PK, 2026-12-20, on the first pi
 local EFFIGIES_MOST, PALS_MOST = 32, 24 -- the most effigies, and Pals, shown
 local PAL, ALPHA, ROUND = 18, 22, 4 -- a Pal's portrait, an alpha's, and how much wider its ring is
 local BADGE, BADGE_AT = 0.5, 0.3 -- a badge's side, and its centre from the icon's, right and down on the screen, in icon sides
--- a picked effigy: its picture a little grey (PK, 2026-12-18: "a bit yes but I think I did too much"), a little dimmer
-local PICKED_SATURATION, PICKED = 0.45, {R = 0.88, G = 0.88, B = 0.88, A = 0.92}
+-- Collected notes and effigies fade together. The separate check stays opaque.
+local PICKED_GREY = {off = 0, light = 0.45, medium = 0.7, strong = 1}
+local PICKED_ALPHA = {off = 1, light = 0.78, medium = 0.6, strong = 0.4}
 local SILHOUETTE = {R = 0.25, G = 0.25, B = 0.25, A = 1} -- an effigy not picked up: its shape all grey, darkened
 local WHITE, CLEARED = {R = 1, G = 1, B = 1, A = 1}, {R = 0.5, G = 0.5, B = 0.5, A = 0.92} -- a cleared dungeon: grey
 -- the dungeons (PK, 2026-12-20, after Nexus mod 6278 that marks them on the world map: "id like that on the minimap, the
@@ -323,11 +325,16 @@ local FLIGHT = {["150"] = 15000, ["300"] = 30000, ["450"] = 45000, ["600"] = 600
 function M.layout(s)
     if s.minimap ~= "round" and s.minimap ~= "square" then return nil end
     local tint = M.TINTS[s.minimapTint] or M.TINTS.normal
+    local grey = PICKED_GREY[s.minimapCollectedGrey] or PICKED_GREY.light
+    local shade = grey == 0 and 1 or 0.88
     local l = {round = s.minimap == "round", turn = s.minimapTurn == "turn", size = M.SIZES[s.minimapSize] or M.SIZES.medium,
         range = M.ZOOMS[s.minimapZoom] or M.ZOOMS.medium, place = M.PLACES[s.minimapPlace] or M.PLACES.topleft,
         opacity = M.OPACITY[s.minimapOpacity] or 1, region = s.minimapInfo == "both" or s.minimapInfo == "region",
         coords = s.minimapInfo == "both" or s.minimapInfo == "coordinates",
         effigies = (s.minimapEffigies == "secret" or s.minimapEffigies == "shown" or s.minimapEffigies == "missing") and s.minimapEffigies or nil,
+        pickedGrey = grey > 0 and grey or nil,
+        pickedTint = {R = shade, G = shade, B = shade, A = PICKED_ALPHA[s.minimapCollectedFade] or PICKED_ALPHA.light},
+        notes = (s.minimapNotes == "shown" or s.minimapNotes == "missing") and s.minimapNotes or nil,
         effigyKind = M.EFFIGY_KINDS[s.minimapEffigyKind],
         dungeons = (s.minimapDungeons == "all" or s.minimapDungeons == "open") and s.minimapDungeons or nil,
         bosses = (s.minimapBosses == "all" or s.minimapBosses == "unbeaten") and s.minimapBosses or nil,
@@ -448,7 +455,7 @@ local function scaleLayer()
     P.layerSlot:SetSize({X = side, Y = side})
     P.imageSlot:SetSize({X = side, Y = side})
     P.fogSlot:SetSize({X = side, Y = side})
-    for _, pool in ipairs({P.icons, P.effigies, P.pals, P.bosses}) do for _, e in ipairs(pool) do e.cx = nil end end
+    for _, pool in ipairs({P.icons, P.effigies, P.notes, P.pals, P.bosses}) do for _, e in ipairs(pool) do e.cx = nil end end
     if P.deep and P.deep.at then placeDeep() end
     P.at = nil
 end
@@ -472,7 +479,7 @@ local function saturated(path, amount)
     local key = "saturated " .. path .. " " .. amount
     if valid(kept[key]) then return kept[key] end
     local m = StaticFindObject(MATERIALS):CreateDynamicMaterialInstance(P.pc, game(SATURATION), FName("None"), 0)
-    m:SetTextureParameterValue(FName("Texture"), game(path))
+    m:SetTextureParameterValue(FName("Texture"), art(path))
     m:SetScalarParameterValue(FName("Saturation"), amount)
     kept[key] = m
     return m
@@ -672,7 +679,7 @@ local function build(hud, wasFlying)
     if airSetting ~= l.fly then airSetting, air = l.fly, l.fly end
     local flying = wasFlying == true and air ~= nil
     local S = l.size
-    local p = {hud = hud, pc = pc, layout = l, size = S, icons = {}, effigies = {}, pals = {}, bosses = {}, mates = {},
+    local p = {hud = hud, pc = pc, layout = l, size = S, icons = {}, effigies = {}, notes = {}, pals = {}, bosses = {}, mates = {},
         scale = S / (2 * (flying and air or range)), flying = flying, visibleRange = flying and air or nil,
         data = utility:GetLocalWorldMapData(pc)}
     assert(valid(p.data), "no world map data")
@@ -1042,11 +1049,11 @@ end
 -- custom icon" than a "?"; then "shape alone", "no colors", not on a medallion); picked up, its kind's picture a little
 -- grey with the game's check ("use the one from the game when a boss is completed").
 local function dressEffigy(e, f)
-    local amount = f.state and PICKED_SATURATION or f.secret and 1 or nil
+    local amount = f.state and P.layout.pickedGrey or f.secret and 1 or nil
     local grey = amount and pcall(function() e.img:SetBrushFromMaterial(saturated(f.texture, amount)) end)
     if e.grey and not grey then e.img:SetBrushFromTexture(art(f.texture), false) end -- this image showed a grey one
     e.grey = grey
-    e.img:SetColorAndOpacity(f.state and PICKED or f.secret and SILHOUETTE or {R = 1, G = 1, B = 1, A = 1})
+    e.img:SetColorAndOpacity(f.state and P.layout.pickedTint or f.secret and SILHOUETTE or {R = 1, G = 1, B = 1, A = 1})
     extra(e, "badge", f.state and clearMark() or nil, math.floor(e.size * BADGE + 0.5), 6, f.state)
 end
 -- A place, where the dungeons are drawn: a cleared one greyed with the game's check, as a picked effigy; any other in its
@@ -1202,9 +1209,19 @@ local function record()
     P.recordAt = P.now
     local ok, rec = pcall(function() return StaticFindObject(UTILITY):GetLocalRecordData(P.pc) end)
     if not ok or not rec then
-        once("Minimap: waiting for the effigy record")
+        once("Minimap: waiting for the collection record")
         return
     end
+    if P.layout.notes then
+        local read, err = pcall(function()
+            rec.NoteObtainForInstanceFlag.Items:ForEach(function(_, element)
+                local item = element:get()
+                if item.Value == true then P.record[item.Key:ToString()] = true end
+            end)
+        end)
+        if not read then once("Minimap: could not read collected notes (" .. tostring(err) .. ")") end
+    end
+    if not P.layout.effigies then return end
     for i = 0, #M.RELICS do -- each kind's list alone: one that cannot be read leaves the others
         local ok, err = pcall(function()
             rec["RelicObtainForInstanceFlag_" .. M.RELICS[i]].Items:ForEach(function(_, element)
@@ -1238,6 +1255,34 @@ local function picked(r)
     P.record = P.record or {}
     if not P.record[r.id] and (not P.recordAt or P.now - P.recordAt >= 5000) then record() end
     return P.record[r.id] == true
+end
+-- The journal uses the note table's row key, not the actor GUID. Scan only when enabled.
+function M.notesNear(at, reach)
+    if not P.terminals then
+        P.terminals = {}
+        for _, o in ipairs(FindAllOf("PalLevelObjectNote") or {}) do
+            if live(o) then P.terminals[o:GetAddress()] = {obj = o} end
+        end
+    end
+    local found = {}
+    for address, r in pairs(P.terminals) do
+        if not valid(r.obj) then P.terminals[address] = nil
+        else
+            if not r.at then
+                local w = r.obj:K2_GetActorLocation()
+                if w.X ~= 0 or w.Y ~= 0 then r.at = {X = w.X, Y = w.Y} end
+            end
+            if r.at and (r.at.X - at.X)^2 + (r.at.Y - at.Y)^2 <= reach * reach then
+                r.id = r.id or r.obj.NoteRowName.Key:ToString()
+                local done = picked(r)
+                if not done or P.layout.notes == "shown" then
+                    found[#found + 1] = {key = address, x = r.at.X, y = r.at.Y, z = 4,
+                        texture = M.NOTE, size = P.layout.effigyIcon, state = done}
+                end
+            end
+        end
+    end
+    return found
 end
 -- Filter before the nearest 32. Read the kind lazily unless filtering by species.
 local function effigiesNear(at, reach)
@@ -1691,6 +1736,14 @@ local function step(now)
             end
         end
         if l.effigies then showIcons(P.effigies, P.dungeon and {} or effigiesNear(at, reach), dressEffigy) end
+        if l.notes and not P.noNotes then
+            local ok, err = pcall(function() showIcons(P.notes, P.dungeon and {} or M.notesNear(at, reach), dressEffigy) end)
+            if not ok then
+                P.noNotes = true
+                for _, e in ipairs(P.notes) do pcall(hide, e) end
+                fail(", journal notes off until the next world or settings change: ", err)
+            end
+        end
         if l.pals then showIcons(P.pals, palsNear(at, reach), dressPal) end
     end
     if P.under then -- the view from above, taken again once the player went far enough from where it was
@@ -1706,7 +1759,7 @@ local function step(now)
     end
     -- icons placed on the layer once, and again after a zoom; a player's and a Pal's as they move
     local turn = l.turn and P.pc.ControlRotation.Yaw or 0
-    for _, pool in ipairs({P.icons, P.effigies, P.pals, P.bosses}) do
+    for _, pool in ipairs({P.icons, P.effigies, P.notes, P.pals, P.bosses}) do
         for _, e in ipairs(pool) do if e.key then place(e, turn, at) end end
     end
     if l.counts then labels(at, turn) end
@@ -1719,7 +1772,7 @@ local function step(now)
     end
     if P.turn ~= turn then
         P.world:SetRenderTransformAngle(-turn)
-        for _, pool in ipairs({P.icons, P.effigies, P.pals, P.bosses}) do -- icons stay upright
+        for _, pool in ipairs({P.icons, P.effigies, P.notes, P.pals, P.bosses}) do -- icons stay upright
             for _, e in ipairs(pool) do
                 if e.img then e.img:SetRenderTransformAngle(turn) end
                 if e.badge then e.badge:SetRenderTransformAngle(turn) end
@@ -1817,6 +1870,9 @@ return setmetatable(M, {__call = function(_, timer, shared, supplies)
         NotifyOnNewObject("/Script/Pal." .. class, function(o) if live(o) then dungeons[o:GetAddress()] = {model = o} end end)
     end
     NotifyOnNewObject(PLAYER, function(o) if live(o) then players[o:GetAddress()] = o end end)
+    NotifyOnNewObject("/Script/Pal.PalLevelObjectNote", function(o)
+        if P and P.terminals and live(o) then P.terminals[o:GetAddress()] = {obj = o} end
+    end)
     NotifyOnNewObject("/Script/Pal.PalLevelObjectRelic", function(o) if live(o) then relics[o:GetAddress()] = {obj = o} end end)
     NotifyOnNewObject("/Script/Pal.PalMonsterCharacter", function(o) if live(o) then pals[o:GetAddress()] = {pawn = o} end end)
     -- a raid on a base: its incident, whose members are read at each slow look (one started before the minimap is not

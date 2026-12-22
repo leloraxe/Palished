@@ -353,7 +353,7 @@ do
     local box=ours(w);assert(box and box.parent==page(w) and box.visibility==1 and page(w).visibility==1 and button(w) and #w.column.children==6,'our panel in the shared page, the button under Controls')
     local tips=box.children[2];assert(tips.name=='ModPanel_Palished_Tips' and tips.Slot.Padding.Left==30 and #tips.children==3,'the tips box')
     assert(tips.children[1].brush.id=='Image_52' and tips.children[3].brush.id=='Image_105' and tips.children[3].Slot.HorizontalAlignment==1,'its background and icon')
-    local note=tips.children[2];assert(note.text=='Palished 1.8.1-beta: changes apply the next time Palworld starts; the effigy display and the minimap change at once.' and note.font==14 and note.color.yellow and note.Slot.Padding.Left==40,'its text')
+    local note=tips.children[2];assert(note.text=='Palished 1.8.2-beta: changes apply the next time Palworld starts; the effigy display and the minimap change at once.' and note.font==14 and note.color.yellow and note.Slot.Padding.Left==40,'its text')
     assert(titles(box)=='Repair bench,HUD,Workbenches,Equipment,Inventory,Compass and map,Minimap,Minimap look,Effigy species,Pal Spheres','sections in order')
     local hud=named(box,'PalishedSection2');assert(hud.font==18 and hud.Slot.Padding.Top==6,'titles in the Common titles\' style')
     local pic=named(box,'PalishedPicture2');assert(pic.texture.name=='settings-hud','HUD picture')
@@ -366,7 +366,7 @@ do
     assert(named(box,'PalishedPicture6').parent==box and named(box,'PalishedPicture6').Slot.HorizontalAlignment==2,'compass: above its rows, centred')
     assert(named(box,'PalishedPicture6').texture.name=='settings-compass','compass picture')
     assert(not named(box,'PalishedPicture1') and not named(box,'PalishedPicture3') and not named(box,'PalishedPicture7') and not named(box,'PalishedPicture8'),'no picture where the words are enough')
-    local rows=rowsOf(box);assert(#rows==52,'fifty-two rows')
+    local rows=rowsOf(box);assert(#rows==55,'fifty-five rows')
     local tower=byLabel(box,'Tower bosses');assert(tower and tower.parent==box and tower.WBP_OptionSettings_ListContentLR.Current==0 and table.concat(tower.selections,'|')=='Leader|Pal + leader|Off','the tower boss row: three words, Leader shown, in the compass section')
     assert(not byLabel(box,"Research lab in each work's color") and not byLabel(box,'Research lab background in motion'),'no research lab rows: moved to Growing Grounds')
     assert(not byLabel(box,'Hardwood stands in'),'no hardwood row: hidden since 1.5.1')
@@ -437,11 +437,15 @@ do
     local kind=exact('Effigy kind')
     assert(kind and table.concat(kind.selections,'|')=='All|Lifmunk|Lamball|Pengullet|Munchill|Rooby|Herbil|Tanzee|Depresso|Cattiva|Lunaris|Relaxaurus|Yakumo'
         and kind.WBP_OptionSettings_ListContentLR.Current==0,'the effigy kind row: all, then the twelve by their Pals, all shown')
-    assert(table.concat(order,'|'):find('Effigies|Effigy kind|Dungeons',1,true),'the effigy kind row: right after the effigies\'')
-    assert(table.concat(exact('Effigies').selections,'|')=='Off|Hidden until picked up|Shown, picked up ones greyed|Missing only' and table.concat(exact('Pals').selections,'|')=='Off|Wild Pals and raiders|With capture progress' and table.concat(exact('Underground').selections,'|')=='Off|View from above','effigies, Pals and underground, off first')
+    assert(table.concat(order,'|'):find('Effigies|Effigy kind|Journal notes|Dungeons',1,true),'the effigy kind row: right after the effigies\'')
+    for _,label in ipairs({"Grey out collected icons","Collected icon transparency"}) do
+        assert(table.concat(exact(label).selections,"|")=="Light|Medium|Strong|Off")
+    end
+    assert(table.concat(exact("Journal notes").selections,"|")=="Off|Shown with checks|Missing only")
+    assert(table.concat(exact('Effigies').selections,'|')=='Off|Hidden until picked up|Shown with checks|Missing only' and table.concat(exact('Pals').selections,'|')=='Off|Wild Pals and raiders|With capture progress' and table.concat(exact('Underground').selections,'|')=='Off|View from above','effigies, Pals and underground, off first')
     -- its look, in a section of its own: icon sizes, colours, the battle lines on, the smoothness every frame
     local look=named(box,'PalishedSection8');assert(look and look.text=='Minimap look','the look\'s section')
-    assert(table.concat(exact('Place icons').selections,'|')=='Medium|Large|Extra large|Small' and exact('Pal icons') and exact('Effigy icons'),'three icon sizes')
+    assert(table.concat(exact('Place icons').selections,'|')=='Medium|Large|Extra large|Small' and exact('Pal icons') and exact('Effigy and note icons'),'three icon sizes')
     assert(table.concat(exact('Frame and text colour').selections,'|')=='White|Gold|Black|Red|Blue|Green|Purple' and table.concat(exact('Map picture').selections,'|')=='Normal|Darker|Vivid|Grey','colours and tint')
     local battle=exact('Battle lines while the fight music plays');assert(battle and battle.WBP_OptionSettings_ListContentSwitch.CurrentIsOn==true and exact('Battle lines colour').selections[1]=='Red','the battle lines: on, red')
     assert(table.concat(exact('Smoothness').selections,'|')=='Every frame|30 a second|15 a second' and exact('Smoothness').WBP_OptionSettings_ListContentLR.Current==0,'smoothness: every frame shown')
@@ -516,7 +520,7 @@ do
     assert(ours(w).children[2].children[2].font==18,'note raised to the minimum')
     load({minFont=12,tipsSize=16});w=appear();assert(ours(w).children[2].children[2].font==16,'already larger: kept')
     load();w=appear({noTips=true})
-    assert(named(ours(w),'ModPanel_Palished_Title').text:find('Palished 1.8.1-beta: changes apply the next time',1,true),'plain note')
+    assert(named(ours(w),'ModPanel_Palished_Title').text:find('Palished 1.8.2-beta: changes apply the next time',1,true),'plain note')
     os.remove(dir..'/Pictures/settings-compass.jpg')
     load();w=appear()
     assert(named(ours(w),'PalishedPicture6').visibility==1 and logged('Palished section: picture not found')==1,'missing picture collapsed, said')
@@ -546,7 +550,7 @@ end
 do
     load();local w=appear()
     local w2=newWindow({address=w.address});E.notify(w2);run(100)
-    assert(ours(w2) and #rowsOf(ours(w2))==52 and #row1(w2).children==1,'a new window at an old address: its page has the panel')
+    assert(ours(w2) and #rowsOf(ours(w2))==55 and #row1(w2).children==1,'a new window at an old address: its page has the panel')
     local rows2=rowsOf(ours(w2));rows2[1].WBP_OptionSettings_ListContentSwitch.CurrentIsOn=false;fire(APPLY,w2.GameSettings)
     assert(logged('config.lua saved')==1 and get():find('    repairKeys = false,',1,true),'Apply reads the rows of the new window')
     -- the game builds its pages again: the scroll list cleared, the five added; the reset hook; the panel is made in the new page
@@ -555,9 +559,9 @@ do
     for _,x in ipairs({w3.GraphicSettings,w3.AudioSettings,w3.GameSettings,w3.OtherSettings,w3.KeySettings}) do w3.WBP_PalCommonScrollList:AddWidget(x);x:SetVisibility(1) end
     fire(RESET,w3);run(100);run(500)
     local new;for _,c in ipairs(w3.scroll.children) do if c.name:find('^ModSettingsPage') then new=c end end
-    assert(new and new~=old and named(new,'ModPanel_Palished_g1') and #rowsOf(new)==52,'a new page with Palished\'s panel in it')
+    assert(new and new~=old and named(new,'ModPanel_Palished_g1') and #rowsOf(new)==55,'a new page with Palished\'s panel in it')
     assert(#row1(w3).children==1 and row1(w3).children[1].visibility==4,'one tab, visible')
-    w3:finish();w3:clickMenu(button(w3));assert(new:IsVisible() and named(new,'ModPanel_Palished_g1'):IsVisible() and #rowsOf(named(new,'ModPanel_Palished_g1'))==52,'shown')
+    w3:finish();w3:clickMenu(button(w3));assert(new:IsVisible() and named(new,'ModPanel_Palished_g1'):IsVisible() and #rowsOf(named(new,'ModPanel_Palished_g1'))==55,'shown')
 end
 
 -- 8. The Pal Spheres video: its first frame as a picture at the opening, the video in its place once it has drawn a frame;
@@ -619,10 +623,10 @@ end
 do
     put(SHIPPED);load();E.language='zh-Hans'
     local w=appear();local box=ours(w)
-    assert(box.children[2].children[2].text=='Palished 1.8.1-beta: 更改将在下次启动幻兽帕鲁时生效；雕像显示和小地图会立即更改。','the note in Chinese')
+    assert(box.children[2].children[2].text=='Palished 1.8.2-beta: 更改将在下次启动幻兽帕鲁时生效；雕像显示和小地图会立即更改。','the note in Chinese')
     assert(titles(box)=='修理台,界面,工作台,装备,物品栏,指南针和地图,小地图,小地图外观,小地图雕像筛选,帕鲁球','the titles in Chinese: '..titles(box))
     local cjk='[\228-\233][\128-\191][\128-\191]' -- a character of U+4E00 to U+9FFF in UTF-8
-    local rows=rowsOf(box);assert(#rows==52,'all the rows')
+    local rows=rowsOf(box);assert(#rows==55,'all the rows')
     for _,r in ipairs(rows) do
         assert(r.BP_PalTextBlock_Name.text:find(cjk),'every row in Chinese: '..r.BP_PalTextBlock_Name.text)
         for _,c in ipairs(r.selections or {}) do assert(c:find(cjk) or c:find('^%d+%%$'),'every choice in Chinese: '..c) end
@@ -634,7 +638,7 @@ do
     pn:SetSelecter_String(pn.selections,1);fire(LR,pn.WBP_OptionSettings_ListContentLR);fire(APPLY,w.GameSettings)
     assert(get():find('minimapPanels = "below"',1,true) and E.shared.minimapPanels=='below','applied: config.lua keeps its English word, the minimap is given it')
     local map=exact('地图画面');assert(map and table.concat(map.selections,'|')=='普通|更暗|鲜艳|灰色','the map picture\'s choices')
-    assert(exact('雕像') and table.concat(exact('雕像').selections,'|')=='关闭|拾取前隐藏|显示，已拾取的变灰|仅未拾取的','the game\'s word for an effigy')
+    assert(exact('雕像') and table.concat(exact('雕像').selections,'|')=='关闭|拾取前隐藏|显示，已拾取的打勾|仅未拾取的','the game\'s word for an effigy')
     local kind=exact('雕像种类');assert(kind and kind.selections[1]=='全部' and kind.selections[2]=='翠叶鼠' and kind.selections[13]=='八云犬','the effigies\' Pals by the game\'s Chinese names')
     local toggle=exact('翠叶鼠')
     assert(toggle.WBP_OptionSettings_ListContentSwitch.CurrentIsOn,'species enabled by default')

@@ -163,7 +163,7 @@ local function load(s,supply)
             for k,v in pairs(E.bonus) do fn(nil,{get=function() return {Key=name(k),Value=v} end}) end
         end}} end
         for kind,ids in pairs(E.record or {}) do
-            rec['RelicObtainForInstanceFlag_'..kind]={Items={ForEach=function(_,fn) for _,id in ipairs(ids) do fn(nil,{get=function() return {Key=name(id),Value=true} end}) end end}}
+            rec[kind=='Notes' and 'NoteObtainForInstanceFlag' or 'RelicObtainForInstanceFlag_'..kind]={Items={ForEach=function(_,fn) for _,id in ipairs(ids) do fn(nil,{get=function() return {Key=name(id),Value=true} end}) end end}}
         end
         return setmetatable(rec,{__index=function(_,k) error('no property '..k) end})
     end
@@ -1144,6 +1144,69 @@ do
     check(find(holder,'Coords').text:match('^%-?%d+, %-?%d+$') and not find(holder,'Region'),'coordinates alone')
 end
 
+-- Notes use the journal row, including punctuation, independently of the effigy filters.
+do
+    load(settings({minimapNotes='missing'}))
+    local function note(x,key)
+        local o=relic(x,0,0,false,1)
+        o.NoteRowName={Key=name(key)}
+        return o
+    end
+    local a,b=note(25,'Day1-1'),note(40,'Day2')
+    E.all.PalLevelObjectNote={a,b,note(800,'Day3')}
+    E.record={Notes={'Day2'}}
+    local hud=world();step(60)
+    local function visibleNotes()
+        local n,grey=0,0
+        for _,i in ipairs(all(hud.root,'Icon')) do
+            if i.visibility==3 and i.texture.path=='/Game/Pal/Texture/UI/InGame/T_prt_option_symbol.T_prt_option_symbol' then
+                check(i.tint.A==(i.material and 0.78 or 1),"only collected notes fade")
+                n=n+1
+                if i.material then grey=grey+1 end
+            end
+        end
+        return n,grey
+    end
+    check(visibleNotes()==1,'only nearby missing note by row key')
+    a.bPickedInClient=true;step(60)
+    check(visibleNotes()==0,'fresh pickup removes the note')
+    E.settings.minimapNotes='shown';E.api.apply();step(61)
+    local n,grey=visibleNotes()
+    check(n==2 and grey==2,'both journal and fresh pickup greyed')
+    E.settings.minimapNotes='off';E.api.apply();step(61)
+    check(visibleNotes()==0,'disable notes while playing')
+end
+
+-- Changing either effect preserves the checks and the uncollected colours.
+do
+    load(settings({minimapEffigies='shown',minimapNotes='shown'}))
+    local note=relic(20,0,0,true,1)
+    note.NoteRowName={Key=name('Day2')}
+    E.all.PalLevelObjectNote={note}
+    E.all.PalLevelObjectRelic={relic(30,0,0,true,2),relic(40,0,1,false,3)}
+    local hud=world();step()
+    for grey,saturation in pairs({off=0,light=0.45,medium=0.7,strong=1}) do
+        for fade,alpha in pairs({off=1,light=0.78,medium=0.6,strong=0.4}) do
+            E.settings.minimapCollectedGrey,E.settings.minimapCollectedFade=grey,fade
+            E.api.apply();step(61)
+            local icons,badges=0,0
+            for _,i in ipairs(all(hud.root,'Icon')) do
+                if i.visibility==3 then
+                    icons=icons+1
+                    if i.texture.path and i.texture.path:find('Relic_01') then
+                        check(i.tint.A==1 and i.tint.R==1 and not i.material,'uncollected stays unchanged')
+                    else
+                        check(i.tint.A==alpha and i.tint.R==(grey=='off' and 1 or 0.88)
+                            and (i.material and i.material.params.Saturation or 0)==saturation,grey..' / '..fade)
+                    end
+                end
+            end
+            for _,b in ipairs(all(hud.root,'Check')) do if b.visibility==3 then badges=badges+1 end end
+            check(icons==3 and badges==2,'checks stay visible for both pickups')
+        end
+    end
+end
+
 -- 7b. effigies: the effigy's shape, grey and dark, until picked up, then the kind's picture a little grey with a check (by its own flag, or the record for one
 -- picked up before); one picked up while you look; the check at the icon's bottom right on the screen when the view turns;
 -- off by default
@@ -1172,7 +1235,7 @@ do
     check(rings==0,'alone: no medallion')
     local picked=by.T_itemicon_Relic_03
     check(picked.material and picked.material.parent:find('M_UI_ColorSaturation',1,true) and picked.material.params.Saturation==0.45 and picked.material.params.Texture.path:find('T_itemicon_Relic_03',1,true),'picked up: its picture a little grey')
-    check(picked.tint.R==0.88 and picked.tint.A==0.92 and by.T_itemicon_Relic_01.material,'a little dimmer; by record too')
+    check(picked.tint.R==0.88 and picked.tint.A==0.78 and by.T_itemicon_Relic_01.material,'a little dimmer; by record too')
     local checks={};for _,c in ipairs(all(holder,'Check')) do if c.visibility==3 then checks[#checks+1]=c end end
     check(#checks==2 and checks[1].texture.path:find('T_icon_compass_ClearCheck',1,true),'the game\'s own check on each one picked up')
     local icon=by.T_itemicon_Relic_03;local c
