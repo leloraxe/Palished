@@ -25,10 +25,12 @@ and apply. It starts off. Use + and - to zoom while playing. Choose North or
 Your view, and turn on wild Pals, effigies or the underground view separately.
 Choose Zoom while flying to set a separate distance for flying mounts.
 Hold to enlarge lets you choose a key for a bigger map until you release it.
-Custom map markers can stay nearby, appear at the edge too, or turn off.
-Journal notes starts off. Choose Missing only to hide collected notes or
-Shown with checks to keep them visible. Under Minimap look, adjust the size,
-greying and transparency of effigies and notes. Only collected icons fade.
+Appearance controls colours, opacity and refresh rate. Tracking includes Pals,
+bosses, dungeons and custom map markers. Markers can stay nearby, appear at
+the edge too, or turn off.
+Under Collectibles, turn on Journal notes with Missing only or Shown with
+checks. Notes start off. Resize effigies and notes together. Greying and
+transparency adjust independently for collected icons. The check stays visible.
 Under Effigies, Missing only hides anything you already picked up. Leave
 Effigy kind on All to combine the switches under Effigy species.
 Under Pals, With capture progress shows the bonus count for each wild Pal.

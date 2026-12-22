@@ -1,8 +1,11 @@
 1.8.2-beta — Find journal notes on the minimap
 
-Open Settings > Mod Settings > Palished > Minimap and look for Journal notes.
+Open Settings > Mod Settings > Palished > Collectibles and look for Journal notes.
 Choose Missing only to see nearby notes you still need. Choose Shown with checks to keep collected notes visible.
-Notes start off. Keep your config.lua when updating. Under Minimap look, set the size of effigies and notes. Adjust greying and transparency separately for collected icons. The check stays visible even with both effects off.
+Notes start off and use the in-game journal symbol. Under Collectibles, set the size of effigies and notes. Adjust greying and transparency separately for collected icons. The check stays visible even with both effects off.
+
+Appearance now groups colours, opacity and refresh rate. Tracking groups Pals, bosses, dungeons and custom markers. Keep your config.lua when updating.
+The minimap listens for pickups and still checks periodically if the game event is unavailable. The inventory shares one set of hooks. Tower icons wait for the game to be ready. A smaller settings video cuts the download size.
 
 Thanks for suggesting journal notes! Tell us how the map works in your world, and please report any missing or misplaced notes so we can investigate.
 https://www.nexusmods.com/palworld/mods/6048?tab=posts

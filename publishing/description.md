@@ -35,6 +35,7 @@ You need **Palworld 1.1 on Steam** and a free mod loader, **UE4SS for Palworld 4
 ![Palished minimap at a base, near wild Pals and in a dungeon](https://raw.githubusercontent.com/leloraxe/Palished/6f930a948e203ad6504a64f78ccf9eb965dde9bc/assets/showcase/card-minimap.png)
 
 - **Follow your route.** Keep north at the top or let the map turn with you. Custom markers start on Nearby. Hide them or show directions to up to four distant pins at the edge. Unexplored land stays covered.
+- **Find journal notes.** In Collectibles, choose Missing only or Shown with checks. Notes start off and use the journal symbol from Palworld. Adjust greying and transparency independently for collected notes and effigies. The check stays visible.
 - **Hunt for effigies.** Choose Missing only to see pictures of the ones you still need. Pick one Effigy kind or leave it on All and switch any of the 12 species on or off under Effigy species. You can also keep collected ones greyed with a check or hide each picture until pickup.
 - **Zoom in flight.** Choose a separate distance for flying mounts. Land to return to your ground zoom. Hold to enlarge lets you pick a key for a bigger view until you let go.
 - **Track catches.** Show wild Pals and raiders, with a red ring for alphas. Choose With capture progress to see the bonus count for each wild Pal. Green means complete.
