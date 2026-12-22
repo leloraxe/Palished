@@ -102,7 +102,7 @@ local BLOCK_EVERY = 100 -- ms between two readings of the quest and base panels'
 local LAYOUTS = "/Script/UMG.Default__WidgetLayoutLibrary"
 local later, settings, supply
 local kept = {} -- game assets and imported pictures of this world, by path (forgotten at a map load: JEU.md)
-local pushed -- the quest and base panels moved: {hud, widget, y}; {hud, y, missing, at} while they are not found (forgotten at a map load)
+local pushed -- current HUD, quest stack, original offset, applied shift and next size check
 local P -- the panel drawn now: its widgets and what they show
 local huds, maps = {}, {} -- the live HUDs and world map screens the game announced
 local points, players = {}, {} -- the places and the player characters the game made, by address
@@ -316,80 +316,65 @@ local function flight(now)
     return refresh and not P.under
 end
 
--- The game's quest and base panels among the HUD's root canvas's children: only an instance under the live HUD.
+-- MainCanvas also contains CanvasPanel_WorkerSimpleInfo, anchored to the bottom
+-- of the screen. Only translate the quest/base column, never their shared canvas.
 local function findPanels(hud)
     local _, root = canvasOf(hud)
     for i = 0, root:GetChildrenCount() - 1 do
         local c = root:GetChildAt(i)
-        if valid(c) and c:GetClass():GetFName():ToString() == M.QUEST then return c end
+        if valid(c) and c:GetClass():GetFName():ToString() == M.QUEST then
+            local main = c.WidgetTree.RootWidget
+            local stack = Palished.child(main, "VerticalBox")
+            if valid(stack) and stack:IsA(UMG .. "VerticalBox") and Palished.child(stack, "Overlay_QuestInfo") then
+                local t = stack.RenderTransform.Translation
+                return {hud = hud, parent = main, stack = stack, x = t.X, y = t.Y, shift = 0}
+            end
+        end
     end
 end
--- Put the quest and base panels at a translation of y (0: the game's place). Only a change of y or of HUD makes a call; the
--- widget is looked for when a y other than 0 is wanted, and again every few seconds while it is missing.
-local function settle(hud, y, now)
-    if y == 0 then
-        local w = pushed and pushed.widget
-        pushed = nil
-        if valid(w) then
-            local ok, err = pcall(function() w:SetRenderTranslation({X = 0, Y = 0}) end)
-            if not ok then once("Minimap: could not put the quest and base panels back (" .. tostring(err) .. ")") end
-        end
-        return
-    end
-    local same = pushed and (pushed.hud == hud or Palished.same(pushed.hud, hud))
-    if same and pushed.y == y and not (pushed.missing and now - pushed.at >= CANVAS_EVERY) then return end
-    local w = same and pushed.widget
-    if not valid(w) then
-        local ok, found = pcall(findPanels, hud)
-        w = ok and found or nil
-    end
-    if valid(w) then
-        local ok, err = pcall(function() w:SetRenderTranslation({X = 0, Y = y}) end)
-        if ok then pushed = {hud = hud, widget = w, y = y}; return end
-        once("Minimap: could not move the quest and base panels (" .. tostring(err) .. ")")
-    else once("Minimap: the game's quest and base panels were not found, left where they are") end
-    pushed = {hud = hud, y = y, missing = true, at = now}
+
+local function attached(b)
+    return valid(b.stack) and Palished.same(b.parent, b.stack:GetParent())
 end
--- The height the quest and base panels ask for, in canvas units: their stack's desired size (the first child of the
--- widget's own root canvas, seen in the game 20 Dec 2026). Read each BLOCK_EVERY at most and kept on the panel drawn, with
--- the stack: as a world starts the height goes from 0 to its full size in steps over some seconds, and read once a second
--- it left a tall block behind the prompts for up to a second each time (seen in the game, 20 Dec 2026). While there is no
--- stack it is looked for at each step: through the widget already
--- moved when that one is this HUD's, else among the HUD's children every few seconds (while the panels are missing, at
--- the step where settle looks again, so that they are moved once, straight to where they fit). A reading that fails keeps
--- the last height; nil while none was read: the panels are then not limited by it.
-local function blockHigh(now)
-    local b = P.block
-    if b and b.stack and now - b.at < BLOCK_EVERY then return b.high end
-    if not b then b = {looked = -math.huge}; P.block = b end
-    b.at = now
-    if not valid(b.stack) then
-        b.stack = nil
-        local mine = pushed and (pushed.hud == P.hud or Palished.same(pushed.hud, P.hud))
-        local w = mine and pushed.widget
-        if not valid(w) and now - (mine and pushed.missing and pushed.at or b.looked) >= CANVAS_EVERY then
-            b.looked = now
-            local ok, found = pcall(findPanels, P.hud)
-            w = ok and found or nil
-        end
-        if valid(w) then
-            local ok, stack = pcall(function() return w.WidgetTree.RootWidget:GetChildAt(0) end)
-            if ok and valid(stack) then b.stack = stack end
-        end
-        if not b.stack then return b.high end
+local function translate(b, shift)
+    b.stack:SetRenderTranslation({X = b.x, Y = b.y + shift})
+    b.shift = shift
+end
+local function restorePanels()
+    local b = pushed
+    pushed = nil
+    if b and b.shift and b.shift ~= 0 then
+        local ok, err = pcall(function() if attached(b) then translate(b, 0) end end)
+        if not ok then once("Minimap: could not put the quest and base panels back (" .. tostring(err) .. ")") end
     end
+end
+
+-- The base list grows in steps. Limit its bottom edge above the Pal controls
+-- as it grows, without a tree walk or a render write every frame.
+local function settle(now)
+    local l = P.layout
+    local y = l.panels and l.place == M.PLACES.topright and M.panels(P.drawn, P.size * (P.factor or 1), P.canvas) or 0
+    if y == 0 then return restorePanels() end
+    if pushed and pushed.hud ~= P.hud then restorePanels() end
+    local b = pushed
+    if b and now < b.nextCheck and (not b.stack or b.request == y and b.canvas == P.canvas) then return end
+    if not b or not attached(b) then
+        local ok, found = pcall(findPanels, P.hud)
+        if not ok or not found then
+            pushed = {hud = P.hud, nextCheck = now + CANVAS_EVERY}
+            once("Minimap: the game's quest and base panels were not found, left where they are")
+            return
+        end
+        b, pushed = found, found
+    end
+    b.request, b.canvas, b.nextCheck = y, P.canvas, now + BLOCK_EVERY
     local ok, high = pcall(function() return b.stack:GetDesiredSize().Y end)
     if ok and type(high) == "number" and high > 0 then b.high = high end
-    return b.high
-end
--- Where the panels go for the panel drawn now: below it when it is at the top right and the setting asks, else 0. The
--- block's height is asked for only when there is something to limit.
-local function panelsY(now)
-    local l = P.layout
-    if not (l.panels and l.place == M.PLACES.topright) then return 0 end
-    local y = M.panels(P.drawn, P.size * (P.factor or 1), P.canvas)
-    if y == 0 then return 0 end
-    return M.fitted(y, P.canvas, blockHigh(now))
+    local shift = M.fitted(y, P.canvas, b.high)
+    if shift ~= b.shift then
+        local moved, err = pcall(translate, b, shift)
+        if not moved then once("Minimap: could not move the quest and base panels (" .. tostring(err) .. ")") end
+    end
 end
 
 -- The panel on a HUD: holder (place, opacity) > box (the mask) > clip > world (turns) > layer (moves) > picture, fog, icons;
@@ -1187,7 +1172,7 @@ local function fail(what, err)
 end
 local function step(now)
     if not P then return end
-    if not live(P.hud) or not valid(P.pc) then drop(); return end
+    if not live(P.hud) or not valid(P.pc) then restorePanels(); drop(); return end
     local me = P.pc.Pawn
     if not valid(me) then return end
     P.now = now
@@ -1207,13 +1192,13 @@ local function step(now)
     if not P.mapAt or now - P.mapAt >= MAP_EVERY then P.mapAt, P.mapShown = now, mapOpen() end
     if P.mapShown or not P.map then
         if not P.map then once("Minimap: hidden where the game knows no map (" .. tostring(P.mapName) .. ")") end
-        if not P.mapShown then settle(P.hud, 0, now) end -- the big map open: the panels stay where they are
+        if not P.mapShown then restorePanels() end -- the big map open: the panels stay where they are
         show(false)
         return
     end
     hold(now)
     show(true)
-    settle(P.hud, panelsY(now), now)
+    settle(now)
     local l, S = P.layout, P.size
     if P.sweeps then battle(me, now) end
     if slow and l.deep then -- switched once two looks in a row agree (the first, as a world loads, once said a cave: sandbox)
@@ -1326,6 +1311,7 @@ local function tick()
     local ok, err = pcall(step, now)
     if not ok then
         fail(", off until the next world or settings change: ", err)
+        restorePanels()
         drop()
         pals, incidents = nil, {}
     end
@@ -1333,7 +1319,7 @@ end
 
 local function draw(hud, wasFlying)
     local ok, err = pcall(build, hud, wasFlying)
-    if not ok then pals, incidents = nil, {}; fail(": ", err) end
+    if not ok then restorePanels(); pals, incidents = nil, {}; fail(": ", err) end
 end
 -- The settings changed (the Palished tab): drawn again, or taken away when turned off.
 local function apply()
@@ -1346,7 +1332,7 @@ local function apply()
     drop()
     if hud and M.layout(settings) then draw(hud, wasFlying) end
     -- the panels are at the game's place at once unless the new panel keeps them below it (its first step moves them)
-    if not (P and P.layout.panels and P.layout.place == M.PLACES.topright) then settle(hud, 0) end
+    if not (P and P.layout.panels and P.layout.place == M.PLACES.topright) then restorePanels() end
 end
 
 -- What is there already, when the minimap starts: the places, the players, the HUD and the map screen.

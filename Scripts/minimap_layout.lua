@@ -64,9 +64,8 @@ function M.fit(place, size, sideways, vertical, above, canvas)
     return {X = limit(at.X, place.anchor.X, place.align.X, size, 0, canvas.X),
         Y = limit(at.Y, place.anchor.Y, place.align.Y, size, above or 0, canvas.Y)}
 end
--- The game's quest and base panels (WBP_QuestAndBaseCampInfoCanvas_C, a child of the HUD's root canvas that fills it; inside,
--- the quest list sits 28 units down from the top, right edge 60 from the screen's) move below a top-right minimap, as a choice:
--- a render translation of the minimap's drawn bottom edge, plus a gap, less the 28 (seen in the game, 19 Dec 2026).
+-- Inside the full-screen quest canvas, the top-right column starts 28 units
+-- from the top and 60 from the right. Leave the other children in place.
 M.PANEL_GAP, M.QUEST_TOP, M.QUEST = 12, 28, "WBP_QuestAndBaseCampInfoCanvas_C"
 function M.below(top, size) return math.max(0, top + size + M.PANEL_GAP - M.QUEST_TOP) end
 -- The translation for a top-right minimap drawn at `drawn`: M.below, while that keeps the panels' top in the top half of the

@@ -67,6 +67,8 @@ local function widget(class,t)
     function t:SetStretchDirection(x) self.direction=x end
     function t:GetChildrenCount() return #self.children end
     function t:GetChildAt(i) return self.children[i+1] end
+    function t:GetFName() return name(self.name or self.class) end
+    function t:GetParent() return self.parent end
     function t:GetClass() local me=self;return {GetFName=function() return name(me.bpClass or me.class) end} end
     function t:SetRenderTranslation(v) self.moves=(self.moves or 0)+1;self.translation=v end
     return t
@@ -732,18 +734,40 @@ do
 end
 
 -- 6e. the game's quest and base panels (19 Dec 2026): with "below" and the minimap at the top right, the HUD's own
--- WBP_QuestAndBaseCampInfoCanvas gets a render translation of (0, the drawn bottom edge + 12 - 28); the game's place otherwise
+-- Only the quest/base VerticalBox inside WBP_QuestAndBaseCampInfoCanvas gets a render translation of (0, the drawn bottom edge + 12 - 28); the game's place otherwise
 -- (translation put back to 0, only if it was moved); only the instance under the live HUD; no call each frame; left where they
 -- are while the big map is open; none found: said once; forgotten at a map load
 do
     local QUEST='WBP_QuestAndBaseCampInfoCanvas_C'
-    local function questIn(parent,class) local q=widget('CanvasPanel');q.bpClass=class or QUEST;parent.children[#parent.children+1]=q;q.parent=parent;return q end
+    local function newStack(root)
+        local stack=widget('VerticalBox',{reads=0,RenderTransform={Translation={X=0,Y=0}}})
+        function stack:GetDesiredSize()
+            self.reads=self.reads+1
+            if self.broken then error('no size') end
+            return {X=518,Y=self.high or 0}
+        end
+        root:AddChildToCanvas(stack)
+        stack.children={widget('Overlay',{name='Overlay_QuestInfo'}),widget('SizeBox',{name='GG_Timers'})}
+        return stack
+    end
+    local function questIn(parent,class)
+        local canvas=widget('CanvasPanel',{bpClass=class or QUEST})
+        parent:AddChildToCanvas(canvas)
+        local root=widget('CanvasPanel',{name='MainCanvas'})
+        canvas.WidgetTree=obj({RootWidget=root})
+        -- Deliberately put the worker card first. Child order is not a contract.
+        local worker=widget('CanvasPanel',{name='CanvasPanel_WorkerSimpleInfo'})
+        root:AddChildToCanvas(worker)
+        worker:AddChildToCanvas(widget('UserWidget',{name='WBP_WorkerSimpleDetail'}))
+        local stack=newStack(root)
+        return stack,canvas,worker
+    end
     local function worldQ(opts) -- a world whose HUD has its quest panels (and what is around them) before the minimap is drawn
         local template=newHud({flags=0x20});E.notify[HUD](template)
         local hud=newHud();E.hud=hud
         local q={}
         if not (opts and opts.none) then
-            questIn(hud.root,'WBP_Other_C');q.live=questIn(hud.root);questIn(hud.root,'WBP_Other2_C')
+            questIn(hud.root,'WBP_Other_C');q.live,q.canvas,q.worker=questIn(hud.root);questIn(hud.root,'WBP_Other2_C')
             local other=newHud();q.stray=questIn(other.root) -- another HUD's (a template's, an old one): never touched
             E.all[QUEST]={q.stray,q.live}
         end
@@ -752,7 +776,7 @@ do
     end
     local function tr(q) return q.translation and string.format('%g,%g',q.translation.X,q.translation.Y) or 'none' end
     local function below(t) local s=settings({minimap='square',minimapPlace='topright',minimapPanels='below'});for k,v in pairs(t or {}) do s[k]=v end;return s end
-    local function others(hud) local n=0;for _,c in ipairs(hud.root.children) do if c.moves and c.bpClass~=QUEST then n=n+1 end end return n end
+    local function others(hud) local n=0;for _,c in ipairs(hud.root.children) do if c.moves then n=n+1 end end return n end
     -- the sum: the drawn bottom edge, the 12 gap, less the 28 the game's quest list sits down; never negative
     local M=load(settings())
     check(M.below(40,260)==284 and M.below(140,260)==384 and M.below(40,310)==334 and M.below(0,10)==0 and M.PANEL_GAP==12 and M.QUEST_TOP==28,'the sum')
@@ -767,6 +791,22 @@ do
     check(q.live.moves==1 and tr(q.live)=='0,284','below: (0, 284) ('..tr(q.live)..')')
     check(q.stray.moves==nil and others(hud)==0,'only the HUD\'s own panels moved')
     step(300);check(q.live.moves==1,'no call while nothing changes ('..q.live.moves..')')
+    check(not q.canvas.moves and not q.worker.moves and not q.worker.children[1].moves,'the worker inspection card and its canvas keep their positions')
+    check(not q.live.children[2].moves,'a Growing Grounds timer follows its parent once')
+    load(below());hud,q=worldQ()
+    q.live.name='UnknownPanel'
+    step(120)
+    check(not q.live.moves and not q.canvas.moves and not q.worker.moves,'never move an unknown panel or its full parent')
+    q.live.name='VerticalBox';step(120)
+    check(tr(q.live)=='0,284','a late stack is found by name')
+    load(below());hud,q=worldQ()
+    q.live.children[1].name='SomethingElse'
+    step(3)
+    check(not q.live.moves and not q.canvas.moves,'a generic VerticalBox without the quest overlay is not a target')
+    load(below());hud,q=worldQ();q.live.RenderTransform.Translation={X=7,Y=-5};step()
+    check(tr(q.live)=='7,279','preserves existing offsets while moving the stack')
+    E.settings.minimapPanels='game';E.api.apply()
+    check(tr(q.live)=='7,-5' and not q.canvas.moves,'restores the original offset only on the stack')
     -- another size, a vertical offset, the limit
     load(below({minimapSize='large'}));hud,q=worldQ();step();check(tr(q.live)=='0,334','large: 40 + 310 + 12 - 28')
     load(below({minimapOffsetY='100'}));hud,q=worldQ();step();check(tr(q.live)=='0,384','100 down: 384')
@@ -814,9 +854,7 @@ do
     check(M.panels({X=-32,Y=40},260,C,762)==0 and M.panels({X=-32,Y=40},260,C,2000)==0,'no room at all: the game\'s place')
     check(M.panels({X=-32,Y=40},260,C,nil)==284 and M.panels({X=-32,Y=40},260,C,0)==284 and M.panels({X=-32,Y=40},260,C,'x')==284,'a height not known limits nothing')
     check(M.panels({X=-32,Y=40},260,{X=1280,Y=720},200)==202 and M.panels({X=-32,Y=269},260,C,100)==0 and M.panels({X=-546,Y=40},260,C,100)==0,'the canvas\'s own height; the older limits first')
-    local function stack(q,high) local root=widget('CanvasPanel');local s=widget('VerticalBox');s.high=high;s.reads=0
-        function s:GetDesiredSize() self.reads=self.reads+1;if self.broken then error('no size') end;return {X=518,Y=self.high} end
-        root.children[1]=s;q.WidgetTree={RootWidget=root};return s end
+    local function stack(q,high) q.high=high;return q end
     load(below());hud,q=worldQ();local s=stack(q.live,557);step()
     check(tr(q.live)=='0,205' and q.live.moves==1,'a block 557 high: 205, its bottom on the prompts\' top ('..tr(q.live)..')')
     step(300);check(q.live.moves==1 and s.reads>=75 and s.reads<=102,'read each 100 ms at most, no call while nothing changes ('..s.reads..' reads)')
@@ -829,8 +867,14 @@ do
     s.broken=true;step(62);check(tr(q.live)=='0,205' and q.live.moves==7 and logged('ERROR')==0,'a reading that fails keeps the last height ('..tr(q.live)..')')
     load(below());hud,q=worldQ();s=stack(q.live,557);s.broken=true;step(62);check(tr(q.live)=='0,284' and q.live.moves==1 and logged('ERROR')==0,'a height never read limits nothing')
     -- the stack replaced by the game (the kept one no longer valid): the new one is found through the widget and read
-    load(below());hud,q=worldQ();s=stack(q.live,557);step();s.alive=false;local s2=stack(q.live,300);step(31)
-    check(tr(q.live)=='0,284' and s2.reads>=1,'a new stack: found again and read ('..tr(q.live)..')')
+    load(below());hud,q=worldQ();s=stack(q.live,557);step();local root=s.parent
+    s:RemoveFromParent();s.alive=false;local s2=stack(newStack(root),300);step(31)
+    check(tr(s2)=='0,284' and s2.reads>=1 and not q.canvas.moves,'a new stack: found again and read')
+    s2:RemoveFromParent();s2.parent=widget("CanvasPanel");local s3=stack(newStack(root),300);step(31)
+    check(tr(s3)=='0,284' and s3.moves==1,'detached stack replaced even at unchanged height')
+    s3:RemoveFromParent();s3.parent=widget("CanvasPanel")
+    E.settings.minimapPanels='game';E.api.apply()
+    check(s3.moves==1,'a stack now owned by another panel is never reset')
     -- the panels found late (not there at the first step): one move, straight to where the block fits
     load(below());hud,q=worldQ({none=true});step(10);local late=questIn(hud.root);s=stack(late,557);step(200)
     check(tr(late)=='0,205' and late.moves==1,'found late: one move, to 205 ('..tr(late)..', '..tostring(late.moves)..' moves)')
