@@ -37,7 +37,8 @@ Under Pals, With capture progress shows the bonus count for each wild Pal.
 A green number means you have earned the full capture bonus for that species.
 Place on the screen puts it in any corner, or on the left or right side. The
 two offsets slide it away from the edge; it always stays whole on the screen.
-At the top right, Quest and base panels can move the game's panels below it.
+At the top right, choose Below the minimap for the quest and base panels.
+The Pal inspection bar stays at the bottom of the screen.
 The Palished tab also supports Simplified Chinese. File settings stay in English.
 
 Only ONE UE4SS. Two loaders crash the game. We test with the UE4SS from step 3. If you use the Steam Workshop
