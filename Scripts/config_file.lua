@@ -1,13 +1,6 @@
--- config.lua as a file: where it is, what it holds, and writing new values into it. The one reader of config.lua:
--- settings.lua reads the switches at load through it, the Palished tab of the Mod Settings menu reads and writes them.
--- Reading gives each feature's value: true or false, or for a choice one of its words (M.CHOICES): collectionCount "all",
--- "compact" or "off"; equipmentLayout "normal" or "compact" (choices that were switches read true and false as M.SWITCHED
--- says); a missing file, line or a wrong value gives the feature's default (on, or the choice's first word), and is said
--- through `say` when one is given. A foodLayout line (a test build's, 2026-12-12, never released) is read quietly:
--- "compact" there, with equipmentLayout on, is the compact layout.
--- Writing changes only the values of the lines it knows, keeping every comment where it was; a line missing from the
--- file is added before the closing brace; a missing file is written whole. The new text goes to config.lua.new first,
--- then takes config.lua's place.
+-- Read legacy switches and current choices for both startup and Mod Settings.
+-- Preserve comments and unrelated settings on save. Add missing keys before
+-- the closing brace and stage all writes beside the original file.
 local Palished = require("palished")
 local M = {}
 -- the rows of the Palished tab of the Mod Settings menu
@@ -79,11 +72,7 @@ end
 -- the choices that were ON/OFF switches in 1.5.0-beta, and the word each value reads as: the aligned columns turned off
 -- have no layout of their own any more, so they read as Normal
 M.SWITCHED = {collectionCount = {[true] = "all", [false] = "off"}, equipmentLayout = {[true] = "normal", [false] = "normal"}}
--- lines read quietly and left alone: foodLayout (a test build's); hardwoodForWood, hidden in 1.5.1 (PK, 2026-12-12: the
--- hardwood help was not ready, more tests wanted; its code stays in Scripts/, not started and not packaged); researchColors and
--- researchParallax, the research lab's colours, in no release, moved to Growing Grounds (PK, 2026-12-15); holdRepair,
--- retired since Palworld 1.1 repairs a held structure by itself (PK, 2026-12-15: "Retire it"); bedCount, bedSnap and
--- stuckPals, the base care, moved to Growing Grounds 0.2.9-beta (PK, 2026-12-16), which reads these lines itself
+-- Preserve retired keys, including the base options read by Growing Grounds.
 local RETIRED = {foodLayout = true, hardwoodForWood = true, researchColors = true, researchParallax = true, holdRepair = true,
     bedCount = true, bedSnap = true, stuckPals = true}
 

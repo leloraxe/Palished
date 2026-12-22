@@ -168,11 +168,6 @@ start(settings.durabilityBar or settings.unarmedTile, "HUD", function() require(
 local inventory = require("inventory")(later)
 local ammo -- ammo_slot's module, or nil: the screen is then the game's own
 start(settings.ammoSlot, "Ammo slot", function() ammo = require("ammo_slot")(later, require("palatable_link").start(), inventory) end)
--- Hardwood for wood (hardwood.lua) is hidden since 1.5.1: not started, not packaged, no row, no config line (PK, 2026-12-12:
--- not ready, more tests wanted). Its files left the repo on 2026-12-15; the last version is in git (git show aa27ccd:Scripts/hardwood.lua,
--- hardwood_craft.lua, hardwood_rows.lua and their tests). To bring it back: those files, its name in config_file.lua's NAMES,
--- its row, its line, its start here.
--- The equipment screen: "normal" or "compact", always one of them (PK, 2026-12-12: "Normal et Compact").
 start(true, "Equipment layout",
     function() require("equipment_layout")(later, ammo, settings.equipmentLayout, inventory) end)
 start(settings.craftRing, "Craft ring", function() require("craft_ring")(later) end)
@@ -181,11 +176,6 @@ local supply -- the supply pictures' module, when on: the minimap asks it what f
 start(settings.compassSupplyDrops, "Supply drop pictures", function() supply = require("supply_markers")(later) end)
 start(settings.compassBosses, "Compass boss icons", function() require("boss_markers")(later) end)
 start(settings.towerBosses ~= "off", "Tower boss icons", function() require("tower_markers")(later, settings.towerBosses) end)
--- The bed count (bed_count.lua) moved to Growing Grounds 0.2.9-beta with the rest of the base care (PK, 2026-12-16): Growing
--- Grounds runs it once this file starts it no more. Its last version: git show ca63bc2:Scripts/bed_count.lua.
--- Hold repair (hold_repair.lua) is retired since Palworld 1.1, which repairs a held structure by itself (PK, 2026-12-15:
--- "Retire it"): not started, not packaged, no row, no config line; its file left the repo on 2026-12-15 (git show
--- aa27ccd:Scripts/hold_repair.lua). To bring it back: as for the hardwood help above.
 local effigies = false -- the effigy display's module, started once: at load, or when the Palished tab of the Mod Settings menu turns it on
 local function startEffigies(mode)
     if effigies or mode == "off" then return end

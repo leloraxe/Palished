@@ -1,20 +1,9 @@
--- Palished's tab in the shared "Mod Settings" menu of the game's Settings window (Scripts/mods_tab.lua, contract version 2:
--- a left-column entry under Controls, a page with one tab for each of PK's mods; PK, 2026-12-11). This file builds Palished's
--- panel in it, laid out as the game's Common tab: its note in the game's yellow tips box ("Palished <version>: ..."), then a
--- part of the game after another, each with the game's title, a picture where the words are not enough (as the game's Aim
--- section), and one row of the game's own kind (WBP_OptionSettings_ListContent) per feature, ON/OFF, or a choice: All/Compact/Off
--- for the effigy display and Normal/Compact for the equipment screen, each with a picture that follows the choice, and for the
--- Pal Spheres a video (the listing's clip: a sphere thrown, missed, picked up). Pictures: Pictures/settings-*.jpg beside the
--- scripts, PK's in-game captures (JPEG: the engine's importer reads PNG and JPEG and refuses WebP and GIF, tested 2026-12-15). "Restore to Default" does nothing on this page and its guide is hidden there (the game's SetDefaultAction acts only
--- for its own five pages): edit config.lua or turn the rows by hand.
--- How the game does it (WBP_OptionSettings, read in the game's files on 2026-12-11): the window keeps its five pages in one
--- scroll list and shows the one whose variable IsVisible; mods_tab.lua adds a sixth page of its own, the left button, the tabs
--- and the Q/E and click handling, and lists the hooks it needs (ModsTab.hooks()), which this file registers with its bounded
--- RegisterHook tries. What stays Palished's alone: its rows' values and its apply and "changed" hooks.
--- Values: config.lua, read when the panel is made, written when the game applies its settings (after its own "apply?"
--- question; the panel marks the window's Game Settings page changed, as the game's rows do, so the question comes). The
--- effigy display changes at the next opening of the inventory, the minimap at once (main.lua starts it or draws it again);
--- the other features at the next start of Palworld, as the panel says.
+-- mods_tab owns the shared page, navigation and tab bar. Palished owns these
+-- rows and the hooks that apply them. Mark Game Settings changed to use the
+-- native confirmation dialog. Restore to Default only handles vanilla pages.
+-- Minimap changes apply immediately, collection counts on the next inventory
+-- opening and other features at the next start. Preview images are JPEGs
+-- because the game importer accepts PNG and JPEG but refuses WebP and GIF.
 local Config = require("config_file")
 local Palished = require("palished")
 local ModsTab = require("mods_tab")
