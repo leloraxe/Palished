@@ -97,12 +97,30 @@ end
 function M.default(name) return M.CHOICES[name] and M.CHOICES[name][1] or true end
 local function among(words, v) for _, w in ipairs(words) do if w == v then return true end end end
 
+-- A missing primary can be an interrupted Windows replacement. Read the backup
+-- without modifying it; saving restores it first. Never overwrite a leftover backup.
+local function exists(file)
+    local f, err, code = io.open(file, "rb")
+    if f then f:close(); return true end
+    if code == 2 then return false end
+    return nil, err
+end
+local function operation(fn, ...)
+    local called, ok, err = pcall(fn, ...)
+    if not called then return nil, tostring(ok) end
+    return ok, err
+end
+
 -- say: a function given each reason a value was not taken; nothing is said without it.
 function M.read(say)
     say = say or function() end
     local values = {}
     for _, name in ipairs(M.ALL) do values[name] = M.default(name) end
     local file = M.path()
+    if file and exists(file) == false and exists(file .. ".bak") then
+        say("config.lua missing; reading previous settings from config.lua.bak")
+        file = file .. ".bak"
+    end
     local present = file and io.open(file, "rb")
     if not present then
         say("config.lua not found next to the scripts; using defaults")
@@ -165,8 +183,20 @@ local TEMPLATE = {
 function M.save(values)
     local file = M.path()
     if not file then return nil, "the mod's folder is unknown" end
+    local backup = file .. ".bak"
+    local present, why = exists(file)
+    if present == nil then return nil, why end
+    local backed, backupError = exists(backup)
+    if backed == nil then return nil, backupError end
+    if backed then
+        if present then return nil, "previous settings retained in " .. backup .. "; resolve this backup before saving" end
+        local restored, err = operation(os.rename, backup, file)
+        if not restored then return nil, "previous settings retained in " .. backup .. ": " .. tostring(err) end
+        present = true
+    end
     local lines = {}
     local f = io.open(file, "r")
+    if present and not f then return nil, "cannot read " .. file end
     if f then
         for line in f:lines() do lines[#lines + 1] = line end
         f:close()
@@ -206,11 +236,27 @@ function M.save(values)
     local new = file .. ".new"
     local out = io.open(new, "w")
     if not out then return nil, "cannot write " .. new end
-    out:write(table.concat(lines, "\n"), "\n")
-    out:close()
-    os.remove(file)
-    local ok, err = os.rename(new, file)
-    if not ok then return nil, tostring(err) end
+    local wrote, writeError = operation(out.write, out, table.concat(lines, "\n"), "\n")
+    local closed, closeError = operation(out.close, out)
+    if not wrote or not closed then
+        os.remove(new)
+        return nil, tostring(writeError or closeError or "cannot finish settings file")
+    end
+    -- POSIX replaces atomically; Windows may reject an existing destination.
+    local ok, err = operation(os.rename, new, file)
+    if ok then return true end
+    if not present then return nil, tostring(err) end
+    local moved, moveError = operation(os.rename, file, backup)
+    if not moved then return nil, tostring(moveError) end
+    local installed, installError = operation(os.rename, new, file)
+    if not installed then
+        local restored, restoreError = operation(os.rename, backup, file)
+        return nil, tostring(installError) .. (restored and "; previous settings restored" or
+            "; previous settings retained in " .. backup .. ": " .. tostring(restoreError))
+    end
+    -- The new primary is complete before the backup is removed. If cleanup fails,
+    -- keep both; the next save will report the leftover backup instead of losing it.
+    os.remove(backup)
     return true
 end
 

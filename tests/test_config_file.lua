@@ -185,5 +185,62 @@ do
     assert(ok and v.settingsTab==true and v.compassBosses==false and v.craftRing==false,'the file still reads')
 end
 
+-- Failures leave the old bytes available, including Windows replacement and recovery.
+do
+    local C=module()
+    local primary,backup,new=dir..'/config.lua',dir..'/config.lua.bak',dir..'/config.lua.new'
+    local open,rename,remove=io.open,os.rename,os.remove
+    local function reset() io.open=open;os.rename=rename;os.remove=remove;remove(backup);remove(new);put(shipped) end
+    for _,mode in ipairs({'write','close','write-throw','close-throw'}) do
+        reset()
+        io.open=function(path,access)
+            local f,err,code=open(path,access)
+            if path~=new or access~='w' or not f then return f,err,code end
+            return {
+                write=function(_,...) if mode=='write' then return nil,'disk full' elseif mode=='write-throw' then error('write exception') end return f:write(...) end,
+                close=function() local ok=f:close();if mode=='close' then return nil,'close failed' elseif mode=='close-throw' then error('close exception') end return ok end,
+            }
+        end
+        local ok,err=C.save({craftRing=false});io.open=open
+        assert(not ok and err and get()==shipped,mode..' preserves original bytes')
+    end
+    reset()
+    io.open=function(path,access) if path==new and access=='w' then return nil,'permission denied' end return open(path,access) end
+    assert(not C.save({craftRing=false}) and get()==shipped,'temporary open failure preserves original')
+    for _,mode in ipairs({'windows','move-fail','install-fail','rollback-fail'}) do
+        reset()
+        local installs=0
+        os.rename=function(from,to)
+            if from==new and to==primary then
+                installs=installs+1
+                if installs==1 or mode=='install-fail' or mode=='rollback-fail' then return nil,'replacement denied' end
+            end
+            if from==primary and mode=='move-fail' then return nil,'backup denied' end
+            if from==backup and mode=='rollback-fail' then return nil,'rollback denied' end
+            return rename(from,to)
+        end
+        local ok,err=C.save({craftRing=false});os.rename=rename
+        if mode=='windows' then assert(ok and C.read().craftRing==false and not open(backup),'Windows replacement succeeds')
+        elseif mode=='rollback-fail' then
+            assert(not ok and err:find(backup,1,true) and get()==nil,'failed rollback names retained backup')
+            assert(C.read().craftRing==true,'missing primary reads backup')
+            assert(C.save({craftRing=false}) and C.read().craftRing==false,'next save recovers backup before replacement')
+        else assert(not ok and get()==shipped,mode..' restores original bytes') end
+    end
+    reset()
+    local b=assert(open(backup,'w'));b:write('previous backup');b:close()
+    assert(not C.save({craftRing=false}) and get()==shipped,'existing backup is never overwritten')
+    reset()
+    os.rename=function(from,to) if from==new and to==primary and open(primary) then return nil,'Windows destination exists' end return rename(from,to) end
+    os.remove=function(path) if path==backup then return nil,'cleanup denied' end return remove(path) end
+    assert(C.save({craftRing=false}) and C.read().craftRing==false,'cleanup failure keeps installed primary')
+    local retained=assert(open(backup));assert(retained:read('a')==shipped,'cleanup failure retains previous bytes');retained:close()
+    assert(not C.save({craftRing=true}),'leftover backup is reported on next save')
+    reset();put(nil)
+    os.rename=function() return nil,'rename denied' end
+    assert(not C.save({craftRing=false}) and get()==nil,'first-save rename failure reported')
+    reset()
+end
+
 os.execute('rm -rf "'..dir..'"')
 print('PASS: config_file reads every value with its default, true/false for the effigy display and the equipment layout (normal/game), a test build food line read quietly; writes only values, comments in their column, other lines kept, missing lines added, a missing file written whole.')
