@@ -250,6 +250,7 @@ local function world(opts)
         error('unexpected class '..tostring(class and class.name))
     end
     StaticFindObject=function(p)
+        if p:find("^/Transient%.") then E.nameLookups=(E.nameLookups or 0)+1 end
         if p=='/Script/UMG.Default__WidgetBlueprintLibrary' then return widgets end
         if p=='/Script/Pal.Default__PalUtility' then return utility end
         if p=='/Script/UMG.Default__WidgetLayoutLibrary' then return layout end
@@ -294,6 +295,10 @@ local function world(opts)
             function t:GetWidth() return E.videoWidth or 0 end
             return t
         end
+        if name==nil then
+            E.privateCount=(E.privateCount or 0)+1
+            name='AutoWidget_'..n -- fake Unreal's unique automatic name, unrelated to the mod
+        else E.namedCount=(E.namedCount or 0)+1 end
         local full=outer.GetFullName and outer:GetFullName():match('^%S+%s+(.+)$');local path=full and full..'.'..name
         assert(not (path and E.named[path]),'a name taken in the window\'s tree is never constructed again (the engine would rebuild the old widget in place): '..tostring(path))
         local o
@@ -341,7 +346,17 @@ local function button(w) for _,c in ipairs(w.column.children) do if c.name=='men
 local function row1(w) return named(w.tab.bar,'ModSettingsTabRow1') end
 local function rowsOf(box) local r={};walk(box,function(c) if c.name=='row' then r[#r+1]=c end end);return r end
 local function byLabel(box,start) for _,r in ipairs(rowsOf(box)) do if r.BP_PalTextBlock_Name.text:sub(1,#start)==start then return r end end end
-local function titles(box) local t={} for _,c in ipairs(box.children) do if c.name and c.name:find('^PalishedSection') then t[#t+1]=c.text end end return table.concat(t,',') end
+local function titles(box) local t={} for i,c in ipairs(box.children) do if i>2 and c.text then t[#t+1]=c.text end end return table.concat(t,',') end
+-- Private content is located through its panel order and visible title, never its engine name.
+local function section(box,label)
+    for i,c in ipairs(box.children) do if i>2 and c.text==label then return c,box.children[i+1] end end
+end
+local function side(box,label) local _,next=section(box,label);return next and next.children and next end
+local function picture(box,label)
+    local _,next=section(box,label)
+    if next and next.kind=='/Script/UMG.Image' then return next end
+    return next and next.children and next.children[2]
+end
 local function appear(opts) local w=newWindow(opts);E.notify(w);run(100);return w end
 
 -- 1. The window made: the left button, the page and our panel, collapsed, with its note and twenty-two rows filled from
@@ -350,22 +365,23 @@ do
     put((SHIPPED:gsub('craftRing = true,','craftRing = false,'):gsub('collectionCount = "all",','collectionCount = "compact",')))
     load();assert(logged('[Palished] Loaded: a Palished tab in the Mod Settings menu of Settings (left column, under Controls)')==1,'load line')
     local w=appear()
+    assert(E.privateCount==28 and E.namedCount==5 and E.nameLookups==5,'28 private widgets without name lookups; five shared widgets keep their checks')
     local box=ours(w);assert(box and box.parent==page(w) and box.visibility==1 and page(w).visibility==1 and button(w) and #w.column.children==6,'our panel in the shared page, the button under Controls')
-    local tips=box.children[2];assert(tips.name=='ModPanel_Palished_Tips' and tips.Slot.Padding.Left==30 and #tips.children==3,'the tips box')
+    local tips=box.children[2];assert(tips.Slot.Padding.Left==30 and #tips.children==3,'the tips box')
     assert(tips.children[1].brush.id=='Image_52' and tips.children[3].brush.id=='Image_105' and tips.children[3].Slot.HorizontalAlignment==1,'its background and icon')
     local note=tips.children[2];assert(note.text=='Palished 1.8.2-beta: changes apply the next time Palworld starts; the effigy display and the minimap change at once.' and note.font==14 and note.color.yellow and note.Slot.Padding.Left==40,'its text')
     assert(titles(box)=='General,Repair bench,HUD,Workbenches,Equipment,Inventory,Compass and map,Pal Spheres,Minimap,Appearance,Tracking,Collectibles,Effigy species','sections in order')
-    local hud=named(box,'PalishedSection2');assert(hud.font==18 and hud.Slot.Padding.Top==6,'titles in the Common titles\' style')
-    local pic=named(box,'PalishedPicture2');assert(pic.texture.name=='settings-hud','HUD picture')
-    local side=named(box,'PalishedSide2');assert(pic.parent==side and side.children[1].name=='PalishedRows2' and side.children[2]==pic,'HUD: rows on the left, picture on the right')
-    assert(side.children[1].Slot.Size.SizeRule==1 and pic.Slot.VerticalAlignment==1 and pic.Slot.Padding.Left==16,'rows fill, picture at the top')
-    assert(byLabel(box,'Durability').parent==side.children[1] and byLabel(box,'Fist').parent==side.children[1],'HUD rows beside the picture')
-    assert(named(box,'PalishedPicture4').parent==named(box,'PalishedSide4') and byLabel(box,'Equipment layout').parent.name=='PalishedRows4','Equipment: picture on the right')
-    assert(named(box,'PalishedPicture4').texture.name=='settings-layout-normal' and named(box,'PalishedPicture4').visibility==4,'its picture: Normal')
-    assert(named(box,'PalishedPicture5').parent==named(box,'PalishedSide5') and byLabel(box,'Effigies').parent.name=='PalishedRows5','Inventory: picture on the right')
-    assert(named(box,'PalishedPicture6').parent==box and named(box,'PalishedPicture6').Slot.HorizontalAlignment==2,'compass: above its rows, centred')
-    assert(named(box,'PalishedPicture6').texture.name=='settings-compass','compass picture')
-    assert(not named(box,'PalishedPicture1') and not named(box,'PalishedPicture3') and not named(box,'PalishedPicture7') and not named(box,'PalishedPicture8'),'no picture where the words are enough')
+    local hud=section(box,'HUD');assert(hud.font==18 and hud.Slot.Padding.Top==6,'titles in the Common titles\' style')
+    local pic=picture(box,'HUD');assert(pic.texture.name=='settings-hud','HUD picture')
+    local hudSide=side(box,'HUD');assert(pic.parent==hudSide and #hudSide.children[1].children==2 and hudSide.children[2]==pic,'HUD: rows on the left, picture on the right')
+    assert(hudSide.children[1].Slot.Size.SizeRule==1 and pic.Slot.VerticalAlignment==1 and pic.Slot.Padding.Left==16,'rows fill, picture at the top')
+    assert(byLabel(box,'Durability').parent==hudSide.children[1] and byLabel(box,'Fist').parent==hudSide.children[1],'HUD rows beside the picture')
+    assert(picture(box,'Equipment').parent==side(box,'Equipment') and byLabel(box,'Equipment layout').parent==side(box,'Equipment').children[1],'Equipment: picture on the right')
+    assert(picture(box,'Equipment').texture.name=='settings-layout-normal' and picture(box,'Equipment').visibility==4,'its picture: Normal')
+    assert(picture(box,'Inventory').parent==side(box,'Inventory') and byLabel(box,'Effigies').parent==side(box,'Inventory').children[1],'Inventory: picture on the right')
+    assert(picture(box,'Compass and map').parent==box and picture(box,'Compass and map').Slot.HorizontalAlignment==2,'compass: above its rows, centred')
+    assert(picture(box,'Compass and map').texture.name=='settings-compass','compass picture')
+    assert(not picture(box,'Repair bench') and not picture(box,'Workbenches') and not picture(box,'Minimap') and not picture(box,'Appearance'),'no picture where the words are enough')
     local rows=rowsOf(box);assert(#rows==55,'fifty-five rows')
     local tower=byLabel(box,'Tower bosses');assert(tower and tower.parent==box and tower.WBP_OptionSettings_ListContentLR.Current==0 and table.concat(tower.selections,'|')=='Leader|Pal + leader|Off','the tower boss row: three words, Leader shown, in the compass section')
     assert(not byLabel(box,"Research lab in each work's color") and not byLabel(box,'Research lab background in motion'),'no research lab rows: moved to Growing Grounds')
@@ -374,11 +390,11 @@ do
     for i,r in ipairs(rows) do assert(r.interactable and r.Slot.Padding.Bottom==4 and r.BP_PalTextBlock_Name.text~='default' and r.constructs==1,'row '..i..' like the game\'s, its label kept') end
     assert(rows[1].BP_PalTextBlock_Name.text:find('Repair keys',1,true),'repair keys first')
     assert(not byLabel(box,'Hold the repair key'),'no hold repair row: retired since Palworld 1.1')
-    local ammoRow=byLabel(box,'Ammo slot');assert(ammoRow and ammoRow.parent.name=='PalishedRows4' and ammoRow.WBP_OptionSettings_ListContentSwitch.CurrentIsOn==true,'the ammo slot row: ON/OFF, in the Equipment section')
+    local ammoRow=byLabel(box,'Ammo slot');assert(ammoRow and ammoRow.parent==side(box,'Equipment').children[1] and ammoRow.WBP_OptionSettings_ListContentSwitch.CurrentIsOn==true,'the ammo slot row: ON/OFF, in the Equipment section')
     local ring,time,eff=byLabel(box,'Smooth craft ring'),byLabel(box,'Time left'),byLabel(box,'Effigies')
     assert(ring.WBP_OptionSettings_ListContentSwitch.CurrentIsOn==false and time.WBP_OptionSettings_ListContentSwitch.CurrentIsOn==true,'switches from config.lua')
     assert(eff.selections[2]=='Compact' and eff.WBP_OptionSettings_ListContentLR.Current==1,'the effigy display: Compact')
-    local ep=named(box,'PalishedPicture5');assert(ep.texture.name=='settings-effigies-compact' and ep.visibility==4,'its picture: Compact')
+    local ep=picture(box,'Inventory');assert(ep.texture.name=='settings-effigies-compact' and ep.visibility==4,'its picture: Compact')
     assert(#row1(w).children==1 and row1(w).children[1].label=='Palished' and row1(w).children[1].Index==0,'our tab, named for the mod')
     -- the hooks: the shared menu's and ours, each registered once; no Restore to Default
     assert(logged('hook tries in')==1,'the cost of the hook tries is logged, once')
@@ -451,18 +467,18 @@ do
     assert(table.concat(exact("Journal notes").selections,"|")=="Off|Shown with checks|Missing only")
     assert(table.concat(exact('Effigies').selections,'|')=='Off|Hidden until picked up|Shown with checks|Missing only' and table.concat(exact('Pals').selections,'|')=='Off|Wild Pals and raiders|With capture progress' and table.concat(exact('Underground').selections,'|')=='Off|View from above','effigies, Pals and underground, off first')
     -- its look, in a section of its own: icon sizes, colours, the battle lines on, the smoothness every frame
-    local look=named(box,'PalishedSection8');assert(look and look.text=='Appearance','the look\'s section')
+    local look=section(box,'Appearance');assert(look and look.text=='Appearance','the look\'s section')
     assert(table.concat(exact('Place icons').selections,'|')=='Medium|Large|Extra large|Small' and exact('Pal icons') and exact('Effigy and note icons'),'three icon sizes')
     assert(table.concat(exact('Frame and text colour').selections,'|')=='White|Gold|Black|Red|Blue|Green|Purple' and table.concat(exact('Map picture').selections,'|')=='Normal|Darker|Vivid|Grey','colours and tint')
     local battle=exact('Battle lines while the fight music plays');assert(battle and battle.WBP_OptionSettings_ListContentSwitch.CurrentIsOn==true and exact('Battle lines colour').selections[1]=='Red','the battle lines: on, red')
     assert(table.concat(exact('Smoothness').selections,'|')=='Every frame|30 a second|15 a second' and exact('Smoothness').WBP_OptionSettings_ListContentLR.Current==0,'smoothness: every frame shown')
     mini:SetSelecter_String(mini.selections,1);zoom:SetSelecter_String(zoom.selections,1)
     -- the player\'s choices, then the game applies; each picture follows its own row
-    local layout=byLabel(box,'Equipment layout');assert(layout and layout.parent.name=='PalishedRows4' and layout.WBP_OptionSettings_ListContentLR.Current==0 and table.concat(layout.selections,'|')=="Normal|Compact",'the layout row: two words, Normal shown')
+    local layout=byLabel(box,'Equipment layout');assert(layout and layout.parent==side(box,'Equipment').children[1] and layout.WBP_OptionSettings_ListContentLR.Current==0 and table.concat(layout.selections,'|')=="Normal|Compact",'the layout row: two words, Normal shown')
     assert(not byLabel(box,'Food slots') and not byLabel(box,'Aligned'),'one row for the equipment screen')
     time:SetSwitcher(false);eff:SetSelecter_String(eff.selections,2);layout:SetSelecter_String(layout.selections,1)
-    fire(LR,eff.WBP_OptionSettings_ListContentLR);assert(named(box,'PalishedPicture5').texture.name=='settings-effigies-off','picture: Off')
-    fire(LR,layout.WBP_OptionSettings_ListContentLR);assert(named(box,'PalishedPicture4').texture.name=='settings-layout-compact' and named(box,'PalishedPicture5').texture.name=='settings-effigies-off','layout picture: Compact, the effigy one kept')
+    fire(LR,eff.WBP_OptionSettings_ListContentLR);assert(picture(box,'Inventory').texture.name=='settings-effigies-off','picture: Off')
+    fire(LR,layout.WBP_OptionSettings_ListContentLR);assert(picture(box,'Equipment').texture.name=='settings-layout-compact' and picture(box,'Inventory').texture.name=='settings-effigies-off','layout picture: Compact, the effigy one kept')
     fire(APPLY,w.GameSettings)
     local t=get();assert(t:find('    craftTime = false,',1,true) and t:find('    durabilityBar = false,',1,true) and t:find('    craftRing = true,',1,true) and t:find('collectionCount = "off",',1,true) and t:find('equipmentLayout = "compact",',1,true),'written')
     assert(t:find('settingsTab = true,',1,true) and t:find('Missing settings use their defaults. The minimap starts off.',1,true),'other lines kept')
@@ -475,12 +491,12 @@ do
     rep:SetSwitcher(false);fire(APPLY,w.KeySettings);assert(logged('config.lua saved')==1 and get():find('    repairKeys = true,',1,true),'not the Game Settings page: nothing written')
     fire(APPLY,w.GameSettings);assert(logged('config.lua saved')==2 and get():find('    repairKeys = false,',1,true) and E.minimaps==1,'the Game Settings page: written; the minimap not told again')
     -- the engine let the effigy textures go: the next choice imports its picture again
-    local imported=#E.imports;local ep=named(box,'PalishedPicture5');ep.texture.alive=false
+    local imported=#E.imports;local ep=picture(box,'Inventory');ep.texture.alive=false
     eff:SetSelecter_String(eff.selections,0);fire(LR,eff.WBP_OptionSettings_ListContentLR)
     assert(ep.texture.name=='settings-effigies-all' and ep.texture.alive and #E.imports>=imported,'live texture')
     -- the engine let the Compact picture go and its file is gone: that choice collapses the picture, said once; back to
     -- one that has it, shown again
-    local lp=named(box,'PalishedPicture4');assert(lp.texture.name=='settings-layout-compact','Compact shown');lp.texture.alive=false
+    local lp=picture(box,'Equipment');assert(lp.texture.name=='settings-layout-compact','Compact shown');lp.texture.alive=false
     os.remove(dir..'/Pictures/settings-layout-compact.jpg')
     layout:SetSelecter_String(layout.selections,0);fire(LR,layout.WBP_OptionSettings_ListContentLR)
     assert(lp.texture.name=='settings-layout-normal' and lp.visibility==4,'Normal')
@@ -527,14 +543,14 @@ do
     assert(ours(w).children[2].children[2].font==18,'note raised to the minimum')
     load({minFont=12,tipsSize=16});w=appear();assert(ours(w).children[2].children[2].font==16,'already larger: kept')
     load();w=appear({noTips=true})
-    assert(named(ours(w),'ModPanel_Palished_Title').text:find('Palished 1.8.2-beta: changes apply the next time',1,true),'plain note')
+    assert(ours(w).children[2].text:find('Palished 1.8.2-beta: changes apply the next time',1,true),'plain note')
     os.remove(dir..'/Pictures/settings-compass.jpg')
     load();w=appear()
-    assert(named(ours(w),'PalishedPicture6').visibility==1 and logged('Palished section: picture not found')==1,'missing picture collapsed, said')
+    assert(picture(ours(w),'Compass and map').visibility==1 and logged('Palished section: picture not found')==1,'missing picture collapsed, said')
     os.remove(dir..'/Pictures/settings-hud.jpg')
     local file=assert(io.open(dir..'/Pictures/settings-hud.jpg','w'));file:write('x');file:close()
     load({refuse=true});w=appear()
-    assert(named(ours(w),'PalishedPicture6').visibility==1 and logged('Palished section: the engine refused')>=1,'refused picture collapsed, said')
+    assert(picture(ours(w),'Compass and map').visibility==1 and logged('Palished section: the engine refused')>=1,'refused picture collapsed, said')
     assert(logged('Palished section: the engine refused '..dir..'/Pictures/settings-hud.jpg')==1,'each refused picture said once')
 end
 
@@ -578,7 +594,7 @@ end
 do
     put(SHIPPED);load();E.imports={};E.players={};E.videoWidth=0
     local w=newWindow();w.parent=obj({name='layer'});E.notify(w);run(100)
-    local box=ours(w);local pic=named(box,'PalishedPicture10');local pl=E.players[1]
+    local box=ours(w);local pic=picture(box,'Pal Spheres');local pl=E.players[1]
     assert(pic.parent==box and pic.Slot.HorizontalAlignment==2 and byLabel(box,'A missed Pal Sphere').parent==box,'Pal Spheres: the picture above its row, centred')
     assert(pic.texture.name=='settings-spheres' and pic.visibility~=1 and pic.resource==nil,'its first frame as a picture at the opening')
     assert(#E.players==1 and pl.source.FilePath==dir..'/Pictures/settings-spheres.mp4' and pl.looping and pl.texture.MediaPlayer==pl and pl.texture.player==pl,'the video opened, looping; its texture holds the player')
@@ -597,16 +613,16 @@ do
     function p2:Close() self.touched=true end
     w2.class=obj({name='another'});run(500);assert(not p2.touched and p2.state=='playing','another object at its address: its player, gone with it, is not touched')
     E.noOpen=true;local w3=newWindow();E.notify(w3);run(100);E.noOpen=nil
-    assert(named(ours(w3),'PalishedPicture10').texture.name=='settings-spheres' and logged('the game cannot play the Pal Spheres video; its picture stays')==1,'cannot play: the picture stays, said')
+    assert(picture(ours(w3),'Pal Spheres').texture.name=='settings-spheres' and logged('the game cannot play the Pal Spheres video; its picture stays')==1,'cannot play: the picture stays, said')
     os.rename(dir..'/Pictures/settings-spheres.mp4',dir..'/Pictures/x.mp4');local n=#E.players
     local w4=newWindow();E.notify(w4);run(100)
-    assert(#E.players==n and named(ours(w4),'PalishedPicture10').texture.name=='settings-spheres' and logged('video not found: '..dir..'/Pictures/settings-spheres.mp4; its picture stays')==1,'no video: the picture stays, said')
+    assert(#E.players==n and picture(ours(w4),'Pal Spheres').texture.name=='settings-spheres' and logged('video not found: '..dir..'/Pictures/settings-spheres.mp4; its picture stays')==1,'no video: the picture stays, said')
     os.rename(dir..'/Pictures/x.mp4',dir..'/Pictures/settings-spheres.mp4')
     local w5=newWindow();E.notify(w5);run(100);local p5=E.players[#E.players]
     w5:clickLeft('game');w5:clickMenu(button(w5));function p5:Play() error('boom') end;run(500)
     assert(logged('Palished section: the Pal Spheres video stopped: ')==1 and logged('off until the game restarts')==0 and p5.state=='closed','the video alone stopped, closed, said')
     run(500);run(500);assert(logged('Palished section: the Pal Spheres video stopped: ')==1,'said once, no more looks')
-    local w6=appear();assert(ours(w6) and named(ours(w6),'PalishedPicture10').texture.name=='settings-spheres','the next window has its panel and picture')
+    local w6=appear();assert(ours(w6) and picture(ours(w6),'Pal Spheres').texture.name=='settings-spheres','the next window has its panel and picture')
     -- PK's game, 2026-12-18: the tab played at the title, a world loaded, the next look closed the player freed with its
     -- window: the game crashed (a call into freed memory)
     local w7=newWindow();E.notify(w7);run(100);local p7=E.players[#E.players]

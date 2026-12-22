@@ -1,4 +1,4 @@
--- The shared "Mod Settings" menu of the game's Settings window: contract version 2.
+-- The shared "Mod Settings" menu of the game's Settings window: contract version 3.
 -- Written 2026-12-11 for PK's mods. PK's decision (his words): "just make a new here setting, and put the tabs of each mods on
 -- top. We will have a second row, because i will have around 8 to 10 mods. And it will cleanly install itself underneath the
 -- first row, at 4 tabs only." So: a new entry "Mod Settings" in the LEFT column of the Settings window (WBP_OptionSettings),
@@ -9,7 +9,7 @@
 -- stacked in it), which never left PK's own game; PK rejected it as disorganised.
 --
 -- COPY THIS FILE UNCHANGED into each mod. Change it only by bumping the contract version above, with a change every copy
--- out there can live with; then copy it to all the mods. Self-contained on purpose: loader globals only (StaticFindObject,
+-- out there can live with; other mods can adopt it in their own releases. Self-contained on purpose: loader globals only (StaticFindObject,
 -- StaticConstructObject, FName, FText, print), never require, no timer, no RegisterHook of its own: the mod registers the
 -- hooks this file lists (M.hooks()) with its own bounded RegisterHook helper and gives the file the timing (below).
 --
@@ -51,16 +51,16 @@
 -- mod's panel off until the game restarts: wrap them apart if that matters to you). Never call them from a hook callback that
 -- loads or hooks (JEU.md: no LoadAsset, no RegisterHook inside a Blueprint hook); a timer is the place.
 -- Three rules for a mod's own code in the page:
---   * Every widget you construct goes through ModsTab.make(owner, class, name) (not StaticConstructObject), and the name
---     begins with your Key ("PalishedPicture2", "PakofTwoRow3"): all mods build in the window's one WidgetTree, where a name is
---     unique. (make adds "_g<number>" when an older widget of the name is still there; nameOf here reads it off again.)
+--   * Shared widgets need stable names beginning with the mod's key. Use ModsTab.make(owner, class, name)
+--     for them. It checks collisions in the shared WidgetTree and adds "_g<number>" when necessary.
+--     Use ModsTab.makePrivate(owner, class) for widgets held only by reference. Let Unreal choose those names.
 --   * Never trust your own record of "I built this window" by the window's address: closed widgets' memory goes to new objects
 --     (PALISHED.md). Keep the record only if your panel is valid and ModsTab.section(...) answers the same panel with created
 --     false; a section made again (created true) means the window was built anew: build your rows again, drop the old record.
 --     Reset your records when NotifyOnNewObject announces a new window, and on a map load.
 --   * The ExecuteUbergraph hook of ListContentSwitch / ListContentLR fires on HOVER too, not only on a change (Pak of Two's
 --     options.lua notes it): remember each row's shown value and call ModsTab.changed only when it really moved.
---   local ModsTab = require("mods_tab")            -- or dofile; the contract is ModsTab.CONTRACT == 2
+--   local ModsTab = require("mods_tab")            -- or dofile; the contract is ModsTab.CONTRACT == 3
 --   ModsTab.window(owner)                    -- owner: the Settings window (WBP_OptionSettings_C). In a timer about 100 ms
 --       after its creation is announced (NotifyOnNewObject on the class), and again 100 ms after any call of its
 --       ResetInnerSettingWidgets if that hook fires (unproven). Finds or makes the left button, the page and the shared widgets;
@@ -70,6 +70,7 @@
 --       when the window is not ready. Keys must differ between PK's mods ("Pak of Two" and "PakOfTwo" are one panel).
 --   ModsTab.title(owner, panel, widgetName, text) -- a title in the style of Game Settings' Common titles, added to the panel.
 --       widgetName must be unique in the window: begin it with your Key.
+--   ModsTab.titlePrivate(owner, panel, text) -- the same title style, named by Unreal; held only by reference.
 --   ModsTab.ready(owner, panel)              -- once your rows exist: the mod's tab appears (the list of mods is sorted again).
 --       Call section, title, your rows and ready in ONE game-thread callback.
 --   ModsTab.changed(owner)                   -- a row of yours changed: marks the window's GameSettings page changed, so the
@@ -94,6 +95,10 @@
 --     1.4.0-beta's) keep working there as today: this file never touches Game Settings' tabs or panels except to read the
 --     Common panel's styles, and it hides their tab buttons only while our page shows (they put themselves back at each
 --     SetupTabs). Both UIs exist until every mod has moved.
+--   * Contracts 2 and 3 coexist in either load order: shared page, panel, name marker, tab rows and stamp keep
+--     their names and collision checks. All named make/title calls keep v2 behavior. v3 only adds explicit
+--     private constructors and uses them for tips and mod-local content, which no copy discovers by name.
+--     A mod using the private APIs needs its own v3 copy; other mods may keep their unchanged v2 copy.
 --   * Contract 1 (never shipped; in PK's own game only): its copies add a "Mod Settings" tab to Game Settings with their own
 --     names ("VerticalBox_ModSettings", "ModSettings_<Key>"); this file's names differ ("ModSettingsPage", "ModPanel_<Key>"), so
 --     the two do not meet. Replace every copy.
@@ -108,7 +113,7 @@
 -- icon; that a Create'd widget is accepted in a box of the window; gamepad B on our left button (the game's BackAction ignores
 -- it: our hook moves the focus to Controls, so a second B closes the window; one more press than the game's own pages; only
 -- for a gamepad, and not when the focus reached our button in that very press: B from a row lands on Mod Settings).
-local CONTRACT = 2
+local CONTRACT = 3
 local ROOT = "/Game/Pal/Blueprint/UI/UserInterface/MainMenu/Option/"
 local WINDOW = ROOT .. "WBP_OptionSettings.WBP_OptionSettings_C"
 local MENU = ROOT .. "WBP_OptionSettings_MenuButton.WBP_OptionSettings_MenuButton_C"
@@ -173,6 +178,11 @@ local function make(owner, class, name)
     return StaticConstructObject(class, owner.WidgetTree, FName(made))
 end
 M.make = function(owner, class, name) return make(owner, class, name) end
+-- No name lookup: Unreal allocates a unique name in this tree. Only for widgets held by reference.
+local function makePrivate(owner, class)
+    return StaticConstructObject(class, owner.WidgetTree)
+end
+M.makePrivate = makePrivate
 local function child(panel, name)
     for i = 0, panel:GetChildrenCount() - 1 do
         local c = panel:GetChildAt(i)
@@ -242,13 +252,13 @@ local function shown(h) return valid(h.page) and h.page:IsVisible() end
 -- A title in the style of Game Settings' Common titles (its font, colour and slot padding), or in the game's text class when
 -- that panel has none to copy.
 local textClass -- the game's text class, loaded once, only when the Common panel has no title to copy
-function M.title(owner, box, name, s)
+local function title(owner, box, name, s, construct)
     local common = owner.GameSettings.VerticalBox_Common
     assert(valid(common), "No Common panel on the Game Settings page")
     local header = child(common, "BP_PalTextBlock_C_1")
     if not valid(header) and not valid(textClass) then textClass = LoadAsset(TEXT) end
     local class = valid(header) and header:GetClass() or textClass
-    local t = make(owner, class, name)
+    local t = construct(owner, class, name)
     assert(valid(t), "Could not make a title")
     local slot = box:AddChildToVerticalBox(t)
     if valid(header) then
@@ -260,28 +270,30 @@ function M.title(owner, box, name, s)
     return t
 end
 
+function M.title(owner, box, name, s) return title(owner, box, name, s, make) end
+function M.titlePrivate(owner, box, s) return title(owner, box, nil, s, makePrivate) end
+
 -- The yellow tips box of the Common panel, copied into the panel with the heading as its text: its background, icon and text,
 -- with their slots; the font is raised to the game's minimum font size. Returns false when it cannot be copied.
-local function tipsBox(owner, box, key, heading)
+local function tipsBox(owner, box, heading)
     local tips = child(owner.GameSettings.VerticalBox_Common, "Overlay_Language_Tips")
     if not valid(tips) then return false end
-    local tree = owner.WidgetTree
     local least = 0
     local ok, size = pcall(function() return StaticFindObject(UTILITY):GetOptionSubsystem(owner):GetUISettings().MinFontSize end)
     if ok and type(size) == "number" then least = size end
     return pcall(function()
-        local overlay = make(owner, StaticFindObject(OVERLAY), PANEL .. key .. "_Tips")
+        local overlay = makePrivate(owner, StaticFindObject(OVERLAY))
         local slot = box:AddChildToVerticalBox(overlay)
         slot:SetPadding(tips.Slot.Padding)
         for i = 0, tips:GetChildrenCount() - 1 do
             local c = tips:GetChildAt(i)
             local copy
             if c:IsA(IMAGE) then
-                copy = make(owner, StaticFindObject(IMAGE), PANEL .. key .. "_TipsImage" .. i)
+                copy = makePrivate(owner, StaticFindObject(IMAGE))
                 copy:SetBrush(c.Brush)
                 copy:SetColorAndOpacity(c.ColorAndOpacity)
             else
-                copy = make(owner, c:GetClass(), PANEL .. key .. "_TipsText" .. i)
+                copy = makePrivate(owner, c:GetClass())
                 copy:SetFont(c.Font)
                 if copy.Font.Size < least then copy.Font.Size = least; copy:SetFont(copy.Font) end
                 copy:SetColorAndOpacity(c.ColorAndOpacity)
@@ -509,7 +521,7 @@ function M.section(owner, name, version, note)
     local heading = name
     if version and version ~= "" then heading = heading .. " " .. version end
     if note and note ~= "" then heading = heading .. ": " .. note end
-    if not tipsBox(owner, box, key, heading) then M.title(owner, box, PANEL .. key .. "_Title", heading) end
+    if not tipsBox(owner, box, heading) then M.titlePrivate(owner, box, heading) end
     return box, true
 end
 

@@ -1,4 +1,4 @@
--- Behavioral harness: the shared "Mod Settings" menu (Scripts/mods_tab.lua, contract version 2), driven the way several mods
+-- Behavioral harness: the shared "Mod Settings" menu (Scripts/mods_tab.lua, contract version 3), driven the way several mods
 -- drive it. The loader gives each mod its own Lua state, so the file is loaded here as two or three independent copies (a
 -- dofile each: separate upvalues, nothing in common but the fake game's widgets), one for each fake mod, which builds its
 -- panel the way a mod does (window, section, titles and rows, ready) and registers the hooks the file lists. The fake game
@@ -236,6 +236,7 @@ local function world(opts)
         error('unexpected class '..tostring(class and class.name))
     end
     StaticFindObject=function(p)
+        if p:find("^/Transient%.") then E.nameLookups=(E.nameLookups or 0)+1 end
         if p=='/Script/UMG.Default__WidgetBlueprintLibrary' then return widgets end
         if p=='/Script/Pal.Default__PalUtility' then return utility end
         if p=='/Script/UMG.Default__WidgetLayoutLibrary' then return layout end
@@ -260,6 +261,10 @@ local function world(opts)
     end
     StaticConstructObject=function(class,outer,name)
         assert(outer.alive)
+        if name==nil then
+            E.privateCount=(E.privateCount or 0)+1
+            name='AutoWidget_'..n -- fake Unreal's unique automatic name, unrelated to the mod
+        else E.namedCount=(E.namedCount or 0)+1 end
         local full=outer.GetFullName and outer:GetFullName():match('^%S+%s+(.+)$');local path=full and full..'.'..name
         assert(not (path and E.named[path]),'a name taken in the window\'s tree is never constructed again (the engine would rebuild the old widget in place): '..tostring(path))
         local o
@@ -283,7 +288,7 @@ local function setup(nc,opts)
     world(opts)
     local w=newWindow(opts)
     E.copies={};E.hooks={}
-    for i=1,nc do E.copies[i]=assert(dofile(SRC));assert(E.copies[i].CONTRACT==2,'contract version 2') end
+    for i=1,nc do E.copies[i]=assert(dofile(SRC));assert(E.copies[i].CONTRACT==3,'contract version 3') end
     local order={};for i=1,nc do order[#order+1]=opts.reverse and nc+1-i or i end
     for _,i in ipairs(order) do
         for _,h in ipairs(E.copies[i].hooks()) do E.hooks[h.path]=E.hooks[h.path] or {};table.insert(E.hooks[h.path],h.fn) end
@@ -337,10 +342,10 @@ for _,case in ipairs({{{{1,'Palished'},{2,'Pak of Two'},{3,'Growing Grounds'}},f
     assert(table.concat(names,',')==table.concat(want,','),'panels in order of arrival: '..table.concat(names,','))
     local p1=named(page(w),'ModPanel_Palished');labelsKept()
     assert(p1.visibility==1 and p1.children[1].name=='ModPanel_Palished_Name' and p1.children[1].text=='Palished' and p1.children[1].visibility==1,'its name, hidden')
-    local tips=p1.children[2];assert(tips.name=='ModPanel_Palished_Tips' and tips.Slot.Padding.Left==30 and #tips.children==3 and tips.children[1].brush.id=='Image_52' and tips.children[3].Slot.HorizontalAlignment==1,'the tips box')
+    local tips=p1.children[2];assert(tips.Slot.Padding.Left==30 and #tips.children==3 and tips.children[1].brush.id=='Image_52' and tips.children[3].Slot.HorizontalAlignment==1,'the tips box')
     local tx=tips.children[2];assert(tx.text=='Palished 1.4.0-beta: changes apply at the next start.' and tx.font==14 and tx.color.yellow and tx.Slot.Padding.Left==40,'its note')
-    assert(named(page(w),'ModPanel_GrowingGrounds_TipsText1').text=='Growing Grounds 0.2','no note: name and version only')
-    assert(named(page(w),'ModPanel_PakofTwo_TipsText1').text=='Pak of Two 0.9: your own display choices.','the key keeps letters and digits only')
+    assert(named(page(w),'ModPanel_GrowingGrounds').children[2].children[2].text=='Growing Grounds 0.2','no note: name and version only')
+    assert(named(page(w),'ModPanel_PakofTwo').children[2].children[2].text=='Pak of Two 0.9: your own display choices.','the key keeps letters and digits only')
     local title=named(p1,'PalishedTitle');assert(title.text=='Title of Palished' and title.font==18 and title.Slot.Padding.Top==6,'titles in the Common titles\' style')
     -- nothing of ours was taken out of the tree but the key icon, put back at once
     for _,x in ipairs(E.removed) do assert(x.name=='WBP_PalKeyGuideIcon_Right','only the key icon moves, got '..x.name) end
@@ -462,7 +467,7 @@ do
     assert(not pcall(c.section,w,'---','1',nil),'no key')
     -- no tips box on the Common panel: a plain title line instead
     local w4=newWindow({noTips=true});assert(c.window(w4));local box=c.section(w4,'Palished','1.0','a note')
-    assert(box.children[2].name=='ModPanel_Palished_Title' and box.children[2].text=='Palished 1.0: a note','plain title')
+    assert(box.children[2].text=='Palished 1.0: a note','plain title')
     -- no header either: the game's text class, loaded once
     local w5=newWindow({noTips=true,noHeader=true});c.window(w5);local b5=c.section(w5,'Pak of Two','1',nil);c.title(w5,b5,'x','y');assert(E.textLoads==1,'the text class loaded once')
 end
@@ -556,6 +561,61 @@ do
     assert(not new:IsVisible());w:clickLeft('game');w:finish();w:clickMenu(ours(w));assert(new:IsVisible() and row1(w).children[2].visibility==1 and box:IsVisible() and w.tab.Current==0)
     -- ModsTab.make: a name taken gets a fresh one
     local a=E.copies[1].make(w,E.vertical,'Same');local b=E.copies[1].make(w,E.vertical,'Same');assert(a.name=='Same' and b.name=='Same_g1')
+end
+
+-- Explicit private constructors never inspect names; named APIs retain every collision check.
+do
+    local w=setup(1);local c=E.copies[1]
+    local lookups=E.nameLookups
+    local a=c.makePrivate(w,E.vertical);local b=c.makePrivate(w,E.vertical)
+    assert(a~=b and a.name~=b.name and E.nameLookups==lookups,'automatic names without name lookup')
+    local box=c.section(w,'Palished','1',nil);lookups=E.nameLookups
+    local t=c.titlePrivate(w,box,'Private title')
+    assert(t.parent==box and t.text=='Private title' and t.font==18 and E.nameLookups==lookups,'private title style without lookup')
+    local first=c.title(w,box,'PalishedNamedTitle','One');local second=c.title(w,box,'PalishedNamedTitle','Two')
+    assert(first.name=='PalishedNamedTitle' and second.name=='PalishedNamedTitle_g1' and E.nameLookups==lookups+3,'named titles retain collision checks')
+    lookups=E.nameLookups
+    for i=0,3 do
+        local made=c.make(w,E.vertical,'PalishedPrivateLooking')
+        assert(made.name==('PalishedPrivateLooking'..(i==0 and '' or '_g'..i)),'explicit name is always protected, irrespective of prefix')
+    end
+    assert(E.nameLookups==lookups+10,'every occupied generation checked')
+end
+
+-- Pass an unchanged released v2 mods_tab.lua as argument 2 for the mixed-contract regression.
+-- No sibling mod is modified; this also accepts an extracted release fixture.
+if arg[2] then
+    for _,oldFirst in ipairs({false,true}) do
+        world();local w=newWindow();E.hooks={}
+        local current,old=assert(dofile(SRC)),assert(dofile(arg[2]))
+        assert(current.CONTRACT==3 and old.CONTRACT==2,'real v3 and v2 implementations')
+        local copies=oldFirst and {old,current} or {current,old}
+        for _,c in ipairs(copies) do
+            for _,h in ipairs(c.hooks()) do E.hooks[h.path]=E.hooks[h.path] or {};table.insert(E.hooks[h.path],h.fn) end
+            assert(c.window(w))
+        end
+        for _,c in ipairs(copies) do mod(c,w,c==old and 'Growing Grounds' or 'Palished') end
+        for _,name in ipairs({'A','B','C','D'}) do mod(old,w,name) end
+        local p=named(page(w),'ModPanel_Palished');local g=named(page(w),'ModPanel_GrowingGrounds')
+        assert(p.children[2].children[2].text:find('Palished',1,true) and g.children[2].name=='ModPanel_GrowingGrounds_Tips','private v3 and named v2 tips coexist')
+        assert(old.section(w,'Palished','1',nil)==p and current.section(w,'Growing Grounds','1',nil)==g,'each contract discovers the other panel')
+        assert(#w.column.children==6 and count(w.scroll,'ModSettingsPage')==1 and #row1(w).children==5 and #row2(w).children==1,'one menu, shared two-row tabs')
+        open(w);w:clickMenu(ours(w));w:press(true)
+        assert(w.tab.Current==1 and lit(w)==1,'mixed hooks step once')
+        w:clickTab(row2(w).children[1]);assert(p:IsVisible() and not g:IsVisible(),'v2/v3 switch panels')
+        w:clickMenu(w.leftButtons.game);w:finish();w:clickMenu(ours(w))
+        assert(page(w):IsVisible() and w.tab.Current==0,'menu reopens')
+        local before=page(w);before:RemoveFromParent()
+        for _,c in ipairs(copies) do assert(c.window(w)) end
+        for _,c in ipairs(copies) do mod(c,w,c==old and 'Growing Grounds' or 'Palished') end
+        local rebuilt=named(w.scroll,'ModSettingsPage_g1')
+        assert(rebuilt and named(rebuilt,'ModPanel_Palished_g1') and named(rebuilt,'ModPanel_GrowingGrounds_g1'),'mixed contracts rebuild using generation suffixes')
+        local np=named(rebuilt,'ModPanel_Palished_g1')
+        assert(old.section(w,'Palished','1',nil)==np,'v2 discovers rebuilt v3 panel')
+    end
+    io.stdout:write('PASS: unchanged contract v2 with v3 in both orders; shared rows, navigation, reopening and rebuild.\n')
+else
+    io.stdout:write('SKIP: mixed v2/v3 regression requires a released v2 mods_tab.lua as argument 2.\n')
 end
 
 io.stdout:write('PASS: Mod Settings menu: two and three independent copies in both orders give one left button under Controls, one page, one panel for each mod'..

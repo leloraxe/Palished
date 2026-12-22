@@ -108,14 +108,14 @@ local SECTIONS = {
     {"Equipment", {"equipmentLayout", "ammoSlot", "ammoExtraSlot"}, follows = {"equipmentLayout", "settings-layout-"}, beside = true},
     {"Inventory", {"collectionCount"}, follows = {"collectionCount", "settings-effigies-"}, beside = true},
     {"Compass and map", {"compassSupplyDrops", "compassBosses", "towerBosses"}, picture = "settings-compass"},
-    {"Pal Spheres", {"missedSpheres"}, video = "settings-spheres", id = 10},
+    {"Pal Spheres", {"missedSpheres"}, video = "settings-spheres"},
     {"Minimap", {"minimap", "minimapTurn", "minimapSize", "minimapZoom", "minimapFlyZoom", "minimapEnlarge",
-        "minimapPlace", "minimapOffsetX", "minimapOffsetY", "minimapPanels", "minimapUnderground"}, id = 7},
+        "minimapPlace", "minimapOffsetX", "minimapOffsetY", "minimapPanels", "minimapUnderground"}},
     {"Appearance", {"minimapOpacity", "minimapInfo", "minimapFrameColor", "minimapTint",
-        "minimapBattle", "minimapBattleColor", "minimapSmooth"}, id = 8},
-    {"Tracking", {"minimapMarkers", "minimapDungeons", "minimapBosses", "minimapPals", "minimapPlaceIcons", "minimapPalIcons"}, id = 11},
-    {"Collectibles", {"minimapEffigies", "minimapEffigyKind", "minimapNotes", "minimapEffigyIcons", "minimapCollectedGrey", "minimapCollectedFade"}, id = 12},
-    {"Effigy species", species, id = 9},
+        "minimapBattle", "minimapBattleColor", "minimapSmooth"}},
+    {"Tracking", {"minimapMarkers", "minimapDungeons", "minimapBosses", "minimapPals", "minimapPlaceIcons", "minimapPalIcons"}},
+    {"Collectibles", {"minimapEffigies", "minimapEffigyKind", "minimapNotes", "minimapEffigyIcons", "minimapCollectedGrey", "minimapCollectedFade"}},
+    {"Effigy species", species},
 }
 local CENTER = 2 -- EHorizontalAlignment
 
@@ -291,17 +291,16 @@ local function build(owner)
     local sample = child(common, "WBP_OptionSettings_Common_HideCraftExpLog")
     local rowClass = LoadAsset(ROW)
     local t1 = os.clock()
-    ModsTab.title(owner, box, "PalishedSectionGeneral", say("General"))
-    for index, section in ipairs(SECTIONS) do
-        local si = section.id or index
-        ModsTab.title(owner, box, "PalishedSection" .. si, say(section[1]))
+    ModsTab.titlePrivate(owner, box, say("General"))
+    for _, section in ipairs(SECTIONS) do
+        ModsTab.titlePrivate(owner, box, say(section[1]))
         local holder = box -- where the section's rows go
         if section.picture or section.follows or section.video then
-            local image = ModsTab.make(owner, StaticFindObject(IMAGE), "PalishedPicture" .. si)
+            local image = ModsTab.makePrivate(owner, StaticFindObject(IMAGE))
             assert(valid(image), "Could not make a Palished picture")
             if section.beside then -- rows on the left, filling the width; the picture on the right, at the top
-                local side = ModsTab.make(owner, StaticFindObject(HORIZONTAL), "PalishedSide" .. si)
-                local rows = ModsTab.make(owner, StaticFindObject(VERTICAL), "PalishedRows" .. si)
+                local side = ModsTab.makePrivate(owner, StaticFindObject(HORIZONTAL))
+                local rows = ModsTab.makePrivate(owner, StaticFindObject(VERTICAL))
                 assert(valid(side) and valid(rows), "Could not make a Palished section")
                 box:AddChildToVerticalBox(side)
                 side:AddChildToHorizontalBox(rows):SetSize({SizeRule = FILL, Value = 1})
