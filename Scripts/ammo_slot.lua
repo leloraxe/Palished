@@ -15,8 +15,7 @@ local Palished = require("palished")
 local valid, live, child, Visibility = Palished.valid, Palished.live, Palished.child, Palished.Visibility
 local copySlot = Palished.copySlot
 local log, once = Palished.logger()
-local INVENTORY = "/Game/Pal/Blueprint/UI/UserInterface/MainMenu/InventoryEquipment/WBP_InventoryEquipment.WBP_InventoryEquipment_C"
-local CLASS = "WBP_InventoryEquipment_C"
+local inventory
 local CLICKED = "/Game/Pal/Blueprint/UI/Thumbnails/Item/Base/WBP_PalItemSlotButtonBase.WBP_PalItemSlotButtonBase_C:OnClicked_Internal"
 local LIST = "/Game/Pal/Blueprint/UI/Inventory/WBP_PalPlayerInventoryScrollList.WBP_PalPlayerInventoryScrollList_C"
 local EQUIP = "/Game/Pal/Blueprint/UI/Thumbnails/Item/Base/WBP_PalItemSlotButtonBase.WBP_PalItemSlotButtonBase_C:TryEquipSlot"
@@ -95,10 +94,6 @@ local function commonSlot(window, index)
     local slot = common:Get(index)
     if valid(slot) then return slot end
 end
-
--- The screen's own Setup is running (its hook builds the section): nothing is loaded then. PK's game froze on 10 Dec
--- 2026 with a load inside the inventory's Setup (collection_count.lua).
-local inHook = false
 
 -- The title: the game's own word for ammo, asked of the game (GetLocalizedText, native: nothing is loaded, so it may run
 -- inside the game's call; seen in PK's game on 11 Dec 2026). Kept once given. "Ammo" while the game gives no word, asked
@@ -472,14 +467,6 @@ local function makeSpecs()
         guarded(hideList, list) -- the list's buttons are made inside its own Setup, so they are found here
         later(100, function() guarded(hideList, list) end) -- the one late pass, for what the game fills after
     end)
-    spec(INVENTORY .. ":Setup", function(context) -- the screen binds its slots and builds its list at each opening
-        local window = context:get()
-        inHook = true
-        M.build(window) -- guarded: never leaves inHook set
-        inHook = false
-        later(100, function() M.build(window) end)
-        later(600, function() M.build(window) end)
-    end)
     local pending = false
     spec(CHANGED, function() -- a container changed: our slot object may be another, the list is made anew
         if pending or (next(windows) == nil and next(lists) == nil) then return end
@@ -529,16 +516,23 @@ local function installHooks(screen, only)
     end
 end
 
-return function(timer, shared)
+return function(timer, shared, lifecycle)
     later, link = timer, shared
+    inventory = lifecycle or require("inventory")(later)
     RegisterLoadMapPreHook(function() windows, byButton, lists = {}, {}, {} end) -- handles of the world being left (JEU.md)
-    -- The class exists once its first object does: the hooks go in at the notice, before that object's first Setup.
-    NotifyOnNewObject(INVENTORY, function(window)
-        pcall(installHooks, true)
-        -- The notice can come before the widget tree is built (see equipment_layout.lua).
-        later(100, function() guarded(installHooks, true); M.build(window) end)
-        later(600, function() M.build(window) end)
-    end)
+    inventory.subscribe({
+        name = "ammo slot",
+        notice = function() pcall(installHooks, true) end,
+        Setup = function(window)
+            M.build(window)
+            later(100, function() M.build(window) end)
+            later(600, function() M.build(window) end)
+        end,
+        pass100 = function(window) guarded(installHooks, true); M.build(window) end,
+        pass600 = M.build,
+        initial = function(screens) guarded(installHooks, #screens > 0) end,
+        scan = M.build,
+    })
     -- A chest opened before the inventory: its list is made before any equipment screen, so it puts the hooks in too.
     NotifyOnNewObject(LIST, function(list)
         pcall(installHooks, true, {LIST, BUTTON}) -- the list and its slot buttons; the equipment screen's 100 ms later
@@ -550,12 +544,7 @@ return function(timer, shared)
             if not covered then guarded(hideList, list) end
         end)
     end)
-    -- A mod loaded in the middle of a game finds the screen that already exists, one second after load (see main.lua).
-    later(1000, function()
-        local screens = FindAllOf(CLASS) or {}
-        guarded(installHooks, #screens > 0)
-        for _, window in ipairs(screens) do M.build(window) end
-    end)
+    if not lifecycle then inventory.start() end
     log("Loaded: ammo slot (a sixth section under the Sphere Module when the server runs the ammo slot: Palished or Palatable there)")
     return M
 end

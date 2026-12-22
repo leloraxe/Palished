@@ -521,8 +521,9 @@ local function show(window, since)
             .. loads .. " pictures loaded again"))
 end
 
-return function(timer, shared)
+return function(timer, shared, lifecycle)
     later, settings = timer, shared or {collectionCount = "all"}
+    local inventory = lifecycle or require("inventory")(later)
     local function guarded(window, since)
         local ok, err = pcall(function()
             if not inHook then timedPrepare(window) end
@@ -538,9 +539,7 @@ return function(timer, shared)
     -- runs after its body: Construct runs once the screen's widgets are built, Setup at each opening. The first of the
     -- two draws the boxes, the other finds them made. The passes 100 and 600 ms after the creation notice stay.
     local born = {} -- screen address -> when its creation notice came, for the timing line
-    local hooks = {}
-    local function opened(context)
-        local window = context:get()
+    local function opened(window)
         if not valid(window) then return end
         local since = born[window:GetAddress()] or clock()
         if not prepared() then -- not ready yet (no timer pass since the game started): the next tick, outside the call
@@ -552,32 +551,19 @@ return function(timer, shared)
         inHook = false
         if undressed() then later(0, function() guarded(window, since) end) end
     end
-    local tries = {}
-    local function installHooks()
-        -- RegisterHook looks the function up itself (a Blueprint function exists only after its package has loaded) and
-        -- throws when it is missing, so one lookup of the /Game path (about 17 ms, JEU.md), not two. A try that fails
-        -- leaves the loader a reference to the callback, hence a few tries only.
-        for _, name in ipairs({"Construct", "Setup"}) do
-            local path = INVENTORY .. ":" .. name
-            if not hooks[path] and (tries[path] or 0) < 6 then
-                tries[path] = (tries[path] or 0) + 1
-                hooks[path] = pcall(RegisterHook, path, opened) or nil
-            end
-        end
-    end
     RegisterLoadMapPreHook(function()
         -- handles of the world being left (JEU.md); stops the compact box
         pictures, missing, note, current, operation, born = {}, {}, nil, {}, nil, {}
     end)
-    NotifyOnNewObject(INVENTORY, function(window)
-        -- The class exists once its first screen does: the hooks go in now, before that screen's first call.
-        pcall(installHooks)
-        local since = clock()
-        pcall(function() born[window:GetAddress()] = since end)
-        -- The notice can come before the widget tree is built (see equipment_layout.lua).
-        later(100, function() installHooks(); guarded(window, since) end)
-        later(600, function() guarded(window, since) end)
-    end)
+    local function draw(window)
+        guarded(window, born[window:GetAddress()] or clock())
+    end
+    inventory.subscribe({
+        name = "collection count", Construct = opened, Setup = opened,
+        notice = function(window) born[window:GetAddress()] = clock() end,
+        pass100 = draw, pass600 = draw, scan = draw,
+    })
+    if not lifecycle then inventory.start() end
     local world = 0
     for _, e in ipairs(EFFIGIES) do world = world + e[3] end
     log("Loaded: effigies of each kind and notes picked up, out of the world's " .. world .. " and " .. NOTES

@@ -11,8 +11,6 @@
 --     spread slots on the right more, so munition reach the last row where the food is aligned").
 -- Each section's title, cases, dimensions and item-slot behaviour stay the game's; only canvas slot places, the left
 -- padding and the food boxes' drawing offsets are written.
-local CLASS = "WBP_InventoryEquipment_C"
-local PATH = "/Game/Pal/Blueprint/UI/UserInterface/MainMenu/InventoryEquipment/WBP_InventoryEquipment." .. CLASS
 local Palished = require("palished")
 local valid, live, log = Palished.valid, Palished.live, Palished.log
 local clock = os.clock
@@ -274,46 +272,19 @@ end
 -- binds the slots and builds the item list. Whichever comes first places what it can; one that comes before the
 -- widgets are built cannot measure the right column, which then waits one frame. The passes 100 and 600 ms after the
 -- creation notice stay, to settle anything the game changed after them.
-local hooked = {}
-local function opened(later, ammo, mode)
-    return function(context)
-        local window = context:get()
+-- mode: equipmentLayout, "normal" (the default) or "compact".
+return function(later, ammo, mode, lifecycle)
+    mode = mode == "compact" and "compact" or "normal"
+    local inventory = lifecycle or require("inventory")(later)
+    local function opened(window)
         local ok, ready = pcall(align, window, ammo, mode)
         if not ok then log("ERROR equipment layout: " .. tostring(ready)) end
         if ok and not ready then later(0, function() align(window, ammo, mode) end) end
     end
-end
-local tries, callback = {}, nil
-local function installHooks(later, ammo, mode)
-    -- RegisterHook looks the function up itself (a Blueprint function exists only after its package has loaded) and
-    -- throws when it is missing, so one lookup of the /Game path (about 17 ms, JEU.md), not two. A try that fails
-    -- leaves the loader a reference to the callback: made once, and a path is tried a few times only.
-    callback = callback or opened(later, ammo, mode)
-    for _, name in ipairs({"Construct", "Setup"}) do
-        local path = PATH .. ":" .. name
-        if not hooked[path] and (tries[path] or 0) < 6 then
-            tries[path] = (tries[path] or 0) + 1
-            hooked[path] = pcall(RegisterHook, path, callback) or nil
-        end
-    end
-end
-
--- mode: equipmentLayout, "normal" (the default) or "compact".
-return function(later, ammo, mode)
-    mode = mode == "compact" and "compact" or "normal"
-    -- The section can be made after the layout's own passes (the record arrives late, or the screen is kept between
-    -- openings): align again, so that it takes part in the spread.
-    if ammo then ammo.afterBuild(function(window) later(0, function() align(window, ammo, mode) end) end) end
-    NotifyOnNewObject(PATH, function(window)
-        -- The class exists once its first screen does: the hooks go in now, before that screen's first call.
-        pcall(installHooks, later, ammo, mode)
-        -- Object notification can precede construction of the widget tree.
-        later(100, function() installHooks(later, ammo, mode); align(window, ammo, mode) end)
-        later(600, function() align(window, ammo, mode) end)
-    end)
-    -- A mod loaded in the middle of a game finds the screen that already exists (one second after load: see main.lua).
-    later(1000, function()
-        installHooks(later, ammo, mode)
-        for _, window in ipairs(FindAllOf(CLASS) or {}) do align(window, ammo, mode) end
-    end)
+    local function place(window) align(window, ammo, mode) end
+    -- A section made after the normal passes must still join the spread.
+    if ammo then ammo.afterBuild(function(window) later(0, function() place(window) end) end) end
+    inventory.subscribe({name = "equipment layout", Construct = opened, Setup = opened,
+        pass100 = place, pass600 = place, scan = place})
+    if not lifecycle then inventory.start() end
 end

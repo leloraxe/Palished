@@ -165,15 +165,16 @@ local function start(on, label, fn)
 end
 start(settings.durabilityBar or settings.unarmedTile, "HUD", function() require("durability") end)
 -- The ammo slot first: the layout asks it to draw its section, and spreads the right column over six boxes when it did.
+local inventory = require("inventory")(later)
 local ammo -- ammo_slot's module, or nil: the screen is then the game's own
-start(settings.ammoSlot, "Ammo slot", function() ammo = require("ammo_slot")(later, require("palatable_link").start()) end)
+start(settings.ammoSlot, "Ammo slot", function() ammo = require("ammo_slot")(later, require("palatable_link").start(), inventory) end)
 -- Hardwood for wood (hardwood.lua) is hidden since 1.5.1: not started, not packaged, no row, no config line (PK, 2026-12-12:
 -- not ready, more tests wanted). Its files left the repo on 2026-12-15; the last version is in git (git show aa27ccd:Scripts/hardwood.lua,
 -- hardwood_craft.lua, hardwood_rows.lua and their tests). To bring it back: those files, its name in config_file.lua's NAMES,
 -- its row, its line, its start here.
 -- The equipment screen: "normal" or "compact", always one of them (PK, 2026-12-12: "Normal et Compact").
 start(true, "Equipment layout",
-    function() require("equipment_layout")(later, ammo, settings.equipmentLayout) end)
+    function() require("equipment_layout")(later, ammo, settings.equipmentLayout, inventory) end)
 start(settings.craftRing, "Craft ring", function() require("craft_ring")(later) end)
 start(settings.craftTime, "Craft time", function() require("craft_time")(later) end)
 local supply -- the supply pictures' module, when on: the minimap asks it what fell at a supply point
@@ -189,9 +190,10 @@ local effigies = false -- the effigy display's module, started once: at load, or
 local function startEffigies(mode)
     if effigies or mode == "off" then return end
     effigies = true
-    start(true, "Collection count", function() require("collection_count")(later, settings) end)
+    start(true, "Collection count", function() require("collection_count")(later, settings, inventory) end)
 end
 startEffigies(settings.collectionCount)
+start(true, "Inventory lifecycle", inventory.start)
 local minimap -- the minimap's module, started once: at load, or when the Palished tab turns it on; later changes apply at once
 local function startMinimap()
     if minimap then minimap.apply(); return end

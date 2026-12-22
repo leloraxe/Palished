@@ -174,6 +174,7 @@ local function load(opts)
             and not E.hooks[path],'one hook each')
         E.hooks[path]=fn
     end
+    FindAllOf=function(class) assert(class=="WBP_InventoryEquipment_C");return {} end
     local later=function(ms,fn) E.jobs[#E.jobs+1]={ms=ms,fn=fn} end
     assert(_G.load(SRC,'@'..(opts.path or root..'Scripts/collection_count.lua')))()(later,opts.settings)
     return E
@@ -456,7 +457,7 @@ do
     c.coin.SetRenderOpacity=function(self,a) alphas[#alphas+1]=a;paint(self,a) end
     -- the next timer of the box, run at its due time
     local now=0 -- whole milliseconds, so the clock has no rounding drift
-    local function advance() for i,j in ipairs(E.jobs) do if j.ms~=600 then
+    local function advance() for i,j in ipairs(E.jobs) do if j.ms~=600 and j.ms~=1000 then
         table.remove(E.jobs,i);now=now+j.ms;E.t=now/1000;j.fn();return j.ms end end end
     local calls,at,ms=0,{},nil
     while true do ms=advance();calls=calls+1;at[calls]=E.t;if E.t>=3.5-1e-9 then break end end
@@ -479,7 +480,7 @@ do
     local c=boxes(w)[3]
     -- hidden then shown inside the sleep: nothing more to do, no extra timer, the fade starts when it was due
     c.visibility=1;E.t=1;c.visibility=4
-    assert(waiting(3000)==1 and #E.jobs==1,'still one timer')
+    assert(waiting(3000)==1 and #E.jobs-waiting(1000)==1,'still one timer')
     E.t=3.0;run(3000);assert(waiting(50)==1 and c.coin.opacity==1,'the fade starts at the end of the hold')
     -- the screen closes: the game destroys it, its widgets are the game's to give to others
     local touched=0
@@ -490,9 +491,9 @@ do
     end
     w.closed=true;w.away=true -- released: not visible, still valid
     E.t=3.1;run(50)
-    assert(touched==0 and waiting(50)==0 and waiting(500)==1 and #E.jobs==1,'closed: no widget touched, one slow look')
+    assert(touched==0 and waiting(50)==0 and waiting(500)==1 and #E.jobs-waiting(1000)==1,'closed: no widget touched, one slow look')
     E.t=3.6;run(500);E.t=4.1;run(500)
-    assert(touched==0 and waiting(500)==1 and #E.jobs==1,'still closed: still no widget touched')
+    assert(touched==0 and waiting(500)==1 and #E.jobs-waiting(1000)==1,'still closed: still no widget touched')
     -- the same screen shown again (if the game ever keeps it): the box comes back whole and cycles again
     w.closed=false;w.away=false
     E.t=4.6;run(500)
@@ -507,7 +508,7 @@ do
     u.classAddress=9999
     d.IsVisible=function() error('a widget of the closed screen was touched') end
     E.t=3.0;run(3000)
-    assert(#E.jobs==0 and logged('ERROR collection count')==0,'another object in its place: stops, quietly')
+    assert(#E.jobs-waiting(1000)==0 and logged('ERROR collection count')==0,'another object in its place: stops, quietly')
     -- the next opening starts a fresh cycle, from the kind it had reached
     local n=window();E.notify(n);run(100);run(600)
     assert(waiting(3000)==1 and boxes(n)[3].Text_Money.text,'a new opening, a new cycle')

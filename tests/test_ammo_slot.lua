@@ -620,7 +620,7 @@ end
 do
     local M = load({missing = {[CLICKED] = true, [INVENTORY .. ":Setup"] = true}})
     advance(1000)
-    check(logged("no function") == 0 and logged("is not loaded yet, will look again") == 2, "load pass: not loaded yet, not off")
+    check(logged("no function") == 0 and logged("is not loaded yet, will look again") == 1, "load pass: not loaded yet, not off")
     check(hooks[CLICKED] == nil and hooks[INVENTORY .. ":Setup"] == nil and hooks[CHANGED], "only what exists is hooked")
     missing[CLICKED], missing[INVENTORY .. ":Setup"] = nil, nil
     local w = screen(); open(M, w)
