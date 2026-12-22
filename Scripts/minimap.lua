@@ -52,113 +52,14 @@
 -- Not done (later steps, STUDY.md): enemies, a key that drops a custom
 -- marker, a large view on a key.
 local Palished = require("palished")
-local Config = require("config_file")
+local Layout = require("minimap_layout")
 local valid, live, Visibility = Palished.valid, Palished.live, Palished.Visibility
 local log, once = Palished.logger()
 
 local M = {}
 M.TICK, M.SLOW = 1, 1000 -- ms: the loop's least delay (a step a frame at most), and the slow looks' period
-M.SMOOTH = {frame = 0, ["30"] = 1000 / 30, ["15"] = 1000 / 15} -- ms between two steps at least
-M.ICON_SCALES = {small = 0.75, medium = 1, large = 1.25, xlarge = 1.5}
-M.COLORS = {white = {1, 1, 1}, gold = {1, 0.78, 0.32}, black = {0.06, 0.06, 0.06}, red = {0.95, 0.16, 0.14},
-    blue = {0.26, 0.56, 1}, green = {0.3, 0.86, 0.36}, purple = {0.66, 0.36, 0.96}, orange = {1, 0.55, 0.1},
-    yellow = {1, 0.9, 0.2}}
--- the map picture's: its colour's factor (the screen shows 0.35 as about 0.6: the factor is linear; above 1 does nothing),
--- and the game's Saturation through its material, or nil (1 grey, -1 more vivid); seen in the sandbox, 18 Dec 2026
-M.TINTS = {normal = {1}, darker = {0.35}, vivid = {1, -1}, grey = {1, 1}}
 -- the clock, in ms (a test gives its own)
 function M.clock() return os.clock() * 1000 end
--- the panel's side, in the HUD's units: medium a little larger than at first (PK, 17 Dec: "slighly increase the size of the
--- minimap by default. but remember, the minimap must be highly configurable"), five sizes 50 apart
-M.SIZES = {xsmall = 160, small = 210, medium = 260, large = 310, xlarge = 360}
-M.ZOOMS = {near = 7500, medium = 15000, far = 30000} -- cm from the centre to the edge, at the start of a game
--- what + and - step through: the game's map picture is sharp down to 150 m and soft at 75 m (four times blurred at 50 m,
--- in the sandbox), so 75 m is the nearest
-M.STEPS = {7500, 10000, 15000, 20000, 30000, 45000, 60000}
-M.OPACITY = {["100"] = 1, ["80"] = 0.8, ["60"] = 0.6}
--- underground: what + and - step through there, and where it starts, cm from the centre to the edge
-M.DEEP_STEPS, M.DEEP = {2500, 4000, 6000, 7500, 10000}, 4000
--- where the panel goes on the HUD's canvas: anchor, alignment, offset (the game's HUD of 1.1: the party list at the bottom
--- left, the weapon and sphere boxes at the bottom right, the quest and base panels at the top right, the compass at the top
--- centre: "topright" sits over the quest panels, the bottom corners over the party list and the weapon boxes, offered on
--- request, 19 Dec 2026). The bottom corners are the top ones mirrored across the horizontal axis, same margins.
-M.PLACES = {
-    topleft = {anchor = {X = 0, Y = 0}, align = {X = 0, Y = 0}, at = {X = 32, Y = 40}},
-    topright = {anchor = {X = 1, Y = 0}, align = {X = 1, Y = 0}, at = {X = -32, Y = 40}}, -- topleft mirrored across the vertical axis
-    bottomleft = {anchor = {X = 0, Y = 1}, align = {X = 0, Y = 1}, at = {X = 32, Y = -40}},
-    bottomright = {anchor = {X = 1, Y = 1}, align = {X = 1, Y = 1}, at = {X = -32, Y = -40}},
-    left = {anchor = {X = 0, Y = 0.5}, align = {X = 0, Y = 0.5}, at = {X = 32, Y = -60}},
-    right = {anchor = {X = 1, Y = 0.5}, align = {X = 1, Y = 0.5}, at = {X = -32, Y = -60}},
-}
--- the player's offsets, pixels of the HUD's 1080p canvas, whole numbers from 0 to 1000 (a word of the tab's steps, or a
--- number of config.lua; anything else is 0)
-function M.pixels(v)
-    v = tonumber(v)
-    if v and v >= 0 and v <= 1000 and v == math.floor(v) then return math.floor(v) end
-    return 0
-end
--- A place's offset on the canvas with the player's: sideways moves it away from its side edge, toward the middle of the
--- screen; vertically away from the top or bottom edge toward the middle, and down for the middle places.
-function M.position(place, sideways, vertical)
-    return {X = place.at.X + (place.anchor.X == 1 and -1 or 1) * M.pixels(sideways),
-        Y = place.at.Y + (place.anchor.Y == 1 and -1 or 1) * M.pixels(vertical)}
-end
--- The HUD canvas's size in its own units (the 1080p canvas scaled to the window), at least this to be believed: a smaller or
--- missing one is "unknown" and the panel is not kept on screen (19 Dec 2026)
-M.CANVAS_MIN = {X = 640, Y = 360}
-function M.known(canvas)
-    return type(canvas) == "table" and type(canvas.X) == "number" and type(canvas.Y) == "number"
-        and canvas.X >= M.CANVAS_MIN.X and canvas.Y >= M.CANVAS_MIN.Y
-end
--- Where the panel is drawn: the player's position (M.position) limited so that the whole panel, with `above` units over it
--- for the region's title, lies inside the canvas. Only the drawn position is limited: the numbers are the player's. An
--- unknown canvas limits nothing. A canvas too small for the panel keeps its top left corner in.
-function M.fit(place, size, sideways, vertical, above, canvas)
-    local at = M.position(place, sideways, vertical)
-    if not M.known(canvas) then return at end
-    local function limit(pos, anchor, align, extent, over, edge) -- the panel's near edge, kept in [over, edge - extent]
-        local near = anchor * edge + pos - align * extent
-        return math.max(over, math.min(near, edge - extent)) - anchor * edge + align * extent
-    end
-    return {X = limit(at.X, place.anchor.X, place.align.X, size, 0, canvas.X),
-        Y = limit(at.Y, place.anchor.Y, place.align.Y, size, above or 0, canvas.Y)}
-end
--- The game's quest and base panels (WBP_QuestAndBaseCampInfoCanvas_C, a child of the HUD's root canvas that fills it; inside,
--- the quest list sits 28 units down from the top, right edge 60 from the screen's) move below a top-right minimap, as a choice:
--- a render translation of the minimap's drawn bottom edge, plus a gap, less the 28 (seen in the game, 19 Dec 2026).
-M.PANEL_GAP, M.QUEST_TOP, M.QUEST = 12, 28, "WBP_QuestAndBaseCampInfoCanvas_C"
-function M.below(top, size) return math.max(0, top + size + M.PANEL_GAP - M.QUEST_TOP) end
--- The translation for a top-right minimap drawn at `drawn`: M.below, while that keeps the panels' top in the top half of the
--- canvas and the minimap stands over the panels' column (its right edge 60 from the screen's, 486 wide: seen in the game,
--- 19 Dec 2026). Else 0, the game's place: at both offsets of 1000 the panels had followed the minimap off the screen (seen
--- in the game, 20 Dec 2026). A canvas that is not known counts as the game's 1080 units high.
--- `block` is the height the panels ask for (quests, then the base panel and what another mod adds to it), when it was read:
--- they then go only as low as keeps their bottom above the game's Pal prompts ("Command Pal", "Summon Pal", "Throw Pal
--- Sphere": three lines whose top is 290 units over the canvas's bottom edge), down to the game's place when nothing fits. In
--- a base with Growing Grounds' card the block was 557 high and, fully below, hid its last three lines behind those prompts
--- (seen in the game, 20 Dec 2026).
-M.QUEST_RIGHT, M.QUEST_WIDE, M.CANVAS_HIGH, M.PROMPTS = 60, 486, 1080, 290
-function M.panels(drawn, size, canvas, block)
-    if -drawn.X >= M.QUEST_RIGHT + M.QUEST_WIDE then return 0 end
-    local y = M.below(drawn.Y, size)
-    local high = M.known(canvas) and canvas.Y or M.CANVAS_HIGH
-    if M.QUEST_TOP + y > high / 2 then return 0 end
-    return M.fitted(y, canvas, block)
-end
--- y, limited so that a block `block` high ends above the Pal prompts; a height not known limits nothing.
-function M.fitted(y, canvas, block)
-    if type(block) ~= "number" or block <= 0 then return y end
-    local high = M.known(canvas) and canvas.Y or M.CANVAS_HIGH
-    return math.min(y, math.max(0, math.floor(high - M.PROMPTS - M.QUEST_TOP - block)))
-end
--- DT_WorldMapUIData's rows (GetMapUIRowData is not called: a run that did crashed the test game twice, STUDY.md)
-M.MAPS = {
-    MainMap = {texture = "/Game/Pal/Texture/UI/Map/T_WorldMap.T_WorldMap",
-        mask = "/Game/Pal/Texture/UI/Map/T_MainWorld5_DefaultMask.T_MainWorld5_DefaultMask",
-        minX = -1099400, minY = -724400, maxX = 349400, maxY = 724400},
-    Tree = {texture = "/Game/Pal/Texture/UI/Map/T_TreeMap.T_TreeMap",
-        minX = 347351.5, minY = -818197, maxX = 689148.5, maxY = -476400},
-}
 local INGAME = "/Game/Pal/Texture/UI/InGame/"
 local function texture(name) return INGAME .. name .. "." .. name end
 -- the places the world map shows, and the compass's picture for each kind (DT_LocationUIData)
@@ -174,9 +75,6 @@ M.ARROW, M.MEMBER = texture("T_icon_map_player"), texture("T_icon_map_member")
 -- kind 12, Mimog's, has none in the world)
 M.RELICS = {[0] = "CapturePower", "HungerReduction", "SwimSpeed", "FoodDecayReduction", "JumpPower", "GliderSpeed",
     "ClimbSpeed", "StatusAilmentResist", "StaminaReduction", "SphereHoming", "ExpBonus", "RainbowPassiveRate"}
--- the minimapEffigyKind words: each kind's Pal, its RelicType ("all" and any other word: every kind)
-M.EFFIGY_KINDS = {}
-for i, name in ipairs(Config.EFFIGY_NAMES) do M.EFFIGY_KINDS[name:lower()] = i - 1 end
 function M.relicTexture(kind)
     if type(kind) ~= "number" or kind < 0 or kind > 12 then kind = 0 end
     local name = kind == 0 and "T_itemicon_Relic" or string.format("T_itemicon_Relic_%02d", math.floor(kind))
@@ -211,16 +109,10 @@ local PLAYER = "/Script/Pal.PalPlayerCharacter"
 local UTILITY = "/Script/Pal.Default__PalUtility"
 local MATERIALS = "/Script/Engine.Default__KismetMaterialLibrary"
 local UMG = "/Script/UMG."
-local ICON, ARROW, MOST = 20, 26, 48 -- an icon's side (an effigy's, a player's), the arrow's, the most icons shown
-local PLACE_ICON = 30 -- a place's side: its picture as large as a Pal's portrait on its ring (PK, 2026-12-18)
-local BIG_PLACE = 1.25 -- a base's and a boss tower's, of that (PK, 2026-12-18: "a bit bigger the bases icons and the boss one")
+local ARROW, MOST = 26, 48 -- an icon's side (an effigy's, a player's), the arrow's, the most icons shown
 local SMALL_PLACE = 0.8 -- a dungeon's, of that (PK, 2026-12-20, on the first picture at a place's size: "slighly smaller id argue")
 local EFFIGIES_MOST, PALS_MOST = 32, 24 -- the most effigies, and Pals, shown
-local PAL, ALPHA, ROUND = 18, 22, 4 -- a Pal's portrait, an alpha's, and how much wider its ring is
 local BADGE, BADGE_AT = 0.5, 0.3 -- a badge's side, and its centre from the icon's, right and down on the screen, in icon sides
--- Collected notes and effigies fade together. The separate check stays opaque.
-local PICKED_GREY = {off = 0, light = 0.45, medium = 0.7, strong = 1}
-local PICKED_ALPHA = {off = 1, light = 0.78, medium = 0.6, strong = 0.4}
 local SILHOUETTE = {R = 0.25, G = 0.25, B = 0.25, A = 1} -- an effigy not picked up: its shape all grey, darkened
 local WHITE, CLEARED = {R = 1, G = 1, B = 1, A = 1}, {R = 0.5, G = 0.5, B = 0.5, A = 0.92} -- a cleared dungeon: grey
 -- the dungeons (PK, 2026-12-20, after Nexus mod 6278 that marks them on the world map: "id like that on the minimap, the
@@ -256,7 +148,7 @@ local BOSSES_MOST = 16 -- the most field bosses shown
 local SWEEP_HIGH, SWEEP_PERIOD = 0.07, 1600 -- a battle line's height (of the panel's side), ms to cross the panel
 local BATTLE_EVERY = 250 -- ms between two looks at the fight music
 local MAP_EVERY = 100 -- ms between two looks at the world map (open: the minimap hides): not each frame
-local TITLE = 20 -- room over the panel for the region's name
+local TITLE = Layout.TITLE
 local CANVAS_EVERY = 3000 -- ms between two looks at the canvas's size (a window resized): not each frame
 local BLOCK_EVERY = 100 -- ms between two readings of the quest and base panels' height: not each frame
 local LAYOUTS = "/Script/UMG.Default__WidgetLayoutLibrary"
@@ -275,35 +167,6 @@ local STATIC = {0} -- ObjectTypeQuery1, WorldStatic: rock and ground, not a base
 local BLACK, WHITE = {R = 0, G = 0, B = 0, A = 1}, {R = 1, G = 1, B = 1, A = 1}
 local DOWN = {X = 0, Y = 0.7071068, Z = 0, W = 0.7071068} -- a pitch of -90 degrees: north up, east right in the picture
 
--- A point of the world on a map's picture, 0..1 each way (WorldLocationToWidgetOffset).
-function M.uv(map, x, y)
-    return (y - map.minY) / (map.maxY - map.minY), 1 - (x - map.minX) / (map.maxX - map.minX)
-end
--- The world map's own numbers for a place ("x, y" as its cursor line shows them).
-function M.coords(x, y)
-    local function round(v) return math.floor(v + 0.5) end
-    return round((y - 158000) / 459) .. ", " .. round((x + 123888) / 459)
-end
--- A world direction (north dx, east dy) in the panel: east right, north up; when the minimap turns with the player, `turn`
--- (the camera's yaw, degrees) is up.
-function M.offset(dx, dy, turn)
-    local x, y = dy, -dx
-    if not turn or turn == 0 then return x, y end
-    local a = math.rad(turn)
-    local c, s = math.cos(a), math.sin(a)
-    return x * c + y * s, -x * s + y * c
-end
--- The range after one press of + (dir -1, nearer) or - (dir 1, farther): the step nearest to the range, then the next.
--- `steps`: M.STEPS unless said (M.DEEP_STEPS underground).
-function M.zoom(range, dir, steps)
-    steps = steps or M.STEPS
-    local best, at = math.huge, 1
-    for i, r in ipairs(steps) do
-        local d = math.abs(r - range)
-        if d < best then best, at = d, i end
-    end
-    return steps[math.max(1, math.min(#steps, at + dir))]
-end
 -- Whether a cave, from the five rays that hit: all five, or four once there (so that a step near its mouth does not flicker).
 function M.cave(hits, before) return hits >= (before and 4 or 5) end
 -- Whether a point lies in one of the boxes {X, Y, Z (the centre), x, y, z (half sizes)}.
@@ -313,57 +176,6 @@ function M.inside(boxes, at)
     end
     return false
 end
--- What the settings mean: nil when the minimap is off.
-local function color(word, default)
-    local c = M.COLORS[word] or M.COLORS[default]
-    return {R = c[1], G = c[2], B = c[3], A = 1}
-end
-local function sized(side, word) return math.floor(side * (M.ICON_SCALES[word] or 1) + 0.5) end
-local HOLD = {h = "H", leftalt = "LeftAlt", rightalt = "RightAlt", mouse5 = "ThumbMouseButton2"}
-local FLIGHT = {["150"] = 15000, ["300"] = 30000, ["450"] = 45000, ["600"] = 60000}
-function M.layout(s)
-    if s.minimap ~= "round" and s.minimap ~= "square" then return nil end
-    local tint = M.TINTS[s.minimapTint] or M.TINTS.normal
-    local grey = PICKED_GREY[s.minimapCollectedGrey] or PICKED_GREY.light
-    local shade = grey == 0 and 1 or 0.88
-    local l = {round = s.minimap == "round", turn = s.minimapTurn == "turn", size = M.SIZES[s.minimapSize] or M.SIZES.medium,
-        range = M.ZOOMS[s.minimapZoom] or M.ZOOMS.medium, place = M.PLACES[s.minimapPlace] or M.PLACES.topleft,
-        opacity = M.OPACITY[s.minimapOpacity] or 1, region = s.minimapInfo == "both" or s.minimapInfo == "region",
-        coords = s.minimapInfo == "both" or s.minimapInfo == "coordinates",
-        effigies = (s.minimapEffigies == "secret" or s.minimapEffigies == "shown" or s.minimapEffigies == "missing") and s.minimapEffigies or nil,
-        pickedGrey = grey > 0 and grey or nil,
-        pickedTint = {R = shade, G = shade, B = shade, A = PICKED_ALPHA[s.minimapCollectedFade] or PICKED_ALPHA.light},
-        notes = (s.minimapNotes == "shown" or s.minimapNotes == "missing") and s.minimapNotes or nil,
-        effigyKind = M.EFFIGY_KINDS[s.minimapEffigyKind],
-        dungeons = (s.minimapDungeons == "all" or s.minimapDungeons == "open") and s.minimapDungeons or nil,
-        bosses = (s.minimapBosses == "all" or s.minimapBosses == "unbeaten") and s.minimapBosses or nil,
-        fly = FLIGHT[s.minimapFlyZoom], hold = HOLD[s.minimapEnlarge], markers = s.minimapMarkers,
-        counts = s.minimapPals == "counts", pals = s.minimapPals == "wild" or s.minimapPals == "counts", deep = s.minimapUnderground == "view",
-        placeIcon = sized(PLACE_ICON, s.minimapPlaceIcons),
-        bigPlace = sized(PLACE_ICON * BIG_PLACE, s.minimapPlaceIcons), effigyIcon = sized(ICON, s.minimapEffigyIcons),
-        pal = sized(PAL, s.minimapPalIcons), alpha = sized(ALPHA, s.minimapPalIcons), ring = sized(ROUND, s.minimapPalIcons),
-        frame = color(s.minimapFrameColor, "white"), tint = {R = tint[1], G = tint[1], B = tint[1], A = 1},
-        saturation = tint[2], battle = s.minimapBattle ~= false, battleColor = color(s.minimapBattleColor, "red"),
-        every = M.SMOOTH[s.minimapSmooth] or 0}
-    for i, name in ipairs(Config.EFFIGY_NAMES) do
-        if s["minimapShow" .. name] == false then
-            l.excluded = l.excluded or {}
-            l.excluded[i - 1] = true
-        end
-    end
-    l.at = M.position(l.place, s.minimapOffsetX, s.minimapOffsetY)
-    l.panels = s.minimapPanels == "below"
-    l.sideways, l.vertical, l.above = M.pixels(s.minimapOffsetX), M.pixels(s.minimapOffsetY), l.region and TITLE + 2 or 0
-    return l
-end
--- The words for the log.
-function M.describe(l, range)
-    return (l.round and "round" or "square") .. ", " .. (l.turn and "turns with you" or "north up") .. ", " .. l.size
-        .. " wide, " .. math.floor((range or l.range) / 100) .. " m" .. (l.effigies and ", effigies " .. l.effigies or "")
-        .. (l.effigies and l.effigyKind and " (kind " .. l.effigyKind .. ")" or "")
-        .. (l.pals and ", wild Pals" or "") .. (l.deep and ", underground view" or "")
-end
-
 local later, settings, supply
 local kept = {} -- game assets and imported pictures of this world, by path (forgotten at a map load: JEU.md)
 local pushed -- the quest and base panels moved: {hud, widget, y}; {hud, y, missing, at} while they are not found (forgotten at a map load)
@@ -969,7 +781,7 @@ local function gather(at, reach, now)
 end
 -- An icon of the layer, made the first time: its picture at its side (ICON unless said), shown.
 local function icon(e, tex, size, z)
-    size = size or ICON
+    size = size or Layout.ICON
     if not e.img then
         e.img = make(P.hud.WidgetTree, "Image", "Icon")
         e.slot = put(P.layer, e.img, 0, 0, size, size, z or 5)
@@ -1051,11 +863,13 @@ end
 -- custom icon" than a "?"; then "shape alone", "no colors", not on a medallion); picked up, its kind's picture a little
 -- grey with the game's check ("use the one from the game when a boss is completed").
 local function dressEffigy(e, f)
-    local amount = f.state and P.layout.pickedGrey or f.secret and 1 or nil
+    local note = f.texture == M.NOTE
+    local amount = f.state and not note and P.layout.pickedGrey or f.secret and 1 or nil
     local grey = amount and pcall(function() e.img:SetBrushFromMaterial(saturated(f.texture, amount)) end)
     if e.grey and not grey then e.img:SetBrushFromTexture(art(f.texture), false) end -- this image showed a grey one
     e.grey = grey
-    e.img:SetColorAndOpacity(f.state and P.layout.pickedTint or f.secret and SILHOUETTE or {R = 1, G = 1, B = 1, A = 1})
+    local pickedTint = note and P.layout.noteTint or P.layout.pickedTint
+    e.img:SetColorAndOpacity(f.state and pickedTint or f.secret and SILHOUETTE or WHITE)
     extra(e, "badge", f.state and clearMark() or nil, math.floor(e.size * BADGE + 0.5), 6, f.state)
 end
 -- A place, where the dungeons are drawn: a cleared one greyed with the game's check, as a picked effigy; any other in its
@@ -1076,7 +890,7 @@ local function dressPal(e, f)
             e.label:SetVisibility(Visibility.Collapsed)
         end
         e.label:SetText(FText(f.count))
-        e.label:SetColorAndOpacity({SpecifiedColor = color(f.complete and "green" or "white", "white"), ColorUseRule = 0})
+        e.label:SetColorAndOpacity({SpecifiedColor = Layout.color(f.complete and "green" or "white", "white"), ColorUseRule = 0})
     end
     extra(e, "ring", f.state and ALPHA_RING or RING, f.size + P.layout.ring, 2, true)
     local mark = f.state and f.state:find("alpha") and alphaMark() or nil
@@ -1829,7 +1643,7 @@ local function zoomKeys()
     end
 end
 
-return setmetatable(M, {__call = function(_, timer, shared, supplies)
+return setmetatable(M, {__index = Layout, __call = function(_, timer, shared, supplies)
     later, settings, supply = timer, shared, supplies
     RegisterLoadMapPreHook(function() -- handles of the world being left (JEU.md)
         P, kept, huds, maps, points, players, relics, pals, boxes, pushed = nil, {}, {}, {}, {}, {}, {}, nil, nil, nil

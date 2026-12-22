@@ -1160,9 +1160,9 @@ do
         local n,grey=0,0
         for _,i in ipairs(all(hud.root,'Icon')) do
             if i.visibility==3 and i.texture.path=='/Game/Pal/Texture/UI/InGame/T_prt_option_symbol.T_prt_option_symbol' then
-                check(i.tint.A==(i.material and 0.78 or 1),"only collected notes fade")
+                check(i.tint.A==(i.tint.R<1 and 0.78 or 1),"only collected notes fade")
                 n=n+1
-                if i.material then grey=grey+1 end
+                if i.tint.R<1 then grey=grey+1 end
             end
         end
         return n,grey
@@ -1195,6 +1195,10 @@ do
                     icons=icons+1
                     if i.texture.path and i.texture.path:find('Relic_01') then
                         check(i.tint.A==1 and i.tint.R==1 and not i.material,'uncollected stays unchanged')
+                    elseif i.texture.path==E.module.NOTE then
+                        local tone=({off=1, light=0.88, medium=0.62, strong=0.40})[grey]
+                        check(i.tint.A==alpha and i.tint.R==tone and i.tint.G==tone and i.tint.B==tone
+                            and not i.material,'journal brightness independent of transparency')
                     else
                         check(i.tint.A==alpha and i.tint.R==(grey=='off' and 1 or 0.88)
                             and (i.material and i.material.params.Saturation or 0)==saturation,grey..' / '..fade)
