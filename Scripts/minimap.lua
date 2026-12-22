@@ -316,8 +316,13 @@ local function flight(now)
     return refresh and not P.under
 end
 
--- MainCanvas also contains CanvasPanel_WorkerSimpleInfo, anchored to the bottom
--- of the screen. Only translate the quest/base column, never their shared canvas.
+-- Keep the bottom-anchored worker card outside both transforms. Each target
+-- keeps its own native values so a resize or a settings change cannot compound.
+local function part(widget, parent)
+    local t, pivot = widget.RenderTransform, widget.RenderTransformPivot
+    return {widget = widget, parent = parent, x = t.Translation.X, y = t.Translation.Y,
+        sx = t.Scale.X, sy = t.Scale.Y, px = pivot.X, py = pivot.Y, dx = 0, dy = 0, scale = 1}
+end
 local function findPanels(hud)
     local _, root = canvasOf(hud)
     for i = 0, root:GetChildrenCount() - 1 do
@@ -325,28 +330,56 @@ local function findPanels(hud)
         if valid(c) and c:GetClass():GetFName():ToString() == M.QUEST then
             local main = c.WidgetTree.RootWidget
             local stack = Palished.child(main, "VerticalBox")
-            if valid(stack) and stack:IsA(UMG .. "VerticalBox") and Palished.child(stack, "Overlay_QuestInfo") then
-                local t = stack.RenderTransform.Translation
-                return {hud = hud, parent = main, stack = stack, x = t.X, y = t.Y, dx = 0, dy = 0}
+            if valid(stack) and stack:IsA(UMG .. "VerticalBox") then
+                local quest = Palished.child(stack, "Overlay_QuestInfo")
+                if valid(quest) then
+                    return {hud = hud, stack = part(stack, main), quest = part(quest, stack)}
+                end
             end
         end
     end
 end
 
-local function attached(b)
-    return valid(b.stack) and Palished.same(b.parent, b.stack:GetParent())
+local function attached(t)
+    return valid(t.widget) and Palished.same(t.parent, t.widget:GetParent())
 end
-local function translate(b, dx, dy)
-    b.stack:SetRenderTranslation({X = b.x + dx, Y = b.y + dy})
-    b.dx, b.dy = dx, dy
+local function placePart(t, dx, dy, scale)
+    local w = t.widget
+    if scale ~= t.scale then
+        if scale == 1 then w:SetRenderTransformPivot({X = t.px, Y = t.py})
+        elseif t.scale == 1 then w:SetRenderTransformPivot({X = 1, Y = 0}) end
+        w:SetRenderScale({X = t.sx * scale, Y = t.sy * scale})
+        t.scale = scale
+    end
+    if dx ~= t.dx or dy ~= t.dy then
+        w:SetRenderTranslation({X = t.x + dx, Y = t.y + dy})
+        t.dx, t.dy = dx, dy
+    end
+end
+local function resetParts(b)
+    if not attached(b.stack) then return end
+    placePart(b.stack, 0, 0, 1)
+    if attached(b.quest) then placePart(b.quest, 0, 0, 1) end
 end
 local function restorePanels()
     local b = pushed
     pushed = nil
-    if b and b.stack and (b.dx ~= 0 or b.dy ~= 0) then
-        local ok, err = pcall(function() if attached(b) then translate(b, 0, 0) end end)
+    if b and b.stack then
+        local ok, err = pcall(resetParts, b)
         if not ok then once("Minimap: could not put the quest and base panels back (" .. tostring(err) .. ")") end
     end
+end
+
+local function positionPanels(b)
+    local ok, wide, high, quest = pcall(function()
+        local desired = b.stack.widget:GetDesiredSize()
+        local q = b.quest.widget
+        return desired.X, desired.Y, q:IsVisible() and q:GetDesiredSize().Y or 0
+    end)
+    if ok and type(high) == "number" and high > 0 then b.wide, b.high, b.qh = wide, high, quest end
+    local y, qx, qy, scale = M.panels(b.drawn, b.size, b.canvas, b.high, b.wide, b.qh)
+    placePart(b.stack, 0, y, scale)
+    placePart(b.quest, qx, qy, 1 / scale)
 end
 
 -- The list grows in steps. Recheck its size at most every 100 ms while
@@ -360,7 +393,8 @@ local function settle(now)
     if pushed and pushed.hud ~= P.hud then restorePanels() end
     local b = pushed
     if b and now < b.nextCheck and (not b.stack or b.drawn == P.drawn and b.size == size and b.canvas == P.canvas) then return end
-    if not b or not attached(b) then
+    if not b or not b.stack or not attached(b.stack) or not attached(b.quest) then
+        restorePanels()
         local ok, found = pcall(findPanels, P.hud)
         if not ok or not found then
             pushed = {hud = P.hud, nextCheck = now + CANVAS_EVERY}
@@ -370,16 +404,8 @@ local function settle(now)
         b, pushed = found, found
     end
     b.drawn, b.size, b.canvas, b.nextCheck = P.drawn, size, P.canvas, now + BLOCK_EVERY
-    local ok, wide, high = pcall(function()
-        local desired = b.stack:GetDesiredSize()
-        return desired.X, desired.Y
-    end)
-    if ok and type(high) == "number" and high > 0 then b.wide, b.high = wide, high end
-    local dx, dy = M.panels(P.drawn, size, P.canvas, b.high, b.wide)
-    if dx ~= b.dx or dy ~= b.dy then
-        local moved, err = pcall(translate, b, dx, dy)
-        if not moved then once("Minimap: could not move the quest and base panels (" .. tostring(err) .. ")") end
-    end
+    local moved, err = pcall(positionPanels, b)
+    if not moved then once("Minimap: could not move the quest and base panels (" .. tostring(err) .. ")") end
 end
 
 -- The panel on a HUD: holder (place, opacity) > box (the mask) > clip > world (turns) > layer (moves) > picture, fog, icons;

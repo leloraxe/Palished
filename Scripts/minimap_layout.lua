@@ -71,7 +71,7 @@ function M.below(top, size) return math.max(0, top + size + M.PANEL_GAP - M.QUES
 -- The native column is 486 wide. The Pal commands occupy the bottom 290
 -- units and the compass labels reach about 120 from the top on a 1080 HUD.
 M.QUEST_RIGHT, M.QUEST_WIDE, M.CANVAS_HIGH, M.PROMPTS = 60, 486, 1080, 290
-local SIDE_TOP = 140
+local COMPASS_BOTTOM, MIN_BASE_SCALE = 128, 0.75
 local function canvasHeight(canvas)
     return M.known(canvas) and canvas.Y or M.CANVAS_HIGH
 end
@@ -79,21 +79,29 @@ end
 function M.inColumn(drawn, canvas)
     return -drawn.X < M.QUEST_RIGHT + M.QUEST_WIDE and drawn.Y < canvasHeight(canvas) - M.PROMPTS
 end
--- Render translation of the quest/base stack. Prefer below, then left with
--- the same gap. If neither fits, preserve the old limit above the controls.
-function M.panels(drawn, size, canvas, block, width)
+-- The quest still occupies its slot after moving. Subtract that height from
+-- the column so the base begins just below the map. Only the base and its
+-- decorations shrink, and only when the Pal commands need the space.
+function M.panels(drawn, size, canvas, block, width, quest)
     local below = M.below(drawn.Y, size)
     local height = canvasHeight(canvas)
     local upper = M.QUEST_TOP + below <= height / 2
-    if type(block) ~= "number" or block <= 0 then return 0, upper and below or 0 end
-    local room = math.max(0, math.floor(height - M.PROMPTS - M.QUEST_TOP - block))
-    if upper and below <= room then return 0, below end
-    if drawn.Y >= M.QUEST_TOP + block then return 0, 0 end
+    if type(block) ~= "number" or block <= 0 then return upper and below or 0, 0, 0, 1 end
+    if not upper and drawn.Y >= M.QUEST_TOP + block then return 0, 0, 0, 1 end
+    local room = height - M.PROMPTS - M.QUEST_TOP
     local right = drawn.X - size - M.PANEL_GAP -- relative to the right screen edge
-    if M.known(canvas) and canvas.X + right >= math.max(M.QUEST_WIDE, width or 0) then
-        return right + M.QUEST_RIGHT, math.min(SIDE_TOP - M.QUEST_TOP, room)
+    if not (quest and quest >= 0 and quest <= block and M.known(canvas)
+            and (quest == 0 or canvas.X + right >= math.max(M.QUEST_WIDE, width or 0))) then
+        -- No safe place beside the map. Keep the original vertical limit.
+        return upper and math.min(below, math.max(0, math.floor(room - block))) or 0, 0, 0, 1
     end
-    return 0, upper and room or 0
+    local base = block - quest
+    local scale = base > 0 and math.max(MIN_BASE_SCALE, math.min(1, (room - below) / base)) or 1
+    local y = math.max(0, math.min(below - quest * scale, room - block * scale))
+    if quest == 0 then return y, 0, 0, scale end
+    local top = math.max(0, math.min(room - quest, math.max(COMPASS_BOTTOM, drawn.Y) - M.QUEST_TOP))
+    -- Quest translation is in the column's local space. Undo its scale and offset.
+    return y, (right + M.QUEST_RIGHT) / scale, (top - y) / scale, scale
 end
 -- DT_WorldMapUIData's rows (GetMapUIRowData is not called: a run that did crashed the test game twice, STUDY.md)
 M.MAPS = {

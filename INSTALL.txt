@@ -37,8 +37,8 @@ Under Pals, With capture progress shows the bonus count for each wild Pal.
 A green number means you have earned the full capture bonus for that species.
 Place on the screen puts it in any corner, or on the left or right side. The
 two offsets slide it away from the edge; it always stays whole on the screen.
-At the top right, choose Below the minimap for the quest and base panels.
-Tall lists move to the left of the map when there’s room, then return below as they shrink.
+With the minimap at the top right, choose Left and below under Quest and base panels.
+Quests sit beside the map and base info sits underneath. Existing “below” settings carry over.
 The Pal inspection bar stays at the bottom of the screen.
 The Palished tab also supports Simplified Chinese. File settings stay in English.
 

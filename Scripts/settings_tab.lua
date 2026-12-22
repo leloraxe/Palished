@@ -77,7 +77,7 @@ local CHOICES = {collectionCount = {"All", "Compact", "Off"}, equipmentLayout = 
     minimapPlace = {"Top left", "Top right", "Bottom left", "Bottom right", "Left", "Right"},
     minimapOffsetX = {"0 px", "50 px", "100 px", "150 px", "200 px", "300 px", "400 px", "500 px"},
     minimapOffsetY = {"0 px", "50 px", "100 px", "150 px", "200 px", "300 px", "400 px", "500 px"},
-    minimapPanels = {"Game's place", "Below the minimap"}, minimapOpacity = {"100%", "80%", "60%"},
+    minimapPanels = {"Game's place", "Left and below"}, minimapOpacity = {"100%", "80%", "60%"},
     minimapCollectedGrey = {"Light", "Medium", "Strong", "Off"},
     minimapCollectedFade = {"Light", "Medium", "Strong", "Off"},
     minimapNotes = {"Off", "Shown with checks", "Missing only"},

@@ -446,7 +446,7 @@ do
     local order={};for _,r in ipairs(rowsOf(box)) do order[#order+1]=r.BP_PalTextBlock_Name.text:sub(1,5) end
     local joined=table.concat(order,',');assert(joined:find('Zoom,,Zoom ,Hold ,Place,Sidew,Verti,Quest,Under,Opaci',1,true),'the offsets sit right under the place row, the panels row right under the offsets: '..joined)
     local panels=byLabel(box,'Quest and base panels')
-    assert(panels and panels.parent==box and table.concat(panels.selections,'|')=="Game's place|Below the minimap" and panels.WBP_OptionSettings_ListContentLR.Current==0,'the panels row: the game\'s place shown')
+    assert(panels and panels.parent==box and table.concat(panels.selections,'|')=="Game's place|Left and below" and panels.WBP_OptionSettings_ListContentLR.Current==0,'the panels row: the game\'s place shown')
     assert(table.concat(byLabel(box,'Minimap text').selections,'|')=='Region and coordinates|Coordinates|Region|Nothing' and byLabel(box,'Top of the minimap').selections[2]=='Your view','info and direction')
     assert(table.concat(byLabel(box,'Size').selections,'|')=='Medium|Large|Extra large|Extra small|Small','five sizes, larger to the right')
     local function exact(label) for _,r in ipairs(rowsOf(box)) do if r.BP_PalTextBlock_Name.text==label then return r end end end
@@ -657,7 +657,7 @@ do
     local function exact(label) for _,r in ipairs(rowsOf(box)) do if r.BP_PalTextBlock_Name.text==label then return r end end end
     local place=exact('屏幕位置');assert(place and table.concat(place.selections,'|')=='左上|右上|左下|右下|左侧|右侧','the place in Chinese, the four corners and the two sides')
     local cx,cy=exact('水平偏移'),exact('垂直偏移');assert(cx and cy and table.concat(cx.selections,'|')=='0 像素|50 像素|100 像素|150 像素|200 像素|300 像素|400 像素|500 像素','the offsets in Chinese')
-    local pn=exact('任务与据点面板');assert(pn and table.concat(pn.selections,'|')=='游戏原位|小地图下方','the panels row in Chinese')
+    local pn=exact('任务与据点面板');assert(pn and table.concat(pn.selections,'|')=='游戏原位|左侧和下方','the panels row in Chinese')
     pn:SetSelecter_String(pn.selections,1);fire(LR,pn.WBP_OptionSettings_ListContentLR);fire(APPLY,w.GameSettings)
     assert(get():find('minimapPanels = "below"',1,true) and E.shared.minimapPanels=='below','applied: config.lua keeps its English word, the minimap is given it')
     local map=exact('地图画面');assert(map and table.concat(map.selections,'|')=='普通|更暗|鲜艳|灰色','the map picture\'s choices')

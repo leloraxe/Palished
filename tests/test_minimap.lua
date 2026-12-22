@@ -733,20 +733,33 @@ do
     check(slot.position.X==932,'the window large again: back where the numbers say')
 end
 
--- 6e. With "below" at the top right, move only the live quest/base VerticalBox.
--- Preserve its original translation, leave it alone while the big map is open
+-- 6e. With "below" at the top right, split the quest from the base list.
+-- Preserve native transforms, leave them alone while the big map is open
 -- and forget it at a map load. Never shift the worker inspection card.
 do
     local QUEST='WBP_QuestAndBaseCampInfoCanvas_C'
+    local function part(class,name)
+        return widget(class,{name=name,reads=0,RenderTransformPivot={X=.5,Y=.5},
+            RenderTransform={Translation={X=0,Y=0},Scale={X=1,Y=1}}})
+    end
+    local function newQuest(stack)
+        local quest=part('Overlay','Overlay_QuestInfo')
+        quest.parent=stack
+        function quest:IsVisible() return not self.hidden end
+        function quest:GetDesiredSize() return {X=518,Y=self.high or 73} end
+        stack.children[1]=quest
+        return quest
+    end
     local function newStack(root)
-        local stack=widget('VerticalBox',{reads=0,RenderTransform={Translation={X=0,Y=0}}})
+        local stack=part('VerticalBox')
         function stack:GetDesiredSize()
             self.reads=self.reads+1
             if self.broken then error('no size') end
             return {X=518,Y=self.high or 0}
         end
         root:AddChildToCanvas(stack)
-        stack.children={widget('Overlay',{name='Overlay_QuestInfo'}),widget('SizeBox',{name='GG_Timers'})}
+        newQuest(stack)
+        stack.children[2]=widget('SizeBox',{name='GG_Timers'})
         return stack
     end
     local function questIn(parent,class)
@@ -815,7 +828,8 @@ do
     local function pos(x,y,canvas,high,wide,size)
         local at={X=x,Y=y}
         if not M.inColumn(at,canvas) then return '0,0' end
-        return string.format('%g,%g',M.panels(at,size or 260,canvas,high,wide))
+        local y,dx=M.panels(at,size or 260,canvas,high,wide)
+        return string.format('%g,%g',dx,y)
     end
     check(pos(-32,40,C)=='0,284' and pos(-32,268,C)=='0,512' and pos(-32,269,C)=='0,0','unknown height: keep the upper half rule')
     check(pos(-545,40,C)=='0,284' and pos(-546,40,C)=='0,0' and pos(-1032,40,C)=='0,0','beside the column: nothing to clear')
@@ -851,53 +865,80 @@ do
     load(below());hud,q=worldQ({none=true});step(300)
     check(find(hud.root,'Holder').visibility==3 and logged('quest and base panels were not found')==1 and logged('ERROR')==0,'not found: said once, the minimap drawn')
     step(400);check(logged('quest and base panels were not found')==1,'still once')
-    -- Last exact fit: 1080 - 290 - 28 - 284 = 478. One more unit switches both axes.
-    check(M.PROMPTS==290 and pos(-32,40,C,478)=='0,284' and pos(-32,40,C,479)=='-244,112','switch at the first clipped line')
-    check(pos(-32,40,C,609)=='-244,112' and pos(-32,40,C,700)=='-244,62' and pos(-32,40,C,900)=='-244,0','beside the map: allow for compass labels and bottom prompts')
-    check(pos(-32,40,C,0)=='0,284' and pos(-32,40,C,'x')=='0,284','a height not known limits nothing')
-    check(pos(-32,40,{X=1280,Y=720},200)=='-244,112' and pos(-32,269,C,100)=='0,0' and pos(-546,40,C,557)=='0,0','short viewport and non-overlapping offsets')
-    check(pos(-32,40,C,557,nil,630)=='-614,112' and pos(-132,40,C,557)=='-344,112','left follows enlargement and horizontal offsets')
-    check(pos(-32,40,{X=822,Y=1080},557,518)=='-244,112' and pos(-32,40,{X=821,Y=1080},557,518)=='0,205','a wider panel must fit entirely on screen')
-    check(pos(-32,40,nil,557)=='0,205' and pos(-32,40,{X=640,Y=1080},557)=='0,205','narrow or unknown canvas: keep the safe vertical limit')
+    -- 73 units for the quest, 478 under the map before the Pal commands.
+    local function near(a,b) return math.abs(a-b)<.001 end
+    local function split(s,x,y,k)
+        local quest=s.children[1]
+        local scale=s.scale and s.scale.X or 1
+        local inverse=quest.scale and quest.scale.X or 1
+        return near(scale,k) and near(scale*inverse,1) and s.translation.X==0
+            and near(s.translation.Y,y) and near(quest.translation.X*scale,x)
+            and near(s.translation.Y+quest.translation.Y*scale,100)
+    end
     local function stack(q,high) q.high=high;return q end
-    load(below());hud,q=worldQ();local s=stack(q.live,557);step()
-    check(tr(s)=='-244,112' and s.moves==1,'a busy base moves left with a gap ('..tr(s)..')')
-    check(not q.canvas.moves and not q.worker.moves and not q.worker.children[1].moves,'the inspection bar stays anchored beside a tall column')
-    step(300);check(s.moves==1 and s.reads>=75 and s.reads<=102,'read each 100 ms at most, no call while nothing changes ('..s.reads..' reads)')
-    s.high=560;step(4);check(tr(s)=='-244,112' and s.moves==1,'no jitter as the list grows')
-    s.high=478;step(4);check(tr(s)=='0,284' and s.moves==2,'list shrank: both axes return below')
-    s.high=900;step(4);check(tr(s)=='-244,0' and s.moves==3,'a very tall list still clears the minimap')
-    s.high=400;step(4);check(tr(s)=='0,284' and s.moves==4,'room again: below again')
-    s.high=557;step(4);check(tr(s)=='-244,112' and s.moves==5,'tall again: left')
-    s.broken=true;step(62);check(tr(s)=='-244,112' and s.moves==5 and logged('ERROR')==0,'keep the last good measurement')
+    check(M.PROMPTS==290 and pos(-32,40,C,478)=='0,284' and pos(-32,40,C,557)=='0,205','quest not measured yet: keep the vertical limit')
+    check(pos(-32,40,C,0)=='0,284' and pos(-32,40,C,'x')=='0,284','a height not known limits nothing')
+    check(pos(-32,40,{X=1280,Y=720},200)=='0,202' and pos(-32,269,C,100)=='0,0' and pos(-546,40,C,557)=='0,0','short viewport and non-overlapping offsets')
+    local function placement(canvas,high,width,qh,size)
+        return M.panels({X=-32,Y=40},size or 260,canvas,high,width,qh)
+    end
+    local dy,dx,qy,k=placement(C,551,518,73)
+    check(dy==211 and dx==-244 and qy==-111 and k==1,'exact fit: base starts at 28+211+73, quest at 128')
+    dy,dx,qy,k=placement(C,609,518,73)
+    check(near(k,478/536) and near(dy+609*k,762) and near(dy+73*k,284),'tall base fits between map and commands including decoration')
+    dy,dx,qy,k=placement(C,900,518,73)
+    check(k==.75 and near(dy+900*k,762),'do not make an extreme list unreadably small')
+    dy,dx,qy,k=placement({X=822,Y=1080},557,518,73)
+    check(dx<0,'the last pixel fits beside the map')
+    for _,canvas in ipairs({{X=821,Y=1080},{X=640,Y=1080},false}) do
+        dy,dx,qy,k=placement(canvas,557,518,73)
+        check(dy==205 and dx==0 and qy==0 and k==1,'unknown or narrow canvas: keep the safe vertical limit')
+    end
+    load(below());hud,q=worldQ();local s=stack(q.live,557);local quest=s.children[1];step()
+    local ratio=478/484
+    check(split(s,-244,284-73*ratio,ratio),'the quest alone goes left and stays full size')
+    check(not q.canvas.moves and not q.worker.moves and not q.worker.children[1].moves and not s.children[2].moves,'inspection stays anchored, timers follow the base')
+    step(300);check(s.moves==1 and quest.moves==1 and s.reads>=75 and s.reads<=102,'no idle transform writes, read every 100 ms')
+    s.high=609;step(4);check(split(s,-244,284-73*478/536,478/536),'a growing base leaves the quest stationary')
+    s.high=77;step(4);check(split(s,-244,211,1) and s.pivot.X==.5 and quest.pivot.Y==.5,'leaving the base restores both scales and pivots')
+    s.high=500;quest.high=140;step(4);check(split(s,-244,144,1),'a second quest consumes no extra space below the map')
+    s.broken=true;step(62);check(split(s,-244,144,1) and logged('ERROR')==0,'keep the last good measurement')
+    s.broken=false;quest.hidden=true;step(4)
+    check(tr(quest)=='0,0' and tr(s)=='0,284' and near(s.scale.X,478/500),'a collapsed quest leaves the base below the map')
+    quest.hidden=false;step(4);check(split(s,-244,144,1),'quest reappears')
     E.settings.minimapOffsetX='100';E.api.apply();step()
-    check(tr(s)=='-344,112' and s.moves==6,'same height, new horizontal offset: reposition immediately')
+    check(split(s,-344,144,1),'horizontal map offset adjusts the quest alone')
     E.settings.minimapPanels='game';E.api.apply()
-    check(tr(s)=='0,0' and s.moves==7,'restore both axes from the side')
-    load(below({minimapEnlarge='h'}));hud,q=worldQ();s=stack(q.live,400);step()
-    E.held=true;step(2);check(tr(s)=='-439,112','hold to enlarge: move left')
-    E.held=false;step(2);check(tr(s)=='0,284','release: below again')
-    load(below());hud,q=worldQ();s=stack(q.live,900);s.RenderTransform.Translation={X=7,Y=-5};step()
-    check(tr(s)=='-237,-5','side-only translation retains native offsets')
-    E.settings.minimap='off';E.api.apply();check(tr(s)=='7,-5','turning off restores a horizontal-only move')
+    check(tr(s)=='0,0' and tr(quest)=='0,0','reset both translations')
+    load(below({minimapEnlarge='h'}));hud,q=worldQ();s=stack(q.live,300);step()
+    E.held=true;step(2);check(split(s,-439,406,1),'hold to enlarge: extra space below, quest further left')
+    E.held=false;step(2);check(split(s,-244,211,1),'release restores both positions')
+    load(below());hud,q=worldQ();s=stack(q.live,609);quest=s.children[1]
+    s.RenderTransform.Translation={X=7,Y=-5};quest.RenderTransform.Translation={X=2,Y=4}
+    s.RenderTransform.Scale={X=.9,Y=.95};quest.RenderTransformPivot={X=.25,Y=.6};step()
+    E.settings.minimap='off';E.api.apply()
+    check(tr(s)=='7,-5' and tr(quest)=='2,4' and s.scale.X==.9 and s.scale.Y==.95 and quest.pivot.X==.25 and quest.pivot.Y==.6,'restore native transforms on both widgets')
     load(below());hud,q=worldQ();s=stack(q.live,557);s.broken=true;step(62);check(tr(q.live)=='0,284' and q.live.moves==1 and logged('ERROR')==0,'a height never read limits nothing')
+    load(below());hud,q=worldQ();s=stack(q.live,609);step()
+    quest=s.children[1];quest.parent=widget('VerticalBox');local replacement=newQuest(s);step(4)
+    check(quest.moves==1 and replacement.moves==1 and split(s,-244,284-73*478/536,478/536),'a replaced quest is reacquired without writing to the detached one')
     -- the stack replaced by the game (the kept one no longer valid): the new one is found through the widget and read
     load(below());hud,q=worldQ();s=stack(q.live,557);step();local root=s.parent
     s:RemoveFromParent();s.alive=false;local s2=stack(newStack(root),300);step(31)
-    check(tr(s2)=='0,284' and s2.reads>=1 and not q.canvas.moves,'a new stack: found again and read')
+    check(tr(s2)=='0,211' and s2.reads>=1 and not q.canvas.moves,'a new stack: found again and read')
     s2:RemoveFromParent();s2.parent=widget("CanvasPanel");local s3=stack(newStack(root),300);step(31)
-    check(tr(s3)=='0,284' and s3.moves==1,'detached stack replaced even at unchanged height')
+    check(tr(s3)=='0,211' and s3.moves==1,'detached stack replaced even at unchanged height')
     s3:RemoveFromParent();s3.parent=widget("CanvasPanel")
     E.settings.minimapPanels='game';E.api.apply()
-    check(s3.moves==1,'a stack now owned by another panel is never reset')
+    check(s3.moves==1 and s3.children[1].moves==1,'a stack now owned by another panel and its quest are never reset')
     -- the panels found late (not there at the first step): one move, straight to where the block fits
     load(below());hud,q=worldQ({none=true});step(10);local late=questIn(hud.root);s=stack(late,557);step(200)
-    check(tr(late)=='-244,112' and late.moves==1,'found late: one move to the left ('..tr(late)..', '..tostring(late.moves)..' moves)')
+    check(split(late,-244,284-73*478/484,478/484) and late.moves==1,'found late: one split ('..tr(late)..', '..tostring(late.moves)..' moves)')
     -- a new HUD in the same world (no map load) while the old one is still valid: its own block is read, not the old one's
-    load(below());hud,q=worldQ();s=stack(q.live,300);step(40);check(tr(q.live)=='0,284','the first HUD: 284')
+    load(below());hud,q=worldQ();s=stack(q.live,300);step(40);check(tr(q.live)=='0,211','the first HUD: 211')
     local hudB=newHud();local wB=questIn(hudB.root);local sB=stack(wB,557);local before=s.reads
     E.all[QUEST]={q.live,wB};E.hud=hudB;E.notify[HUD](hudB);jobs();step(100)
-    check(tr(wB)=='-244,112' and wB.moves==1 and sB.reads>=1 and s.reads==before,'a new HUD: its own block read, one move to the left ('..tr(wB)..', '..tostring(wB.moves)..' moves)')
+    check(split(wB,-244,284-73*478/484,478/484) and wB.moves==1 and sB.reads>=1 and s.reads==before,'a new HUD: its own block read, one split ('..tr(wB)..', '..tostring(wB.moves)..' moves)')
     -- outside the column or down among the controls: no height read
     load(below({minimapOffsetX='600'}));hud,q=worldQ();s=stack(q.live,557);step(300);check(s.reads==0 and q.live.moves==nil,'beside the column: not read ('..s.reads..')')
     load(below({minimapOffsetY='1000'}));hud,q=worldQ();s=stack(q.live,557);step(300);check(s.reads==0 and q.live.moves==nil,'in the prompt area: not read ('..s.reads..')')
