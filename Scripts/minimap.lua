@@ -244,7 +244,6 @@ local STALE = 30000 -- ms without a look at the dungeons, or at the lone bosses,
 --     StandaloneBoss, 5: the World Tree's three middle bosses, its last boss and the whale) are all made with the world, 13 km
 --     away too. Each holds its boss tower, which says whether this player beat its boss (IsLocalBossDefeated, the record's).
 local BOSS_ICON = "/Game/Pal/Blueprint/UI/UserInterface/Map/WBP_Map_IconBoss.WBP_Map_IconBoss_C"
-local BOSS_LIST = "/Game/Pal/DataTable/UI/DT_BossSpawnerLoactionData.DT_BossSpawnerLoactionData"
 local WIDGETS = "/Script/UMG.Default__WidgetBlueprintLibrary"
 local LONE = "PalLocationPoint_StandaloneBoss"
 -- a lone boss's picture: the compass's, as the map's (WBP_Map_StandAloneBossIcon): the gate for the World Tree's last boss
@@ -1083,48 +1082,21 @@ local function dressPal(e, f)
     local mark = f.state and f.state:find("alpha") and alphaMark() or nil
     extra(e, "badge", mark, math.floor(f.size * 0.55 + 0.5), 4, mark ~= nil)
 end
--- The map's field bosses, read once a world the first time they are drawn: each spawner once (a second row at the same spot
--- left out), the oil rigs left out (the map gives them no boss), with the map each one is on.
-local function text(v) if type(v) == "string" then return v end return v:ToString() end
+-- The native table and randomizer are shared; these deduplicated rows and their
+-- defeat state belong only to this minimap.
+local Bosses = require("bosses")
 local function bossList()
-    if fieldBosses then return fieldBosses end
-    local list, byName, seen = {}, {}, {}
-    game(BOSS_LIST):ForEachRow(function(_, row)
-        local name, at = text(row.SpawnerID), row.Location
-        local key = "boss " .. name .. " " .. at.X .. " " .. at.Y
-        if not seen[key] and not name:lower():find("oilrig", 1, true) then
-            seen[key] = true
-            local b = {key = key, name = name, character = text(row.CharacterID), level = row.Level, at = vec(at)}
-            list[#list + 1] = b
-            byName[name] = byName[name] or b
-        end
-    end)
-    for _, b in ipairs(list) do b.map = text(P.data:GetMapNameByWorldLocation(b.at)) end
-    fieldBosses = {list = list, byName = byName}
-    log("Minimap: " .. #list .. " field bosses read from the map's list")
+    if not fieldBosses then
+        fieldBosses = Bosses.view(true)
+        log("Minimap: " .. #fieldBosses.list .. " field bosses read from the map's list")
+    end
+    Bosses.maps(fieldBosses, P.data)
     return fieldBosses
 end
--- The boss a randomizer world puts at a spawner, asked as boss_markers.lua asks it, once a world: {character, spawner}, or
--- nil in a usual world or when it cannot be asked (said once: the list's boss is shown). Before the game made its randomizer
--- manager, nothing is kept: asked again when an icon is next set to this boss.
 local function remap(b)
-    if b.random == nil then
-        local ok, answer = pcall(function()
-            local manager = StaticFindObject(UTILITY):GetRandomizerManager(P.pc)
-            if not valid(manager) then return nil end
-            local to = text(manager:GetBossRemap(FName(b.name)))
-            if to == b.name or to == "None" then return false end
-            local row = fieldBosses.byName[to]
-            assert(row, "unknown boss " .. to)
-            return {character = row.character, spawner = to}
-        end)
-        if not ok then
-            once("Minimap: the randomizer cannot be read, the usual bosses are shown (" .. tostring(answer) .. ")")
-            answer = false
-        end
-        b.random = answer
-    end
-    return b.random or nil
+    return Bosses.remap(b.name, P.pc, StaticFindObject(UTILITY), fieldBosses.byName, function(err)
+        once("Minimap: the randomizer cannot be read, the usual bosses are shown (" .. err .. ")")
+    end)
 end
 -- The field bosses near, on the map the player is on: {key, x, y, d, boss}, nearest first, BOSSES_MOST at most; where only
 -- the others are wanted, without those known beaten (they would take the place of farther ones).

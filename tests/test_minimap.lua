@@ -115,7 +115,7 @@ local function step(n) for _=1,n or 1 do E.n=E.n+1;E.tick() end end -- a step ea
 
 local function load(s,supply)
     E={logs={},jobs={},notify={},keys={},all={},markers={},map='MainMap',rt=nil,names=0,settings=s,supply=supply,viewport={X=1920,Y=1080},scale=1}
-    package.loaded.palished=nil;package.loaded.minimap=nil
+    package.loaded.palished=nil;package.loaded.minimap=nil;package.loaded.bosses=nil
     print=function(x) E.logs[#E.logs+1]=tostring(x):gsub('\n$','') end
     FName=function(x) assert(type(x)=='string');return name(x) end
     FText=function(x) return x end
@@ -130,7 +130,7 @@ local function load(s,supply)
         end
         return obj({path=path}) end
     NotifyOnNewObject=function(path,fn) assert(not E.notify[path]);E.notify[path]=fn end
-    RegisterLoadMapPreHook=function(fn) E.preload=fn end
+    RegisterLoadMapPreHook=function(fn) local previous=E.preload;E.preload=function() if previous then previous() end;fn() end end
     LoopInGameThreadWithDelay=function(ms,fn) assert(ms==1 and not E.tick);E.tick=fn end
     FindAllOf=function(class) E.searches=(E.searches or 0)+1;return E.all[class] end
     E.pc=obj({Pawn=pawn(0,0),ControlRotation={Yaw=0}})

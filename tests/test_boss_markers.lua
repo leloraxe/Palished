@@ -112,6 +112,7 @@ local ROWS={row('field_A_BOSS','BOSS_Horus',100),row('field_B_BOSS','None',380),
 
 local function load(opts)
     opts=opts or {}
+    package.loaded.bosses=nil
     E={now=0,jobs={},notify={},all={},writes={},logs={},asked=0,defeated={},hidden={},creates=0,me={X=0,Y=0,Z=1000},
        maps={other_D_BOSS='Tree'},current='Main',rows=opts.rows or ROWS}
     print=function(s) E.logs[#E.logs+1]=tostring(s):gsub('\n$','') end
@@ -158,7 +159,9 @@ local function load(opts)
         assert(path:find('^/Game/'),'LoadAsset for game assets only: '..path)
         return found[path] or {IsValid=function() return false end}
     end
-    RegisterLoadMapPreHook=function(fn) assert(not E.mapHook,'one map hook');E.mapHook=fn end
+    E.mapHooks={}
+    RegisterLoadMapPreHook=function(fn) E.mapHooks[#E.mapHooks+1]=fn end
+    E.mapHook=function() for _,fn in ipairs(E.mapHooks) do fn() end end
     StaticConstructObject=function(class,outer,fname)
         assert(class==E.imageClass and outer.alive and fname:ToString()=='PalishedBossBadge')
         local b=widget({kind='badge',visibility=4})
@@ -257,7 +260,7 @@ end
 do
     load();walk(0);local c=compass();E.notify[COMPASS](c);advance(1500);local gets=E.gets
     E.mapHook();c.alive=false;local d=compass();E.notify[COMPASS](d);advance(1500)
-    assert(#holders(d)==1 and E.gets==gets+3,'both classes and the skull taken again ('..tostring(E.gets-gets)..')')
+    assert(#holders(d)==1 and E.gets==gets+4,'list, both classes and the skull taken again ('..tostring(E.gets-gets)..')')
 end
 
 -- 5. a new compass (new HUD): the old icons go, the new compass gets its own; a dead holder is remade
@@ -349,6 +352,20 @@ do
     assert(a and iconOf(a).Image_ClearMark.visibility==4 and logged('ERROR')==0,'the defeat check still shows')
     E.mapHook();E.found[SKULL]=E.skull;walk(0);local d=compass();E.notify[COMPASS](d);advance(1500)
     assert(badgeOf(holders(d)[1]),'a world load asks again: a game with the picture gets its badge')
+end
+
+-- Late map data removes the other layer and rebuilds an icon with its resolved map.
+do
+    local opts={nomap=true}
+    load(opts);walk(0);local c=compass();E.notify[COMPASS](c);advance(1500)
+    assert(#holders(c)==2,'both nearby layers before data exists')
+    opts.nomap=false;advance(2000)
+    assert(#holders(c)==1 and iconOf(holders(c)[1]).boss.map=='Main','late layer data repairs the icons')
+end
+-- A deferred notification from the previous world cannot adopt an apparently live handle.
+do
+    load();local c=compass();E.notify[COMPASS](c);E.mapHook();advance(1500)
+    assert(#holders(c)==0 and E.creates==0,'old notification discarded after world change')
 end
 
 print=realprint

@@ -15,7 +15,7 @@
 -- Not handled: oil rigs (no boss picture on the map).
 local Palished = require("palished")
 local valid, live, same, log, Visibility = Palished.valid, Palished.live, Palished.same, Palished.log, Palished.Visibility
-local LIST = "/Game/Pal/DataTable/UI/DT_BossSpawnerLoactionData.DT_BossSpawnerLoactionData"
+local Bosses = require("bosses")
 local COMPASS = "/Game/Pal/Blueprint/UI/UserInterface/InGame/Compass/WBP_Ingame_Compass.WBP_Ingame_Compass_C"
 local HOLDER = "/Game/Pal/Blueprint/UI/UserInterface/InGame/Compass/WBP_IngameCompass_BossTower.WBP_IngameCompass_BossTower_C"
 local ICON = "/Game/Pal/Blueprint/UI/UserInterface/Map/WBP_Map_IconBoss.WBP_Map_IconBoss_C"
@@ -28,7 +28,7 @@ local NEAR, FAR = 35000, 45000 -- cm: an icon is made inside NEAR and given back
 local SCALE = 0.75 -- the map icon's 64-unit frame in the compass's 48-unit icon box
 local EVERY = 1000 -- ms
 
-local byName = {} -- boss rows by spawner name, for the randomizer
+local view -- independent compass rows and name index
 local bosses -- {name, character, level, at={X,Y,Z}, map, id} for each row, read once
 local compass, made, failure = nil, {}, nil -- made: boss index -> {holder, icon, badge, done, mark}
 local doubt -- the randomizer's last error, said once
@@ -40,7 +40,6 @@ local utility, widgets, image
 local kept = {}
 local clock = os.clock -- wall time in seconds in the game's runtime, for the "made" line
 local function text(v) if type(v) == "string" then return v end return v:ToString() end
-local function vector(v) return {X=v.X, Y=v.Y, Z=v.Z} end
 local function game(path)
     local o = kept[path]
     if valid(o) then return o end
@@ -67,46 +66,22 @@ local function asset(path) -- /Script objects: found by path without that cost
     return o
 end
 
--- The map's list, once. The map name filters out bosses of another map layer at the same coordinates.
+-- The compass keeps every native row and its own stable marker IDs.
 local function read(context)
-    local list, data = {}, nil
-    local ok = pcall(function() data = utility:GetLocalWorldMapData(context) end)
-    if not ok or not valid(data) then data = nil end
-    game(LIST):ForEachRow(function(_, row)
-        local name = text(row.SpawnerID)
-        if not name:lower():find("oilrig", 1, true) then
-            local at = vector(row.Location)
-            local map = data and text(data:GetMapNameByWorldLocation(at)) or nil
-            list[#list + 1] = {name=name, character=text(row.CharacterID), level=row.Level, at=at, map=map}
+    view = Bosses.view(false)
+    local ok, data = pcall(function() return utility:GetLocalWorldMapData(context) end)
+    if ok then Bosses.maps(view, data) end
+    for i, b in ipairs(view.list) do b.id = {A=0x50616C69, B=0x73686564, C=0x426F7373, D=i} end
+    log("Compass: " .. #view.list .. " bosses read from the map's list")
+    return view.list
+end
+local function randomized(name)
+    return Bosses.remap(name, compass, utility, view.byName, function(err)
+        if doubt ~= err then
+            doubt = err
+            log("Compass: randomizer not readable, the usual boss is shown (" .. err .. ")")
         end
     end)
-    for _, b in ipairs(list) do byName[b.name] = b end
-    for i, b in ipairs(list) do b.id = {A=0x50616C69, B=0x73686564, C=0x426F7373, D=i} end -- "Palished Boss" + row
-    log("Compass: " .. #list .. " bosses read from the map's list")
-    return list
-end
-
--- The boss a randomizer world puts at this spawner; nil in a usual world, or when the question cannot be asked (said
--- once in the log; the table's boss is shown then). The map (WBP_Map_Base "Add Boss Icon") reads the first group of
--- GetRandomSpawnerGroupInfo, but this loader cannot read that out array back (PK's logs, 2026-12-05). GetBossRemap names
--- the spawner whose boss the world moved here, itself where nothing moved; the icon takes that row's boss and keeps the
--- spot's own level. Seen right in PK's Completely Random world: Wumpo Botan at Elphidran's spot, Smokie in the Autumn
--- Rocks sealed realm, the Mammorest left in place.
-local function randomized(name)
-    local ok, answer = pcall(function()
-        local manager = utility:GetRandomizerManager(compass)
-        if not valid(manager) then return nil end
-        local to = text(manager:GetBossRemap(FName(name)))
-        if to == name or to == "None" then return nil end
-        local row = byName[to]
-        assert(row, "unknown boss " .. to)
-        return {character=row.character, spawner=to}
-    end)
-    if ok then return answer end
-    if doubt ~= tostring(answer) then
-        doubt = tostring(answer)
-        log("Compass: randomizer not readable, the usual boss is shown (" .. doubt .. ")")
-    end
 end
 
 local function drop(i)
@@ -137,7 +112,7 @@ local function make(i)
     local holder = widgets:Create(compass, game(HOLDER), pc)
     local icon = widgets:Create(compass, game(ICON), pc)
     assert(valid(holder) and valid(icon), "Could not create the boss icon")
-    local m = {holder=holder, icon=icon}
+    local m = {holder=holder, icon=icon, map=b.map}
     made[i] = m
     -- the holder, set up as the compass sets up a custom marker ("Add Custom Marker")
     holder:SetTargetLocation(b.at, false)
@@ -190,20 +165,20 @@ local function tick()
     local me = utility:GetPalmi(compass)
     if not valid(me) then return end
     local here = me:K2_GetActorLocation()
-    local map
+    bosses = bosses or read(compass)
+    local data = utility:GetLocalWorldMapData(compass)
+    Bosses.maps(view, data)
+    local map = valid(data) and text(data:GetCurrentPlayMapName()) or false
     for i, b in ipairs(bosses) do
         local dx, dy, dz = b.at.X - here.X, b.at.Y - here.Y, b.at.Z - here.Z
         local d = dx * dx + dy * dy + dz * dz
         local m = made[i]
-        if m and (not valid(m.holder) or not valid(m.icon) or d > FAR * FAR) then
+        if m and (not valid(m.holder) or not valid(m.icon) or d > FAR * FAR
+            or m.map ~= b.map or (map and b.map and b.map ~= map)) then
             drop(i)
         elseif m then
             refresh(m)
         elseif d < NEAR * NEAR then
-            if map == nil then
-                local data = utility:GetLocalWorldMapData(compass)
-                map = valid(data) and text(data:GetCurrentPlayMapName()) or false
-            end
             if not map or not b.map or b.map == map then make(i) end
         end
     end
@@ -236,9 +211,11 @@ end
 local SETUP = COMPASS .. ":Setup"
 local hooked = false
 local defer -- main.lua's game-thread timer
+local generation = 0
 local function opened(context)
-    local o = context:get()
+    local o, world = context:get(), generation
     defer(0, function()
+        if world ~= generation then return end
         local ok, err = pcall(adopt, o)
         if not ok then log("ERROR compass bosses: " .. tostring(err)) end
     end)
@@ -252,11 +229,14 @@ end
 return function(later)
     defer = later
     RegisterLoadMapPreHook(function()
+        generation = generation + 1
         kept, image, noSkull = {}, nil, false -- handles of the world being left (JEU.md)
+        compass, made, failure, bosses, view, doubt = nil, {}, nil, nil, nil, nil
     end)
     NotifyOnNewObject(COMPASS, function(o)
         installHook() -- the class exists once its first compass does: before that compass's Setup
-        later(1000, function() installHook(); adopt(o) end) -- after its Setup has bound its own markers
+        local world = generation
+        later(1000, function() if world == generation then installHook(); adopt(o) end end) -- after its Setup has bound its own markers
     end)
     -- A mod loaded in the middle of a game finds the compass that already exists (one second after load: see main.lua).
     later(1000, function()
