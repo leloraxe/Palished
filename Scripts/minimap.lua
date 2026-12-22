@@ -1,56 +1,13 @@
--- Minimap (PK, 2026-12-17: "a minimap fairly customisable, my vibes is Xaeros Minimap from mincraft"; north up by default,
--- turning with the player as a choice). A small panel on the HUD that shows the game's own world map around the player:
--- the map's picture (DT_WorldMapUIData: T_WorldMap, or T_TreeMap on the World Tree), the map's fog of unexplored land (the
--- world map's MI_UI_Menu_MapCloud over the render target the game keeps for that map), the player's arrow, and the
--- compass's pictures for the places the map shows nearby (fast travel, bases, dungeons, towers, supply drops), your custom
--- markers and the other players. As choices (PK, 17 Dec): the effigies, secret until picked up ("it doesnt show what it is
--- until it is collected, it becomes greyed with maybe a checkmark"; its shape in dark grey since 18 Dec), then the kind's own picture,
--- a little grey, with a check, or each with its kind's picture from the start, all kinds or one (PK, 20 Dec); the dungeons
--- and sealed realms near you, a cleared one greyed with a check or left out; the
--- bosses near you (the field bosses with the map's own boss icon, the towers, the World Tree's bosses and the whale), one you
--- beat greyed with a check or left out; the wild Pals near you, their portraits on a ring (red for an alpha). Above it, the
--- region name (the game's place-name banner keeps it); on it, the map's own coordinates (WBP_Map_Base "PrintPosition":
--- (Y - 158000) / 459 and (X + 123888) / 459). + and - zoom while you play.
--- How it is drawn (seen in a sandboxed test game, 17 Dec 2026, .local/minimap-20261217/STUDY.md of the repo):
---   * in the live WBP_PlayerUI, the HUD that holds the compass: its WidgetTree's root canvas. A template of it lives in
---     the widget class; Palished.live leaves that one out (a panel under it is never drawn);
---   * a RetainerBox whose effect material is the game's M_UI_RetainerMask_0 (MI_UI_RetainerMask_00): it takes the box's
---     picture as "Target" and cuts it by a "Mask" texture, here Icons/minimap-round.png or minimap-square.png;
---   * the map picture is one image the size of the whole map at the chosen zoom (the game's own world map pans its picture
---     the same way); the fog image and the icons lie on it, in one layer that moves so that the player is at the centre: a
---     step writes one position however many icons there are;
---   * the place of a point on the picture is the game's own (BP_PalUIFunctionLibrary WorldLocationToWidgetOffset):
---     u = (Y - minY) / (maxY - minY), v = 1 - (X - minX) / (maxX - minX): north (+X) up, east (+Y) right.
--- A step moves the layer and turns the arrow, and writes only what changed (0.16 to 0.18 ms a step in the sandbox, no
--- change of frame time): every frame by default, 30 or 15 times a second as a choice (PK, 2026-12-18: "the icons are not
--- smoothly moving ... by default I'd raise it to have a smooth map"). Each clock second it looks again at the map the
--- player is on, the region and the icons near enough to show. The places come from the game as it makes them (NotifyOnNewObject): no search of every
--- object, which costs about 27 ms on PK's world, except once when the minimap starts.
--- It hides while the world map is open (the map opens over the HUD) and where the player is on no map the game knows; the
--- HUD's own hiding (menus) takes it along. Never writes anything of the game but its own widgets, and underground an actor
--- of its own, the scene capture (an engine actor the game does not save), taken away with the panel.
--- The effigies are all made with the world (407 PalLevelObjectRelic, each kind's count in collection_count.lua): one search
--- at the start finds them; one picked up stays in the world with bPickedInClient, and its LevelObjectInstanceId is the key of
--- the player's record (RelicObtainForInstanceFlag_<kind>), refreshed for late pickups. The Pals come as the
--- game makes them (PalMonsterCharacter, NotifyOnNewObject); the game's own PalUtility:IsWildNPC tells a wild one from a
--- party or base Pal; an alpha's CharacterID starts with BOSS_ (sandbox, 17 Dec 2026).
--- Underground, as a choice (PK, 17 Dec: "id like if the map accounts for undergrounds, where it zoom in and show the map
--- underneath"): in a dungeon (the game calls it MainMap too: its picture there is the land far above) or a cave, a view
--- from above of the floor around the player, the roof cut away, takes the place of the picture and the fog, at a nearer zoom
--- of its own. Underground means in one of the dungeons' volumes (all below -100 m, read once a world the first time the
--- player is that deep), or rock above and on all four sides: five rays of 60 m, up and tilted 35 degrees, that meet only the
--- world's static objects (a base's buildings are not; in the sandbox, 0 points of 450 round a base and in a forest had more
--- than 3 hits, a dungeon 5). The view is a scene capture looking down, orthographic, of the base colour (no light needed),
--- taken again only once the player moved a quarter of the zoom, went up or down a floor, or zoomed: placed on the layer where
--- it was taken, it moves with the map between two. In a dungeon of the sandbox, one capture each frame left the frame time
--- as it was (17.95 ms, the frame capped); in use, one capture each 10 m walked.
--- Its look, as choices (PK, 2026-12-18): each kind of icon's size (places as large as a Pal's portrait by default, bases and boss towers a quarter larger); the
--- frame and text's colour; the map picture's tint; a supply drop's picture, the crate's or the meteorite's, when the supply
--- pictures are on (supply_markers.lua tells what fell there); a picked effigy's check is the compass's own (the game's
--- "cleared" check), an alpha's mark the game's strong-enemy one; and while the fight music plays (the player's
--- PlayerBattleSituation, CurrentMaxRank above None: a raid's too), two lines that sweep the panel, on unless turned off.
--- Not done (later steps, STUDY.md): enemies, a key that drops a custom
--- marker, a large view on a key.
+-- HUD panel and refresh loop. Layout owns option parsing and projection. Markers owns
+-- note and effigy state. Underground owns the optional floor capture and its cleanup.
+-- Attach to the live WBP_PlayerUI canvas only. The class template has a canvas too.
+-- The game's retainer mask clips a single layer (map, fog and icons). Panning costs
+-- one position write, independent of icon count. The fog uses the game's render target.
+-- WorldLocationToWidgetOffset maps +X to north and +Y to east. Keep the coordinates
+-- in sync with WBP_Map_Base.PrintPosition. Hide the minimap over the full world map.
+-- Move every frame or at the selected rate. Check surroundings once a second and
+-- refresh collectibles on the next HUD step after a pickup. Actors are discovered
+-- once when needed, then tracked through NotifyOnNewObject until world travel.
 local Palished = require("palished")
 local Layout = require("minimap_layout")
 local valid, live, Visibility = Palished.valid, Palished.live, Palished.Visibility
@@ -103,7 +60,7 @@ local MATERIALS = "/Script/Engine.Default__KismetMaterialLibrary"
 local UMG = "/Script/UMG."
 local ARROW, MOST = 26, 48 -- an icon's side (an effigy's, a player's), the arrow's, the most icons shown
 local SMALL_PLACE = 0.8 -- a dungeon's, of that (PK, 2026-12-20, on the first picture at a place's size: "slighly smaller id argue")
-local EFFIGIES_MOST, PALS_MOST = 32, 24 -- the most effigies, and Pals, shown
+local PALS_MOST = 24
 local BADGE, BADGE_AT = 0.5, 0.3 -- a badge's side, and its centre from the icon's, right and down on the screen, in icon sides
 local SILHOUETTE = {R = 0.25, G = 0.25, B = 0.25, A = 1} -- an effigy not picked up: its shape all grey, darkened
 local WHITE, CLEARED = {R = 1, G = 1, B = 1, A = 1}, {R = 0.5, G = 0.5, B = 0.5, A = 0.92} -- a cleared dungeon: grey
@@ -150,7 +107,6 @@ local pushed -- the quest and base panels moved: {hud, widget, y}; {hud, y, miss
 local P -- the panel drawn now: its widgets and what they show
 local huds, maps = {}, {} -- the live HUDs and world map screens the game announced
 local points, players = {}, {} -- the places and the player characters the game made, by address
-local relics = {}
 local pals -- nil until the first look with tracking enabled
 local dungeons = {} -- the dungeons the game made (their instance models), by address: {model, at}
 local lone = {} -- the places of the bosses that stand alone, by address: {point, at, texture, beaten}
@@ -949,129 +905,17 @@ local function showBosses(found, bosses)
     P.bossTurn = #open > 0 and (P.bossTurn or 0) % #open + 1 or nil
     for i, f in ipairs(found) do dressBoss(f.e, bosses, i == 1 or f == open[P.bossTurn]) end
 end
--- Pickup flags may arrive after the HUD. Remember confirmed IDs for this panel and
--- retry unknown ones at most once every five seconds, even if a list started empty.
-local function guid(g)
-    return string.format("%08X%08X%08X%08X", g.A & 0xffffffff, g.B & 0xffffffff, g.C & 0xffffffff, g.D & 0xffffffff)
-end
-local function record()
-    P.recordAt = P.now
-    local ok, rec = pcall(function() return StaticFindObject(UTILITY):GetLocalRecordData(P.pc) end)
-    if not ok or not rec then
-        once("Minimap: waiting for the collection record")
-        return
-    end
-    if P.layout.notes then
-        local read, err = pcall(function()
-            rec.NoteObtainForInstanceFlag.Items:ForEach(function(_, element)
-                local item = element:get()
-                if item.Value == true then P.record[item.Key:ToString()] = true end
-            end)
-        end)
-        if not read then once("Minimap: could not read collected notes (" .. tostring(err) .. ")") end
-    end
-    if not P.layout.effigies then return end
-    for _, relic in ipairs(Collections.relics) do -- each kind's list alone: one that cannot be read leaves the others
-        local ok, err = pcall(function()
-            rec[relic.flag].Items:ForEach(function(_, element)
-                local item = element:get()
-                if item.Value == true then P.record[item.Key:ToString()] = true end
-            end)
-        end)
-        if not ok then once("Minimap: the effigies picked up before could not all be read (" .. tostring(err) .. ")") end
-    end
-end
--- The shape of a secret effigy: the first kind's picture, asked once a world (nil when the game has none).
-local function shapeOf()
-    if kept.shape == nil then
-        local path = Collections.relics[1].texture
-        kept.shape = pcall(game, path) and path or false
-        if not kept.shape then once("Minimap: the game has no effigy picture; a \"?\" for the effigies not picked up") end
-    end
-    return kept.shape or nil
-end
--- A kind's picture, asked once a world (nil, said once, when the game has none: a "?" in its place).
-local function kindPicture(kind)
-    local path = (Collections.relics[(kind or 0) + 1] or Collections.relics[1]).texture
-    if kept[path] == false then return nil end
-    if pcall(game, path) then return path end
+local function relicPicture(kind, secret)
+    local relic = Collections.relics[secret and 1 or (kind or 0) + 1] or Collections.relics[1]
+    local path = relic.texture
+    if kept[path] ~= false and pcall(game, path) then return path, secret end
     kept[path] = false
-    once("Minimap: the game has no picture for the effigies of kind " .. tostring(kind) .. "; a \"?\" for them")
+    once(secret and "Minimap: the game has no effigy picture; a ? for hidden effigies"
+        or "Minimap: no picture for the effigies of kind " .. tostring(kind) .. "; a ? for them")
+    return EFFIGY
 end
-local function picked(r)
-    if r.obj.bPickedInClient == true then return true end
-    if not r.id then r.id = guid(r.obj.LevelObjectInstanceId) end
-    P.record = P.record or {}
-    if not P.record[r.id] and (not P.recordAt or P.now - P.recordAt >= 5000) then record() end
-    return P.record[r.id] == true
-end
--- The journal uses the note table's row key, not the actor GUID. Scan only when enabled.
-function M.notesNear(at, reach)
-    if not P.terminals then
-        P.terminals = {}
-        for _, o in ipairs(FindAllOf("PalLevelObjectNote") or {}) do
-            if live(o) then P.terminals[o:GetAddress()] = {obj = o} end
-        end
-    end
-    local found = {}
-    for address, r in pairs(P.terminals) do
-        if not valid(r.obj) then P.terminals[address] = nil
-        else
-            if not r.at then
-                local w = r.obj:K2_GetActorLocation()
-                if w.X ~= 0 or w.Y ~= 0 then r.at = {X = w.X, Y = w.Y} end
-            end
-            if r.at and (r.at.X - at.X)^2 + (r.at.Y - at.Y)^2 <= reach * reach then
-                r.id = r.id or r.obj.NoteRowName.Key:ToString()
-                local done = picked(r)
-                if not done or P.layout.notes == "shown" then
-                    found[#found + 1] = {key = address, x = r.at.X, y = r.at.Y, z = 4,
-                        texture = M.NOTE, size = P.layout.effigyIcon, state = done}
-                end
-            end
-        end
-    end
-    return found
-end
--- Filter before the nearest 32. Read the kind lazily unless filtering by species.
-local function effigiesNear(at, reach)
-    local kind, excluded = P.layout.effigyKind, P.layout.excluded
-    local missing, shown = P.layout.effigies == "missing", P.layout.effigies ~= "secret"
-    local found = {}
-    for address, r in pairs(relics) do
-        if not valid(r.obj) then relics[address] = nil
-        else
-            if not r.at then -- an effigy does not move
-                local w = r.obj:K2_GetActorLocation()
-                if w.X ~= 0 or w.Y ~= 0 then r.at = {X = w.X, Y = w.Y} end
-            end
-            if r.at then
-                local dx, dy = r.at.X - at.X, r.at.Y - at.Y
-                local d = dx * dx + dy * dy
-                if d <= reach * reach then
-                    if (kind or excluded) and r.kind == nil then r.kind = r.obj.RelicType or false end -- once: it never changes
-                    if (not kind or r.kind == kind) and not (excluded and excluded[r.kind]) and not (missing and picked(r)) then
-                        found[#found + 1] = {key = address, x = r.at.X, y = r.at.Y, d = d, relic = r, size = P.layout.effigyIcon}
-                    end
-                end
-            end
-        end
-    end
-    table.sort(found, function(a, b) return a.d < b.d end)
-    while #found > EFFIGIES_MOST do found[#found] = nil end
-    for _, f in ipairs(found) do
-        local r = f.relic
-        if r.kind == nil then r.kind = r.obj.RelicType or false end
-        f.state = not missing and picked(r)
-        f.z = 4
-        local picture = (f.state or shown) and kindPicture(r.kind)
-        if picture then f.texture = picture
-        elseif not (f.state or shown) and shapeOf() then -- the first kind's shape, grey
-            f.texture, f.secret = shapeOf(), true
-        else f.texture = EFFIGY end -- the game without that picture: a "?"
-    end
-    return found
-end
+local markers = require("minimap_markers")(M.NOTE, relicPicture, once)
+
 -- The raiders and the player's foes, by address (PK, 2026-12-18: "during a raid ... the raiders, the goons ... didn't
 -- have an icon"): the people of each raid on a base and their Pals (the raid's incident keeps their AI controllers: the
 -- host's game only), and whoever fights the player (the player's battle list, which the fight music follows).
@@ -1400,30 +1244,33 @@ local function step(now)
             slow = true
         end
     end
-    if slow then
+    if slow or markers.dirty then
+        markers.dirty = false
         local reach = current() * 1.5
         if P.start and not P.under then reach = math.max(reach, (P.flying and air or range) * 1.5) end
-        local greyed = l.dungeons == "all" or l.bosses == "all" -- a place may be cleared
-        showIcons(P.icons, P.dungeon and {} or gather(at, reach, now), greyed and dressPlace or nil)
-        if l.bosses and not P.noBosses then -- in a dungeon, none (theirs are of the land far above)
-            -- an error of theirs (the map's list or icon missing from a later game) leaves the rest of the minimap
-            local ok, err = pcall(function() showBosses(P.dungeon and {} or bossesNear(at, reach, l.bosses == "unbeaten"), l.bosses) end)
-            if not ok then
-                P.noBosses = true
-                for _, e in ipairs(P.bosses) do pcall(hide, e) end
-                fail(", the field bosses off until the next world or settings change: ", err)
+        if slow then
+            local greyed = l.dungeons == "all" or l.bosses == "all" -- a place may be cleared
+            showIcons(P.icons, P.dungeon and {} or gather(at, reach, now), greyed and dressPlace or nil)
+            if l.bosses and not P.noBosses then -- in a dungeon, none (theirs are of the land far above)
+                -- an error of theirs (the map's list or icon missing from a later game) leaves the rest of the minimap
+                local ok, err = pcall(function() showBosses(P.dungeon and {} or bossesNear(at, reach, l.bosses == "unbeaten"), l.bosses) end)
+                if not ok then
+                    P.noBosses = true
+                    for _, e in ipairs(P.bosses) do pcall(hide, e) end
+                    fail(", the field bosses off until the next world or settings change: ", err)
+                end
             end
+            if l.pals then showIcons(P.pals, palsNear(at, reach), dressPal) end
         end
-        if l.effigies then showIcons(P.effigies, P.dungeon and {} or effigiesNear(at, reach), dressEffigy) end
+        if l.effigies then showIcons(P.effigies, P.dungeon and {} or markers.near(P, at, reach, false), dressEffigy) end
         if l.notes and not P.noNotes then
-            local ok, err = pcall(function() showIcons(P.notes, P.dungeon and {} or M.notesNear(at, reach), dressEffigy) end)
+            local ok, err = pcall(function() showIcons(P.notes, P.dungeon and {} or markers.near(P, at, reach, true), dressEffigy) end)
             if not ok then
                 P.noNotes = true
                 for _, e in ipairs(P.notes) do pcall(hide, e) end
                 fail(", journal notes off until the next world or settings change: ", err)
             end
         end
-        if l.pals then showIcons(P.pals, palsNear(at, reach), dressPal) end
     end
     if P.under then Underground.refresh(P, at, deep) end
     if next(players) then showPlayers() end
@@ -1509,7 +1356,6 @@ local function scan()
         end
     end
     for _, o in ipairs(FindAllOf("PalPlayerCharacter") or {}) do if live(o) then players[o:GetAddress()] = o end end
-    for _, o in ipairs(FindAllOf("PalLevelObjectRelic") or {}) do if live(o) then relics[o:GetAddress()] = {obj = o} end end
     for _, m in ipairs(FindAllOf("WBP_Map_Base_C") or {}) do if live(m) then maps[m:GetAddress()] = m end end
     for _, h in ipairs(FindAllOf("WBP_PlayerUI_C") or {}) do if live(h) then huds[h:GetAddress()] = h end end
 end
@@ -1524,7 +1370,8 @@ end
 return setmetatable(M, {__index = Layout, __call = function(_, timer, shared, supplies)
     later, settings, supply = timer, shared, supplies
     RegisterLoadMapPreHook(function() -- handles of the world being left (JEU.md)
-        P, kept, huds, maps, points, players, relics, pals, pushed = nil, {}, {}, {}, {}, {}, {}, nil, nil
+        P, kept, huds, maps, points, players, pals, pushed = nil, {}, {}, {}, {}, {}, nil, nil
+        markers.reset()
         dungeons, lone, fieldBosses = {}, {}, nil
         incidents = {}
     end)
@@ -1546,10 +1393,6 @@ return setmetatable(M, {__index = Layout, __call = function(_, timer, shared, su
         NotifyOnNewObject("/Script/Pal." .. class, function(o) if live(o) then dungeons[o:GetAddress()] = {model = o} end end)
     end
     NotifyOnNewObject(PLAYER, function(o) if live(o) then players[o:GetAddress()] = o end end)
-    NotifyOnNewObject("/Script/Pal.PalLevelObjectNote", function(o)
-        if P and P.terminals and live(o) then P.terminals[o:GetAddress()] = {obj = o} end
-    end)
-    NotifyOnNewObject("/Script/Pal.PalLevelObjectRelic", function(o) if live(o) then relics[o:GetAddress()] = {obj = o} end end)
     NotifyOnNewObject("/Script/Pal.PalMonsterCharacter", function(o) if pals and live(o) then pals[o:GetAddress()] = {pawn = o} end end)
     -- a raid on a base: its incident, whose members are read at each slow look (one started before the minimap is not
     -- seen; its raiders still show once they fight the player)

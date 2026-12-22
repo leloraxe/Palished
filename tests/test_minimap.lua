@@ -130,6 +130,8 @@ local function load(s,supply)
         end
         return obj({path=path}) end
     NotifyOnNewObject=function(path,fn) assert(not E.notify[path]);E.notify[path]=fn end
+    E.pickups={}
+    RegisterHook=function(path,fn) assert(not E.pickups[path]);E.pickups[path]=fn end
     RegisterLoadMapPreHook=function(fn) local previous=E.preload;E.preload=function() if previous then previous() end;fn() end end
     LoopInGameThreadWithDelay=function(ms,fn) assert(ms==1 and not E.tick);E.tick=fn end
     FindAllOf=function(class) E.searches=(E.searches or 0)+1;return E.all[class] end
@@ -364,8 +366,9 @@ do
         return t
     end
     check(#visible()==1 and visible()[1].texture.path:find('Relic_11'),'disabled, previously picked and freshly picked filtered before the 32 limit')
-    a[42].bPickedInClient=true;step(31)
-    check(#visible()==0,'last pickup removes the species')
+    local changed=assert(E.pickups['/Game/Pal/Blueprint/MapObject/Object/LevelObject/BP_LevelObject_Relic.BP_LevelObject_Relic_C:OnUpdatePickupStatus'])
+    a[42].bPickedInClient=true;changed();step()
+    check(#visible()==0,'last pickup removes the species on the next HUD step')
     s.minimapShowLamball=true;E.api.apply();step()
     check(#visible()==1 and visible()[1].texture.path:find('Relic_01'),'turning one species back on')
     s.minimapEffigyKind='lamball';s.minimapShowLamball=false;E.api.apply();step()
@@ -524,7 +527,7 @@ do
     check(seen.T_icon_compass_FTtower.Slot.writes==writes,'a move: the icons stay on the layer')
     local n=0;for _,i in ipairs(all(holder,'Icon')) do if i.visibility==3 then n=n+1 end end
     check(n==4,'the supply drop the game made, shown')
-    check(E.searches==10,'searched at the start alone: nine kinds of object, and the region\'s font ('..E.searches..')')
+    check(E.searches==9,'searched at the start alone: eight kinds of object, and the region\'s font ('..E.searches..')')
     -- another player follows; you are not shown
     local mate=pawn(30,30);E.notify['/Script/Pal.PalPlayerCharacter'](mate);E.notify['/Script/Pal.PalPlayerCharacter'](E.pc.Pawn)
     step()
@@ -1168,13 +1171,26 @@ do
         return n,grey
     end
     check(visibleNotes()==1,'only nearby missing note by row key')
-    a.bPickedInClient=true;step(60)
+    a.bPickedInClient=true
+    local changed=assert(E.pickups['/Game/Pal/Blueprint/MapObject/Object/LevelObject/BP_LevelObject_Note.BP_LevelObject_Note_C:OnUpdatePickupStatus'])
+    changed();check(visibleNotes()==1,'no widget writes in a pickup hook')
+    step()
     check(visibleNotes()==0,'fresh pickup removes the note')
     E.settings.minimapNotes='shown';E.api.apply();step(61)
     local n,grey=visibleNotes()
     check(n==2 and grey==2,'both journal and fresh pickup greyed')
     E.settings.minimapNotes='off';E.api.apply();step(61)
     check(visibleNotes()==0,'disable notes while playing')
+
+    load(settings({minimapNotes='missing'}))
+    local attempts=0
+    RegisterHook=function() attempts=attempts+1;error('unavailable event') end
+    local c=note(25,'Day3')
+    E.all.PalLevelObjectNote={c}
+    hud=world();step()
+    check(visibleNotes()==1,'a loader without the pickup event still shows notes')
+    c.bPickedInClient=true;step(61)
+    check(visibleNotes()==0 and attempts==1,'periodic fallback without retrying registration')
 end
 
 -- Changing either effect preserves the checks and the uncollected colours.
