@@ -371,7 +371,8 @@ local pushed -- the quest and base panels moved: {hud, widget, y}; {hud, y, miss
 local P -- the panel drawn now: its widgets and what they show
 local huds, maps = {}, {} -- the live HUDs and world map screens the game announced
 local points, players = {}, {} -- the places and the player characters the game made, by address
-local relics, pals = {}, {} -- the effigies and the Pals the game made, by address
+local relics = {}
+local pals -- nil until the first look with tracking enabled
 local dungeons = {} -- the dungeons the game made (their instance models), by address: {model, at}
 local lone = {} -- the places of the bosses that stand alone, by address: {point, at, texture, beaten}
 local loneHooked -- their announcement, asked for at the first look that wants them (never while the bosses are off)
@@ -436,6 +437,7 @@ local function drop()
     if P and P.deep and valid(P.deep.cap) then pcall(function() P.deep.cap:K2_DestroyActor() end) end
     if P and valid(P.holder) then pcall(function() P.holder:RemoveFromParent() end) end
     P = nil
+    if settings.minimap == "off" or settings.minimapPals == "off" then pals, incidents = nil, {} end
 end
 
 -- The zoom shown now: underground, its own.
@@ -935,7 +937,8 @@ local function gather(at, reach, now)
             local w = where(e)
             -- a dungeon's place, if the game makes one: left to the dungeons drawn below, not to show it twice
             if w and not (mode and e.portal) then
-                local f = add(address, w.X, w.Y, e.supply and supplyPicture(w) or e.texture, e.big and P.layout.bigPlace or nil)
+                local f = add(address, w.X, w.Y, e.texture, e.big and P.layout.bigPlace or nil)
+                if f and e.supply then f.texture = supplyPicture(w) or e.texture end
                 -- a tower whose boss this player beat, when the bosses are drawn (one that cannot be asked: as before); a
                 -- boss beaten stays beaten: not asked again
                 if f and bosses and e.tower and (e.beaten or towerBeaten(e.point)) then e.beaten = true; beaten(f, found, bosses) end
@@ -1373,6 +1376,12 @@ end
 -- portrait, a person with the game's picture of one, on a red ring; an alpha larger, ringed red, with the strong-enemy
 -- mark. A wild Pal that fights the player keeps its look.
 local function palsNear(at, reach)
+    if not pals then
+        pals = {}
+        for _, o in ipairs(FindAllOf("PalMonsterCharacter") or {}) do
+            if live(o) then pals[o:GetAddress()] = {pawn = o} end
+        end
+    end
     local utility = StaticFindObject(UTILITY)
     local found = {}
     local counts = P.layout.counts and captures(utility)
@@ -1418,6 +1427,8 @@ local function palsNear(at, reach)
 end
 -- An icon's place on the layer, written when it changed (the check's also when the view turned).
 local function place(e, turn, at)
+    -- Fixed markers travel with their layer. Zoom, icon reuse and badge changes invalidate cx.
+    if e.cx and not e.pin and not e.player and not e.pawn and (not e.badgeOn or e.t == turn) then return end
     local x, y = e.x, e.y
     if e.pin then
         local dx, dy = x - at.X, y - at.Y
@@ -1795,20 +1806,22 @@ local function step(now)
 end
 -- Called every frame (the loop's least delay): a step when its time came, by the Smoothness setting.
 local function tick()
+    if not P then return end
     local now = M.clock()
-    local every = P and P.layout.every or 0
+    local every = P.layout.every
     if every > 0 and last and now - last < every * 0.9 then return end -- a frame early is near enough
     last = now
     local ok, err = pcall(step, now)
     if not ok then
         fail(", off until the next world or settings change: ", err)
         drop()
+        pals, incidents = nil, {}
     end
 end
 
 local function draw(hud, wasFlying)
     local ok, err = pcall(build, hud, wasFlying)
-    if not ok then fail(": ", err) end
+    if not ok then pals, incidents = nil, {}; fail(": ", err) end
 end
 -- The settings changed (the Palished tab): drawn again, or taken away when turned off.
 local function apply()
@@ -1833,7 +1846,6 @@ local function scan()
     end
     for _, o in ipairs(FindAllOf("PalPlayerCharacter") or {}) do if live(o) then players[o:GetAddress()] = o end end
     for _, o in ipairs(FindAllOf("PalLevelObjectRelic") or {}) do if live(o) then relics[o:GetAddress()] = {obj = o} end end
-    for _, o in ipairs(FindAllOf("PalMonsterCharacter") or {}) do if live(o) then pals[o:GetAddress()] = {pawn = o} end end
     for _, m in ipairs(FindAllOf("WBP_Map_Base_C") or {}) do if live(m) then maps[m:GetAddress()] = m end end
     for _, h in ipairs(FindAllOf("WBP_PlayerUI_C") or {}) do if live(h) then huds[h:GetAddress()] = h end end
 end
@@ -1848,7 +1860,7 @@ end
 return setmetatable(M, {__call = function(_, timer, shared, supplies)
     later, settings, supply = timer, shared, supplies
     RegisterLoadMapPreHook(function() -- handles of the world being left (JEU.md)
-        P, kept, huds, maps, points, players, relics, pals, boxes, pushed = nil, {}, {}, {}, {}, {}, {}, {}, nil, nil
+        P, kept, huds, maps, points, players, relics, pals, boxes, pushed = nil, {}, {}, {}, {}, {}, {}, nil, nil, nil
         dungeons, lone, fieldBosses = {}, {}, nil
         incidents = {}
     end)
@@ -1874,10 +1886,12 @@ return setmetatable(M, {__call = function(_, timer, shared, supplies)
         if P and P.terminals and live(o) then P.terminals[o:GetAddress()] = {obj = o} end
     end)
     NotifyOnNewObject("/Script/Pal.PalLevelObjectRelic", function(o) if live(o) then relics[o:GetAddress()] = {obj = o} end end)
-    NotifyOnNewObject("/Script/Pal.PalMonsterCharacter", function(o) if live(o) then pals[o:GetAddress()] = {pawn = o} end end)
+    NotifyOnNewObject("/Script/Pal.PalMonsterCharacter", function(o) if pals and live(o) then pals[o:GetAddress()] = {pawn = o} end end)
     -- a raid on a base: its incident, whose members are read at each slow look (one started before the minimap is not
     -- seen; its raiders still show once they fight the player)
-    NotifyOnNewObject("/Script/Pal.PalInvaderIncidentBase", function(o) if valid(o) then incidents[o:GetAddress()] = o end end)
+    NotifyOnNewObject("/Script/Pal.PalInvaderIncidentBase", function(o)
+        if settings.minimap ~= "off" and settings.minimapPals ~= "off" and valid(o) then incidents[o:GetAddress()] = o end
+    end)
     later(1000, function()
         scan()
         if not P then apply() end

@@ -524,7 +524,7 @@ do
     check(seen.T_icon_compass_FTtower.Slot.writes==writes,'a move: the icons stay on the layer')
     local n=0;for _,i in ipairs(all(holder,'Icon')) do if i.visibility==3 then n=n+1 end end
     check(n==4,'the supply drop the game made, shown')
-    check(E.searches==11,'searched at the start alone: ten kinds of object, and the region\'s font ('..E.searches..')')
+    check(E.searches==10,'searched at the start alone: nine kinds of object, and the region\'s font ('..E.searches..')')
     -- another player follows; you are not shown
     local mate=pawn(30,30);E.notify['/Script/Pal.PalPlayerCharacter'](mate);E.notify['/Script/Pal.PalPlayerCharacter'](E.pc.Pawn)
     step()
@@ -1388,6 +1388,38 @@ do
     late.CharacterParameterComponent.IndividualParameter.SaveParameter.CharacterID=name('PinkCat');step(30)
     for _,i in ipairs(all(holder,'Icon')) do if i.visibility==3 and i.texture.path and i.texture.path:find('T_PinkCat_icon_normal',1,true) then seen=true end end
     check(seen,'made later by the game, its id there: shown')
+end
+
+-- The optional tracker releases actors even if no other world is loaded.
+do
+    local s=settings({minimapPals='off'})
+    local calls=0
+    local M=load(s,{kindAt=function() calls=calls+1 end,files={}})
+    E.all.PalLocationPoint_Supply={point(40,0),point(800,0)}
+    local h=world();step()
+    check(calls==1,'only the nearby supply point asks for a picture')
+    local uv,n=M.uv,0
+    M.uv=function(...) n=n+1;return uv(...) end
+    step(60);M.uv=uv
+    check(n==0,'stationary icons reuse their layer coordinates')
+    local weak=setmetatable({},{__mode='v'})
+    local function spawn()
+        local p=pal(25,0,'PinkCat')
+        E.notify['/Script/Pal.PalMonsterCharacter'](p)
+        weak[1]=p
+    end
+    spawn();collectgarbage()
+    check(not weak[1],'disabled tracking retains no actors')
+    E.all.PalMonsterCharacter={pal(30,0,'PinkCat')}
+    s.minimapPals='wild';E.api.apply();step(2)
+    check(#all(h.root,'Icon')==2,'enable finds existing Pals')
+    spawn();collectgarbage();check(weak[1]~=nil,'new actor tracked')
+    s.minimap='off';E.api.apply();collectgarbage()
+    check(not weak[1],'switching off releases tracked actors')
+    spawn();collectgarbage();check(not weak[1],'off ignores more spawns')
+    s.minimap='round';E.api.apply();step(2)
+    spawn();s.minimapPals='off';E.api.apply();collectgarbage()
+    check(not weak[1],'disabling only the tracker releases actors too')
 end
 
 -- 7d. underground: off unless chosen (no ray cast); in a cave (five rays on rock, two looks in a row) the view from above in place of the
