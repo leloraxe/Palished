@@ -31,6 +31,8 @@ do
     check(S.palatableBeside(mods, fs({ [mods .. "Palatable/enabled.txt"] = true })), "enabled.txt")
     check(S.palatableBeside(mods, fs({}, { [mods .. "mods.txt"] = "Keybinds : 1\r\nPalatable : 1\r\n" })), "mods.txt line")
     check(not S.palatableBeside(mods, fs({}, { [mods .. "mods.txt"] = "Palatable : 0\n; Palatable : 1\n" })), "off or commented")
+    check(S.palatableBeside(mods, fs({}, { [mods .. "mods.txt"] = "\239\187\191Palatable : 1\r\n" })), "UTF-8 BOM on first enabled line")
+    check(not S.palatableBeside(mods, fs({}, { [mods .. "mods.txt"] = "\239\187\191; Palatable : 1\n" })), "BOM before comment")
     check(not S.palatableBeside(mods, fs({})), "nothing")
     local win = "C:\\game\\Mods\\"
     check(S.palatableBeside(win, fs({ [win .. "Palatable\\enabled.txt"] = true })), "Windows separators")

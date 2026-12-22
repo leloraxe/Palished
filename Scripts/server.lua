@@ -25,6 +25,7 @@ function S.palatableBeside(mods, open)
     if not list then return false end
     local text = list:read("a") or ""
     list:close()
+    text = text:gsub("^\239\187\191", "") -- UE4SS skips the UTF-8 BOM on the first line.
     for line in text:gmatch("[^\r\n]+") do
         if not line:match("^%s*;") and line:match("^%s*Palatable%s*:%s*1%s*$") then return true end
     end
