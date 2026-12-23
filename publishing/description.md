@@ -2,11 +2,11 @@
 
 ![Palished: What Palworld should have had.](https://raw.githubusercontent.com/leloraxe/Palished/8c8056e45e466670e502424ae2a37484d4fe1f29/assets/showcase/banner/palished-banner.webp)
 
-**Spot wild Pals, find your way home and follow dungeon paths without opening the world map. Turn on your custom minimap in Settings › Mod Settings › Palished.**
+**Drag the minimap where you want it. Spot wild Pals, follow dungeon paths and find journal notes you’re missing. Choose how quickly you switch weapons, open your inventory and deploy your glider.**
 
 **Upgrading from 1.6?** Growing Grounds 0.2.9-beta or later now handles the bed fix, bed count and stuck-Pal rescue. If you need those features without Growing Grounds, keep Palished 1.6.0-beta.
 
-Using Growing Grounds 0.2.7-beta or 0.2.10-beta? Load your world before opening Mod Settings. Opening it at the title screen first caused a crash when loading a world in our Proton tests.
+Using Growing Grounds 0.2.7-beta or 0.2.10-beta? Load your world before opening Mod Settings to avoid a crash we saw on Proton. We tested the fix with Growing Grounds 0.2.12-beta.
 
 ## How to install
 
@@ -30,12 +30,14 @@ You need **Palworld 1.1 on Steam** and a free mod loader, **UE4SS for Palworld 4
 
 **Stuck?** Tell us on [Nexus](https://www.nexusmods.com/palworld/mods/6048?tab=posts), [CurseForge](https://www.curseforge.com/palworld/lua-code-mods/palished) or [GitHub](https://github.com/leloraxe/Palished/issues): every report helps.
 
-## A minimap that travels with you
+## Set up your minimap
 
-**Turn it on in game.** Open Settings › Mod Settings › Palished. Under Minimap, choose Round or Square and apply. The map starts off. Use + and - to zoom as you play.
+**Turn it on in game.** Go to Settings › Mod Settings › Palished › Minimap. Choose Round or Square and apply. The minimap is off by default. Use + and - to zoom while you play.
 
 ![Palished minimap at a base, near wild Pals and in a dungeon](https://raw.githubusercontent.com/leloraxe/Palished/6f930a948e203ad6504a64f78ccf9eb965dde9bc/assets/showcase/card-minimap.png)
 
+- **Visual minimap editor.** Open Place on the screen. Drag the map in the preview, or click one of six light squares to snap it into place without changing its size. Choose a preset or drag the slider to resize it. The preview matches your screen’s proportions.
+- **Make room for quests and workers.** Select Quest and base panels to move them together. With a top-right map, choose Left and below. The base panel stays under the map while it fits. When space runs out, the worker list can move left while Base Info stays below.
 - **Follow your route.** Keep north at the top or let the map turn with you. Custom markers start on Nearby. Hide them or show directions to up to four distant pins at the edge. Unexplored land stays covered.
 - **Find journal notes.** Look for the blue page from the inventory counter. Shown with checks is the default. Under Collectibles, choose Missing only to hide collected notes or Off to hide all notes. Adjust greying and transparency independently for collected notes and effigies. The check stays visible.
 - **Hunt for effigies.** Choose Missing only to see pictures of the ones you still need. Open Effigy species to choose which icons appear. For just one species, choose Clear and select its icon. Select all brings them all back. You can also keep collected ones greyed with a check or hide each picture until pickup.
@@ -43,9 +45,19 @@ You need **Palworld 1.1 on Steam** and a free mod loader, **UE4SS for Palworld 4
 - **Track catches.** Show wild Pals and raiders, with a red ring for alphas. Choose With capture progress to see the bonus count for each wild Pal. Green means complete.
 - **Find a challenge.** Show nearby dungeons, sealed realms and bosses. Grey out cleared targets with a check or hide them. Dungeon entrances can reappear when their bosses return.
 - **Go underground.** Turn on Underground for a closer view of the floor around you in a dungeon or cave. It has its own zoom.
-- **Make it yours.** Choose the shape, size, opacity, colours and refresh rate. Resize effigy, Pal and place icons separately. Open Place on the screen to drag and resize the minimap. Select Quest and base panels to move them together while the minimap is on. With a top-right map, Left and below keeps the base panel together underneath while it fits. If space runs out, workers can move left under the quest while Base Info stays below the map.
+- **Fine-tune the icons.** Set the sizes of effigies, Pals and places separately. Adjust colours, opacity and refresh rate under Appearance.
 
 The Palished tab supports English and Simplified Chinese (简体中文). Minimap and collection changes take effect when you apply. Restart for other settings. Keep your config.lua when updating.
+
+## Responsiveness
+
+Open **Settings › Mod Settings › Palished › General**, choose **Responsiveness**, apply and restart Palworld.
+
+- **Snappier** is the default for new installs and upgrades from 1.8.1. It speeds up glider deployment, mounting, weapon changes, effigy pickups and opening your inventory.
+- **Instant** uses the shortest supported transitions. Some actions still take a few frames.
+- **Disabled** keeps the game’s timing.
+
+Both faster modes speed up the Pal selector and bring the sphere display back sooner when you cycle spheres. Right-click a weapon to request the change as soon as you press the button. In multiplayer, the server still confirms weapon changes. Stamina costs and cooldowns stay the same.
 
 ## Bosses on your compass
 
@@ -110,8 +122,6 @@ The craft panel counts down the time left on the whole queue, at the game's own 
 ## Every setting in the game's menu
 
 Settings now has a **Mod Settings** menu (left column) with a **Palished** tab, in the game's own style. The minimap and collection display update right away. Restart Palworld for other settings. Prefer a file? Edit **config.lua** in the Palished folder.
-
-Under General, choose **Responsiveness** and restart Palworld. Snappier is on by default. Deploy your glider, switch weapons, mount up, collect effigies and open your inventory faster. The Pal selector and the sphere display respond faster, too. In both faster modes, right-clicking a weapon requests the change as soon as you press the button. Choose Instant for the shortest transitions or Disabled to keep the game's timing. Stamina costs and cooldowns stay the same.
 
 ![Every setting in the game's menu](https://raw.githubusercontent.com/leloraxe/Palished/e7d2cf122827b2387baec894d963087dd2134c7b/assets/showcase/card-settings.png)
 
