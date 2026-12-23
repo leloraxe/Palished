@@ -38,11 +38,12 @@ species, or Select all to show all 12. Turning off Effigies hides this
 row and keeps your choices.
 Under Pals, With capture progress shows the bonus count for each wild Pal.
 A green number means you have earned the full capture bonus for that species.
-Place on the screen puts it in any corner, or on the left or right side. The
-two offsets slide it away from the edge; it always stays whole on the screen.
-With the minimap at the top right, choose Left and below under Quest and base panels.
-Quests sit beside the map and base info sits underneath. Existing “below” settings carry over.
-The Pal inspection bar stays at the bottom of the screen.
+Under Minimap, open Place on the screen. Click or drag in the preview, or
+choose a corner or side. Use a size preset or drag the slider from 160 to 540.
+Select Quest and base panels to move them together while the minimap is on.
+Game's place restores their usual position. With a top-right map, Left and
+below puts quests beside the map and base info underneath when space allows.
+Apply to save. Your previous position and size carry over.
 The Palished tab also supports Simplified Chinese. File settings stay in English.
 
 Only ONE UE4SS. Two loaders crash the game. We test with the UE4SS from step 3. If you use the Steam Workshop

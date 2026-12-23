@@ -14,6 +14,8 @@ Notes use the blue page from the inventory counter. Under Collectibles, set the 
 Appearance now groups colours, opacity and refresh rate. Tracking groups Pals, bosses, dungeons and custom markers. Keep your config.lua when updating.
 The minimap listens for pickups and still checks periodically if the game event is unavailable. The inventory shares one set of hooks. Tower icons wait for the game to be ready. The Palished settings panel opens faster. Smaller icons and a lighter video reduce the download size.
 
+Open Place on the screen under Minimap. Drag the map in the preview or pick one of six positions. Choose a size preset or drag the slider for an exact size. Select Quest and base panels to move that group separately. Apply to save. Your existing offsets and size carry over.
+
 The “Below the minimap” option is now called “Left and below”. Your existing choice carries over. Quests sit to the left of the top-right minimap when there’s room. Base info stays below it and can shrink to leave space for Pal commands. Fixed the Pal inspection bar sliding off screen. Thanks for reporting it!
 
 Thanks for suggesting journal notes! Tell us how the map works in your world, and please report any missing or misplaced notes so we can investigate.
