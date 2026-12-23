@@ -168,6 +168,8 @@ start(settings.responsiveness == "snappier" or settings.responsiveness == "insta
 start(settings.durabilityBar or settings.unarmedTile, "HUD", function() require("durability") end)
 -- The ammo slot first: the layout asks it to draw its section, and spreads the right column over six boxes when it did.
 local inventory = require("inventory")(later)
+start(settings.responsiveness == "snappier" or settings.responsiveness == "instant", "Quick equip",
+    function() require("response_quick_equip")(inventory) end)
 local ammo -- ammo_slot's module, or nil: the screen is then the game's own
 start(settings.ammoSlot, "Ammo slot", function() ammo = require("ammo_slot")(later, require("palatable_link").start(), inventory) end)
 start(true, "Equipment layout",
