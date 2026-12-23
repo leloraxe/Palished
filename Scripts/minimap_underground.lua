@@ -8,8 +8,11 @@ local STATICS = "/Script/Engine.Default__GameplayStatics"
 local RENDERING = "/Script/Engine.Default__KismetRenderingLibrary"
 local CAPTURE = "/Script/Engine.SceneCapture2D"
 local VOLUMES = "PalDungeonAreaVolume"
-local DEEP_PX, DEEP_WIDE = 512, 3.2 -- the view from above: pixels a side; its width in zooms (the panel's diagonal, turned,
--- and room to walk before the next)
+-- Leave room for the panel's diagonal and for walking between captures.
+local DEEP_WIDE = 3.2
+-- Start replacing the illustrated surface by 100 m, before its pixels are
+-- conspicuous. A player who zoomed out underground still gets room to fade.
+local function previewRange(deep) return math.max(10000, 2 * deep) end
 local DEEP_AGAIN, DEEP_FLOOR, DEEP_EVERY = 0.25, 300, 200 -- taken again a quarter zoom away or 3 m up or down, 200 ms apart at least
 local DEEP_EYE = 200 -- its height over the player's centre (what is above is cut away); 30 cm under a lower roof
 local RAY, TILT = 6000, math.rad(35) -- the rays that tell a cave
@@ -43,9 +46,13 @@ end
 function M.prepare(P, make, put)
     if P.deep then return P.deep end
     local rendering, statics = StaticFindObject(RENDERING), StaticFindObject(STATICS)
-    local d = {}
-    d.rt = rendering:CreateRenderTarget2D(P.pc, DEEP_PX, DEEP_PX, 2, BLACK, false) -- RTF_RGBA8
-    d.shown = rendering:CreateRenderTarget2D(P.pc, DEEP_PX, DEEP_PX, 2, BLACK, false)
+    -- Only 2 / DEEP_WIDE of the texture is visible. Large panels used to
+    -- stretch the middle 320 pixels. Allocate once, only when going underground.
+    local visiblePixels = P.size * DEEP_WIDE / 2
+    local px = math.max(512, math.ceil(visiblePixels / 256) * 256)
+    local d = {px = px, opacity = 0}
+    d.rt = rendering:CreateRenderTarget2D(P.pc, px, px, 2, BLACK, false) -- RTF_RGBA8
+    d.shown = rendering:CreateRenderTarget2D(P.pc, px, px, 2, BLACK, false)
     local xf = {Rotation = DOWN, Translation = {X = 0, Y = 0, Z = 0}, Scale3D = {X = 1, Y = 1, Z = 1}}
     local cap = statics:BeginDeferredActorSpawnFromClass(P.pc, StaticFindObject(CAPTURE), xf, 1, nil)
     assert(valid(cap), "Could not make the view from above")
@@ -65,6 +72,25 @@ function M.prepare(P, make, put)
     d.img:SetVisibility(Visibility.Collapsed)
     return d
 end
+-- Fade the floor over the still-moving map. At very wide surface ranges
+-- the map alone fills the mask until a local capture can cover every corner.
+function M.blend(P, deep)
+    local d = P.deep
+    local coverage = 1 - P.visibleRange / previewRange(deep)
+    local alpha = math.max(0, math.min(1, 2 * P.floorMix, 2 * coverage))
+    alpha = alpha * alpha * (3 - 2 * alpha)
+    if alpha == d.opacity then return end
+    if (alpha == 1) ~= (d.opacity == 1) then
+        local v = alpha == 1 and Visibility.Collapsed or Visibility.HitTestInvisible
+        P.image:SetVisibility(v)
+        if not P.fogless then P.fog:SetVisibility(v) end
+    end
+    if (alpha == 0) ~= (d.opacity == 0) then
+        d.img:SetVisibility(alpha == 0 and Visibility.Collapsed or Visibility.HitTestInvisible)
+    end
+    d.img:SetRenderOpacity(alpha)
+    d.opacity = alpha
+end
 -- A view from above at the player, DEEP_EYE over them, or 30 cm under a lower roof.
 local function capture(P, at, deep)
     local d = P.deep
@@ -82,7 +108,7 @@ local function capture(P, at, deep)
     local canvas, size, context = {}, {}, {}
     rendering:BeginDrawCanvasToRenderTarget(P.pc, d.shown, canvas, size, context)
     local ok, err = pcall(function()
-        canvas.Canvas:K2_DrawTexture(d.rt, {X = 0, Y = 0}, {X = DEEP_PX, Y = DEEP_PX}, {X = 0, Y = 0}, {X = 1, Y = 1}, WHITE,
+        canvas.Canvas:K2_DrawTexture(d.rt, {X = 0, Y = 0}, {X = d.px, Y = d.px}, {X = 0, Y = 0}, {X = 1, Y = 1}, WHITE,
             3, 0, {X = 0.5, Y = 0.5}) -- EBlendMode Additive: the colours onto the black, its alpha kept
     end)
     rendering:EndDrawCanvasToRenderTarget(P.pc, context)
@@ -117,12 +143,20 @@ function M.detect(P, at)
     end
     return M.cave(hits, P.under), false
 end
--- Only refresh after travelling far enough, changing floors or zooming.
+-- Resize the cached image on each frame. Only capture at the wider
+-- endpoint and at the final zoom, never at every intermediate distance.
 function M.refresh(P, at, deep)
-    local d, far = P.deep, DEEP_AGAIN * deep
-    if not d.at or P.now - d.last >= DEEP_EVERY and (math.abs(at.X - d.at.X) > far
+    local d, z = P.deep, P.zoom
+    local radius = deep
+    if z then
+        radius = math.max(z.from, z.to)
+        if z.fade ~= z.mix then radius = math.min(radius, previewRange(deep)) end
+        if P.visibleRange <= deep then radius = deep end
+    end
+    local far = DEEP_AGAIN * radius
+    if not d.at or d.width ~= DEEP_WIDE * radius or P.now - d.last >= DEEP_EVERY and (math.abs(at.X - d.at.X) > far
         or math.abs(at.Y - d.at.Y) > far or math.abs(at.Z - d.at.Z) > DEEP_FLOOR) then
-        capture(P, at, deep)
+        capture(P, at, radius)
     end
 end
 return M

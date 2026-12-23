@@ -23,7 +23,7 @@ M.ZOOMS = {near = 7500, medium = 15000, far = 30000} -- cm from the centre to th
 M.STEPS = {7500, 10000, 15000, 20000, 30000, 45000, 60000}
 M.OPACITY = {["100"] = 1, ["80"] = 0.8, ["60"] = 0.6}
 -- underground: what + and - step through there, and where it starts, cm from the centre to the edge
-M.DEEP_STEPS, M.DEEP = {2500, 4000, 6000, 7500, 10000}, 4000
+M.DEEP_STEPS, M.DEEP = {2500, 3000, 4000, 6000, 7500, 10000}, 3000
 -- where the panel goes on the HUD's canvas: anchor, alignment, offset (the game's HUD of 1.1: the party list at the bottom
 -- left, the weapon and sphere boxes at the bottom right, the quest and base panels at the top right, the compass at the top
 -- centre: "topright" sits over the quest panels, the bottom corners over the party list and the weapon boxes, offered on

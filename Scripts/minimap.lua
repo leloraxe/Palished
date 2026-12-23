@@ -174,8 +174,8 @@ local function drop()
     if settings.minimap == "off" or settings.minimapPals == "off" then pals, incidents = nil, {} end
 end
 
--- The zoom shown now: underground, its own.
-local function current() return P.under and deep or P.visibleRange or range end
+-- Each view keeps its own destination, even while the layer is between two zooms.
+local function targetRange() return P.under and deep or P.flying and air or range end
 -- The layer's size for the zoom now: the whole map, at P.scale units a cm; its icons are placed again.
 local function scaleLayer()
     local side = (P.map.maxX - P.map.minX) * P.scale
@@ -199,7 +199,7 @@ local function setFog()
     fog:SetTextureParameterValue(FName("TargetTexture"), rt)
     if map.mask then fog:SetTextureParameterValue(FName("DefaultMaskTexture"), game(map.mask)) end
     P.fog:SetBrushFromMaterial(fog)
-    P.fog:SetVisibility(P.under and Visibility.Collapsed or Visibility.HitTestInvisible)
+    P.fog:SetVisibility(P.deep and P.deep.opacity == 1 and Visibility.Collapsed or Visibility.HitTestInvisible)
     once("Minimap: the fog of " .. P.mapName .. " shown")
 end
 -- A game picture through the game's saturation material, kept by picture and amount (0 its colours, 1 grey).
@@ -289,31 +289,62 @@ local function inFlight()
     return valid(movement) and movement.MovementMode == 5
 end
 local function flight(now)
-    if not air then return false end
-    local refresh = false
-    if now >= (P.nextRide or 0) then
+    if air and now >= (P.nextRide or 0) then
         P.nextRide = now + 150
         local ok, flying = pcall(inFlight)
         if not ok then
             once("Minimap: flight zoom unavailable (" .. tostring(flying) .. ")")
             P.nextRide, flying = math.huge, false
         end
-        if flying ~= P.flying then
-            P.flying, P.from, P.start = flying, P.visibleRange or range, now
-            refresh = true
-        end
+        P.flying = flying
     end
-    if P.start then
-        local t = math.min(1, (now - P.start) / 400)
-        local target = P.flying and air or range
-        P.visibleRange = P.from + (target - P.from) * t * t * (3 - 2 * t)
-        if t == 1 then P.start, refresh = nil, true end
-        if not P.under then
-            P.scale = P.size / (2 * current())
-            scaleLayer()
-        end
+end
+
+-- Retarget from the last displayed frame. A cave can interrupt a takeoff,
+-- and a second key press can arrive before the first zoom has finished.
+local function zoom(now)
+    local manual = zoomBy ~= 0
+    if not manual and not P.zoom and not air and not P.layout.deep then return false end
+    while zoomBy ~= 0 do
+        local dir = zoomBy > 0 and 1 or -1
+        if P.under then deep = M.zoom(deep, dir, M.DEEP_STEPS)
+        elseif P.flying then air = M.zoom(air, dir)
+        else range = M.zoom(range, dir) end
+        zoomBy = zoomBy - dir
     end
-    return refresh and not P.under
+    local target, mix = targetRange(), P.under and 1 or 0
+    local z = P.zoom
+    local changed = target ~= (z and z.to or P.visibleRange) or mix ~= (z and z.mix or P.floorMix)
+    if changed then
+        local crossing = mix ~= P.floorMix
+        local duration = 400 -- flight
+        if crossing then duration = 500
+        elseif manual then duration = P.under and 200 or 0 end
+        z = {from=P.visibleRange, to=target, start=now, duration=duration, fade=P.floorMix, mix=mix}
+        P.zoom = z
+    elseif not z then return false end
+
+    local t = z.duration == 0 and 1 or math.min(1, (now - z.start) / z.duration)
+    local r = target
+    if t < 1 then
+        t = t * t * (3 - 2 * t)
+        if t == 0 then r = z.from
+        elseif z.fade > 0 or mix > 0 then
+            -- Ease magnification, so the last metres of a 150 m to 30 m zoom don't rush past.
+            r = 1 / ((1 - t) / z.from + t / target)
+        else
+            r = z.from + (target - z.from) * t
+        end
+    else P.zoom = nil end
+    if r ~= P.visibleRange then
+        P.visibleRange, P.scale = r, P.size / (2 * r)
+        scaleLayer()
+    end
+    if z.fade ~= mix then
+        P.floorMix = z.fade + (mix - z.fade) * t
+        Underground.blend(P, deep)
+    end
+    return changed or t == 1
 end
 
 -- Keep the bottom-anchored worker card outside both transforms. Each target
@@ -525,7 +556,7 @@ local function build(hud, wasFlying)
     local flying = wasFlying == true and air ~= nil
     local S = l.size
     local p = {hud = hud, pc = pc, layout = l, size = S, icons = {}, effigies = {}, notes = {}, pals = {}, bosses = {}, mates = {},
-        scale = S / (2 * (flying and air or range)), flying = flying, visibleRange = flying and air or nil,
+        scale = S / (2 * (flying and air or range)), flying = flying, visibleRange = flying and air or range, floorMix = 0,
         data = utility:GetLocalWorldMapData(pc)}
     assert(valid(p.data), "no world map data")
     local ok, err = pcall(function()
@@ -621,7 +652,7 @@ local function build(hud, wasFlying)
         error(err, 0)
     end
     P = p
-    log(string.format("Minimap: drawn on the HUD (%s) in %.0f ms", M.describe(l, current()), (os.clock() - started) * 1000))
+    log(string.format("Minimap: drawn on the HUD (%s) in %.0f ms", M.describe(l, P.visibleRange), (os.clock() - started) * 1000))
 end
 
 -- A place's point on the world, read once (a place does not move); false when the map does not show it, nil while it is
@@ -1256,17 +1287,11 @@ end
 local function setUnder(on, dungeon)
     P.under, P.dungeon = on, on and dungeon
     deep = deep or M.DEEP
-    local shown = on and Visibility.Collapsed or Visibility.HitTestInvisible
-    P.image:SetVisibility(shown)
-    if P.fogless == false then P.fog:SetVisibility(shown) end
     if on then
         local d = Underground.prepare(P, make, put)
-        d.img:SetVisibility(Visibility.HitTestInvisible)
-        d.at = nil -- taken at this step
-    elseif P.deep then P.deep.img:SetVisibility(Visibility.Collapsed) end
+        d.at = nil -- never reuse the previous cave's floor
+    end
     if P.coords then P.coords:SetVisibility(P.dungeon and Visibility.Collapsed or Visibility.HitTestInvisible) end
-    P.scale = P.size / (2 * current())
-    scaleLayer()
     log(on and "Minimap: underground (" .. (dungeon and "a dungeon" or "a cave") .. "), the view from above"
         or "Minimap: above ground, the map")
 end
@@ -1340,32 +1365,11 @@ local function step(now)
         elseif P.change then P.change = nil; setUnder(under, dungeon)
         else P.change = true end
     end
-    if flight(now) then slow = true end
-    if zoomBy ~= 0 then
-        local before = current()
-        while zoomBy ~= 0 do
-            local dir = zoomBy > 0 and 1 or -1
-            if P.under then deep = M.zoom(deep, dir, M.DEEP_STEPS)
-            elseif P.flying then
-                air = M.zoom(air, dir)
-                P.visibleRange, P.start = air, nil
-            else
-                range = M.zoom(range, dir)
-                P.visibleRange, P.start = nil, nil
-            end
-            zoomBy = zoomBy - dir
-        end
-        if current() ~= before then
-            P.scale = S / (2 * current())
-            scaleLayer()
-            if P.under then P.deep.at = nil end -- wider or narrower: taken again
-            slow = true
-        end
-    end
+    flight(now)
+    if zoom(now) then slow = true end
     if slow or markers.dirty then
         markers.dirty = false
-        local reach = current() * 1.5
-        if P.start and not P.under then reach = math.max(reach, (P.flying and air or range) * 1.5) end
+        local reach = math.max(P.visibleRange, P.zoom and P.zoom.to or 0) * 1.5
         if slow then
             local greyed = l.dungeons == "all" or l.bosses == "all" -- a place may be cleared
             showIcons(P.icons, P.dungeon and {} or gather(at, reach, now), greyed and dressPlace or nil)
@@ -1390,7 +1394,7 @@ local function step(now)
             end
         end
     end
-    if P.under then Underground.refresh(P, at, deep) end
+    if P.deep and P.deep.opacity > 0 then Underground.refresh(P, at, deep) end
     if next(players) then showPlayers() end
     for _, e in ipairs(P.pals) do -- a Pal's icon follows it
         if e.pawn then

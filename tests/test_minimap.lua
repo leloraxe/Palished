@@ -582,7 +582,7 @@ end
 do
     load(settings({minimapUnderground='view'}))
     E.hits=5;local hud=world();step(61)
-    E.keys[Key.ADD]();step()
+    E.keys[Key.ADD]();step(8)
     local side=find(hud.root,'Layer').Slot.size.X
     E.settings.minimapEffigies='missing';E.api.apply();step(61)
     check(find(hud.root,'Layer').Slot.size.X==side and E.shot.width==3.2*2500,'changing a filter preserves the underground zoom')
@@ -1718,30 +1718,42 @@ do
     local holder=hud.root.children[1];local image,fog,layer=find(holder,'Picture'),find(holder,'Fog'),find(holder,'Layer')
     check(E.traces==5 and E.spawns==nil and fog.visibility==3,'above ground: five rays at the slow step, the map')
     E.hits=5;step(30);check(find(holder,'Underground')==nil and image.visibility~=1,'one look: not yet')
-    step(30)
+    step(29)
     local d=find(holder,'Underground');local M=E.module;local map=M.MAPS.MainMap
+    local base=(map.maxX-map.minX)*260/30000
+    check(d and d.visibility==1 and image.visibility~=1 and layer.Slot.size.X==base,'entry starts at the displayed scale')
+    step(5)
+    check(layer.Slot.size.X>base and layer.Slot.size.X<base*5 and d.opacity>0 and d.opacity<1 and image.visibility~=1 and fog.visibility==3,'floor fades in over the moving map')
+    check(d.Slot.size.X>=260*math.sqrt(2),'the capture covers the rotating mask throughout the fade')
+    step(5)
+    check(d.opacity==1 and image.visibility==1 and layer.Slot.size.X<base*5,'the illustrated map is gone before the closest part of the zoom')
+    step(5)
     check(d and d.visibility==3 and image.visibility==1 and fog.visibility==1,'in a cave: the view from above in place of the picture and the fog')
     check(logged('Minimap: underground (a cave), the view from above')==1,'said')
     check(E.cap.finished and E.cap.CaptureComponent2D.ProjectionType==1 and E.cap.CaptureComponent2D.CaptureSource==7 and E.cap.CaptureComponent2D.bCaptureEveryFrame==false,'a capture looking down, orthographic, the base colour, on demand')
-    check(E.shot and E.shot.at.Z==200 and E.shot.width==12800 and E.cap.CaptureComponent2D.captures==1,'taken 2 m over the player, 128 m wide')
+    check(E.shot and E.shot.at.Z==200 and E.shot.width==9600 and E.cap.CaptureComponent2D.captures==2,'one wider shot then the detailed 96 m shot, 2 m above the player')
     check(E.drawn.tex==E.shot.into and E.drawn.into==d.resource and E.drawn.blend==3 and d.resource.cleared==1 and E.drawing==nil and E.drawn.size==512,'copied, added onto opaque black, into what the image shows')
-    local scale=260/8000;local side=(map.maxX-map.minX)*scale
-    check(math.abs(layer.Slot.size.X-side)<1e-6,'its own zoom: 40 m')
+    local scale=260/6000;local side=(map.maxX-map.minX)*scale
+    check(math.abs(layer.Slot.size.X-side)<1e-6 and d.opacity==1,'its own zoom: 30 m')
     local u,v=M.uv(map,0,0)
-    check(math.abs(d.Slot.size.X-12800*scale)<1e-6 and math.abs(d.Slot.position.X-(u*side-12800*scale/2))<1e-6 and math.abs(d.Slot.position.Y-(v*side-12800*scale/2))<1e-6,'on the layer where it was taken')
+    check(math.abs(d.Slot.size.X-9600*scale)<1e-6 and math.abs(d.Slot.position.X-(u*side-9600*scale/2))<1e-6 and math.abs(d.Slot.position.Y-(v*side-9600*scale/2))<1e-6,'on the layer where it was taken')
     check(find(holder,'Coords').visibility==3,'a cave: the coordinates kept')
-    E.pc.Pawn.at.X=900;step(10);check(E.cap.CaptureComponent2D.captures==1,'9 m away: not taken again')
-    E.pc.Pawn.at.X=1100;step();check(E.cap.CaptureComponent2D.captures==2 and E.shot.at.X==1100,'11 m away: taken again, at the player')
-    E.pc.Pawn.at.Z=350;step(2);check(E.cap.CaptureComponent2D.captures==2,'not before 6 steps')
-    step(4);check(E.cap.CaptureComponent2D.captures==3 and E.shot.at.Z==550,'a floor up: taken again')
+    E.pc.Pawn.at.X=700;step(10);check(E.cap.CaptureComponent2D.captures==2,'7 m away: not taken again')
+    E.pc.Pawn.at.X=800;step();check(E.cap.CaptureComponent2D.captures==3 and E.shot.at.X==800,'8 m away: taken again, at the player')
+    E.pc.Pawn.at.Z=350;step(2);check(E.cap.CaptureComponent2D.captures==3,'not before 6 steps')
+    step(5);check(E.cap.CaptureComponent2D.captures==4 and E.shot.at.Z==550,'a floor up: taken again')
     E.hits=4;step(30);check(d.visibility==3,'four hits: still underground')
-    E.keys[Key.OEM_PLUS]();step()
+    E.keys[Key.OEM_PLUS]();step(4)
+    check(layer.Slot.size.X>side and layer.Slot.size.X<base*6 and E.cap.CaptureComponent2D.captures==4,'manual zoom smoothly scales the cached floor')
+    step(4)
     check(math.abs(layer.Slot.size.X-(map.maxX-map.minX)*260/5000)<1e-6 and E.shot.width==3.2*2500,'+ underground: 25 m, taken again narrower')
-    E.hits=3;step(60)
+    E.hits=3;step(60-E.n%30);step(10)
+    check(layer.Slot.size.X>base and layer.Slot.size.X<base*6 and image.visibility==3 and d.opacity>0 and d.opacity<1,'the reverse fade restores the surface before losing the floor')
+    step(5)
     check(d.visibility==1 and image.visibility==3 and fog.visibility==3 and math.abs(layer.Slot.size.X-(map.maxX-map.minX)*260/30000)<1e-6,'three hits: above ground, the map at its own zoom')
     check(logged('Minimap: above ground, the map')==1,'said')
     E.hits=5;E.roof=350+100;local shots=E.cap.CaptureComponent2D.captures;step(60)
-    check(E.cap.CaptureComponent2D.captures==shots+1 and E.shot.at.Z==420 and math.abs(layer.Slot.size.X-(map.maxX-map.minX)*260/5000)<1e-6,'back: its zoom kept; under a lower roof, the camera 30 cm under it')
+    check(E.cap.CaptureComponent2D.captures==shots+2 and E.shot.at.Z==420 and math.abs(layer.Slot.size.X-(map.maxX-map.minX)*260/5000)<1e-6,'back: its zoom kept; under a lower roof, the camera 30 cm under it')
     E.roof=nil;E.hits=0
     -- a dungeon: its volume, whatever the rays; no coordinates, places nor effigies of the land above
     E.all.PalDungeonAreaVolume={volume(0,0,-70000,34000,22000,14000),volume(0,0,-30000,100,100,100)}
@@ -1755,6 +1767,42 @@ do
     n=0;for _,i in ipairs(all(holder,'Icon')) do if i.visibility==3 then n=n+1 end end
     check(n==1,'the place again')
     local cap=E.cap;E.api.apply();check(not cap.alive,'the capture taken away with the panel')
+end
+
+-- Retarget a moving zoom, then depart while mounted. Check the actual drawn
+-- layer, including coverage of the corners of a rotated square.
+do
+    load(settings({minimap='square',minimapSize='xlarge',minimapTurn='turn',minimapFlyZoom='450',minimapUnderground='view'}))
+    E.pc.ControlRotation.Yaw=45
+    E.hits=5
+    local hud=world();step()
+    local layer=find(hud.root,'Layer')
+    local base=layer.Slot.size.X
+    step(29)
+    local d=find(hud.root,'Underground')
+    local function covered()
+        if d.visibility==3 then check(d.Slot.size.X>=360*math.sqrt(2),'no gaps at the corners of the rotating square') end
+    end
+    for i=1,15 do step();covered() end
+    check(E.drawn.size==768 and d.resource.w==768 and E.shot.into.h==768,'the extra large panel renders more than 360 visible pixels')
+    E.keys[Key.SUBTRACT]();step(4)
+    local middle=layer.Slot.size.X
+    check(middle<base*5 and middle>base*3.75,'minus eases back towards the old 40 m step')
+    E.keys[Key.ADD]();step()
+    check(layer.Slot.size.X==middle,'a quick reversal starts at the last frame')
+    step(7)
+    check(math.abs(layer.Slot.size.X-base*5)<0.01 and E.shot.width==9600,'reversal lands at 30 m')
+    E.rider=E.pc.Pawn
+    E.mount=pawn(0,0);E.mount.CharacterMovement=obj({MovementMode=5})
+    E.pc.Pawn=E.mount;step(10)
+    check(math.abs(layer.Slot.size.X-base*5)<0.01,'flying underground keeps the cave zoom')
+    E.hits=0;step(60-E.n%30)
+    for i=1,16 do step();covered() end
+    check(d.visibility==1 and math.abs(layer.Slot.size.X-base/3)<0.01,'leaving by air restores 450 m')
+    E.mount.CharacterMovement.MovementMode=1;step(20)
+    check(math.abs(layer.Slot.size.X-base)<0.01,'landing restores 150 m')
+    E.settings.minimapSize='540';E.api.apply();E.hits=5;step(60)
+    check(E.drawn.size==1024 and E.shot.into.w==1024,'largest panel keeps the floor sharp')
 end
 
 -- 7d2. raiders: a raid's people and their Pals (its incident's AI controllers), and whoever fights the player (its battle
