@@ -66,6 +66,8 @@ local function panel(name) local p=obj({name=name,children={}})
     -- a widget put (back) into the tree has its Construct run, and its children's: the game's rows reset their label there
     local function construct(w) if w.Construct then w:Construct();w.constructs=(w.constructs or 0)+1 end for _,c in ipairs(w.children or {}) do construct(c) end end
     local function add(w,kind) p.children[#p.children+1]=w;w.parent=p;w.Slot=slot(kind);construct(w);return w.Slot end
+    function p:SetWidthOverride(v) self.width=v end
+    function p:SetHeightOverride(v) self.height=v end
     function p:AddChild(w) return add(w,'generic') end
     function p:AddChildToCanvas(w) return add(w,'canvas') end
     function p:AddChildToVerticalBox(w) return add(w,'vertical') end
@@ -84,7 +86,7 @@ local function text(name) local t=obj({name=name,Font={Size=18},ColorAndOpacity=
 local function image(name) local i=obj({name=name,kind='/Script/UMG.Image',Brush={id=name},ColorAndOpacity={R=1,G=0.8}})
     function i:SetBrush(b) self.brush=b end
     function i:SetBrushResourceObject(o) assert(o.alive,'a live texture');self.resource=o end
-    function i:SetBrushFromTexture(t,match) E.brushWrites=(E.brushWrites or 0)+1;assert(match==true or t.relic,'pictures at their own size');assert(t.alive,'a live texture');self.texture=t end
+    function i:SetBrushFromTexture(t,match) E.brushWrites=(E.brushWrites or 0)+1;assert(match==true or t.relic or t.name:find('minimap%-'),'pictures at their own size');assert(t.alive,'a live texture');self.texture=t end
     function i:SetColorAndOpacity(c) self.color=c end
     return i end
 local function row(name) -- WBP_OptionSettings_ListContent: its Construct sets the label to the class's default text
@@ -98,6 +100,8 @@ local function row(name) -- WBP_OptionSettings_ListContent: its Construct sets t
 local function tabButton(name)
     local b=obj({name=name,class=E.buttonClass,lit=0})
     b.WidgetTree={RootWidget=panel('CanvasPanel_0')};b.WidgetTree.RootWidget:AddChildToCanvas(panel('CanvasPanel_69')).Size={X=280,Y=36}
+    b.WBP_PalCommonButton={IsPressed=function() return E.pressed==b end}
+    function b:GetCachedGeometry() return {} end
     function b:SetName(t,i) self.label=t;self.Index=i end
     function b:SetTabActive(a) if a~=self.active then self.active=a;self.lit=self.lit+1 end end
     function b:width() return self.WidgetTree.RootWidget.children[1].Slot.Size.X end
@@ -240,6 +244,11 @@ local function world(opts)
     function utility:GetOptionSubsystem(c) assert(c.alive);return {GetUISettings=function() return {MinFontSize=E.minFont or 0} end} end
     function layout:GetViewportSize(c) assert(c.alive);if E.noViewport then error('no viewport') end return {X=E.vpw,Y=1080} end
     function layout:GetViewportScale(c) return E.scale end
+    function layout:GetMousePositionOnPlatform() return E.mouse end
+    function layout:GetMousePositionOnViewport() return E.mouse end
+    E.slate=obj();E.sizebox=obj()
+    function E.slate:GetLocalSize(g) return {X=E.vpw,Y=1080} end
+    function E.slate:AbsoluteToLocal(g,mouse) return mouse end
     function statics:GetRealTimeSeconds(c) assert(c.alive);if E.noRealTime then error('no real time') end return E.frame/10 end
     function rendering:ImportFileAsTexture2D(c,file) assert(c.alive);E.imports=E.imports or {};E.imports[#E.imports+1]=file;if opts.refuse then return nil end return obj({name=file:match('([%w%-]+)%.%a+$')}) end
     function widgets:Create(owner,class,pc)
@@ -263,6 +272,8 @@ local function world(opts)
         if p=='/Script/Engine.Default__KismetInternationalizationLibrary' then -- the game's text language, an FString
             return {GetCurrentLanguage=function() return {ToString=function() return E.language or 'en' end} end}
         end
+        if p=='/Script/UMG.SizeBox' then return E.sizebox end
+        if p=='/Script/UMG.Default__SlateBlueprintLibrary' then return E.slate end
         if p=='/Script/UMG.VerticalBox' then return E.vertical end
         if p=='/Script/UMG.HorizontalBox' then return E.horizontal end
         if p=='/Script/UMG.Image' then return E.imageClass end
@@ -275,6 +286,7 @@ local function world(opts)
         assert(not E.inHook,'no LoadAsset inside a hook: '..p)
         if p==OPT..'WBP_OptionSettings_ListContent.WBP_OptionSettings_ListContent_C' then return E.rowClass end
         if p=='/Game/Pal/Blueprint/UI/PalTextBlock/BP_PalTextBlock.BP_PalTextBlock_C' then E.textLoads=(E.textLoads or 0)+1;return E.textClass end
+        if p:find('T_icon_map_player',1,true) then return obj({relic=true,name=p}) end
         if p:find('T_prt_CheckMark',1,true) then return obj({relic=true,name=p}) end
         if p:find('T_itemicon_Relic',1,true) then E.relicLoads=(E.relicLoads or 0)+1;return not E.noIcon and obj({relic=true,name=p}) or nil,true end
         error('unexpected load '..p)
@@ -304,7 +316,7 @@ local function world(opts)
         local full=outer.GetFullName and outer:GetFullName():match('^%S+%s+(.+)$');local path=full and full..'.'..name
         assert(not (path and E.named[path]),'a name taken in the window\'s tree is never constructed again (the engine would rebuild the old widget in place): '..tostring(path))
         local o
-        if class==E.vertical or class==E.overlayClass or class==E.horizontal then o=panel(name)
+        if class==E.sizebox or class==E.vertical or class==E.overlayClass or class==E.horizontal then o=panel(name)
         elseif class==E.imageClass then o=image(name)
         else assert(class==E.textClass or class==E.textblock,'a text');o=text(name) end
         if path then E.named[path]=o end
@@ -367,7 +379,7 @@ do
     put((SHIPPED:gsub('craftRing = true,','craftRing = false,'):gsub('collectionCount = "all",','collectionCount = "compact",')))
     load();assert(logged('[Palished] Loaded: a Palished tab in the Mod Settings menu of Settings (left column, under Controls)')==1,'load line')
     local w=appear()
-    assert(E.privateCount==29 and E.namedCount==5 and E.nameLookups==5,'29 private widgets without name lookups; five shared widgets keep their checks')
+    assert(E.privateCount==31 and E.namedCount==5 and E.nameLookups==5,'31 private widgets without name lookups; five shared widgets keep their checks')
     local box=ours(w);assert(box and box.parent==page(w) and box.visibility==1 and page(w).visibility==1 and button(w) and #w.column.children==6,'our panel in the shared page, the button under Controls')
     local tips=box.children[2];assert(tips.Slot.Padding.Left==30 and #tips.children==3,'the tips box')
     assert(tips.children[1].brush.id=='Image_52' and tips.children[3].brush.id=='Image_105' and tips.children[3].Slot.HorizontalAlignment==1,'its background and icon')
@@ -384,7 +396,7 @@ do
     assert(picture(box,'Compass and map').parent==box and picture(box,'Compass and map').Slot.HorizontalAlignment==2,'compass: above its rows, centred')
     assert(picture(box,'Compass and map').texture.name=='settings-compass','compass picture')
     assert(not picture(box,'Repair bench') and not picture(box,'Workbenches') and not picture(box,'Minimap') and not picture(box,'Appearance'),'no picture where the words are enough')
-    local rows=rowsOf(box);assert(#rows==43,'43 standard rows plus the picker')
+    local rows=rowsOf(box);assert(#rows==38,'38 standard rows plus both pickers')
     local tower=byLabel(box,'Tower bosses');assert(tower and tower.parent==box and tower.WBP_OptionSettings_ListContentLR.Current==0 and table.concat(tower.selections,'|')=='Leader|Pal + leader|Off','the tower boss row: three words, Leader shown, in the compass section')
     assert(not byLabel(box,"Research lab in each work's color") and not byLabel(box,'Research lab background in motion'),'no research lab rows: moved to Growing Grounds')
     assert(not byLabel(box,'Hardwood stands in'),'no hardwood row: hidden since 1.5.1')
@@ -441,17 +453,11 @@ do
     assert(E.brushWrites==brushes,'unrelated choice does not refresh pictures')
     opacity:SetSelecter_String(opacity.selections,0);fire(LR,opacity.WBP_OptionSettings_ListContentLR)
     -- the minimap's rows: words, in their own section, the shipped choices shown
-    local mini,zoom,place=byLabel(box,'Minimap ('),byLabel(box,'Zoom, centre to edge'),byLabel(box,'Place on the screen')
+    local mini,zoom=byLabel(box,'Minimap ('),byLabel(box,'Zoom, centre to edge')
     assert(mini and mini.parent==box and mini.WBP_OptionSettings_ListContentLR.Current==0 and table.concat(mini.selections,'|')=='Off|Round|Square','the minimap row: Off shown')
-    assert(table.concat(zoom.selections,'|')=='150 m|75 m|300 m' and table.concat(place.selections,'|')=='Top left|Top right|Bottom left|Bottom right|Left|Right','zoom and place: their words')
-    local ox,oy=byLabel(box,'Sideways offset'),byLabel(box,'Vertical offset')
-    assert(ox and oy and ox.parent==box and table.concat(ox.selections,'|')=='0 px|50 px|100 px|150 px|200 px|300 px|400 px|500 px' and table.concat(oy.selections,'|')==table.concat(ox.selections,'|') and ox.WBP_OptionSettings_ListContentLR.Current==0 and oy.WBP_OptionSettings_ListContentLR.Current==0,'the offsets: eight steps, 0 shown')
-    local order={};for _,r in ipairs(rowsOf(box)) do order[#order+1]=r.BP_PalTextBlock_Name.text:sub(1,5) end
-    local joined=table.concat(order,',');assert(joined:find('Zoom,,Zoom ,Hold ,Place,Sidew,Verti,Quest,Under,Opaci',1,true),'the offsets sit right under the place row, the panels row right under the offsets: '..joined)
-    local panels=byLabel(box,'Quest and base panels')
-    assert(panels and panels.parent==box and table.concat(panels.selections,'|')=="Game's place|Left and below" and panels.WBP_OptionSettings_ListContentLR.Current==0,'the panels row: the game\'s place shown')
+    assert(table.concat(zoom.selections,'|')=='150 m|75 m|300 m','zoom choices')
+    assert(not byLabel(box,'Sideways offset') and not byLabel(box,'Vertical offset') and not byLabel(box,'Size'),'no duplicate placement rows')
     assert(table.concat(byLabel(box,'Minimap text').selections,'|')=='Region and coordinates|Coordinates|Region|Nothing' and byLabel(box,'Top of the minimap').selections[2]=='Your view','info and direction')
-    assert(table.concat(byLabel(box,'Size').selections,'|')=='Medium|Large|Extra large|Extra small|Small','five sizes, larger to the right')
     local function exact(label) for _,r in ipairs(rowsOf(box)) do if r.BP_PalTextBlock_Name.text==label then return r end end end
     assert(table.concat(exact('Dungeons').selections,'|')=='Off|All, cleared ones greyed|Only those not cleared' and exact('Dungeons').WBP_OptionSettings_ListContentLR.Current==0,'the dungeons row: off by default')
     assert(table.concat(exact('Zoom while flying').selections,'|')=='Off|150 m|300 m|450 m|600 m','flight choices')
@@ -575,7 +581,7 @@ end
 do
     load();local w=appear()
     local w2=newWindow({address=w.address});E.notify(w2);run(100)
-    assert(ours(w2) and #rowsOf(ours(w2))==43 and #row1(w2).children==1,'a new window at an old address: its page has the panel')
+    assert(ours(w2) and #rowsOf(ours(w2))==38 and #row1(w2).children==1,'a new window at an old address: its page has the panel')
     byLabel(ours(w2),'Repair keys').WBP_OptionSettings_ListContentSwitch.CurrentIsOn=false;fire(APPLY,w2.GameSettings)
     assert(logged('config.lua saved')==1 and get():find('    repairKeys = false,',1,true),'Apply reads the rows of the new window')
     -- the game builds its pages again: the scroll list cleared, the five added; the reset hook; the panel is made in the new page
@@ -584,9 +590,9 @@ do
     for _,x in ipairs({w3.GraphicSettings,w3.AudioSettings,w3.GameSettings,w3.OtherSettings,w3.KeySettings}) do w3.WBP_PalCommonScrollList:AddWidget(x);x:SetVisibility(1) end
     fire(RESET,w3);run(100);run(500)
     local new;for _,c in ipairs(w3.scroll.children) do if c.name:find('^ModSettingsPage') then new=c end end
-    assert(new and new~=old and named(new,'ModPanel_Palished_g1') and #rowsOf(new)==43,'a new page with Palished\'s panel in it')
+    assert(new and new~=old and named(new,'ModPanel_Palished_g1') and #rowsOf(new)==38,'a new page with Palished\'s panel in it')
     assert(#row1(w3).children==1 and row1(w3).children[1].visibility==4,'one tab, visible')
-    w3:finish();w3:clickMenu(button(w3));assert(new:IsVisible() and named(new,'ModPanel_Palished_g1'):IsVisible() and #rowsOf(named(new,'ModPanel_Palished_g1'))==43,'shown')
+    w3:finish();w3:clickMenu(button(w3));assert(new:IsVisible() and named(new,'ModPanel_Palished_g1'):IsVisible() and #rowsOf(named(new,'ModPanel_Palished_g1'))==38,'shown')
 end
 
 -- 8. The Pal Spheres video: its first frame as a picture at the opening, the video in its place once it has drawn a frame;
@@ -737,16 +743,19 @@ do
     assert(box.children[2].children[2].text=='Palished 1.8.2-beta: 更改将在下次启动幻兽帕鲁时生效；雕像显示和小地图会立即更改。','the note in Chinese')
     assert(titles(box)=='常规,修理台,界面,工作台,装备,物品栏,指南针和地图,帕鲁球,小地图,外观,追踪,收藏品','the titles in Chinese: '..titles(box))
     local cjk='[\228-\233][\128-\191][\128-\191]' -- a character of U+4E00 to U+9FFF in UTF-8
-    local rows=rowsOf(box);assert(#rows==43,'all the rows')
+    local rows=rowsOf(box);assert(#rows==38,'all the rows')
     for _,r in ipairs(rows) do
         assert(r.BP_PalTextBlock_Name.text:find(cjk),'every row in Chinese: '..r.BP_PalTextBlock_Name.text)
         for _,c in ipairs(r.selections or {}) do assert(c:find(cjk) or c:find('^%d+%%$'),'every choice in Chinese: '..c) end
     end
     local function exact(label) for _,r in ipairs(rowsOf(box)) do if r.BP_PalTextBlock_Name.text==label then return r end end end
-    local place=exact('屏幕位置');assert(place and table.concat(place.selections,'|')=='左上|右上|左下|右下|左侧|右侧','the place in Chinese, the four corners and the two sides')
-    local cx,cy=exact('水平偏移'),exact('垂直偏移');assert(cx and cy and table.concat(cx.selections,'|')=='0 像素|50 像素|100 像素|150 像素|200 像素|300 像素|400 像素|500 像素','the offsets in Chinese')
-    local pn=exact('任务与据点面板');assert(pn and table.concat(pn.selections,'|')=='游戏原位|左侧和下方','the panels row in Chinese')
-    pn:SetSelecter_String(pn.selections,1);fire(LR,pn.WBP_OptionSettings_ListContentLR);fire(APPLY,w.GameSettings)
+    local place;walk(box,function(b) if b.label and b.label:find('屏幕位置',1,true) then place=b end end);assert(place,'Chinese placement button')
+    fire(TAB_CLICK,place);run(1)
+    local function press(label)
+        local found;walk(box,function(b) if b.label==label then found=b end end)
+        fire(TAB_CLICK,assert(found,label..' '..table.concat(E.logs,' ')))
+    end
+    press('任务与据点面板');press('左侧和下方');fire(APPLY,w.GameSettings)
     assert(get():find('minimapPanels = "below"',1,true) and E.shared.minimapPanels=='below','applied: config.lua keeps its English word, the minimap is given it')
     local map=exact('地图画面');assert(map and table.concat(map.selections,'|')=='普通|更暗|鲜艳|灰色','the map picture\'s choices')
     assert(exact('雕像') and table.concat(exact('雕像').selections,'|')=='关闭|拾取前隐藏|显示，已拾取的打勾|仅未拾取的','the game\'s word for an effigy')
@@ -776,28 +785,94 @@ do
     end
 end
 
--- the offsets: a number of config.lua that is not a step shows as the nearest step, stays in the file while its row is not
--- moved, and is replaced by the step once the player moves the row; a step applied is written as a word
+-- Placement works on a local draft, including values from pre-editor configs.
 do
-    put('return {\n    minimap = "round",\n    minimapOffsetX = 75,\n    minimapOffsetY = "420", -- mine\n}\n');load();E.language='en'
-    local w=appear();local box=ours(w)
-    local ox,oy=byLabel(box,'Sideways offset'),byLabel(box,'Vertical offset')
-    assert(ox.WBP_OptionSettings_ListContentLR.Current==1,'75 shows as 50 px (the lower of two near steps)')
-    assert(oy.WBP_OptionSettings_ListContentLR.Current==6,'420 shows as 400 px')
+    put('return {\n    minimap = "round",\n    minimapOffsetX = 75,\n    minimapOffsetY = "420", -- mine\n}\n')
+    load();E.language='en'
+    local w=appear();w:clickMenu(button(w));w:finish()
+    local box=ours(w)
+    local function pick(label,partial)
+        local found
+        walk(box,function(b)
+            if b.label and (b.label==label or partial and b.label:find(label,1,true)) then found=b end
+        end)
+        return assert(found,'missing '..label..' '..table.concat(E.logs,' '))
+    end
+    local head=pick('Place on the screen',true)
+    assert(not head.label:find('75',1,true))
+    fire(TAB_CLICK,head);run(1)
+    local screen=pick('')
     local fist=byLabel(box,'Fist icon');fist:SetSwitcher(false);fire(SWITCH,fist.WBP_OptionSettings_ListContentSwitch)
     fire(APPLY,w.GameSettings)
-    local t=get();assert(t:find('minimapOffsetX = "75",',1,true) and t:find('minimapOffsetY = "420", -- mine',1,true),'another row changed: the free numbers stay: '..t)
-    assert(E.shared.minimapOffsetX=='75' and E.shared.minimapOffsetY=='420','the minimap is given the numbers')
-    -- the row hovered: nothing; the row moved: its step
-    fire(LR,ox.WBP_OptionSettings_ListContentLR)
-    fist:SetSwitcher(true);fire(SWITCH,fist.WBP_OptionSettings_ListContentSwitch);fire(APPLY,w.GameSettings)
-    assert(get():find('minimapOffsetX = "75",',1,true),'hover: the free number stays')
-    ox:SetSelecter_String(ox.selections,3);fire(LR,ox.WBP_OptionSettings_ListContentLR);fire(APPLY,w.GameSettings)
-    t=get();assert(t:find('minimapOffsetX = "150",',1,true) and t:find('minimapOffsetY = "420", -- mine',1,true),'moved row: its step; the other kept: '..t)
-    assert(E.shared.minimapOffsetX=='150' and E.shared.minimapOffsetY=='420','the minimap follows the step')
-    -- a step in the file shows on its own and a bad number shows 0, the file kept until the player applies something
-    put('return { minimapOffsetX = "300", minimapOffsetY = "oops" }');load();w=appear();box=ours(w)
-    assert(byLabel(box,'Sideways offset').WBP_OptionSettings_ListContentLR.Current==5 and byLabel(box,'Vertical offset').WBP_OptionSettings_ListContentLR.Current==0,'300 px shown; a bad number: 0 px')
+    local t=get();assert(t:find('minimapOffsetX = "75",',1,true) and t:find('minimapOffsetY = "420", -- mine',1,true),'old exact offsets survive')
+    w.GameSettings.SomethingChanged=false
+    fire(TAB_CLICK,pick('Top right'));assert(w.GameSettings.SomethingChanged and get()==t)
+    E.pressed=screen;E.mouse={X=1758,Y=170};run(40)
+    E.mouse={X=1677,Y=293};run(16);E.pressed=nil;run(16)
+    fire(APPLY,w.GameSettings)
+    assert(E.shared.minimapPlace=='topright' and E.shared.minimapOffsetX=='81' and E.shared.minimapOffsetY=='123',table.concat(E.logs,' '))
+    E.mouse={X=960,Y=500};fire(TAB_CLICK,pick('Drag to resize',true))
+    fire(TAB_CLICK,pick('Quest and base panels'))
+    E.mouse={X=480,Y=350};fire(TAB_CLICK,screen);fire(APPLY,w.GameSettings)
+    assert(E.shared.minimapSize=='350' and E.shared.minimapPanels=='custom' and E.shared.minimapPanelsX=='165' and E.shared.minimapPanelsY=='229')
+    assert(E.shared.minimapOffsetX=='81' and E.shared.minimapOffsetY=='123','independent of the stack')
+    fire(TAB_CLICK,pick("Game's place"));fire(TAB_CLICK,pick('Minimap'));fire(TAB_CLICK,pick('Large'))
+    fire(TAB_CLICK,pick('Bottom left'));fire(TAB_CLICK,head);run(40)
+    assert(head.label:find('Place on the screen',1,true))
+    assert(E.shared.minimapSize=='350' and E.shared.minimapPlace=='topright' and E.shared.minimapPanels=='custom','cancel leaves the HUD alone')
+    local w2=appear();box=ours(w2)
+    fire(TAB_CLICK,pick('Place on the screen',true));run(1);assert(pick('Drag to resize',true).label:find('350',1,true),'reopened from disk')
+end
+
+-- The tested Steam build leaves FGeometry empty. Reproduce the native
+-- scroll frame and verify drag after scrolling, without querying all rows per tick.
+do
+    put(SHIPPED);load();E.language='en'
+    local w=appear();w:clickMenu(button(w));w:finish()
+    local box,header,screen,slider=ours(w)
+    walk(box,function(b) if b.label and b.label:find('Place on the screen',1,true) then header=b end end)
+    fire(TAB_CLICK,header);run(1)
+    walk(box,function(b)
+        if b.label=='' then screen=b end
+        if b.label and b.label:find('Drag to resize',1,true) then slider=b end
+    end)
+    local preview=slider.parent.parent.parent
+    local list=w.WBP_PalCommonScrollList
+    local function frame(l,t,r,b)
+        local s=slot('canvas')
+        s:SetLayout({Offsets={Left=l,Top=t,Right=r,Bottom=b},Alignment={Y=0.5},Anchors={Maximum={Y=0.5}}})
+        return s
+    end
+    list.Slot=frame(20,4,-12,0)
+    list.parent={Slot={Padding={Left=64,Right=72,Top=12,Bottom=14}}}
+    w.CanvasPanel_Settings.Slot=frame(520,0,40,922)
+    local samples,offset=0,1298
+    function w.scroll:GetDesiredSize() samples=samples+1;return {X=1290,Y=3676} end
+    function w.scroll:GetScrollOffsetOfEnd() return 1000 end
+    function w.scroll:GetScrollOffset() return offset end
+    function E.slate:GetLocalSize() return {X=0,Y=0} end
+    local pg=box:GetParent()
+    function pg:GetDesiredSize() return {X=1280,Y=3675} end
+    local rest=false
+    for _,c in ipairs(box.children) do
+        if rest then
+            c.Slot.Padding={Top=0,Bottom=0}
+            function c:GetDesiredSize() return {Y=0} end
+        end
+        if c==preview then rest=true end
+    end
+    function screen:GetDesiredSize() return {X=576,Y=324} end
+    function slider:GetDesiredSize() return {X=0,Y=42} end
+    function slider.parent.parent:GetDesiredSize() return {Y=92} end
+    -- Preview left 919, top 264. A drag of 30 HUD units plus 12 of scroll.
+    E.mouse={X=919+162*0.3,Y=264+170*0.3};E.pressed=screen;run(40)
+    E.mouse.X=E.mouse.X+30;offset=offset+12;run(16)
+    E.mouse.X=E.mouse.X+15;run(16);E.pressed=nil;run(16)
+    fire(APPLY,w.GameSettings)
+    assert(E.shared.minimapOffsetX=='150' and E.shared.minimapOffsetY=='40' and samples==1,
+        tostring(E.shared.minimapOffsetX)..' '..tostring(E.shared.minimapOffsetY)..' '..samples..' '..table.concat(E.logs,' '))
+    E.mouse={X=1207,Y=650};fire(TAB_CLICK,slider);fire(APPLY,w.GameSettings)
+    assert(E.shared.minimapSize=='350' and samples==2)
 end
 
 -- the window's functions never come: each path tried 6 times at most over any number of windows, none once hooked

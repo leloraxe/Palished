@@ -377,6 +377,12 @@ local function positionPanels(b)
         return desired.X, desired.Y, q:IsVisible() and q:GetDesiredSize().Y or 0
     end)
     if ok and type(high) == "number" and high > 0 then b.wide, b.high, b.qh = wide, high, quest end
+    if b.custom then
+        local dx, dy = M.panelShift(b.canvas, b.custom.x, b.custom.y, b.wide, b.high)
+        placePart(b.stack, dx, dy, 1)
+        placePart(b.quest, 0, 0, 1)
+        return
+    end
     local y, qx, qy, scale = M.panels(b.drawn, b.size, b.canvas, b.high, b.wide, b.qh)
     placePart(b.stack, 0, y, scale)
     placePart(b.quest, qx, qy, 1 / scale)
@@ -386,7 +392,7 @@ end
 -- stationary, and immediately when the minimap moves or changes size.
 local function settle(now)
     local l = P.layout
-    if not l.panels or l.place ~= M.PLACES.topright or not M.inColumn(P.drawn, P.canvas) then
+    if not l.stack and (not l.panels or l.place ~= M.PLACES.topright or not M.inColumn(P.drawn, P.canvas)) then
         return restorePanels()
     end
     local size = P.size * (P.factor or 1)
@@ -403,6 +409,7 @@ local function settle(now)
         end
         b, pushed = found, found
     end
+    b.custom = l.stack
     b.drawn, b.size, b.canvas, b.nextCheck = P.drawn, size, P.canvas, now + BLOCK_EVERY
     local moved, err = pcall(positionPanels, b)
     if not moved then once("Minimap: could not move the quest and base panels (" .. tostring(err) .. ")") end
@@ -1363,7 +1370,7 @@ local function apply()
     drop()
     if hud and M.layout(settings) then draw(hud, wasFlying) end
     -- the panels are at the game's place at once unless the new panel keeps them below it (its first step moves them)
-    if not (P and P.layout.panels and P.layout.place == M.PLACES.topright) then restorePanels() end
+    if not (P and (P.layout.stack or P.layout.panels and P.layout.place == M.PLACES.topright)) then restorePanels() end
 end
 
 -- What is there already, when the minimap starts: the places, the players, the HUD and the map screen.

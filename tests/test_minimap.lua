@@ -625,11 +625,30 @@ do
     same('bottomright',{'100','50',-132,-90},'bottomright: left and up')
     same('left',{'100','50',132,-10},'left: right, and down')
     same('right',{'100','50',-132,-10},'right: left, and down')
-    -- numbers and strings, a whole number between 0 and 1000, else 0
+    -- A drag from the preview lands at the same centre on the HUD.
+    for _,width in ipairs({1440,1920,2560,3840}) do
+        local canvas={X=width,Y=1080}
+        for _,size in ipairs({160,317,540}) do
+            for name,pl in pairs(P) do
+                local x=width*pl.anchor.X+pl.at.X+(0.5-pl.align.X)*size
+                local y=1080*pl.anchor.Y+pl.at.Y+(0.5-pl.align.Y)*size
+                local where,ox,oy=M.placeAt(x,y,size,canvas)
+                check(where==name and ox==0 and oy==0,'round trip '..name)
+            end
+            for _,x in ipairs({width*0.25,width*0.5,width*0.75}) do
+                local where,ox,oy=M.placeAt(x,360,size,canvas)
+                local pl=P[where]
+                local at=M.fit(pl,size,ox,oy,0,canvas)
+                check(math.abs(width*pl.anchor.X+at.X+(0.5-pl.align.X)*size-x)<=0.5 and
+                    math.abs(1080*pl.anchor.Y+at.Y+(0.5-pl.align.Y)*size-360)<=0.5,'drag at '..width)
+            end
+        end
+    end
+    -- Whole numbers and strings only.
     same('topleft',{75,'0',107,40},'a number as it is')
     same('topleft',{'75','1000',107,1040},'a free number as it is, up to 1000')
     same('topleft',{'-5','20.5',32,40},'negative or fractional: 0')
-    same('topleft',{'1001','soon',32,40},'too large or not a number: 0')
+    same('topleft',{'4097','soon',32,40},'too large or not a number: 0')
     same('topleft',{true,{},32,40},'nothing like a number: 0')
     -- what is drawn takes the offsets: the slot of the bottom right with 60 and 20, and of the right with 0 and 100
     load(settings({minimapPlace='bottomright',minimap='square',minimapOffsetX='60',minimapOffsetY=20}))
@@ -797,6 +816,17 @@ do
     for _,t in ipairs({{},{minimapPanels='game',minimapPlace='topright'},{minimapPanels='below',minimapPlace='topleft'},{minimapPanels='below',minimapPlace='right'},{minimapPanels='below',minimap='off',minimapPlace='topright'}}) do
         load(settings(t));local hud,q=worldQ();step(300)
         check(q.live.moves==nil and q.stray.moves==nil and others(hud)==0,'the game\'s place: no call ('..tostring(t.minimapPanels)..','..tostring(t.minimapPlace)..','..tostring(t.minimap)..')')
+    end
+    do
+        local s=below({minimapPlace='bottomleft',minimapPanels='custom',minimapPanelsX='500',minimapPanelsY='250',minimapSize='317'})
+        load(s)
+        local hud,q=worldQ()
+        q.live.high=400;step(120)
+        check(tr(q.live)=='-641,142','custom position independent of minimap corner '..tr(q.live))
+        q.live.high=600;step(120)
+        check(tr(q.live)=='-641,92' and not q.canvas.moves and not q.worker.moves,'growing stack, separate Pal inspection')
+        s.minimapPanels='game';E.api.apply()
+        check(tr(q.live)=='0,0','restore after a custom position')
     end
     -- below, top right, medium, offsets 0: 40 + 260 + 12 - 28 = 284; once; the other instance and the other children untouched
     load(below());local hud,q=worldQ();step()

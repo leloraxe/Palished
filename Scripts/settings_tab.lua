@@ -6,6 +6,8 @@
 -- because the game importer accepts PNG and JPEG but refuses WebP and GIF.
 local Config = require("config_file")
 local Picker = require("effigy_picker")
+local Buttons = require("settings_buttons")
+local Placement = require("placement_picker")
 local Palished = require("palished")
 local ModsTab = require("mods_tab")
 local Words = require("words") -- the panel's words in the game's language (English, Simplified Chinese)
@@ -41,15 +43,10 @@ local LABELS = {
     collectionCount = "Effigies and notes above the money",
     minimap = "Minimap (+ and - zoom while you play)",
     minimapTurn = "Top of the minimap",
-    minimapSize = "Size",
     minimapZoom = "Zoom, centre to edge",
     minimapFlyZoom = "Zoom while flying",
     minimapEnlarge = "Hold to enlarge",
     minimapMarkers = "Custom map markers",
-    minimapPlace = "Place on the screen",
-    minimapOffsetX = "Sideways offset",
-    minimapOffsetY = "Vertical offset",
-    minimapPanels = "Quest and base panels",
     minimapOpacity = "Opacity",
     minimapInfo = "Minimap text",
     minimapEffigies = "Effigies",
@@ -72,13 +69,11 @@ local LABELS = {
 -- the words a choice row shows, in the order of config_file.lua's words for it
 local CHOICES = {responsiveness = {"Disabled", "Snappier", "Instant"}, collectionCount = {"All", "Compact", "Off"}, equipmentLayout = {"Normal", "Compact"},
     towerBosses = {"Leader", "Pal + leader", "Off"}, minimap = {"Off", "Round", "Square"},
-    minimapTurn = {"North", "Your view"}, minimapSize = {"Medium", "Large", "Extra large", "Extra small", "Small"}, minimapZoom = {"150 m", "75 m", "300 m"},
+    minimapTurn = {"North", "Your view"}, minimapZoom = {"150 m", "75 m", "300 m"},
     minimapFlyZoom = {"Off", "150 m", "300 m", "450 m", "600 m"}, minimapEnlarge = {"Off", "H", "Left Alt", "Right Alt", "Mouse 5"},
     minimapMarkers = {"Nearby", "Off", "Nearby and distant at edge"},
     minimapPlace = {"Top left", "Top right", "Bottom left", "Bottom right", "Left", "Right"},
-    minimapOffsetX = {"0 px", "50 px", "100 px", "150 px", "200 px", "300 px", "400 px", "500 px"},
-    minimapOffsetY = {"0 px", "50 px", "100 px", "150 px", "200 px", "300 px", "400 px", "500 px"},
-    minimapPanels = {"Game's place", "Left and below"}, minimapOpacity = {"100%", "80%", "60%"},
+    minimapOpacity = {"100%", "80%", "60%"},
     minimapCollectedGrey = {"Light", "Medium", "Strong", "Off"},
     minimapCollectedFade = {"Light", "Medium", "Strong", "Off"},
     minimapNotes = {"Off", "Shown with checks", "Missing only"},
@@ -104,8 +99,8 @@ local SECTIONS = {
     {"Inventory", {"collectionCount"}, follows = {"collectionCount", "settings-effigies-"}, beside = true},
     {"Compass and map", {"compassSupplyDrops", "compassBosses", "towerBosses"}, picture = "settings-compass"},
     {"Pal Spheres", {"missedSpheres"}, video = "settings-spheres"},
-    {"Minimap", {"minimap", "minimapTurn", "minimapSize", "minimapZoom", "minimapFlyZoom", "minimapEnlarge",
-        "minimapPlace", "minimapOffsetX", "minimapOffsetY", "minimapPanels", "minimapUnderground"}},
+    {"Minimap", {"minimap", "minimapTurn", "minimapZoom", "minimapFlyZoom", "minimapEnlarge",
+        "minimapUnderground"}},
     {"Appearance", {"minimapOpacity", "minimapInfo", "minimapFrameColor", "minimapTint",
         "minimapBattle", "minimapBattleColor", "minimapSmooth"}},
     {"Tracking", {"minimapMarkers", "minimapDungeons", "minimapBosses", "minimapPals", "minimapPlaceIcons", "minimapPalIcons"}},
@@ -225,10 +220,9 @@ local function value(row)
     if row.choices then return row.row.WBP_OptionSettings_ListContentLR.Current end
     return row.row.WBP_OptionSettings_ListContentSwitch.CurrentIsOn == true
 end
-local function choice(row, values)
-    if row.kept and value(row) == row.keptIndex then values[row.key] = row.kept -- a free number of config.lua, its row untouched
-    elseif row.choices then values[row.key] = Config.CHOICES[row.key][value(row) + 1] or Config.default(row.key)
-    else values[row.key] = value(row) end
+local function choice(row)
+    if row.choices then return Config.CHOICES[row.key][value(row) + 1] or Config.default(row.key) end
+    return value(row)
 end
 local function fill(p, values)
     p.filling = true
@@ -237,25 +231,15 @@ local function fill(p, values)
         if row.choices then
             local index = 0
             for i, word in ipairs(Config.CHOICES[row.key]) do if word == v then index = i - 1 end end
-            row.kept = nil
-            if Config.NUMBERS[row.key] and v ~= Config.CHOICES[row.key][index + 1] then
-                -- a number of config.lua that is not a step: the row shows the nearest step (the lower of two) and the number stays
-                -- in the file unless the row changes
-                local best
-                for i, word in ipairs(Config.CHOICES[row.key]) do
-                    if not best or math.abs(tonumber(word) - tonumber(v)) < math.abs(tonumber(Config.CHOICES[row.key][best]) - tonumber(v)) then best = i end
-                end
-                index = best - 1
-                row.kept, row.keptIndex = v, index
-            end
             row.row:SetSelecter_String(row.choices, index)
         else
             row.row:SetSwitcher(v ~= false)
         end
     end
     p.filling = false
-    for _, row in ipairs(p.rows) do row.shown = value(row) end -- what the controls show now: a hover is not a change
+    for _, row in ipairs(p.rows) do row.shown = value(row) end
     p.picker.fill(values)
+    p.placement.fill(values)
     pictures(p)
 end
 
@@ -283,6 +267,8 @@ local function build(owner)
     local widgets = StaticFindObject(WIDGETS)
     local pc = StaticFindObject(UTILITY):GetLocalPlayerController(owner)
     local p = {owner = owner, address = address, box = box, rows = {}, byKey = {}, follows = {}}
+    p.ui = Buttons(owner, widgets, pc, ModsTab.makePrivate,
+        function() return pages[address] == p and valid(owner) and valid(box) end)
     local sample = child(common, "WBP_OptionSettings_Common_HideCraftExpLog")
     local rowClass = LoadAsset(ROW)
     local t1 = os.clock()
@@ -330,9 +316,11 @@ local function build(owner)
             local r = {key = key, row = row, choices = shown}
             p.rows[#p.rows + 1] = r
             p.byKey[key] = r
-            if key == "minimapEffigies" then
-                p.picker = Picker.create(owner, holder, widgets, pc, ModsTab.makePrivate, say, later,
-                    function() return pages[address] == p and valid(owner) and valid(box) end, ModsTab.changed)
+            if key == "minimap" then
+                p.placement = Placement(owner, holder, p.ui, say, later, CHOICES.minimapPlace, ModsTab.changed,
+                    function() return choice(r) end, function() return ModsTab.shown(owner) and box:IsVisible() end)
+            elseif key == "minimapEffigies" then
+                p.picker = Picker.create(owner, holder, p.ui, say, later, ModsTab.changed)
             end
             local control = shown and row.WBP_OptionSettings_ListContentLR or row.WBP_OptionSettings_ListContentSwitch
             if valid(control) then controls[control:GetAddress()] = {page = p, row = r} end
@@ -384,7 +372,7 @@ local function changed(context)
         local now = value(row)
         if now == row.shown then return end
         row.shown = now
-        row.kept = nil
+        if row.key == "minimap" then p.placement.refresh() end
         if row.key == "minimapEffigies" then p.picker.show(now ~= 0) end
         shared(function() ModsTab.changed(p.owner) end)
         if row.choices then pictures(p, row.key) end
@@ -400,8 +388,9 @@ local function apply(context)
         for _, q in pairs(pages) do if valid(q.owner) and valid(page) and valid(q.owner.GameSettings) and q.owner.GameSettings:GetAddress() == page:GetAddress() then p = q end end
         if not p then return end
         local values = {}
-        for _, row in ipairs(p.rows) do choice(row, values) end
+        for _, row in ipairs(p.rows) do values[row.key] = choice(row) end
         p.picker.write(values)
+        p.placement.write(values)
         local saved, same = Config.read(), true
         for _, name in ipairs(Config.NAMES) do if saved[name] ~= values[name] then same = false end end
         if same then return end -- the game applied something else
@@ -445,7 +434,7 @@ local function menuHook(h)
         local b = context:get()
         if valid(b) then
             for _, p in pairs(pages) do
-                if p.picker then shared(function() p.picker.click(b) end) end
+                shared(function() p.ui.click(b) end)
             end
         end
         h.fn(context)

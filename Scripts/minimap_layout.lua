@@ -9,9 +9,14 @@ M.COLORS = {white = {1, 1, 1}, gold = {1, 0.78, 0.32}, black = {0.06, 0.06, 0.06
 -- the map picture's: its colour's factor (the screen shows 0.35 as about 0.6: the factor is linear; above 1 does nothing),
 -- and the game's Saturation through its material, or nil (1 grey, -1 more vivid); seen in the sandbox, 18 Dec 2026
 M.TINTS = {normal = {1}, darker = {0.35}, vivid = {1, -1}, grey = {1, 1}}
--- the panel's side, in the HUD's units: medium a little larger than at first (PK, 17 Dec: "slighly increase the size of the
--- minimap by default. but remember, the minimap must be highly configurable"), five sizes 50 apart
+-- Named sizes remain valid alongside precise widths from the placement editor.
 M.SIZES = {xsmall = 160, small = 210, medium = 260, large = 310, xlarge = 360}
+M.MIN_SIZE, M.MAX_SIZE = M.SIZES.xsmall, 540
+function M.size(v)
+    local n = tonumber(v)
+    if n and n % 1 == 0 and n >= M.MIN_SIZE and n <= M.MAX_SIZE then return math.floor(n) end
+    return M.SIZES[v] or M.SIZES.medium
+end
 M.ZOOMS = {near = 7500, medium = 15000, far = 30000} -- cm from the centre to the edge, at the start of a game
 -- what + and - step through: the game's map picture is sharp down to 150 m and soft at 75 m (four times blurred at 50 m,
 -- in the sandbox), so 75 m is the nearest
@@ -31,17 +36,17 @@ M.PLACES = {
     left = {anchor = {X = 0, Y = 0.5}, align = {X = 0, Y = 0.5}, at = {X = 32, Y = -60}},
     right = {anchor = {X = 1, Y = 0.5}, align = {X = 1, Y = 0.5}, at = {X = -32, Y = -60}},
 }
--- the player's offsets, pixels of the HUD's 1080p canvas, whole numbers from 0 to 1000 (a word of the tab's steps, or a
--- number of config.lua; anything else is 0)
-function M.pixels(v)
+-- Leave enough horizontal travel for the centre of ultrawide screens.
+M.MAX_X, M.MAX_Y = 4096, 1000
+function M.pixels(v, limit)
     v = tonumber(v)
-    if v and v >= 0 and v <= 1000 and v == math.floor(v) then return math.floor(v) end
+    if v and v >= 0 and v <= (limit or M.MAX_Y) and v == math.floor(v) then return math.floor(v) end
     return 0
 end
 -- A place's offset on the canvas with the player's: sideways moves it away from its side edge, toward the middle of the
 -- screen; vertically away from the top or bottom edge toward the middle, and down for the middle places.
 function M.position(place, sideways, vertical)
-    return {X = place.at.X + (place.anchor.X == 1 and -1 or 1) * M.pixels(sideways),
+    return {X = place.at.X + (place.anchor.X == 1 and -1 or 1) * M.pixels(sideways, M.MAX_X),
         Y = place.at.Y + (place.anchor.Y == 1 and -1 or 1) * M.pixels(vertical)}
 end
 -- The HUD canvas's size in its own units (the 1080p canvas scaled to the window), at least this to be believed: a smaller or
@@ -64,6 +69,18 @@ function M.fit(place, size, sideways, vertical, above, canvas)
     return {X = limit(at.X, place.anchor.X, place.align.X, size, 0, canvas.X),
         Y = limit(at.Y, place.anchor.Y, place.align.Y, size, above or 0, canvas.Y)}
 end
+-- Map a preview drag (panel centre in HUD units) back to the existing
+-- edge-relative placement. A small snap zone restores the side presets.
+function M.placeAt(x, y, size, canvas)
+    local right, bottom = x >= canvas.X / 2, y >= canvas.Y / 2
+    local side = right and "right" or "left"
+    local middle = math.abs(y - canvas.Y / 2 - M.PLACES[side].at.Y) <= 16
+    local key = middle and side or (bottom and "bottom" or "top") .. side
+    local at = M.PLACES[key].at
+    local function pixels(n,limit) return math.max(0, math.min(limit, math.floor(n + 0.5))) end
+    return key, pixels((right and canvas.X - x or x) - size / 2 - math.abs(at.X), M.MAX_X),
+        middle and 0 or pixels((bottom and canvas.Y - y or y) - size / 2 - math.abs(at.Y), M.MAX_Y)
+end
 -- Inside the full-screen quest canvas, the top-right column starts 28 units
 -- from the top and 60 from the right. Leave the other children in place.
 M.PANEL_GAP, M.QUEST_TOP, M.QUEST = 12, 28, "WBP_QuestAndBaseCampInfoCanvas_C"
@@ -74,6 +91,16 @@ M.QUEST_RIGHT, M.QUEST_WIDE, M.CANVAS_HIGH, M.PROMPTS = 60, 486, 1080, 290
 local COMPASS_BOTTOM, MIN_BASE_SCALE = 128, 0.75
 local function canvasHeight(canvas)
     return M.known(canvas) and canvas.Y or M.CANVAS_HIGH
+end
+-- Fractions of the space left after measuring the native stack. Keep the
+-- same edge as the list grows or the viewport changes. Its pivot is top right.
+function M.panelRoom(canvas, width, height)
+    return math.max(0, canvas.X - (width or M.QUEST_WIDE)), math.max(0, canvas.Y - (height or 0))
+end
+function M.panelShift(canvas, x, y, width, height)
+    if not M.known(canvas) then return 0, 0 end
+    local dx, dy = M.panelRoom(canvas, width, height)
+    return M.QUEST_RIGHT - dx * (1 - x / 1000), dy * y / 1000 - M.QUEST_TOP
 end
 -- A minimap dragged clear of the column needs no widget lookup or measurement.
 function M.inColumn(drawn, canvas)
@@ -166,7 +193,7 @@ function M.layout(s)
     local blue, neutral = M.NOTE_BLUE, grey * 0.49
     local function channel(c) return (c * (1 - grey) + neutral) * shade end
     local alpha = PICKED_ALPHA[s.minimapCollectedFade] or PICKED_ALPHA.light
-    local l = {round = s.minimap == "round", turn = s.minimapTurn == "turn", size = M.SIZES[s.minimapSize] or M.SIZES.medium,
+    local l = {round = s.minimap == "round", turn = s.minimapTurn == "turn", size = M.size(s.minimapSize),
         range = M.ZOOMS[s.minimapZoom] or M.ZOOMS.medium, place = M.PLACES[s.minimapPlace] or M.PLACES.topleft,
         opacity = M.OPACITY[s.minimapOpacity] or 1, region = s.minimapInfo == "both" or s.minimapInfo == "region",
         coords = s.minimapInfo == "both" or s.minimapInfo == "coordinates",
@@ -194,7 +221,10 @@ function M.layout(s)
     end
     l.at = M.position(l.place, s.minimapOffsetX, s.minimapOffsetY)
     l.panels = s.minimapPanels == "below"
-    l.sideways, l.vertical, l.above = M.pixels(s.minimapOffsetX), M.pixels(s.minimapOffsetY), l.region and M.TITLE + 2 or 0
+    if s.minimapPanels == "custom" then
+        l.stack = {x = M.pixels(s.minimapPanelsX), y = M.pixels(s.minimapPanelsY)}
+    end
+    l.sideways, l.vertical, l.above = M.pixels(s.minimapOffsetX, M.MAX_X), M.pixels(s.minimapOffsetY), l.region and M.TITLE + 2 or 0
     return l
 end
 -- The words for the log.

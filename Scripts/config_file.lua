@@ -2,6 +2,7 @@
 -- Preserve comments and unrelated settings on save. Add missing keys before
 -- the closing brace and stage all writes beside the original file.
 local Palished = require("palished")
+local Map = require("minimap_layout")
 local M = {}
 -- the rows of the Palished tab of the Mod Settings menu
 M.NAMES = {"responsiveness", "repairKeys", "durabilityBar", "unarmedTile", "equipmentLayout", "ammoSlot", "ammoExtraSlot", "missedSpheres",
@@ -11,7 +12,7 @@ M.MINIMAP = {"minimap", "minimapTurn", "minimapSize", "minimapZoom", "minimapFly
     "minimapMarkers", "minimapPlace", "minimapOffsetX", "minimapOffsetY", "minimapPanels", "minimapOpacity", "minimapInfo",
     "minimapEffigies", "minimapEffigyKind", "minimapNotes", "minimapDungeons", "minimapBosses", "minimapPals", "minimapUnderground",
     "minimapPlaceIcons", "minimapEffigyIcons", "minimapCollectedGrey", "minimapCollectedFade", "minimapPalIcons", "minimapFrameColor", "minimapTint",
-    "minimapBattle", "minimapBattleColor", "minimapSmooth"}
+    "minimapBattle", "minimapBattleColor", "minimapSmooth", "minimapPanelsX", "minimapPanelsY"}
 local Collections = require("collections")
 M.EFFIGY_NAMES = Collections.names
 for _, name in ipairs(M.EFFIGY_NAMES) do
@@ -43,7 +44,8 @@ M.CHOICES = {responsiveness = {"disabled", "snappier", "instant"}, collectionCou
     minimapFlyZoom = {"off", "150", "300", "450", "600"}, minimapEnlarge = {"off", "h", "leftalt", "rightalt", "mouse5"},
     minimapMarkers = {"nearby", "off", "edge"},
     minimapPlace = {"topleft", "topright", "bottomleft", "bottomright", "left", "right"},
-    minimapOffsetX = {"0", "50", "100", "150", "200", "300", "400", "500"}, minimapOffsetY = {"0", "50", "100", "150", "200", "300", "400", "500"}, minimapPanels = {"game", "below"}, minimapOpacity = {"100", "80", "60"},
+    minimapOffsetX = {"0"}, minimapOffsetY = {"0"}, minimapPanelsX = {"1000"}, minimapPanelsY = {"0"},
+    minimapPanels = {"game", "below", "custom"}, minimapOpacity = {"100", "80", "60"},
     minimapCollectedGrey = {"light", "medium", "strong", "off"},
     minimapCollectedFade = {"light", "medium", "strong", "off"},
     minimapNotes = {"off", "shown", "missing"},
@@ -56,18 +58,15 @@ M.CHOICES = {responsiveness = {"disabled", "snappier", "instant"}, collectionCou
     minimapTint = {"normal", "darker", "vivid", "grey"},
     minimapBattleColor = {"red", "orange", "yellow", "purple", "blue", "white"}, minimapSmooth = {"frame", "30", "15"}}
 M.DISPLAYS = M.CHOICES.collectionCount
--- the choices that also take a free number (PK, 19 Dec 2026: "what offsets"): the minimap's offsets, in pixels of the HUD's
--- 1080p canvas, a whole number from 0 to 1000 as a number or a string, read as the string of its digits ("75"); the tab
--- shows the nearest of its steps and leaves the number in the file unless its row is changed
-M.NUMBERS = {minimapOffsetX = true, minimapOffsetY = true}
-M.MOST = 1000
--- A free number's digits, or nil when v is not a whole number from 0 to M.MOST (a number or a string of digits).
-function M.whole(v)
+-- The placement editor stores precise values, never rounded to a menu step.
+local limits = {minimapOffsetX=Map.MAX_X, minimapOffsetY=Map.MAX_Y, minimapPanelsX=1000, minimapPanelsY=1000}
+function M.whole(v, limit)
+    limit = limit or 1000
     if type(v) == "string" then
         if not v:match("^%d+$") or #v > 6 then return nil end
         v = tonumber(v)
     end
-    if type(v) == "number" and v >= 0 and v <= M.MOST and v == math.floor(v) then return string.format("%d", v) end
+    if type(v) == "number" and v >= 0 and v <= limit and v == math.floor(v) then return string.format("%d", v) end
     return nil
 end
 -- the choices that were ON/OFF switches in 1.5.0-beta, and the word each value reads as: the aligned columns turned off
@@ -129,10 +128,12 @@ function M.read(say)
         if RETIRED[name] then -- read below
         elseif values[name] == nil then
             say("unknown setting " .. tostring(name) .. " ignored")
-        elseif M.NUMBERS[name] then
-            local whole = M.whole(v)
-            if whole then values[name] = whole
-            else say(name .. " must be a whole number from 0 to " .. M.MOST .. '; kept "' .. M.CHOICES[name][1] .. '"') end
+        elseif name == "minimapSize" and M.whole(v, Map.MAX_SIZE) and tonumber(v) >= Map.MIN_SIZE then
+            values[name] = M.whole(v, Map.MAX_SIZE)
+        elseif limits[name] then
+            local word = M.whole(v, limits[name])
+            if word then values[name] = word
+            else say(name .. " must be a whole number from 0 to " .. limits[name] .. '; kept "' .. M.CHOICES[name][1] .. '"') end
         elseif M.CHOICES[name] then
             local words = M.CHOICES[name]
             if M.SWITCHED[name] and (v == true or v == false) then values[name] = M.SWITCHED[name][v]

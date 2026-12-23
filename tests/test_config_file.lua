@@ -60,8 +60,14 @@ do
     put(nil);assert(C.read().minimapPanels=='game','no file: the game\'s place')
     put('return { minimapPanels = "below" }');mm=read();assert(mm.minimapPanels=='below' and #said==0,'below: kept, nothing said')
     put('return { minimapPanels = "above" }');mm=read();assert(mm.minimapPanels=='game' and #said==1,'an unknown word: game again, said')
-    assert(table.concat(C.CHOICES.minimapPanels,',')=='game,below' and table.concat(C.MINIMAP,','):find('minimapOffsetY,minimapPanels,minimapOpacity',1,true),'two words; the minimap applies it at once')
+    assert(table.concat(C.CHOICES.minimapPanels,',')=='game,below,custom' and table.concat(C.MINIMAP,','):find('minimapOffsetY,minimapPanels,minimapOpacity',1,true),'three panel layouts apply at once')
     put(shipped);assert(C.read().minimapPanels=='game' and shipped:find('minimapPanels = "game"',1,true),'the shipped file: game')
+    put('return { minimapSize=317, minimapPanels="custom", minimapPanelsX=875, minimapPanelsY="60" }')
+    mm=read();assert(mm.minimapSize=='317' and mm.minimapPanels=='custom' and mm.minimapPanelsX=='875' and mm.minimapPanelsY=='60' and #said==0)
+    for _,bad in ipairs({'159','541','259.5','"260px"'}) do
+        put('return { minimapSize='..bad..' }');assert(read().minimapSize=='medium' and #said==1,bad)
+    end
+    put('return { minimapOffsetX=1760 }');mm=read();assert(mm.minimapOffsetX=='1760' and #said==0,'ultrawide')
     -- the offsets: "0" as shipped; a step, a free whole number from 0 to 1000 as a number or a string is kept as its digits
     put(nil);mm=C.read();assert(mm.minimapOffsetX=='0' and mm.minimapOffsetY=='0','no file: both offsets 0')
     put('return { minimapOffsetX = "150", minimapOffsetY = 50 }');mm=read();assert(mm.minimapOffsetX=='150' and mm.minimapOffsetY=='50' and #said==0,'a step as a word or a number')

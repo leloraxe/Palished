@@ -13,33 +13,19 @@ local function selected(values, r)
     return (not kind or kind == "all" or kind == r.name:lower()) and values[key(r)] ~= false
 end
 
-function M.create(owner, holder, widgets, pc, make, say, later, current, changed)
-    local picker, buttons, tiles, chosen, checks = {}, {}, {}, {}, {}
+function M.create(owner, holder, ui, say, later, changed)
+    local picker, tiles, chosen, checks = {}, {}, {}, {}
     local original
     local enabled, open, grid = false, false, nil
-    local class = owner.WBP_OptionSettings_Tab.Tabs[1]:GetClass()
-    local function box(parent, kind)
-        local b = make(owner, StaticFindObject("/Script/UMG." .. kind))
-        parent:AddChildToVerticalBox(b)
-        return b
-    end
+    local box, current = ui.box, ui.current
+    local header
     local function button(parent, index, name, action)
-        local b = widgets:Create(owner, class, pc)
-        local slot = parent:AddChildToHorizontalBox(b)
-        slot:SetSize({SizeRule=1, Value=1})
-        slot:SetPadding({Left=2, Right=2, Top=2, Bottom=2})
-        -- Stretch the native tab's fixed-width canvas within this cell.
-        b.WidgetTree.RootWidget:GetChildAt(0).Slot:SetLayout({
-            Anchors={Minimum={X=0,Y=0}, Maximum={X=1,Y=0}},
-            Offsets={Left=0,Top=0,Right=0,Bottom=42}, Alignment={X=0,Y=0}})
-        b:SetVisibility(V.SelfHitTestInvisible)
-        b:SetName(FText(name), index)
-        buttons[b:GetAddress()] = {widget=b, action=action}
-        return b
+        return ui.button(parent, index, name, function(b)
+            if enabled and (P.same(b, header) or open) then action() end
+        end)
     end
     local container = box(holder, "VerticalBox")
     local headerRow = box(container, "HorizontalBox")
-    local header
     local function refresh()
         local n, single = 0
         for i, r in ipairs(relics) do
@@ -63,7 +49,7 @@ function M.create(owner, holder, widgets, pc, make, say, later, current, changed
     end
     local function icon(b, texture, right)
         if not P.valid(texture) then return end
-        local image = make(owner, StaticFindObject("/Script/UMG.Image"))
+        local image = ui.widget("Image")
         local slot = b.WidgetTree.RootWidget:AddChildToCanvas(image)
         local x, size = right and 1 or 0, right and 22 or 36
         slot:SetLayout({Anchors={Minimum={X=x,Y=0.5}, Maximum={X=x,Y=0.5}},
@@ -110,11 +96,6 @@ function M.create(owner, holder, widgets, pc, make, say, later, current, changed
         end
         refresh()
     end)
-    function picker.click(b)
-        local entry = buttons[b:GetAddress()]
-        if not entry or not enabled or not current() or not P.same(entry.widget, b) then return end
-        if P.same(b, header) or open then entry.action() end
-    end
     function picker.show(show)
         enabled = show
         if not show then open = false end

@@ -12,7 +12,7 @@ files = [
     'Scripts/equipment_layout.lua', 'Scripts/unarmed.lua', 'Scripts/craft_ring.lua',
     'Scripts/craft_time.lua', 'Scripts/supply_markers.lua', 'Scripts/bosses.lua',
     'Scripts/boss_markers.lua', 'Scripts/tower_markers.lua', 'Scripts/collections.lua',
-    'Scripts/collection_count.lua', 'Scripts/config_file.lua', 'Scripts/settings_tab.lua', 'Scripts/effigy_picker.lua',
+    'Scripts/collection_count.lua', 'Scripts/config_file.lua', 'Scripts/settings_tab.lua', 'Scripts/effigy_picker.lua', 'Scripts/settings_buttons.lua', 'Scripts/placement_picker.lua',
     'Scripts/words.lua', 'Scripts/mods_tab.lua', 'Scripts/inventory.lua', 'Scripts/ammo_slot.lua',
     'Scripts/palished.lua', 'Scripts/palatable_link.lua', 'Scripts/palatable_wire.lua',
     'Scripts/server.lua', 'Scripts/server_spheres.lua', 'Scripts/server_ammo.lua',
