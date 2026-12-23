@@ -5,6 +5,7 @@
 -- opening and other features at the next start. Preview images are JPEGs
 -- because the game importer accepts PNG and JPEG but refuses WebP and GIF.
 local Config = require("config_file")
+local Picker = require("effigy_picker")
 local Palished = require("palished")
 local ModsTab = require("mods_tab")
 local Words = require("words") -- the panel's words in the game's language (English, Simplified Chinese)
@@ -53,7 +54,6 @@ local LABELS = {
     minimapInfo = "Minimap text",
     minimapEffigies = "Effigies",
     minimapNotes = "Journal notes",
-    minimapEffigyKind = "Effigy kind",
     minimapDungeons = "Dungeons",
     minimapBosses = "Bosses",
     minimapPals = "Pals",
@@ -83,7 +83,6 @@ local CHOICES = {responsiveness = {"Disabled", "Snappier", "Instant"}, collectio
     minimapCollectedFade = {"Light", "Medium", "Strong", "Off"},
     minimapNotes = {"Off", "Shown with checks", "Missing only"},
     minimapInfo = {"Region and coordinates", "Coordinates", "Region", "Nothing"}, minimapEffigies = {"Off", "Hidden until picked up", "Shown with checks", "Missing only"},
-    minimapEffigyKind = {"All", table.unpack(Config.EFFIGY_NAMES)},
     minimapDungeons = {"Off", "All, cleared ones greyed", "Only those not cleared"},
     minimapBosses = {"Off", "All, beaten ones greyed", "Only those not beaten"},
     minimapPals = {"Off", "Wild Pals and raiders", "With capture progress"},
@@ -96,12 +95,6 @@ local CHOICES = {responsiveness = {"Disabled", "Snappier", "Instant"}, collectio
 -- picture: a file of Pictures/; follows: instead, the row whose choice the picture shows (Pictures/<prefix><word>.jpg, the
 -- word config.lua writes); video: instead, Pictures/<video>.mp4 over its first frame, <video>.jpg; beside: the picture on the
 -- right of the rows (PK: the small ones), else above them, centred (the wide compass)
-local species = {}
-for _, name in ipairs(Config.EFFIGY_NAMES) do
-    local key = "minimapShow" .. name
-    LABELS[key] = name
-    species[#species + 1] = key
-end
 local SECTIONS = {
     {"General", {"responsiveness"}},
     {"Repair bench", {"repairKeys"}},
@@ -116,8 +109,7 @@ local SECTIONS = {
     {"Appearance", {"minimapOpacity", "minimapInfo", "minimapFrameColor", "minimapTint",
         "minimapBattle", "minimapBattleColor", "minimapSmooth"}},
     {"Tracking", {"minimapMarkers", "minimapDungeons", "minimapBosses", "minimapPals", "minimapPlaceIcons", "minimapPalIcons"}},
-    {"Collectibles", {"minimapEffigies", "minimapEffigyKind", "minimapNotes", "minimapEffigyIcons", "minimapCollectedGrey", "minimapCollectedFade"}},
-    {"Effigy species", species},
+    {"Collectibles", {"minimapEffigies", "minimapNotes", "minimapEffigyIcons", "minimapCollectedGrey", "minimapCollectedFade"}},
 }
 local CENTER = 2 -- EHorizontalAlignment
 
@@ -263,6 +255,7 @@ local function fill(p, values)
     end
     p.filling = false
     for _, row in ipairs(p.rows) do row.shown = value(row) end -- what the controls show now: a hover is not a change
+    p.picker.fill(values)
     pictures(p)
 end
 
@@ -337,6 +330,10 @@ local function build(owner)
             local r = {key = key, row = row, choices = shown}
             p.rows[#p.rows + 1] = r
             p.byKey[key] = r
+            if key == "minimapEffigies" then
+                p.picker = Picker.create(owner, holder, widgets, pc, ModsTab.makePrivate, say, later,
+                    function() return pages[address] == p and valid(owner) and valid(box) end, ModsTab.changed)
+            end
             local control = shown and row.WBP_OptionSettings_ListContentLR or row.WBP_OptionSettings_ListContentSwitch
             if valid(control) then controls[control:GetAddress()] = {page = p, row = r} end
         end
@@ -388,6 +385,7 @@ local function changed(context)
         if now == row.shown then return end
         row.shown = now
         row.kept = nil
+        if row.key == "minimapEffigies" then p.picker.show(now ~= 0) end
         shared(function() ModsTab.changed(p.owner) end)
         if row.choices then pictures(p, row.key) end
     end)
@@ -403,11 +401,13 @@ local function apply(context)
         if not p then return end
         local values = {}
         for _, row in ipairs(p.rows) do choice(row, values) end
+        p.picker.write(values)
         local saved, same = Config.read(), true
         for _, name in ipairs(Config.NAMES) do if saved[name] ~= values[name] then same = false end end
         if same then return end -- the game applied something else
         local ok, err = Config.save(values)
         if not ok then log("Palished section: config.lua not saved (" .. tostring(err) .. ")"); return end
+        p.picker.fill(values)
         local before = settings.collectionCount
         settings.collectionCount = values.collectionCount
         if before ~= values.collectionCount and onEffigies then onEffigies(values.collectionCount) end
@@ -437,6 +437,21 @@ local function hook(path, fn)
     return hooked[path] == true
 end
 
+-- The shared menu already listens to this Blueprint class. A picker button
+-- lives outside its tab bar, so dispatch it locally from the same hook.
+local function menuHook(h)
+    if not h.path:find("WBP_OptionSettings_TabButton_C:", 1, true) then return h.fn end
+    return function(context)
+        local b = context:get()
+        if valid(b) then
+            for _, p in pairs(pages) do
+                if p.picker then shared(function() p.picker.click(b) end) end
+            end
+        end
+        h.fn(context)
+    end
+end
+
 local adopt
 -- The game builds its pages again (it clears the scroll list first): ours again after it. The hook may never fire (unproven).
 local function reset(context)
@@ -449,7 +464,9 @@ function adopt(owner, again)
     if not live(owner) then return end
     shared(function() -- the shared menu does not depend on our panel being healthy
         local before, started = attempts, os.clock()
-        for _, h in ipairs(ModsTab.hooks()) do hook(h.path, h.fn) end
+        for _, h in ipairs(ModsTab.hooks()) do
+            if not hooked[h.path] then hook(h.path, menuHook(h)) end
+        end
         hook(WINDOW .. ":ResetInnerSettingWidgets", reset)
         -- the cost of each mod's copy of the shared hooks, measured on PK's first look (JEU.md guesses 17 ms for each lookup)
         if attempts > before then log(string.format("Palished section: %d hook tries in %.0f ms of CPU time", attempts - before, (os.clock() - started) * 1000)) end

@@ -45,7 +45,7 @@ return {
     minimapBattle = true,           -- two lines sweep the minimap while the fight music plays
     minimapBattleColor = "red",     -- their colour: "red", "orange", "yellow", "purple", "blue" or "white"
     minimapSmooth = "frame",        -- how often it moves: "frame" (every frame, smoothest), "30" or "15" times a second
-    -- Switch any species off to hide its effigies, even with the kind filter set to "all".
+    -- Effigy species grid. Editing the selection sets minimapEffigyKind to "all" and saves these switches.
     minimapShowLifmunk = true,
     minimapShowLamball = true,
     minimapShowPengullet = true,

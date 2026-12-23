@@ -84,7 +84,7 @@ local function text(name) local t=obj({name=name,Font={Size=18},ColorAndOpacity=
 local function image(name) local i=obj({name=name,kind='/Script/UMG.Image',Brush={id=name},ColorAndOpacity={R=1,G=0.8}})
     function i:SetBrush(b) self.brush=b end
     function i:SetBrushResourceObject(o) assert(o.alive,'a live texture');self.resource=o end
-    function i:SetBrushFromTexture(t,match) E.brushWrites=(E.brushWrites or 0)+1;assert(match==true,'pictures at their own size');assert(t.alive,'a live texture');self.texture=t end
+    function i:SetBrushFromTexture(t,match) E.brushWrites=(E.brushWrites or 0)+1;assert(match==true or t.relic,'pictures at their own size');assert(t.alive,'a live texture');self.texture=t end
     function i:SetColorAndOpacity(c) self.color=c end
     return i end
 local function row(name) -- WBP_OptionSettings_ListContent: its Construct sets the label to the class's default text
@@ -275,6 +275,8 @@ local function world(opts)
         assert(not E.inHook,'no LoadAsset inside a hook: '..p)
         if p==OPT..'WBP_OptionSettings_ListContent.WBP_OptionSettings_ListContent_C' then return E.rowClass end
         if p=='/Game/Pal/Blueprint/UI/PalTextBlock/BP_PalTextBlock.BP_PalTextBlock_C' then E.textLoads=(E.textLoads or 0)+1;return E.textClass end
+        if p:find('T_prt_CheckMark',1,true) then return obj({relic=true,name=p}) end
+        if p:find('T_itemicon_Relic',1,true) then E.relicLoads=(E.relicLoads or 0)+1;return not E.noIcon and obj({relic=true,name=p}) or nil,true end
         error('unexpected load '..p)
     end
     StaticConstructObject=function(class,outer,name)
@@ -365,12 +367,12 @@ do
     put((SHIPPED:gsub('craftRing = true,','craftRing = false,'):gsub('collectionCount = "all",','collectionCount = "compact",')))
     load();assert(logged('[Palished] Loaded: a Palished tab in the Mod Settings menu of Settings (left column, under Controls)')==1,'load line')
     local w=appear()
-    assert(E.privateCount==28 and E.namedCount==5 and E.nameLookups==5,'28 private widgets without name lookups; five shared widgets keep their checks')
+    assert(E.privateCount==29 and E.namedCount==5 and E.nameLookups==5,'29 private widgets without name lookups; five shared widgets keep their checks')
     local box=ours(w);assert(box and box.parent==page(w) and box.visibility==1 and page(w).visibility==1 and button(w) and #w.column.children==6,'our panel in the shared page, the button under Controls')
     local tips=box.children[2];assert(tips.Slot.Padding.Left==30 and #tips.children==3,'the tips box')
     assert(tips.children[1].brush.id=='Image_52' and tips.children[3].brush.id=='Image_105' and tips.children[3].Slot.HorizontalAlignment==1,'its background and icon')
     local note=tips.children[2];assert(note.text=='Palished 1.8.2-beta: changes apply the next time Palworld starts; the effigy display and the minimap change at once.' and note.font==14 and note.color.yellow and note.Slot.Padding.Left==40,'its text')
-    assert(titles(box)=='General,Repair bench,HUD,Workbenches,Equipment,Inventory,Compass and map,Pal Spheres,Minimap,Appearance,Tracking,Collectibles,Effigy species','sections in order')
+    assert(titles(box)=='General,Repair bench,HUD,Workbenches,Equipment,Inventory,Compass and map,Pal Spheres,Minimap,Appearance,Tracking,Collectibles','sections in order')
     local hud=section(box,'HUD');assert(hud.font==18 and hud.Slot.Padding.Top==6,'titles in the Common titles\' style')
     local pic=picture(box,'HUD');assert(pic.texture.name=='settings-hud','HUD picture')
     local hudSide=side(box,'HUD');assert(pic.parent==hudSide and #hudSide.children[1].children==2 and hudSide.children[2]==pic,'HUD: rows on the left, picture on the right')
@@ -382,7 +384,7 @@ do
     assert(picture(box,'Compass and map').parent==box and picture(box,'Compass and map').Slot.HorizontalAlignment==2,'compass: above its rows, centred')
     assert(picture(box,'Compass and map').texture.name=='settings-compass','compass picture')
     assert(not picture(box,'Repair bench') and not picture(box,'Workbenches') and not picture(box,'Minimap') and not picture(box,'Appearance'),'no picture where the words are enough')
-    local rows=rowsOf(box);assert(#rows==56,'fifty-six rows')
+    local rows=rowsOf(box);assert(#rows==43,'43 standard rows plus the picker')
     local tower=byLabel(box,'Tower bosses');assert(tower and tower.parent==box and tower.WBP_OptionSettings_ListContentLR.Current==0 and table.concat(tower.selections,'|')=='Leader|Pal + leader|Off','the tower boss row: three words, Leader shown, in the compass section')
     assert(not byLabel(box,"Research lab in each work's color") and not byLabel(box,'Research lab background in motion'),'no research lab rows: moved to Growing Grounds')
     assert(not byLabel(box,'Hardwood stands in'),'no hardwood row: hidden since 1.5.1')
@@ -458,10 +460,8 @@ do
     local bosses=exact('Bosses');assert(bosses and table.concat(bosses.selections,'|')=='Off|All, beaten ones greyed|Only those not beaten' and bosses.WBP_OptionSettings_ListContentLR.Current==0,'the bosses row: three words, off by default')
     local order={};for _,r in ipairs(rowsOf(box)) do order[#order+1]=r.BP_PalTextBlock_Name.text end
     assert(table.concat(order,'|'):find('Dungeons|Bosses|Pals',1,true),'the bosses row: after the dungeons\'')
-    local kind=exact('Effigy kind')
-    assert(kind and table.concat(kind.selections,'|')=='All|Lifmunk|Lamball|Pengullet|Munchill|Rooby|Herbil|Tanzee|Depresso|Cattiva|Lunaris|Relaxaurus|Yakumo'
-        and kind.WBP_OptionSettings_ListContentLR.Current==0,'the effigy kind row: all, then the twelve by their Pals, all shown')
-    assert(table.concat(order,'|'):find('Effigies|Effigy kind|Journal notes|Effigy and note icons',1,true),'the effigy kind row: right after the effigies\'')
+    assert(not exact('Effigy kind') and not exact('Lifmunk') and not E.relicLoads)
+    assert(table.concat(order,'|'):find('Effigies|Journal notes|Effigy and note icons',1,true))
     for _,label in ipairs({"Grey out collected icons","Collected icon transparency"}) do
         assert(table.concat(exact(label).selections,"|")=="Light|Medium|Strong|Off")
     end
@@ -574,7 +574,7 @@ end
 do
     load();local w=appear()
     local w2=newWindow({address=w.address});E.notify(w2);run(100)
-    assert(ours(w2) and #rowsOf(ours(w2))==56 and #row1(w2).children==1,'a new window at an old address: its page has the panel')
+    assert(ours(w2) and #rowsOf(ours(w2))==43 and #row1(w2).children==1,'a new window at an old address: its page has the panel')
     byLabel(ours(w2),'Repair keys').WBP_OptionSettings_ListContentSwitch.CurrentIsOn=false;fire(APPLY,w2.GameSettings)
     assert(logged('config.lua saved')==1 and get():find('    repairKeys = false,',1,true),'Apply reads the rows of the new window')
     -- the game builds its pages again: the scroll list cleared, the five added; the reset hook; the panel is made in the new page
@@ -583,9 +583,9 @@ do
     for _,x in ipairs({w3.GraphicSettings,w3.AudioSettings,w3.GameSettings,w3.OtherSettings,w3.KeySettings}) do w3.WBP_PalCommonScrollList:AddWidget(x);x:SetVisibility(1) end
     fire(RESET,w3);run(100);run(500)
     local new;for _,c in ipairs(w3.scroll.children) do if c.name:find('^ModSettingsPage') then new=c end end
-    assert(new and new~=old and named(new,'ModPanel_Palished_g1') and #rowsOf(new)==56,'a new page with Palished\'s panel in it')
+    assert(new and new~=old and named(new,'ModPanel_Palished_g1') and #rowsOf(new)==43,'a new page with Palished\'s panel in it')
     assert(#row1(w3).children==1 and row1(w3).children[1].visibility==4,'one tab, visible')
-    w3:finish();w3:clickMenu(button(w3));assert(new:IsVisible() and named(new,'ModPanel_Palished_g1'):IsVisible() and #rowsOf(named(new,'ModPanel_Palished_g1'))==56,'shown')
+    w3:finish();w3:clickMenu(button(w3));assert(new:IsVisible() and named(new,'ModPanel_Palished_g1'):IsVisible() and #rowsOf(named(new,'ModPanel_Palished_g1'))==43,'shown')
 end
 
 -- 8. The Pal Spheres video: its first frame as a picture at the opening, the video in its place once it has drawn a frame;
@@ -642,6 +642,77 @@ do
     run(500);run(500);assert(not t8,'then never touched, freed (touched: '..tostring(t8)..')')
 end
 
+-- Exercise the actual tab-button hook, including the deferred asset load.
+do
+    local function open(text,width)
+        put(text);load({vpw=width})
+        local w=appear()
+        local header
+        walk(ours(w),function(b) if b.label and b.label:find('Effigy species',1,true) then header=b end end)
+        return w,assert(header),header.parent.parent
+    end
+    local function enable(w,index)
+        local r
+        walk(ours(w),function(b) if b.name=='row' and b.BP_PalTextBlock_Name.text=='Effigies' then r=b end end)
+        r:SetSelecter_String(r.selections,index);fire(LR,r.WBP_OptionSettings_ListContentLR)
+    end
+    local w,h,container=open(SHIPPED)
+    assert(not container:IsVisible() and not E.relicLoads)
+    enable(w,3);assert(container:IsVisible() and h.label:find('All 12',1,true))
+    fire(APPLY,w.GameSettings)
+    w.GameSettings.SomethingChanged=false
+    fire(TAB_CLICK,h);assert(not E.relicLoads,'no asset loads in a hook')
+    run(1)
+    local grid=container.children[2]
+    assert(grid:IsVisible() and #grid.children==4 and #grid.children[2].children==4 and E.relicLoads==12)
+    local all,clear=table.unpack(grid.children[1].children)
+    local lif,lamb=table.unpack(grid.children[2].children)
+    local tick=lif.WidgetTree.RootWidget.children[2]
+    assert(tick:IsVisible() and tick.texture.name:find('CheckMark') and lif.WidgetTree.RootWidget.children[3].texture.name:find('Relic'))
+    local portrait=lif.WidgetTree.RootWidget.children[3]
+    assert(portrait.Slot.anchors.Minimum.X==0 and tick.Slot.anchors.Minimum.X==1 and portrait.Slot.offsets.Right>tick.Slot.offsets.Right,'icon and check use opposite edges even if LoadAsset returns a second value')
+    fire(TAB_CLICK,all)
+    assert(not w.GameSettings.SomethingChanged,'opening and Select all on an already full set are clean')
+    fire(TAB_CLICK,clear)
+    assert(w.GameSettings.SomethingChanged and h.label:find('None') and not tick:IsVisible())
+    fire(TAB_CLICK,lif);assert(h.label:find('Lifmunk only') and lif.active and tick:IsVisible())
+    fire(TAB_CLICK,lamb);assert(h.label:find('2 of 12'))
+    fire(TAB_CLICK,h);fire(TAB_CLICK,lif);assert(not grid:IsVisible() and lif.active,'folded buttons ignored')
+    fire(TAB_CLICK,h);run(1);assert(E.relicLoads==12,'reuse the same grid')
+    enable(w,0);assert(not container:IsVisible())
+    enable(w,1);assert(container:IsVisible() and not grid:IsVisible() and h.label:find('2 of 12'))
+    fire(APPLY,w.GameSettings)
+    assert(E.shared.minimapShowLifmunk and E.shared.minimapShowLamball and not E.shared.minimapShowDepresso)
+    local saved=get()
+    local old=h;old.alive=false
+    w,h,container=open(saved,1280)
+    assert(h.label:find('2 of 12'))
+    fire(TAB_CLICK,old);run(1);assert(not E.relicLoads,'stale panel ignored')
+    E.noIcon=true
+    fire(TAB_CLICK,h);run(1)
+    grid=container.children[2]
+    assert(#grid.children==5 and #grid.children[2].children==3 and grid.children[2].children[1].active)
+    fire(TAB_CLICK,grid.children[1].children[1])
+    fire(APPLY,w.GameSettings)
+    assert(E.shared.minimapShowYakumo and E.shared.minimapShowLifmunk)
+    -- Old intersection stays intact through unrelated changes. Editing the set
+    -- promotes the displayed selection into the switches and clears the old limit.
+    local legacy=SHIPPED:gsub('minimapEffigies = "off"','minimapEffigies = "shown"')
+        :gsub('minimapEffigyKind = "all"','minimapEffigyKind = "yakumo"')
+    w,h,container=open(legacy,1080)
+    assert(h.label:find('Yakumo only'))
+    enable(w,3);fire(APPLY,w.GameSettings)
+    assert(E.shared.minimapEffigyKind=='yakumo' and E.shared.minimapShowLifmunk)
+    fire(TAB_CLICK,h);run(1)
+    grid=container.children[2]
+    assert(#grid.children==7 and #grid.children[2].children==2)
+    fire(TAB_CLICK,grid.children[2].children[1]);fire(APPLY,w.GameSettings)
+    assert(E.shared.minimapEffigyKind=='all' and E.shared.minimapShowYakumo and E.shared.minimapShowLifmunk and not E.shared.minimapShowLamball)
+    w,h=open(legacy:gsub('minimapShowYakumo = true','minimapShowYakumo = false'))
+    assert(h.label:find('None'))
+    fire(TAB_CLICK,h);E.mapHook();run(1);assert(not E.relicLoads,'map change while expanding releases the old panel')
+end
+
 -- The middle choice is the default. All three survive Apply and reopening.
 do
     put(SHIPPED)
@@ -663,9 +734,9 @@ do
     put(SHIPPED);load();E.language='zh-Hans'
     local w=appear();local box=ours(w)
     assert(box.children[2].children[2].text=='Palished 1.8.2-beta: 更改将在下次启动幻兽帕鲁时生效；雕像显示和小地图会立即更改。','the note in Chinese')
-    assert(titles(box)=='常规,修理台,界面,工作台,装备,物品栏,指南针和地图,帕鲁球,小地图,外观,追踪,收藏品,小地图雕像筛选','the titles in Chinese: '..titles(box))
+    assert(titles(box)=='常规,修理台,界面,工作台,装备,物品栏,指南针和地图,帕鲁球,小地图,外观,追踪,收藏品','the titles in Chinese: '..titles(box))
     local cjk='[\228-\233][\128-\191][\128-\191]' -- a character of U+4E00 to U+9FFF in UTF-8
-    local rows=rowsOf(box);assert(#rows==56,'all the rows')
+    local rows=rowsOf(box);assert(#rows==43,'all the rows')
     for _,r in ipairs(rows) do
         assert(r.BP_PalTextBlock_Name.text:find(cjk),'every row in Chinese: '..r.BP_PalTextBlock_Name.text)
         for _,c in ipairs(r.selections or {}) do assert(c:find(cjk) or c:find('^%d+%%$'),'every choice in Chinese: '..c) end
@@ -678,13 +749,18 @@ do
     assert(get():find('minimapPanels = "below"',1,true) and E.shared.minimapPanels=='below','applied: config.lua keeps its English word, the minimap is given it')
     local map=exact('地图画面');assert(map and table.concat(map.selections,'|')=='普通|更暗|鲜艳|灰色','the map picture\'s choices')
     assert(exact('雕像') and table.concat(exact('雕像').selections,'|')=='关闭|拾取前隐藏|显示，已拾取的打勾|仅未拾取的','the game\'s word for an effigy')
-    local kind=exact('雕像种类');assert(kind and kind.selections[1]=='全部' and kind.selections[2]=='翠叶鼠' and kind.selections[13]=='八云犬','the effigies\' Pals by the game\'s Chinese names')
-    local toggle=exact('翠叶鼠')
-    assert(toggle.WBP_OptionSettings_ListContentSwitch.CurrentIsOn,'species enabled by default')
-    toggle:SetSwitcher(false);fire(SWITCH,toggle.WBP_OptionSettings_ListContentSwitch)
-    kind:SetSelecter_String(kind.selections,9);fire(LR,kind.WBP_OptionSettings_ListContentLR);fire(APPLY,w.GameSettings)
-    assert(get():find('minimapShowLifmunk = false',1,true) and E.shared.minimapShowLifmunk==false and E.shared.minimapShowYakumo,'species switches saved and applied separately')
-    assert(get():find('    minimapEffigyKind = "cattiva",',1,true) and E.shared.minimapEffigyKind=='cattiva','applied: config.lua keeps its English word, the minimap is given it at once')
+    local header
+    walk(box,function(b) if b.label and b.label:find('小地图雕像筛选',1,true) then header=b end end)
+    assert(header and header.label:find('全部 12 种',1,true))
+    local show=exact('雕像')
+    show:SetSelecter_String(show.selections,3);fire(LR,show.WBP_OptionSettings_ListContentLR)
+    fire(TAB_CLICK,header);run(1)
+    local tiles={}
+    walk(box,function(b) if b.label then tiles[b.label]=b end end)
+    assert(tiles['全选'] and tiles['清空'] and tiles['翠叶鼠'] and tiles['八云犬'])
+    fire(TAB_CLICK,tiles['清空']);fire(TAB_CLICK,tiles[require('words').say('zh-cn')('Cattiva')])
+    fire(APPLY,w.GameSettings)
+    assert(E.shared.minimapShowCattiva and not E.shared.minimapShowYakumo and E.shared.minimapEffigyKind=='all')
     map:SetSelecter_String(map.selections,3);fire(LR,map.WBP_OptionSettings_ListContentLR);fire(APPLY,w.GameSettings)
     assert(get():find('    minimapTint = "grey",',1,true),'applied: config.lua keeps its English word')
     E.language='zh-Hant';local w2=appear();assert(titles(ours(w2)):find('^General,Repair bench,HUD,'),'Traditional Chinese: English')
