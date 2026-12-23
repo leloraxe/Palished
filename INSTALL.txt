@@ -38,11 +38,13 @@ species, or Select all to show all 12. Turning off Effigies hides this
 row and keeps your choices.
 Under Pals, With capture progress shows the bonus count for each wild Pal.
 A green number means you have earned the full capture bonus for that species.
-Under Minimap, open Place on the screen. Click or drag in the preview, or
-choose a corner or side. Use a size preset or drag the slider from 160 to 540.
+Under Minimap, open Place on the screen. Drag the map or click a light square
+to move it without resizing. Choose a preset or drag the slider from 160 to 540.
 Select Quest and base panels to move them together while the minimap is on.
 Game's place restores their usual position. With a top-right map, Left and
-below puts quests beside the map and base info underneath when space allows.
+below puts quests beside the map. If the base list gets too tall to fit below,
+it joins the quest on the left when there is space. At the title screen,
+the preview uses a sample base. In a world it follows the current list.
 Apply to save. Your previous position and size carry over.
 The Palished tab also supports Simplified Chinese. File settings stay in English.
 
