@@ -466,6 +466,7 @@ do
         assert(table.concat(exact(label).selections,"|")=="Light|Medium|Strong|Off")
     end
     assert(table.concat(exact("Journal notes").selections,"|")=="Off|Shown with checks|Missing only")
+    assert(exact("Journal notes").WBP_OptionSettings_ListContentLR.Current==1,"Journal notes defaults to Shown with checks")
     assert(table.concat(exact('Effigies').selections,'|')=='Off|Hidden until picked up|Shown with checks|Missing only' and table.concat(exact('Pals').selections,'|')=='Off|Wild Pals and raiders|With capture progress' and table.concat(exact('Underground').selections,'|')=='Off|View from above','effigies, Pals and underground, off first')
     -- its look, in a section of its own: icon sizes, colours, the battle lines on, the smoothness every frame
     local look=section(box,'Appearance');assert(look and look.text=='Appearance','the look\'s section')

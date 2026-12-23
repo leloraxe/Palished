@@ -28,9 +28,10 @@ Hold to enlarge lets you choose a key for a bigger map until you release it.
 Appearance controls colours, opacity and refresh rate. Tracking includes Pals,
 bosses, dungeons and custom map markers. Markers can stay nearby, appear at
 the edge too, or turn off.
-Under Collectibles, turn on Journal notes with Missing only or Shown with
-checks. Notes start off. Resize effigies and notes together. Greying and
-transparency adjust independently for collected icons. The check stays visible.
+Under Collectibles, the default for Journal notes is Shown with checks.
+Choose Missing only to hide collected notes, or Off to hide all notes.
+Resize effigies and notes together. Adjust greying and transparency
+independently for collected icons. The check stays visible.
 Under Effigies, Missing only hides anything you already picked up.
 Open Effigy species to choose icons. Use Clear and pick one for a single
 species, or Select all to show all 12. Turning off Effigies hides this

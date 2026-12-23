@@ -21,7 +21,8 @@ for _, key in ipairs(M.MINIMAP) do M.NAMES[#M.NAMES + 1] = key end
 -- Every row plus settingsTab, which the menu does not show (it would turn itself off).
 M.ALL = {table.unpack(M.NAMES)}
 M.ALL[#M.ALL + 1] = "settingsTab"
--- the settings that take a word, first word the default except for responsiveness: the effigy display, and the equipment screen's layout (PK,
+-- The menu order is independent of the overrides in M.default.
+-- The effigy display and the equipment screen's layout (PK,
 -- 2026-12-12: "two modes, normal and compact": "normal", his aligned columns; "compact", the Nexus player's packed screen;
 -- a third, the game's own places, was dropped the same day: with the ammo slot it looked like Normal, PK: "Normal et
 -- Compact")
@@ -84,6 +85,7 @@ end
 
 function M.default(name)
     if name == "responsiveness" then return "snappier" end
+    if name == "minimapNotes" then return "shown" end
     return M.CHOICES[name] and M.CHOICES[name][1] or true
 end
 local function among(words, v) for _, w in ipairs(words) do if w == v then return true end end end

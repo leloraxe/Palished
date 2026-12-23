@@ -28,7 +28,7 @@ return {
     minimapPanels = "game",         -- quest and base panels at the top right: "game" (original position) or "below" (quests to the left of the minimap, base info below)
     minimapOpacity = "100",         -- "100", "80" or "60" percent
     minimapInfo = "both",           -- "both" (the region above it, the coordinates on it), "coordinates", "region" or "off"
-    minimapNotes = "off",           -- journal notes: "off", "shown" (collected notes marked with a check) or "missing"
+    minimapNotes = "shown",         -- journal notes: "off", "shown" (collected notes marked with a check) or "missing"
     minimapEffigies = "off",        -- effigies on it: "off", "secret" (a dark grey shape until picked up, then its picture with a check) or "shown" (each with its kind's picture; one picked up gets a check) or "missing" (only those still to pick up)
     minimapEffigyKind = "all",      -- which effigies: "all", or one kind, by its Pal: "lifmunk", "lamball", "pengullet", "munchill", "rooby", "herbil", "tanzee", "depresso", "cattiva", "lunaris", "relaxaurus" or "yakumo"
     minimapDungeons = "off",        -- dungeon and sealed realm entrances on it: "off", "all" (those near you; one whose boss is beaten is greyed, with a check) or "open" (only those whose boss is not beaten)

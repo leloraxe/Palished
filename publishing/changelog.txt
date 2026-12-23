@@ -7,9 +7,9 @@ The Pal selector moves faster in either direction. Cycling spheres brings the hi
 Right-clicking a weapon now asks the game to equip or remove it on button press in both faster modes. Multiplayer still waits for server confirmation.
 
 Open Settings > Mod Settings > Palished > Collectibles and look for Journal notes.
-Choose Missing only to see nearby notes you still need. Choose Shown with checks to keep collected notes visible.
+The default for Journal notes is now Shown with checks. Choose Missing only to see nearby notes you still need. Existing choices are preserved.
 Turn on Effigies and open Effigy species to see all 12 icons in one grid. Clear the selection to start fresh, or choose Select all. Your existing filters carry over.
-Notes start off and use the blue page from the inventory counter. Under Collectibles, set the size of effigies and notes. Adjust greying and transparency separately for collected icons. The check stays visible even with both effects off.
+Notes use the blue page from the inventory counter. Under Collectibles, set the size of effigies and notes. Adjust greying and transparency separately for collected icons. The check stays visible even with both effects off.
 
 Appearance now groups colours, opacity and refresh rate. Tracking groups Pals, bosses, dungeons and custom markers. Keep your config.lua when updating.
 The minimap listens for pickups and still checks periodically if the game event is unavailable. The inventory shares one set of hooks. Tower icons wait for the game to be ready. The Palished settings panel opens faster. Smaller icons and a lighter video reduce the download size.
