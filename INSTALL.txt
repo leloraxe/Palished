@@ -44,7 +44,8 @@ Select Quest and base panels to move them together while the minimap is on.
 Game's place restores their usual position. With a top-right map, Left and
 below keeps the base panel together below the map while it fits. If the list
 gets too tall, Pal Work Mode and workers move left under the quest. Base
-Info stays below the map when space allows. Replacement cards stay together.
+Info stays below the map when space allows. Cards from other mods stay
+together unless they support separate placement of Base Info.
 The preview shows a sample base at the title and your current list in a world.
 Apply to save. Your previous position and size carry over.
 The Palished tab also supports Simplified Chinese. File settings stay in English.

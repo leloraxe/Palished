@@ -16,7 +16,7 @@ The minimap listens for pickups and still checks periodically if the game event 
 
 Open Place on the screen under Minimap. Drag the map in the larger preview or click a light square to move it without resizing. The preview follows your screen proportions and current quest and base list. At the title screen, it shows a sample base. Choose a size preset or drag the slider for an exact size. Select Quest and base panels to move that group separately. Apply to save. Your existing offsets and size carry over.
 
-The “Below the minimap” option is now called “Left and below”. Your existing choice carries over. With a top-right map, the base panel stays together underneath while it fits. If the list gets too tall, Pal Work Mode and workers move left under the quest. Base Info stays below the map when space allows. Replacement base cards stay together. Fixed the Pal inspection bar sliding off screen. Thanks for reporting it!
+The “Below the minimap” option is now called “Left and below”. Your existing choice carries over. With a top-right map, the base panel stays together underneath while it fits. If the list gets too tall, Pal Work Mode and workers move left under the quest. Base Info stays below the map when space allows. Cards from other mods stay together unless they support separate placement of Base Info. Fixed the Pal inspection bar sliding off screen. Thanks for reporting it!
 
 Thanks for suggesting journal notes! Tell us how the map works in your world, and please report any missing or misplaced notes so we can investigate.
 https://www.nexusmods.com/palworld/mods/6048?tab=posts
