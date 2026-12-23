@@ -4,7 +4,7 @@
 local Palished = require("palished")
 local M = {}
 -- the rows of the Palished tab of the Mod Settings menu
-M.NAMES = {"repairKeys", "durabilityBar", "unarmedTile", "equipmentLayout", "ammoSlot", "ammoExtraSlot", "missedSpheres",
+M.NAMES = {"responsiveness", "repairKeys", "durabilityBar", "unarmedTile", "equipmentLayout", "ammoSlot", "ammoExtraSlot", "missedSpheres",
     "craftRing", "craftTime", "compassSupplyDrops", "compassBosses", "towerBosses", "collectionCount"}
 -- These rows apply as soon as the player saves the tab.
 M.MINIMAP = {"minimap", "minimapTurn", "minimapSize", "minimapZoom", "minimapFlyZoom", "minimapEnlarge",
@@ -21,7 +21,7 @@ for _, key in ipairs(M.MINIMAP) do M.NAMES[#M.NAMES + 1] = key end
 -- Every row plus settingsTab, which the menu does not show (it would turn itself off).
 M.ALL = {table.unpack(M.NAMES)}
 M.ALL[#M.ALL + 1] = "settingsTab"
--- the settings that take a word, first word the default: the effigy display, and the equipment screen's layout (PK,
+-- the settings that take a word, first word the default except for responsiveness: the effigy display, and the equipment screen's layout (PK,
 -- 2026-12-12: "two modes, normal and compact": "normal", his aligned columns; "compact", the Nexus player's packed screen;
 -- a third, the game's own places, was dropped the same day: with the ammo slot it looked like Normal, PK: "Normal et
 -- Compact")
@@ -36,7 +36,7 @@ M.ALL[#M.ALL + 1] = "settingsTab"
 -- as a Pal's portrait at "medium"; the frame and text's colour, the map picture's tint; the battle lines, two lines that
 -- sweep it while the fight music plays, on as PK asked ("if the player wants to disable"), and their colour; how often it
 -- moves, every frame by default ("by default I'd raise it to have a smooth map")
-M.CHOICES = {collectionCount = {"all", "compact", "off"}, equipmentLayout = {"normal", "compact"},
+M.CHOICES = {responsiveness = {"disabled", "snappier", "instant"}, collectionCount = {"all", "compact", "off"}, equipmentLayout = {"normal", "compact"},
     towerBosses = {"leader", "duo", "off"}, minimap = {"off", "round", "square"}, minimapTurn = {"north", "turn"},
     minimapSize = {"medium", "large", "xlarge", "xsmall", "small"}, minimapZoom = {"medium", "near", "far"},
     minimapFlyZoom = {"off", "150", "300", "450", "600"}, minimapEnlarge = {"off", "h", "leftalt", "rightalt", "mouse5"},
@@ -82,7 +82,10 @@ function M.path()
     return file
 end
 
-function M.default(name) return M.CHOICES[name] and M.CHOICES[name][1] or true end
+function M.default(name)
+    if name == "responsiveness" then return "snappier" end
+    return M.CHOICES[name] and M.CHOICES[name][1] or true
+end
 local function among(words, v) for _, w in ipairs(words) do if w == v then return true end end end
 
 -- A missing primary can be an interrupted Windows replacement. Read the backup
@@ -134,7 +137,7 @@ function M.read(say)
             elseif among(words, v) then values[name] = v
             else
                 local said = '"' .. table.concat(words, '", "', 1, #words - 1) .. '" or "' .. words[#words] .. '"'
-                say(name .. " must be " .. said .. '; kept "' .. words[1] .. '"')
+                say(name .. " must be " .. said .. '; kept "' .. M.default(name) .. '"')
             end
         elseif v == false then
             values[name] = false

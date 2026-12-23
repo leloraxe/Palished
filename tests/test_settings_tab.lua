@@ -382,13 +382,14 @@ do
     assert(picture(box,'Compass and map').parent==box and picture(box,'Compass and map').Slot.HorizontalAlignment==2,'compass: above its rows, centred')
     assert(picture(box,'Compass and map').texture.name=='settings-compass','compass picture')
     assert(not picture(box,'Repair bench') and not picture(box,'Workbenches') and not picture(box,'Minimap') and not picture(box,'Appearance'),'no picture where the words are enough')
-    local rows=rowsOf(box);assert(#rows==55,'fifty-five rows')
+    local rows=rowsOf(box);assert(#rows==56,'fifty-six rows')
     local tower=byLabel(box,'Tower bosses');assert(tower and tower.parent==box and tower.WBP_OptionSettings_ListContentLR.Current==0 and table.concat(tower.selections,'|')=='Leader|Pal + leader|Off','the tower boss row: three words, Leader shown, in the compass section')
     assert(not byLabel(box,"Research lab in each work's color") and not byLabel(box,'Research lab background in motion'),'no research lab rows: moved to Growing Grounds')
     assert(not byLabel(box,'Hardwood stands in'),'no hardwood row: hidden since 1.5.1')
     assert(not byLabel(box,'Bed count') and not byLabel(box,'its bed is put in it') and not byLabel(box,'stuck under a floor') and not byLabel(box,'Base'),'no base care rows: moved to Growing Grounds')
     for i,r in ipairs(rows) do assert(r.interactable and r.Slot.Padding.Bottom==4 and r.BP_PalTextBlock_Name.text~='default' and r.constructs==1,'row '..i..' like the game\'s, its label kept') end
-    assert(rows[1].BP_PalTextBlock_Name.text:find('Repair keys',1,true),'repair keys first')
+    assert(rows[1]==byLabel(box,'Responsiveness') and rows[1].WBP_OptionSettings_ListContentLR.Current==1 and table.concat(rows[1].selections,'|')=='Disabled|Snappier|Instant','Snappier preselected in General')
+    assert(rows[2].BP_PalTextBlock_Name.text:find('Repair keys',1,true),'repair keys after General')
     assert(not byLabel(box,'Hold the repair key'),'no hold repair row: retired since Palworld 1.1')
     local ammoRow=byLabel(box,'Ammo slot');assert(ammoRow and ammoRow.parent==side(box,'Equipment').children[1] and ammoRow.WBP_OptionSettings_ListContentSwitch.CurrentIsOn==true,'the ammo slot row: ON/OFF, in the Equipment section')
     local ring,time,eff=byLabel(box,'Smooth craft ring'),byLabel(box,'Time left'),byLabel(box,'Effigies')
@@ -573,8 +574,8 @@ end
 do
     load();local w=appear()
     local w2=newWindow({address=w.address});E.notify(w2);run(100)
-    assert(ours(w2) and #rowsOf(ours(w2))==55 and #row1(w2).children==1,'a new window at an old address: its page has the panel')
-    local rows2=rowsOf(ours(w2));rows2[1].WBP_OptionSettings_ListContentSwitch.CurrentIsOn=false;fire(APPLY,w2.GameSettings)
+    assert(ours(w2) and #rowsOf(ours(w2))==56 and #row1(w2).children==1,'a new window at an old address: its page has the panel')
+    byLabel(ours(w2),'Repair keys').WBP_OptionSettings_ListContentSwitch.CurrentIsOn=false;fire(APPLY,w2.GameSettings)
     assert(logged('config.lua saved')==1 and get():find('    repairKeys = false,',1,true),'Apply reads the rows of the new window')
     -- the game builds its pages again: the scroll list cleared, the five added; the reset hook; the panel is made in the new page
     local w3=appear();w3:clickLeft('game');local old=page(w3)
@@ -582,9 +583,9 @@ do
     for _,x in ipairs({w3.GraphicSettings,w3.AudioSettings,w3.GameSettings,w3.OtherSettings,w3.KeySettings}) do w3.WBP_PalCommonScrollList:AddWidget(x);x:SetVisibility(1) end
     fire(RESET,w3);run(100);run(500)
     local new;for _,c in ipairs(w3.scroll.children) do if c.name:find('^ModSettingsPage') then new=c end end
-    assert(new and new~=old and named(new,'ModPanel_Palished_g1') and #rowsOf(new)==55,'a new page with Palished\'s panel in it')
+    assert(new and new~=old and named(new,'ModPanel_Palished_g1') and #rowsOf(new)==56,'a new page with Palished\'s panel in it')
     assert(#row1(w3).children==1 and row1(w3).children[1].visibility==4,'one tab, visible')
-    w3:finish();w3:clickMenu(button(w3));assert(new:IsVisible() and named(new,'ModPanel_Palished_g1'):IsVisible() and #rowsOf(named(new,'ModPanel_Palished_g1'))==55,'shown')
+    w3:finish();w3:clickMenu(button(w3));assert(new:IsVisible() and named(new,'ModPanel_Palished_g1'):IsVisible() and #rowsOf(named(new,'ModPanel_Palished_g1'))==56,'shown')
 end
 
 -- 8. The Pal Spheres video: its first frame as a picture at the opening, the video in its place once it has drawn a frame;
@@ -641,6 +642,21 @@ do
     run(500);run(500);assert(not t8,'then never touched, freed (touched: '..tostring(t8)..')')
 end
 
+-- The middle choice is the default. All three survive Apply and reopening.
+do
+    put(SHIPPED)
+    for _, option in ipairs({{2, 'instant'}, {0, 'disabled'}, {1, 'snappier'}}) do
+        load()
+        local w=appear()
+        local r=byLabel(ours(w),'Responsiveness')
+        r:SetSelecter_String(r.selections,option[1])
+        fire(LR,r.WBP_OptionSettings_ListContentLR)
+        fire(APPLY,w.GameSettings)
+        assert(get():find('responsiveness = "'..option[2]..'"',1,true),option[2])
+        assert(byLabel(ours(appear()),'Responsiveness').WBP_OptionSettings_ListContentLR.Current==option[1])
+    end
+end
+
 -- Simplified Chinese (PK, 2026-12-18: "Add Chinese"): the game's text in zh-Hans gives the note, the titles, every row and
 -- every choice in Chinese; a choice applied writes config.lua's English word; Traditional Chinese reads English
 do
@@ -649,7 +665,7 @@ do
     assert(box.children[2].children[2].text=='Palished 1.8.2-beta: 更改将在下次启动幻兽帕鲁时生效；雕像显示和小地图会立即更改。','the note in Chinese')
     assert(titles(box)=='常规,修理台,界面,工作台,装备,物品栏,指南针和地图,帕鲁球,小地图,外观,追踪,收藏品,小地图雕像筛选','the titles in Chinese: '..titles(box))
     local cjk='[\228-\233][\128-\191][\128-\191]' -- a character of U+4E00 to U+9FFF in UTF-8
-    local rows=rowsOf(box);assert(#rows==55,'all the rows')
+    local rows=rowsOf(box);assert(#rows==56,'all the rows')
     for _,r in ipairs(rows) do
         assert(r.BP_PalTextBlock_Name.text:find(cjk),'every row in Chinese: '..r.BP_PalTextBlock_Name.text)
         for _,c in ipairs(r.selections or {}) do assert(c:find(cjk) or c:find('^%d+%%$'),'every choice in Chinese: '..c) end

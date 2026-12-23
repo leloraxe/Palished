@@ -79,6 +79,16 @@ do
     assert(s.equipmentLayout=='normal' and logged('equipmentLayout must be "normal" or "compact"; kept "normal"')==1,'a wrong word')
 end
 
+do
+    config('return {repairKeys=false}')
+    local s=read();assert(s.responsiveness=='snappier' and not s.repairKeys,'legacy configs get the requested default')
+    for _,choice in ipairs({'disabled','snappier','instant'}) do
+        config('return {responsiveness="'..choice..'"}')
+        assert(read().responsiveness==choice)
+    end
+    config('return {responsiveness="bogus"}')
+    assert(read().responsiveness=='snappier' and logged('kept "snappier"')==1)
+end
 -- 4. a broken file or a file that is not a table: all on, one line
 do
     config('return {');local s=read();assert(allOn(s) and logged('could not be read')==1,'syntax error')

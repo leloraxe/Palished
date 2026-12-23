@@ -24,6 +24,7 @@ local HORIZONTAL = "/Script/UMG.HorizontalBox"
 local FILL, TOP = 1, 1 -- ESlateSizeRule Fill, EVerticalAlignment Top
 local NOTE = "changes apply the next time Palworld starts; the effigy display and the minimap change at once."
 local LABELS = {
+    responsiveness = "Responsiveness",
     repairKeys = "Repair keys: R and Ctrl+R at the repair bench",
     durabilityBar = "Durability bar in the weapon tile",
     unarmedTile = "Fist icon when you choose bare hands",
@@ -69,7 +70,7 @@ local LABELS = {
     minimapSmooth = "Smoothness",
 }
 -- the words a choice row shows, in the order of config_file.lua's words for it
-local CHOICES = {collectionCount = {"All", "Compact", "Off"}, equipmentLayout = {"Normal", "Compact"},
+local CHOICES = {responsiveness = {"Disabled", "Snappier", "Instant"}, collectionCount = {"All", "Compact", "Off"}, equipmentLayout = {"Normal", "Compact"},
     towerBosses = {"Leader", "Pal + leader", "Off"}, minimap = {"Off", "Round", "Square"},
     minimapTurn = {"North", "Your view"}, minimapSize = {"Medium", "Large", "Extra large", "Extra small", "Small"}, minimapZoom = {"150 m", "75 m", "300 m"},
     minimapFlyZoom = {"Off", "150 m", "300 m", "450 m", "600 m"}, minimapEnlarge = {"Off", "H", "Left Alt", "Right Alt", "Mouse 5"},
@@ -102,6 +103,7 @@ for _, name in ipairs(Config.EFFIGY_NAMES) do
     species[#species + 1] = key
 end
 local SECTIONS = {
+    {"General", {"responsiveness"}},
     {"Repair bench", {"repairKeys"}},
     {"HUD", {"durabilityBar", "unarmedTile"}, picture = "settings-hud", beside = true},
     {"Workbenches", {"craftRing", "craftTime"}},
@@ -291,7 +293,6 @@ local function build(owner)
     local sample = child(common, "WBP_OptionSettings_Common_HideCraftExpLog")
     local rowClass = LoadAsset(ROW)
     local t1 = os.clock()
-    ModsTab.titlePrivate(owner, box, say("General"))
     for _, section in ipairs(SECTIONS) do
         ModsTab.titlePrivate(owner, box, say(section[1]))
         local holder = box -- where the section's rows go
@@ -417,7 +418,7 @@ local function apply(context)
         if moved and onMinimap then onMinimap() end
         local off = {}
         for _, name in ipairs(Config.NAMES) do
-            if (values[name] == false or values[name] == "off") and not name:find("^minimap") then off[#off + 1] = name end
+            if (values[name] == false or values[name] == "off" or values[name] == "disabled") and not name:find("^minimap") then off[#off + 1] = name end
         end
         log("Palished section: config.lua saved; " .. (#off == 0 and "every feature on" or "off: " .. table.concat(off, ", "))
             .. "; effigies " .. values.collectionCount .. "; minimap " .. values.minimap)

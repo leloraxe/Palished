@@ -6,6 +6,8 @@ root=Path(__file__).resolve().parents[1]
 # Explicit release contents. Keep development files and local data outside the ZIP.
 files = [
     'config.lua',
+    'Scripts/response_buffer.lua', 'Scripts/response_effigies.lua',
+    'Scripts/responsiveness.lua', 'Scripts/response_playback.lua', 'Scripts/response_equipment.lua', 'Scripts/response_movement.lua', 'Scripts/response_menus.lua',
     'Scripts/main.lua', 'Scripts/settings.lua', 'Scripts/durability.lua',
     'Scripts/equipment_layout.lua', 'Scripts/unarmed.lua', 'Scripts/craft_ring.lua',
     'Scripts/craft_time.lua', 'Scripts/supply_markers.lua', 'Scripts/bosses.lua',

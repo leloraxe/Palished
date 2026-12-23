@@ -1,6 +1,7 @@
 -- Palished settings. Use Settings > Mod Settings menu > Palished, or edit this file and restart Palworld.
 -- Missing settings use their defaults. The minimap starts off. Keep this file when you update Palished.
 return {
+    responsiveness = "snappier",   -- "disabled" (game timing), "snappier" (faster transitions) or "instant" (shortest supported timing)
     repairKeys = true,              -- R and Ctrl+R at the repair bench
     durabilityBar = true,           -- durability bar and percentage in the weapon tile
     unarmedTile = true,             -- fist icon and name when you choose bare hands

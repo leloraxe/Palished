@@ -163,6 +163,8 @@ local function start(on, label, fn)
     local ok, err = pcall(fn)
     if not ok then log(label .. " load failed: " .. tostring(err)) end
 end
+start(settings.responsiveness == "snappier" or settings.responsiveness == "instant", "Responsiveness",
+    function() require("responsiveness")(settings.responsiveness) end)
 start(settings.durabilityBar or settings.unarmedTile, "HUD", function() require("durability") end)
 -- The ammo slot first: the layout asks it to draw its section, and spreads the right column over six boxes when it did.
 local inventory = require("inventory")(later)
