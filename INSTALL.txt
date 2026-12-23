@@ -42,9 +42,10 @@ Under Minimap, open Place on the screen. Drag the map or click a light square
 to move it without resizing. Choose a preset or drag the slider from 160 to 540.
 Select Quest and base panels to move them together while the minimap is on.
 Game's place restores their usual position. With a top-right map, Left and
-below puts quests beside the map. If the base list gets too tall to fit below,
-it joins the quest on the left when there is space. At the title screen,
-the preview uses a sample base. In a world it follows the current list.
+below keeps the base panel together below the map while it fits. If the list
+gets too tall, Pal Work Mode and workers move left under the quest. Base
+Info stays below the map when space allows. Replacement cards stay together.
+The preview shows a sample base at the title and your current list in a world.
 Apply to save. Your previous position and size carry over.
 The Palished tab also supports Simplified Chinese. File settings stay in English.
 
