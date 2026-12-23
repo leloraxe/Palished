@@ -356,8 +356,7 @@ local function placePart(t, dx, dy, scale)
         t.dx, t.dy = dx, dy
     end
 end
--- A newer Growing Grounds card can replace the game's work rows. Only
--- split an intact native pair. Never take ownership of another mod's rows.
+-- Keep only the native containers. A card may replace its rows in place.
 local function baseParts(stack)
     local child = Palished.child
     local panel = child(stack, "WBP_IngameMenu_Task_Simple")
@@ -371,18 +370,40 @@ local function baseParts(stack)
     local work = all and child(all, "VerticalBox_SimpleInfoToggle_01")
     local blur = info and child(info, "BackgroundBlur_54")
     local line = child(stack, "HorizontalBox_Border_Top")
-    local order = work and child(work, "CanvasPanel_Order")
-    local workers = work and child(work, "CanvasPanel_WorkerInfo")
-    if not (header and work and blur and line and order and workers) then return end
+    if not (header and work and blur and line) then return end
     return {panel = panel, header = part(header, all), line = part(line, stack), blur = part(blur, info),
-        work = work, order = order, workers = workers}
+        work = work}
+end
+
+-- A replacement card can opt in by naming one collapsed VerticalBox
+-- OPK_BaseSplit_v1_<hex>. Only a direct child on this live card counts.
+-- The provider owns every row. We only offset the native CampName and line.
+local function canSplit(work)
+    local order, workers, marker
+    for i = 0, work:GetChildrenCount() - 1 do
+        local w = work:GetChildAt(i)
+        if not valid(w) then return false end
+        local name = w:GetFName():ToString()
+        if name == "CanvasPanel_Order" then order = w
+        elseif name == "CanvasPanel_WorkerInfo" then workers = w
+        elseif name:match("^OPK_BaseSplit_") then
+            if marker or not name:match("^OPK_BaseSplit_v1_%x+$") then return false end
+            marker = w
+        end
+    end
+    if marker then
+        return not order and not workers and marker:IsA(UMG .. "VerticalBox")
+            and marker:GetVisibility() == Visibility.Collapsed and Palished.same(marker:GetParent(), work)
+    end
+    return order and workers and order:IsVisible() and workers:IsVisible()
+        and Palished.same(order:GetParent(), work) and Palished.same(workers:GetParent(), work)
 end
 
 local function placeBase(b, dx, dy)
     local r = b.base
     if not r or not dy and not r.split then return end
     r.split = dy ~= nil
-    local factor = dy and r.workHeight / (r.workHeight + b.header) or 1
+    local factor = dy and 1 - b.header / r.cardHeight or 1
     local blur = r.blur
     if attached(blur) and blur.scale ~= factor then
         -- Anchor the shared blur at the bottom so the vacated header
@@ -402,17 +423,16 @@ local function measureBase(b)
     if not r then return end
     if not valid(r.panel) or not Palished.same(b.stack.widget, r.panel:GetParent()) or
             not attached(r.header) or not attached(r.line) or not attached(r.blur) or
-            not valid(r.work) or not Palished.same(r.work:GetParent(), r.header.parent) or
-            not valid(r.order) or not Palished.same(r.order:GetParent(), r.work) or
-            not valid(r.workers) or not Palished.same(r.workers:GetParent(), r.work) then
+            not valid(r.work) or not Palished.same(r.work:GetParent(), r.header.parent) then
         placeBase(b)
         b.base = nil
         return
     end
     if not r.panel:IsVisible() or not r.work:IsVisible() or not r.header.widget:IsVisible()
-            or not r.order:IsVisible() or not r.workers:IsVisible() then return end
-    local h, body = r.header.widget:GetDesiredSize().Y, r.work:GetDesiredSize().Y
-    if h > 0 and body > 0 then r.workHeight = body; return h end
+            or not canSplit(r.work) or r.work:GetDesiredSize().Y <= 0 then return end
+    -- The card can include missions between the header and the work rows.
+    local h, total = r.header.widget:GetDesiredSize().Y, r.header.parent:GetDesiredSize().Y
+    if h > 0 and total > h then r.cardHeight = total; return h end
 end
 
 local function resetParts(b)

@@ -962,6 +962,9 @@ do
         local workers=item(work,'CanvasPanel_WorkerInfo')
         local extra=item(work,'Canvas_RemainPalNum')
         local mission=item(outer,'Overlay_SimpleInfoToggle_01')
+        function all:GetDesiredSize()
+            return {Y=header:GetDesiredSize().Y+work:GetDesiredSize().Y+(mission.parent==self and 52 or 0)}
+        end
         step()
         local function positions(size)
             local tx,ty=col.translation.X,col.translation.Y
@@ -970,7 +973,8 @@ do
             check(near(tx+header.translation.X,0) and near(ty+28+73+header.translation.Y,40+size+12),
                 'base counts below the map at '..size)
             check(tr(header)==tr(line) and near(ty+28+73+header:GetDesiredSize().Y,128+73+12),'work panel follows quest')
-            check(near(blur.scale.Y,387/(387+header:GetDesiredSize().Y)) and blur.pivot.Y==1,'no orphaned background')
+            local rows=mission.parent==all and 439 or 387
+            check(near(blur.scale.Y,rows/(rows+header:GetDesiredSize().Y)) and blur.pivot.Y==1,'no orphaned background')
             check(not order.moves and not workers.moves and not extra.moves and not mission.moves and not p.worker.moves and not col.children[2].moves,
                 'retain native ownership of worker rows, missions, timers and inspection')
         end
@@ -993,7 +997,46 @@ do
         order.parent=item(nil,'GG_Card_Holder');step(5)
         check(tr(header)=='0,0' and tr(line)=='0,0' and blur.scale.Y==1,'GG replacement stays together')
         work.children={workers,extra};step(5);check(tr(header)=='0,0','no native work mode, no split')
-        work.children[3]=order;order.parent=work;step(5);positions(491)
+        -- Replace the rows on the same HUD. The provider keeps its own
+        -- sections, the mission slot and the hidden game rows throughout.
+        work.children={}
+        local section=item(work,'ThirdPartyRows')
+        local function holder(name)
+            local w=item(work,name)
+            w.class='VerticalBox';w:SetVisibility(1)
+            return w
+        end
+        local signal=holder('GG_Card_29333e2e_Holder')
+        signal.children={order,workers,extra}
+        order.parent,workers.parent,extra.parent=signal,signal,signal
+        mission.parent=all;all.children={header,mission,work};outer.children={info}
+        local function grouped(reason)
+            step(5)
+            local _,_,_,h=E.api.panelMetrics()
+            check(not h and tr(header)=='0,0' and tr(line)=='0,0' and blur.scale.Y==1,reason)
+        end
+        grouped('older replacement card remains grouped')
+        for _,suffix in ipairs({'v2_abc','v1_','v1_abc_extra','v1_nonhex'}) do
+            signal.name='OPK_BaseSplit_'..suffix;grouped('ignore '..suffix)
+        end
+        signal.name='OPK_BaseSplit_v1_0123AbCd'
+        signal.class='CanvasPanel';grouped('unexpected marker type')
+        signal.class='VerticalBox';signal:SetVisibility(0);grouped('marker must be collapsed')
+        signal:SetVisibility(1);step(5);positions(491)
+        local _,_,_,hh=E.api.panelMetrics();check(hh==47,'opted-in preview follows current header')
+        check(not signal.moves and not section.moves and signal:GetVisibility()==1,'card remains provider-owned')
+        local duplicate=holder('OPK_BaseSplit_v1_cafe');grouped('ambiguous opt-in')
+        duplicate:RemoveFromParent();step(5);positions(491)
+        cfg.minimapSize='large';E.api.apply();step()
+        check(tr(header)=='0,0' and near(col.translation.X,0),'opt-in leaves a fitting card intact')
+        cfg.minimapSize='491';E.api.apply();step();positions(491)
+        signal:RemoveFromParent();signal.alive=false;grouped('removing marker revokes the split immediately')
+        local nested=holder('OPK_BaseSplit_v1_bed');nested:RemoveFromParent()
+        section.children={nested};nested.parent=section;grouped('ignore nested marker')
+        holder('OPK_BaseSplit_v1_beef');step(5);positions(491)
+        mission.parent=outer;outer.children={info,mission};all.children={header,work}
+        work.children={order,workers,extra};order.parent,workers.parent,extra.parent=work,work,work
+        step(5);positions(491)
         cfg.minimapPanels='custom';E.api.apply();step()
         check(tr(header)=='0,0' and tr(line)=='0,0' and blur.scale.Y==1,'custom position remains grouped')
         cfg.minimapPanels='below';E.api.apply();step();positions(491)
