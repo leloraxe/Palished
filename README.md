@@ -38,7 +38,7 @@ Open Settings › Mod Settings › Palished. Under Minimap, choose Round or Squa
 - **Zoom out in flight.** Choose a distance under Zoom while flying. The map eases back to your ground zoom when you land. Use + and - to adjust each view separately. Hold to enlarge lets you pick H, either Alt key or Mouse 5 for a bigger view until you let go.
 - **Find journal notes.** In Collectibles, set Journal notes to Missing only for the ones you still need, or Shown with checks to keep collected notes visible. Look for the same blue page as in the inventory counter. Notes start off.
 - **Adjust collected icons.** Collectibles also lets you resize notes and effigies together. Set greying and transparency independently to Light, Medium, Strong or Off. The check stays visible even with both effects off.
-- **Hunt for effigies.** Choose Missing only to see pictures of the ones you still need. Each disappears as you collect it. To keep the surprise, choose Hidden until picked up. To keep collected ones on the map, choose Shown with checks. Pick one Effigy kind or leave it on All and switch off any combination under Effigy species.
+- **Hunt for effigies.** Choose Missing only to see pictures of the ones you still need. Each disappears as you collect it. To keep the surprise, choose Hidden until picked up. To keep collected ones on the map, choose Shown with checks. Open Effigy species to choose which icons appear. For just one species, choose Clear and select its icon. Select all brings them all back.
 - **Track catches.** Under Tracking, Pals can show wild Pals and raiders, with a red ring for alphas. Choose With capture progress to see each wild Pal’s capture bonus progress. Green means complete. In a crowd, numbers give way to portraits.
 - **Find a challenge.** Show nearby dungeons, sealed realms, field bosses, bounties, towers, World Tree bosses and the whale. Grey out beaten targets with a check or hide them. Dungeon entrances can reappear when their bosses return.
 - **Go underground.** Turn on Underground for a closer view of the floor around you in a dungeon or cave. It has its own zoom.
@@ -61,7 +61,7 @@ Open **Settings › Mod Settings › Palished › General**, choose **Responsive
 
 This covers glider deployment, weapon changes, mounting, effigy pickups, opening the inventory and some Settings transitions. It also shortens the follow-through after throwing a Pal Sphere and any remaining dismount or air dash animation on landing. Some moves finish before you touch the ground.
 
-Both faster modes can remember one early weapon switch for up to 120 ms. They leave stamina costs, cooldowns and server checks in place.
+Both faster modes speed up the Pal selector in either direction and bring the sphere display back faster when you cycle spheres with the panel hidden. They can remember one early weapon switch for up to 120 ms. They leave stamina costs, cooldowns and server checks in place.
 
 ## Equipment, crafting and navigation
 

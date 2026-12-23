@@ -30,7 +30,7 @@ Turn it on in game. Open Settings › Mod Settings › Palished. Under Minimap, 
 
 - Follow your route. Keep north at the top or let the map turn with you. Custom markers start on Nearby. Hide them or show directions to up to four distant pins at the edge. Unexplored land stays covered.
 - Find journal notes. In Collectibles, choose Missing only or Shown with checks. Notes start off and use the blue page from the inventory counter. Adjust greying and transparency independently for collected notes and effigies. The check stays visible.
-- Hunt for effigies. Choose Missing only to see pictures of the ones you still need. Pick one Effigy kind or leave it on All and switch any of the 12 species on or off under Effigy species. You can also keep collected ones greyed with a check or hide each picture until pickup.
+- Hunt for effigies. Choose Missing only to see pictures of the ones you still need. Open Effigy species to choose which icons appear. For just one species, choose Clear and select its icon. Select all brings them all back. You can also keep collected ones greyed with a check or hide each picture until pickup.
 - Zoom in flight. Choose a separate distance for flying mounts. Land to return to your ground zoom. Hold to enlarge lets you pick a key for a bigger view until you let go.
 - Track catches. Show wild Pals and raiders, with a red ring for alphas. Choose With capture progress to see the bonus count for each wild Pal. Green means complete.
 - Find a challenge. Show nearby dungeons, sealed realms and bosses. Grey out cleared targets with a check or hide them. Dungeon entrances can reappear when their bosses return.
@@ -85,7 +85,7 @@ Every setting in the game's menu
 
 Settings now has a Mod Settings menu (left column) with a Palished tab, in the game's own style. The minimap and collection display update right away. Restart Palworld for other settings. Prefer a file? Edit config.lua in the Palished folder.
 
-Under General, choose Responsiveness and restart Palworld. Snappier is on by default. Deploy your glider, switch weapons, mount up, collect effigies and open your inventory faster. Choose Instant for the shortest transitions or Disabled to keep the game's timing. Stamina costs and cooldowns stay the same.
+Under General, choose Responsiveness and restart Palworld. Snappier is on by default. Deploy your glider, switch weapons, mount up, collect effigies and open your inventory faster. The Pal selector and the sphere display respond faster, too. Choose Instant for the shortest transitions or Disabled to keep the game's timing. Stamina costs and cooldowns stay the same.
 
 More about installing
 

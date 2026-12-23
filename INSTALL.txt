@@ -31,8 +31,10 @@ the edge too, or turn off.
 Under Collectibles, turn on Journal notes with Missing only or Shown with
 checks. Notes start off. Resize effigies and notes together. Greying and
 transparency adjust independently for collected icons. The check stays visible.
-Under Effigies, Missing only hides anything you already picked up. Leave
-Effigy kind on All to combine the switches under Effigy species.
+Under Effigies, Missing only hides anything you already picked up.
+Open Effigy species to choose icons. Use Clear and pick one for a single
+species, or Select all to show all 12. Turning off Effigies hides this
+row and keeps your choices.
 Under Pals, With capture progress shows the bonus count for each wild Pal.
 A green number means you have earned the full capture bonus for that species.
 Place on the screen puts it in any corner, or on the left or right side. The
@@ -96,6 +98,8 @@ speeds up glider deployment, weapon changes, mounting, effigy pickups,
 opening the inventory and some Settings transitions. It also shortens the
 follow-through after a sphere throw and any remaining dismount or grounded
 air dash animation. Instant uses the shortest supported transitions.
+The Pal selector moves faster in both directions. The sphere display
+comes back faster when you cycle spheres with the panel hidden.
 Both faster modes can remember one early weapon switch for up to 120 ms.
 Stamina costs, cooldowns and server checks still apply.
 
