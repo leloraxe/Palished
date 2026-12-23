@@ -109,7 +109,7 @@ The craft panel counts down the time left on the whole queue, at the game's own 
 
 Settings now has a **Mod Settings** menu (left column) with a **Palished** tab, in the game's own style. The minimap and collection display update right away. Restart Palworld for other settings. Prefer a file? Edit **config.lua** in the Palished folder.
 
-Under General, choose **Responsiveness** and restart Palworld. Snappier is on by default. Deploy your glider, switch weapons, mount up, collect effigies and open your inventory faster. The Pal selector and the sphere display respond faster, too. Choose Instant for the shortest transitions or Disabled to keep the game's timing. Stamina costs and cooldowns stay the same.
+Under General, choose **Responsiveness** and restart Palworld. Snappier is on by default. Deploy your glider, switch weapons, mount up, collect effigies and open your inventory faster. The Pal selector and the sphere display respond faster, too. In both faster modes, right-clicking a weapon requests the change as soon as you press the button. Choose Instant for the shortest transitions or Disabled to keep the game's timing. Stamina costs and cooldowns stay the same.
 
 ![Every setting in the game's menu](https://raw.githubusercontent.com/leloraxe/Palished/e7d2cf122827b2387baec894d963087dd2134c7b/assets/showcase/card-settings.png)
 

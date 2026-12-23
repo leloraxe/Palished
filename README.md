@@ -61,6 +61,8 @@ Open **Settings › Mod Settings › Palished › General**, choose **Responsive
 
 This covers glider deployment, weapon changes, mounting, effigy pickups, opening the inventory and some Settings transitions. It also shortens the follow-through after throwing a Pal Sphere and any remaining dismount or air dash animation on landing. Some moves finish before you touch the ground.
 
+In Snappier and Instant, right-click a weapon in your bag to equip it, or right-click an equipped weapon to put it away. The game acts when you press the button. You can still drag items with the left button. In multiplayer, the server still confirms the move.
+
 Both faster modes speed up the Pal selector in either direction and bring the sphere display back faster when you cycle spheres with the panel hidden. They can remember one early weapon switch for up to 120 ms. They leave stamina costs, cooldowns and server checks in place.
 
 ## Equipment, crafting and navigation

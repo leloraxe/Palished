@@ -4,6 +4,7 @@ New in General, Responsiveness starts on Snappier. Deploy your glider, switch we
 Choose Instant for the shortest transitions or Disabled for the game's timing. Apply and restart Palworld. Both faster modes can remember one early weapon switch for up to 120 ms. Stamina costs, cooldowns and server checks still apply.
 
 The Pal selector moves faster in either direction. Cycling spheres brings the hidden sphere display back faster. The game still handles each selection.
+Right-clicking a weapon now asks the game to equip or remove it on button press in both faster modes. Multiplayer still waits for server confirmation.
 
 Open Settings > Mod Settings > Palished > Collectibles and look for Journal notes.
 Choose Missing only to see nearby notes you still need. Choose Shown with checks to keep collected notes visible.
