@@ -57,7 +57,7 @@ local PLAYER = "/Script/Pal.PalPlayerCharacter"
 local UTILITY = "/Script/Pal.Default__PalUtility"
 local MATERIALS = "/Script/Engine.Default__KismetMaterialLibrary"
 local UMG = "/Script/UMG."
-local ARROW, MOST = 26, 48 -- an icon's side (an effigy's, a player's), the arrow's, the most icons shown
+local ARROW, MOST = Layout.ARROW_SIZE, 48 -- an icon's side (an effigy's, a player's), the arrow's, the most icons shown
 local SMALL_PLACE = 0.8 -- a dungeon's, of that (PK, 2026-12-20, on the first picture at a place's size: "slighly smaller id argue")
 local PALS_MOST = 24
 local BADGE, BADGE_AT = 0.5, 0.3 -- a badge's side, and its centre from the icon's, right and down on the screen, in icon sides
@@ -370,21 +370,32 @@ local function restorePanels()
     end
 end
 
-local function positionPanels(b)
-    local ok, wide, high, quest = pcall(function()
-        local desired = b.stack.widget:GetDesiredSize()
-        local q = b.quest.widget
-        return desired.X, desired.Y, q:IsVisible() and q:GetDesiredSize().Y or 0
-    end)
-    if ok and type(high) == "number" and high > 0 then b.wide, b.high, b.qh = wide, high, quest end
-    if b.custom then
-        local dx, dy = M.panelShift(b.canvas, b.custom.x, b.custom.y, b.wide, b.high)
-        placePart(b.stack, dx, dy, 1)
-        placePart(b.quest, 0, 0, 1)
-        return
+local function measurePanels(b)
+    local desired = b.stack.widget:GetDesiredSize()
+    local q = b.quest.widget
+    local quest = q:IsVisible() and q:GetDesiredSize().Y or 0
+    if desired.Y > 0 and desired.X > 0 and quest >= 0 and quest <= desired.Y then
+        b.wide, b.high, b.qh = desired.X, desired.Y, quest
     end
-    local y, qx, qy, scale = M.panels(b.drawn, b.size, b.canvas, b.high, b.wide, b.qh)
-    placePart(b.stack, 0, y, scale)
+end
+
+-- The editor gets three numbers, never HUD objects. When the automatic
+-- split is active, reuse its last measurement even if Settings hides the HUD.
+local function panelMetrics()
+    if not P or not live(P.hud) then return end
+    local b = pushed
+    if not b or b.hud ~= P.hud or not b.stack or not attached(b.stack) or not attached(b.quest) then
+        b = findPanels(P.hud)
+    end
+    if not b then return end
+    if not b.high then measurePanels(b) end
+    return b.wide, b.high, b.qh
+end
+
+local function positionPanels(b)
+    pcall(measurePanels, b) -- retain the last dimensions during a rebuild
+    local x, y, qx, qy, scale = M.panelTransforms(b.drawn, b.size, b.canvas, b.high, b.wide, b.qh, b.custom)
+    placePart(b.stack, x, y, scale)
     placePart(b.quest, qx, qy, 1 / scale)
 end
 
@@ -1432,5 +1443,5 @@ return setmetatable(M, {__index = Layout, __call = function(_, timer, shared, su
     LoopInGameThreadWithDelay(M.TICK, tick)
     local l = M.layout(settings)
     log("Loaded: minimap" .. (l and " (" .. M.describe(l) .. "; + and - zoom)" or ", off"))
-    return {apply = apply}
+    return {apply = apply, panelMetrics = panelMetrics}
 end})

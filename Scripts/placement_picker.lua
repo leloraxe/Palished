@@ -24,27 +24,33 @@ end
 local function indexOf(place)
     for i,key in ipairs(places) do if place == key then return i end end
 end
--- The live column varies with the quest and number of workers. Use a
--- representative height in the editor and measure the actual list in play.
-local W, Q, H = Map.QUEST_WIDE, 120, 380
-local function panels(d,c,at,side)
-    local x,y = c.X - W - Map.QUEST_RIGHT, Map.QUEST_TOP
-    if d.minimapPanels == "custom" then
-        local dx,dy = Map.panelShift(c,tonumber(d.minimapPanelsX),tonumber(d.minimapPanelsY),W,H)
-        return x+dx,y+dy,x+dx,y+dy+Q,1
+-- There is no player HUD at the title. Use a measured full base there.
+local function panels(d,c,at,side,width,height,quest)
+    local x,y,tx,ty,k=0,0,0,0,1
+    local custom=d.minimapPanels=="custom" and {x=tonumber(d.minimapPanelsX),y=tonumber(d.minimapPanelsY)}
+    if custom or d.minimapPanels=="below" and d.minimapPlace=="topright" and Map.inColumn(at,c) then
+        x,y,tx,ty,k=Map.panelTransforms(at,side,c,height,width,quest,custom)
     end
-    if d.minimapPanels == "below" and d.minimapPlace == "topright" and Map.inColumn(at,c) then
-        local dy,qx,qy,k = Map.panels(at,side,c,H,W,Q)
-        return x+qx*k,y+dy+qy*k,x+W*(1-k),y+dy+Q*k,k
-    end
-    return x,y,x,y+Q,1
+    local right=c.X-Map.QUEST_RIGHT+x
+    local top=Map.QUEST_TOP+y
+    return right+tx*k-Map.QUEST_WIDE,top+ty*k,right-Map.BASE_WIDE*k,top+quest*k,k
 end
-return function(owner,holder,ui,say,later,labels,changed,shape,visible)
+return function(owner,holder,ui,say,later,measure,changed,shape,visible)
     local picker,d,tiles,presets = {},{},{},{}
     local open,editingStack,generation = false,false,0
     local header,screen,slider,mapTab,stackTab,mapTools,stackTools,game,below
     local draw,canvas,drag,layout,slate,scroll
     local left,top,side,qx,qy,bx,by,k
+    local W,H,Q=518,609,73.3
+    local resize,frames=nil,0
+    local function sample()
+        if not measure then return false end
+        local ok,w,h,q=pcall(measure)
+        if not ok or not w or not h or not q or w<=0 or h<=0 or q<0 or q>h then return false end
+        if w==W and h==H and q==Q then return false end
+        W,H,Q=w,h,q
+        return true
+    end
     local heading = ui.box(holder,"HorizontalBox")
     local preview = ui.box(holder,"VerticalBox")
     local function activePlace()
@@ -138,6 +144,11 @@ return function(owner,holder,ui,say,later,labels,changed,shape,visible)
     local function inside(x,y,l,t,w,h)
         return x>=l and x<=l+w and y>=t and y<=t+h
     end
+    local function hit(u,v)
+        for i,t in ipairs(tiles) do
+            if inside(u,v,t.x,t.y,t.w,t.h) then return i end
+        end
+    end
     local function move(widget,held)
         local u,v,box=pointer(widget)
         if not u then return end
@@ -148,13 +159,24 @@ return function(owner,holder,ui,say,later,labels,changed,shape,visible)
             update({minimapSize=tostring(n)})
             return
         end
+        if drag and drag.target then return end
+        if not drag then
+            local i=hit(u,v)
+            if i then
+                if held then drag={widget=screen,box=box,target=i} end
+                jump(i)
+                return
+            end
+        end
         local x,y=u*canvas.X,v*canvas.Y
         if not drag then
             local dx,dy,grab=0,0,false
             if editingStack then
                 dx,dy=-W/2,-H/2
-                if inside(x,y,qx,qy,W,Q) then dx,dy,grab=qx-x,qy-y,true
-                elseif inside(x,y,bx,by,W*k,(H-Q)*k) then dx,dy,grab=(bx-x)/k,(by-y)/k-Q,true end
+                if Q>0 and inside(x,y,qx,qy,Map.QUEST_WIDE,Q) then dx,dy,grab=qx-x,qy-y,true
+                elseif H-Q>5 and inside(x,y,bx,by,Map.BASE_WIDE*k,(H-Q)*k) then
+                    dx,dy,grab=(bx-x)/k+Map.BASE_WIDE-Map.QUEST_WIDE,(by-y)/k-Q,true
+                end
             elseif inside(x,y,left,top,side,side) then
                 dx,dy,grab=left+side/2-x,top+side/2-y,true
             end
@@ -182,7 +204,19 @@ return function(owner,holder,ui,say,later,labels,changed,shape,visible)
         if screen.WBP_PalCommonButton:IsPressed() then widget=screen
         elseif not editingStack and slider.WBP_PalCommonButton:IsPressed() then widget=slider end
         if drag and widget~=drag.widget then drag=nil end
-        if widget then move(widget,true) end
+        if widget then move(widget,true);return end
+        frames=frames+1
+        if frames>=12 then
+            frames=0
+            local ok,c=pcall(viewport,owner,layout)
+            local changed=sample()
+            if ok and c and (c.X~=canvas.X or c.Y~=canvas.Y) then
+                canvas=c
+                resize()
+                changed=true
+            end
+            if changed then draw() end
+        end
     end
     local function poll(token)
         if token~=generation or not open or not ui.current() or not P.valid(screen) then return end
@@ -198,8 +232,7 @@ return function(owner,holder,ui,say,later,labels,changed,shape,visible)
         scroll=owner.GameSettings:GetParent()
         local ok,c=pcall(viewport,owner,layout)
         canvas=ok and c or {X=1920,Y=1080}
-        local scale=math.min(0.30,320/canvas.Y,620/canvas.X)
-        local width,height=canvas.X*scale,canvas.Y*scale
+        local scale,width,height
         local function row(parent) return ui.box(parent,"HorizontalBox") end
         local function target(b)
             editingStack,drag=b,nil
@@ -212,26 +245,13 @@ return function(owner,holder,ui,say,later,labels,changed,shape,visible)
         local tabs=row(preview)
         mapTab=ui.button(tabs,0,say("Minimap"),function() target(false) end)
         stackTab=ui.button(tabs,1,say("Quest and base panels"),function() target(true) end)
-        local line=row(preview)
-        local function column(order)
-            local col=ui.widget("VerticalBox")
-            line:AddChildToHorizontalBox(col):SetSize({SizeRule=1,Value=1})
-            for _,i in ipairs(order) do
-                local r=row(col)
-                r.Slot:SetSize({SizeRule=1,Value=1})
-                r.Slot:SetVerticalAlignment(2)
-                tiles[i]=ui.button(r,i,say(labels[i]),function() jump(i) end)
-            end
-        end
-        column({1,5,3})
         local size=ui.widget("SizeBox")
-        line:AddChildToHorizontalBox(size):SetPadding({Left=14,Top=7,Right=14,Bottom=7})
-        size:SetWidthOverride(width+4)
-        size:SetHeightOverride(height+4)
+        local holderSlot=preview:AddChildToVerticalBox(size)
+        holderSlot:SetHorizontalAlignment(2)
+        holderSlot:SetPadding({Left=0,Top=7,Right=0,Bottom=7})
         local area=ui.widget("HorizontalBox")
         size:AddChild(area)
         screen=ui.button(area,0,"",click)
-        column({2,6,4})
         local root=screen.WidgetTree.RootWidget
         root:GetChildAt(0).Slot:SetLayout({Anchors={Minimum={X=0,Y=0},Maximum={X=1,Y=1}},
             Offsets={Left=0,Top=0,Right=0,Bottom=0},Alignment={X=0,Y=0}})
@@ -258,34 +278,39 @@ return function(owner,holder,ui,say,later,labels,changed,shape,visible)
             w:SetColorAndOpacity(color)
             return slot,w
         end
-        local function block(x,y,w,h,color,z)
-            local slot=image(color,z)
-            slot:SetLayout(rect(x*width,y*height,w*width,h*height))
+        -- Keep the landmarks in HUD units, even on a wider screen.
+        local background=image(edge,1)
+        local field=image(ink,2)
+        local marks={}
+        local function mark(color)
+            marks[#marks+1]=image(color,3)
         end
-        block(0,0,1,1,edge,1)
-        block(0.004,0.007,0.992,0.986,ink)
-        block(0.37,0.067,0.26,0.006,light,3)
-        for i=-2,2 do block(0.498+i*0.057,0.045,0.004,i==0 and 0.05 or 0.027,light,3) end
-        block(0.035,0.87,0.172,0.018,light,3)
-        block(0.035,0.90,0.135,0.012,edge,3)
-        block(0.808,0.84,0.069,0.085,edge,3)
-        block(0.885,0.84,0.076,0.085,edge,3)
+        mark(light)
+        for i=1,5 do mark(light) end
+        mark(light);mark(edge)
+        for i=1,3 do mark(edge) end
+        mark(edge);mark(edge)
         local function panel(lines)
-            local body=image(edge)
-            local stripe=image(gold)
+            local body=image(edge,6)
+            local stripe=image(gold,7)
             local rows={}
-            for i=1,lines do rows[i]=image(i==1 and gold or light) end
-            return function(x,y,w,h,z)
-                x,y,w,h=x*scale,y*scale,w*scale,h*scale-3
-                body:SetZOrder(z);body:SetLayout(rect(x,y,w,h))
-                stripe:SetZOrder(z+1);stripe:SetLayout(rect(x,y,3,h))
+            for i=1,lines do rows[i]=image(i==1 and gold or light,7) end
+            return function(x,y,w,h)
+                x,y,w,h=x*scale,y*scale,w*scale,h*scale
+                if h<3 then
+                    body:SetLayout(rect(0,0,0,0))
+                    stripe:SetLayout(rect(0,0,0,0))
+                    for _,r in ipairs(rows) do r:SetLayout(rect(0,0,0,0)) end
+                    return
+                end
+                body:SetLayout(rect(x,y,w,h))
+                stripe:SetLayout(rect(x,y,3,h))
                 for i,r in ipairs(rows) do
-                    r:SetZOrder(z+1)
-                    r:SetLayout(rect(x+w*0.08,y+h*(i-0.6)/lines,w*(i==1 and 0.52 or 0.8),3))
+                    r:SetLayout(rect(x+w*0.08,y+h*(i-0.6)/lines,w*(i==1 and 0.52 or 0.8),math.min(3,h/lines*0.55)))
                 end
             end
         end
-        local quest,base=panel(2),panel(5)
+        local quest,base=panel(2),panel(7)
         local pin,pinImage=image(cyan)
         local glyph,icon=image({R=1,G=1,B=1,A=1})
         local loaded,texture=pcall(LoadAsset,arrow)
@@ -294,6 +319,54 @@ return function(owner,holder,ui,say,later,labels,changed,shape,visible)
         for _,s in ipairs({"round","square"}) do
             shapes[s]=P.importPicture(owner,P.modFile("Icons","minimap-"..s..".png"))
         end
+        local pale={R=0.69,G=0.89,B=1,A=0.85}
+        local selected={R=0.10,G=0.94,B=1,A=1}
+        for i in ipairs(places) do
+            local slot,w=image(pale,11)
+            local border,b=image(ink,10)
+            local function rounded(widget,r)
+                local brush=widget.Brush
+                brush.DrawAs=4 -- RoundedBox, fixed corner radii
+                brush.OutlineSettings.RoundingType=0
+                brush.OutlineSettings.CornerRadii={X=r,Y=r,Z=r,W=r}
+                widget:SetBrush(brush)
+            end
+            if not pcall(function() rounded(w,6);rounded(b,8) end) and P.valid(shapes.square) then
+                w:SetBrushFromTexture(shapes.square,false)
+                b:SetBrushFromTexture(shapes.square,false)
+            end
+            tiles[i]={slot=slot,border=border,image=w}
+        end
+        resize=function()
+            -- Limit both dimensions to the actual viewport and the available
+            -- settings column. Keep the screen aspect ratio, including 21:9.
+            local available=math.max(canvas.X*0.38,canvas.X-780)
+            scale=math.min(0.38,416/canvas.Y,available/canvas.X)
+            width,height=canvas.X*scale,canvas.Y*scale
+            size:SetWidthOverride(width+4)
+            size:SetHeightOverride(height+4)
+            background:SetLayout(rect(0,0,width,height))
+            field:SetLayout(rect(2,2,width-4,height-4))
+            local function hud(i,x,y,w,h)
+                marks[i]:SetLayout(rect(x*scale,y*scale,w*scale,h*scale))
+            end
+            hud(1,canvas.X/2-360,38,720,5)
+            for i=-2,2 do hud(i+4,canvas.X/2+i*120-2,24,4,i==0 and 40 or 24) end
+            hud(7,60,canvas.Y-115,245,13)
+            hud(8,60,canvas.Y-89,220,9)
+            for i=1,3 do hud(8+i,canvas.X-235,canvas.Y-278+(i-1)*37,175,28) end
+            hud(12,canvas.X-384,canvas.Y-157,150,95)
+            hud(13,canvas.X-220,canvas.Y-157,160,95)
+            local n=math.min(27,height*0.08)
+            for i,t in ipairs(tiles) do
+                local a=Map.PLACES[places[i]].anchor
+                local x,y=9+a.X*(width-n-18),9+a.Y*(height-n-18)
+                t.slot:SetLayout(rect(x,y,n,n))
+                t.border:SetLayout(rect(x-2,y-2,n+4,n+4))
+                t.x,t.y,t.w,t.h=(x-3)/width,(y-3)/height,(n+6)/width,(n+6)/height
+            end
+        end
+        resize()
         local trackRoot=slider.WidgetTree.RootWidget
         local rail=image(edge,2,trackRoot)
         local fill=image(cyan,3,trackRoot)
@@ -312,14 +385,15 @@ return function(owner,holder,ui,say,later,labels,changed,shape,visible)
             top=place.anchor.Y*canvas.Y+at.Y-place.align.Y*side
             local x,y,n=left*scale,top*scale,side*scale
             pin:SetLayout(rect(x,y,n,n))
-            glyph:SetLayout(rect(x+n*0.27,y+n*0.27,n*0.46,n*0.46))
+            local a=Map.ARROW_SIZE*scale
+            glyph:SetLayout(rect(x+(n-a)/2,y+(n-a)/2,a,a))
             pin:SetZOrder(editingStack and 4 or 8)
             glyph:SetZOrder(editingStack and 5 or 9)
-            qx,qy,bx,by,k=panels(d,canvas,at,side)
-            quest(qx,qy,W,Q,6)
-            base(bx,by,W*k,(H-Q)*k,6)
+            qx,qy,bx,by,k=panels(d,canvas,at,side,W,H,Q)
+            quest(qx,qy,Map.QUEST_WIDE,Q)
+            base(bx,by,Map.BASE_WIDE*k,(H-Q)*k)
             local which=activePlace()
-            for i,b in ipairs(tiles) do b:SetTabActive(i==which) end
+            for i,t in ipairs(tiles) do t.image:SetColorAndOpacity(i==which and selected or pale) end
             for i,b in ipairs(presets) do b:SetTabActive(side==Map.SIZES[sizes[i][1]]) end
             game:SetTabActive(d.minimapPanels=="game")
             below:SetTabActive(d.minimapPanels=="below")
@@ -339,7 +413,8 @@ return function(owner,holder,ui,say,later,labels,changed,shape,visible)
         later(1,function()
             if token~=generation or not ui.current() or not open then return end
             local ok,err=pcall(function()
-                if not draw then build() end
+                local changed=sample()
+                if not draw then build() elseif changed then draw() end
                 if layout then poll(token) end
             end)
             if not ok then once("Placement preview: "..tostring(err)) end

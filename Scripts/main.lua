@@ -195,4 +195,8 @@ local function startMinimap()
     start(true, "Minimap", function() minimap = require("minimap")(later, settings, supply) end)
 end
 startMinimap()
-start(settings.settingsTab, "Mod Settings menu", function() require("settings_tab")(later, settings, startEffigies, startMinimap) end)
+start(settings.settingsTab, "Mod Settings menu", function()
+    require("settings_tab")(later, settings, startEffigies, startMinimap, function()
+        if minimap then return minimap.panelMetrics() end
+    end)
+end)

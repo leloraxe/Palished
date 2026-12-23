@@ -72,7 +72,6 @@ local CHOICES = {responsiveness = {"Disabled", "Snappier", "Instant"}, collectio
     minimapTurn = {"North", "Your view"}, minimapZoom = {"150 m", "75 m", "300 m"},
     minimapFlyZoom = {"Off", "150 m", "300 m", "450 m", "600 m"}, minimapEnlarge = {"Off", "H", "Left Alt", "Right Alt", "Mouse 5"},
     minimapMarkers = {"Nearby", "Off", "Nearby and distant at edge"},
-    minimapPlace = {"Top left", "Top right", "Bottom left", "Bottom right", "Left", "Right"},
     minimapOpacity = {"100%", "80%", "60%"},
     minimapCollectedGrey = {"Light", "Medium", "Strong", "Off"},
     minimapCollectedFade = {"Light", "Medium", "Strong", "Off"},
@@ -111,7 +110,7 @@ local CENTER = 2 -- EHorizontalAlignment
 local controls = {} -- active control address -> page and row; cleared with the window
 local pages = {} -- window address -> {owner, box = Palished's panel, rows, byKey}
 local hooked, failure = {}, nil
-local settings, onEffigies, onMinimap, later
+local settings, onEffigies, onMinimap, later, panelMetrics
 local function guard(fn)
     local ok, err = pcall(fn)
     if not ok and failure ~= tostring(err) then
@@ -317,7 +316,7 @@ local function build(owner)
             p.rows[#p.rows + 1] = r
             p.byKey[key] = r
             if key == "minimap" then
-                p.placement = Placement(owner, holder, p.ui, say, later, CHOICES.minimapPlace, ModsTab.changed,
+                p.placement = Placement(owner, holder, p.ui, say, later, panelMetrics, ModsTab.changed,
                     function() return choice(r) end, function() return ModsTab.shown(owner) and box:IsVisible() end)
             elseif key == "minimapEffigies" then
                 p.picker = Picker.create(owner, holder, p.ui, say, later, ModsTab.changed)
@@ -471,7 +470,8 @@ function adopt(owner, again)
     end)
 end
 
-return function(timer, shared, effigies, minimap)
+return function(timer, shared, effigies, minimap, measure)
+    panelMetrics = measure
     later, settings, onEffigies, onMinimap = timer, shared, effigies, minimap
     RegisterLoadMapPreHook(function() pages = {}; controls = {}; ModsTab.forget() end) -- handles of the world being left (JEU.md)
     NotifyOnNewObject(WINDOW, function(owner)

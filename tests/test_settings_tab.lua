@@ -350,7 +350,8 @@ local function load(opts)
     package.preload.config_file=function() return assert(_G.load(CONFIG,'@'..dir..'/Scripts/config_file.lua'))() end
     package.preload.mods_tab=function() return assert(_G.load(MODS,'@'..dir..'/Scripts/mods_tab.lua'))() end
     local later=function(ms,fn) E.jobs[#E.jobs+1]={ms=ms,fn=fn} end
-    assert(_G.load(SRC,'@'..dir..'/Scripts/settings_tab.lua'))()(later,E.shared,function(m) E.turnedOn[#E.turnedOn+1]=m end,function() E.minimaps=E.minimaps+1 end)
+    assert(_G.load(SRC,'@'..dir..'/Scripts/settings_tab.lua'))()(later,E.shared,function(m) E.turnedOn[#E.turnedOn+1]=m end,function() E.minimaps=E.minimaps+1 end,
+        function() if E.measure then return table.unpack(E.measure) end end)
     return E
 end
 local function run(ms) local jobs=E.jobs;E.jobs={} for _,j in ipairs(jobs) do if j.ms==ms then j.fn() else E.jobs[#E.jobs+1]=j end end end
@@ -806,7 +807,7 @@ do
     fire(APPLY,w.GameSettings)
     local t=get();assert(t:find('minimapOffsetX = "75",',1,true) and t:find('minimapOffsetY = "420", -- mine',1,true),'old exact offsets survive')
     w.GameSettings.SomethingChanged=false
-    fire(TAB_CLICK,pick('Top right'));assert(w.GameSettings.SomethingChanged and get()==t)
+    E.mouse={X=1860,Y=60};fire(TAB_CLICK,screen);assert(w.GameSettings.SomethingChanged and get()==t)
     E.pressed=screen;E.mouse={X=1758,Y=170};run(40)
     E.mouse={X=1677,Y=293};run(16);E.pressed=nil;run(16)
     fire(APPLY,w.GameSettings)
@@ -814,14 +815,51 @@ do
     E.mouse={X=960,Y=500};fire(TAB_CLICK,pick('Drag to resize',true))
     fire(TAB_CLICK,pick('Quest and base panels'))
     E.mouse={X=480,Y=350};fire(TAB_CLICK,screen);fire(APPLY,w.GameSettings)
-    assert(E.shared.minimapSize=='350' and E.shared.minimapPanels=='custom' and E.shared.minimapPanelsX=='165' and E.shared.minimapPanelsY=='229')
+    assert(E.shared.minimapSize=='350' and E.shared.minimapPanels=='custom' and E.shared.minimapPanelsX=='158' and E.shared.minimapPanelsY=='97')
     assert(E.shared.minimapOffsetX=='81' and E.shared.minimapOffsetY=='123','independent of the stack')
     fire(TAB_CLICK,pick("Game's place"));fire(TAB_CLICK,pick('Minimap'));fire(TAB_CLICK,pick('Large'))
-    fire(TAB_CLICK,pick('Bottom left'));fire(TAB_CLICK,head);run(40)
+    E.mouse={X=60,Y=1020};fire(TAB_CLICK,screen);fire(TAB_CLICK,head);run(40)
     assert(head.label:find('Place on the screen',1,true))
     assert(E.shared.minimapSize=='350' and E.shared.minimapPlace=='topright' and E.shared.minimapPanels=='custom','cancel leaves the HUD alone')
     local w2=appear();box=ours(w2)
     fire(TAB_CLICK,pick('Place on the screen',true));run(1);assert(pick('Drag to resize',true).label:find('350',1,true),'reopened from disk')
+end
+
+-- A full base, a narrower field quest, and a resolution change in the same editor.
+do
+    put('return {\n    minimap="square",\n    minimapPlace="topright",\n    minimapSize="491",\n    minimapPanels="below",\n    minimapOffsetX="4",\n}\n')
+    load();E.measure={518,609,73.3}
+    local w=appear();w:clickMenu(button(w));w:finish()
+    local box=ours(w)
+    local function pick(label)
+        local found;walk(box,function(b) if b.label==label then found=b end end)
+        return assert(found,label..' '..table.concat(E.logs,' '))
+    end
+    fire(TAB_CLICK,pick('+   Place on the screen'));run(1)
+    local screen=pick('')
+    local function close(a,b) return math.abs(a-b)<0.01 end
+    local function column(wide)
+        for _,child in ipairs(screen.WidgetTree.RootWidget.children) do
+            local s=child.Slot
+            if s.z==6 and close(s.offsets.Right,wide*0.38) then return s end
+        end
+    end
+    local quest,base=assert(column(486)),assert(column(388))
+    local function right(s) return s.offsets.Left+s.offsets.Right end
+    assert(close(right(quest),right(base)) and close(right(quest),(1920-36-491-12)*.38),'full list to left of 491')
+    assert(close(base.offsets.Top,(128+73.3)*.38) and close(base.offsets.Bottom,(609-73.3)*.38))
+    E.measure={518,210,73.3}
+    for i=1,12 do run(40) end
+    assert(close(right(base),(1920-60)*.38) and close(base.offsets.Top,(40+491+12)*.38),'short list fits below')
+    E.measure={518,77,73.3};E.vpw=2560
+    for i=1,12 do run(40) end
+    assert(base.offsets.Right==0 and close(right(quest),(2560-36-491-12)*.38),'field quest only')
+    assert(close(screen.parent.parent.width,2560*.38+4),'opening stays proportional after resizing')
+    for i,label in ipairs({'topleft','topright','bottomleft','bottomright','left','right'}) do
+        E.mouse={X=(i%2==1 and 60 or E.vpw-60),Y=i<3 and 60 or i<5 and 1020 or 540}
+        fire(TAB_CLICK,screen);fire(APPLY,w.GameSettings)
+        assert(E.shared.minimapPlace==label and E.shared.minimapSize=='491' and E.shared.minimapOffsetX=='0' and E.shared.minimapOffsetY=='0',label)
+    end
 end
 
 -- The tested Steam build leaves FGeometry empty. Reproduce the native

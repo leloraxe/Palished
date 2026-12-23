@@ -1,6 +1,6 @@
 -- Minimap geometry and settings. Pure Lua, no world or widget handles.
 local Collections = require("collections")
-local M = {ICON = 20, TITLE = 20}
+local M = {ICON = 20, TITLE = 20, ARROW_SIZE = 26}
 M.SMOOTH = {frame = 0, ["30"] = 1000 / 30, ["15"] = 1000 / 15} -- ms between two steps at least
 M.ICON_SCALES = {small = 0.75, medium = 1, large = 1.25, xlarge = 1.5}
 M.COLORS = {white = {1, 1, 1}, gold = {1, 0.78, 0.32}, black = {0.06, 0.06, 0.06}, red = {0.95, 0.16, 0.14},
@@ -88,6 +88,9 @@ function M.below(top, size) return math.max(0, top + size + M.PANEL_GAP - M.QUES
 -- The native column is 486 wide. The Pal commands occupy the bottom 290
 -- units and the compass labels reach about 120 from the top on a 1080 HUD.
 M.QUEST_RIGHT, M.QUEST_WIDE, M.CANVAS_HIGH, M.PROMPTS = 60, 486, 1080, 290
+-- Measured on the 1080-unit HUD. The quest and base have different
+-- visible widths, both aligned to the right of the layout column.
+M.BASE_WIDE = 388
 local COMPASS_BOTTOM, MIN_BASE_SCALE = 128, 0.75
 local function canvasHeight(canvas)
     return M.known(canvas) and canvas.Y or M.CANVAS_HIGH
@@ -123,12 +126,31 @@ function M.panels(drawn, size, canvas, block, width, quest)
         return upper and math.min(below, math.max(0, math.floor(room - block))) or 0, 0, 0, 1
     end
     local base = block - quest
+    local top = math.max(0, math.min(room - quest, math.max(COMPASS_BOTTOM, drawn.Y) - M.QUEST_TOP))
+    if base > 0 and room - below < base * MIN_BASE_SCALE and
+            canvas.X + right >= math.max(M.QUEST_WIDE, width or 0) then
+        -- A larger map leaves too little vertical room for the workers.
+        -- Move their parent once, including any decorations added by other
+        -- mods. Keep the quest at native size, aligned above the worker list.
+        top = math.min(top, math.max(0, room - quest - base * MIN_BASE_SCALE))
+        local scale = math.max(MIN_BASE_SCALE, math.min(1, (room - top - quest) / base))
+        local y = top + quest * (1 - scale)
+        return y, 0, (top - y) / scale, scale, right + M.QUEST_RIGHT
+    end
     local scale = base > 0 and math.max(MIN_BASE_SCALE, math.min(1, (room - below) / base)) or 1
     local y = math.max(0, math.min(below - quest * scale, room - block * scale))
     if quest == 0 then return y, 0, 0, scale end
-    local top = math.max(0, math.min(room - quest, math.max(COMPASS_BOTTOM, drawn.Y) - M.QUEST_TOP))
     -- Quest translation is in the column's local space. Undo its scale and offset.
     return y, (right + M.QUEST_RIGHT) / scale, (top - y) / scale, scale
+end
+-- The same parent translation and child correction drive the preview and HUD.
+function M.panelTransforms(drawn, size, canvas, block, width, quest, custom)
+    if custom then
+        local x, y = M.panelShift(canvas, custom.x, custom.y, width, block)
+        return x, y, 0, 0, 1
+    end
+    local y, qx, qy, k, x = M.panels(drawn, size, canvas, block, width, quest)
+    return x or 0, y, qx, qy, k
 end
 -- DT_WorldMapUIData's rows (GetMapUIRowData is not called: a run that did crashed the test game twice, STUDY.md)
 M.MAPS = {
