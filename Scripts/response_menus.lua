@@ -1,10 +1,17 @@
--- Only the installed 1.1 main-menu opening and option-panel transitions. Inventory
+-- Installed 1.1 menu transitions, Pal selection and loadout HUD reveal. Inventory
 -- opens inside this main menu; its SameAccessoryNoticeAnim is deliberately excluded.
 -- Keep the engine's sequence, end events and callback proxies. Instant uses a finite
 -- rate so completion occurs on the next animation evaluation, after delegates bind.
 local P = require("palished")
 local ROOT = "/Game/Pal/Blueprint/UI/UserInterface/MainMenu/"
+local PAL = "WidgetBlueprintGeneratedClass /Game/Pal/Blueprint/UI/UserInterface/InGame/PalGauge/WBP_Ingame_PalHPGauge.WBP_Ingame_PalHPGauge_C"
+local AIM = "WidgetBlueprintGeneratedClass /Game/Pal/Blueprint/UI/WBP_PlayerUI.WBP_PlayerUI_C"
+local RIGHT = "WidgetBlueprintGeneratedClass /Game/Pal/Blueprint/UI/UserInterface/InGame/PlayerGauge/WBP_Ingame_PlayerGauge_Separated.WBP_Ingame_PlayerGauge_Separated_C"
+local revealOnly = {[AIM] = true, [RIGHT] = true}
 local targets = {
+    [PAL] = {"Anm_PalSelect_L", "Anm_PalSelect_R"},
+    [AIM] = {"HideShow_Aim"},
+    [RIGHT] = {"Anm_ShowHideRight"},
     ["WidgetBlueprintGeneratedClass " .. ROOT .. "WBP_MainMenu.WBP_MainMenu_C"] = {"Anm_Open_Main_menu"},
     ["WidgetBlueprintGeneratedClass " .. ROOT .. "WBP_MainMenu_bg.WBP_MainMenu_bg_C"] = {"Anm_bg_Open"},
     ["WidgetBlueprintGeneratedClass " .. ROOT .. "Option/WBP_OptionSettings.WBP_OptionSettings_C"] = {
@@ -13,11 +20,14 @@ local targets = {
 return function(R)
     if R.mode ~= "snappier" and R.mode ~= "instant" then return end
     local proxyDepth = 0
-    local function change(widget, animation, loops, rate)
+    local function change(widget, animation, loops, direction, rate)
         if P.value(loops) ~= 1 then return end
         widget = P.value(widget)
         if not P.live(widget) then return end
-        local names = targets[widget:GetClass():GetFullName()]
+        local class = widget:GetClass():GetFullName()
+        local names = targets[class]
+        -- Forward hides these HUD elements; reverse reveals them. Leave hide alone.
+        if revealOnly[class] and P.value(direction) ~= 1 then return end
         if not names then return end
         animation = P.value(animation)
         if not P.valid(animation) then return end
@@ -38,7 +48,7 @@ return function(R)
     end
     local ok, err = pcall(RegisterHook, "/Script/UMG.UserWidget:PlayAnimation",
         function(context, animation, start, loops, direction, rate)
-            if proxyDepth == 0 then guarded(context, animation, loops, rate) end
+            if proxyDepth == 0 then guarded(context, animation, loops, direction, rate) end
         end)
     if not ok then R.once("Responsiveness PlayAnimation unavailable: " .. tostring(err)) end
     -- Proxy's first explicit parameter is its Result output, then Widget. Avoid
@@ -46,9 +56,16 @@ return function(R)
     -- ProcessEvent. No object is retained beyond the synchronous call.
     ok, err = pcall(RegisterHook, "/Script/UMG.WidgetAnimationPlayCallbackProxy:CreatePlayAnimationProxyObject",
         function(context, result, widget, animation, start, loops, direction, rate)
-            guarded(widget, animation, loops, rate)
+            if proxyDepth == 0 then guarded(widget, animation, loops, direction, rate) end
             proxyDepth = proxyDepth + 1
         end,
         function() proxyDepth = math.max(0, proxyDepth - 1) end)
     if not ok then R.once("Responsiveness animation proxy unavailable: " .. tostring(err)) end
+    ok, err = pcall(RegisterHook, "/Script/UMG.WidgetAnimationPlayCallbackProxy:CreatePlayAnimationTimeRangeProxyObject",
+        function(context, result, widget, animation, start, endTime, loops, direction, rate)
+            if proxyDepth == 0 then guarded(widget, animation, loops, direction, rate) end
+            proxyDepth = proxyDepth + 1
+        end,
+        function() proxyDepth = math.max(0, proxyDepth - 1) end)
+    if not ok then R.once("Responsiveness time-range animation proxy unavailable: " .. tostring(err)) end
 end
