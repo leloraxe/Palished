@@ -356,7 +356,67 @@ local function placePart(t, dx, dy, scale)
         t.dx, t.dy = dx, dy
     end
 end
+-- A newer Growing Grounds card can replace the game's work rows. Only
+-- split an intact native pair. Never take ownership of another mod's rows.
+local function baseParts(stack)
+    local child = Palished.child
+    local panel = child(stack, "WBP_IngameMenu_Task_Simple")
+    if not valid(panel) then return end
+    local tree = panel.WidgetTree
+    if not valid(tree) or not valid(tree.RootWidget) then return end
+    local outer = child(tree.RootWidget, "VerticalBox_0")
+    local info = outer and child(outer, "CanvasPanel_BaseInfo")
+    local all = info and child(info, "VerticalBox_All")
+    local header = all and child(all, "CampName")
+    local work = all and child(all, "VerticalBox_SimpleInfoToggle_01")
+    local blur = info and child(info, "BackgroundBlur_54")
+    local line = child(stack, "HorizontalBox_Border_Top")
+    local order = work and child(work, "CanvasPanel_Order")
+    local workers = work and child(work, "CanvasPanel_WorkerInfo")
+    if not (header and work and blur and line and order and workers) then return end
+    return {panel = panel, header = part(header, all), line = part(line, stack), blur = part(blur, info),
+        work = work, order = order, workers = workers}
+end
+
+local function placeBase(b, dx, dy)
+    local r = b.base
+    if not r or not dy and not r.split then return end
+    r.split = dy ~= nil
+    local factor = dy and r.workHeight / (r.workHeight + b.header) or 1
+    local blur = r.blur
+    if attached(blur) and blur.scale ~= factor then
+        -- Anchor the shared blur at the bottom so the vacated header
+        -- doesn't leave a translucent strip in front of the quest.
+        if factor == 1 then blur.widget:SetRenderTransformPivot({X=blur.px, Y=blur.py})
+        elseif blur.scale == 1 then blur.widget:SetRenderTransformPivot({X=1, Y=1}) end
+        blur.widget:SetRenderScale({X=blur.sx, Y=blur.sy * factor})
+        blur.scale = factor
+    end
+    if attached(r.header) then placePart(r.header, dx or 0, dy or 0, 1) end
+    if attached(r.line) then placePart(r.line, dx or 0, dy or 0, 1) end
+end
+
+local function measureBase(b)
+    if not b.base then b.base = baseParts(b.stack.widget) end
+    local r = b.base
+    if not r then return end
+    if not valid(r.panel) or not Palished.same(b.stack.widget, r.panel:GetParent()) or
+            not attached(r.header) or not attached(r.line) or not attached(r.blur) or
+            not valid(r.work) or not Palished.same(r.work:GetParent(), r.header.parent) or
+            not valid(r.order) or not Palished.same(r.order:GetParent(), r.work) or
+            not valid(r.workers) or not Palished.same(r.workers:GetParent(), r.work) then
+        placeBase(b)
+        b.base = nil
+        return
+    end
+    if not r.panel:IsVisible() or not r.work:IsVisible() or not r.header.widget:IsVisible()
+            or not r.order:IsVisible() or not r.workers:IsVisible() then return end
+    local h, body = r.header.widget:GetDesiredSize().Y, r.work:GetDesiredSize().Y
+    if h > 0 and body > 0 then r.workHeight = body; return h end
+end
+
 local function resetParts(b)
+    placeBase(b)
     if not attached(b.stack) then return end
     placePart(b.stack, 0, 0, 1)
     if attached(b.quest) then placePart(b.quest, 0, 0, 1) end
@@ -376,10 +436,12 @@ local function measurePanels(b)
     local quest = q:IsVisible() and q:GetDesiredSize().Y or 0
     if desired.Y > 0 and desired.X > 0 and quest >= 0 and quest <= desired.Y then
         b.wide, b.high, b.qh = desired.X, desired.Y, quest
+        b.header = nil
+        if desired.Y > quest + 12 then b.header = measureBase(b) end
     end
 end
 
--- The editor gets three numbers, never HUD objects. When the automatic
+-- The editor gets dimensions, never HUD objects. When the automatic
 -- split is active, reuse its last measurement even if Settings hides the HUD.
 local function panelMetrics()
     if not P or not live(P.hud) then return end
@@ -389,12 +451,13 @@ local function panelMetrics()
     end
     if not b then return end
     if not b.high then measurePanels(b) end
-    return b.wide, b.high, b.qh
+    return b.wide, b.high, b.qh, b.header
 end
 
 local function positionPanels(b)
     pcall(measurePanels, b) -- retain the last dimensions during a rebuild
-    local x, y, qx, qy, scale = M.panelTransforms(b.drawn, b.size, b.canvas, b.high, b.wide, b.qh, b.custom)
+    local x, y, qx, qy, scale, baseY = M.panelTransforms(b.drawn, b.size, b.canvas, b.high, b.wide, b.qh, b.custom, b.header)
+    placeBase(b, baseY and -x, baseY)
     placePart(b.stack, x, y, scale)
     placePart(b.quest, qx, qy, 1 / scale)
 end

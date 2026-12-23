@@ -848,9 +848,19 @@ do
     local function right(s) return s.offsets.Left+s.offsets.Right end
     assert(close(right(quest),right(base)) and close(right(quest),(1920-36-491-12)*.38),'full list to left of 491')
     assert(close(base.offsets.Top,(128+73.3)*.38) and close(base.offsets.Bottom,(609-73.3)*.38))
-    E.measure={518,210,73.3}
+    E.measure={518,560,73.3,70}
+    for i=1,12 do run(40) end
+    local counts
+    for _,child in ipairs(screen.WidgetTree.RootWidget.children) do
+        local s=child.Slot
+        if s.z==6 and close(s.offsets.Bottom,70*.38) then counts=s end
+    end
+    assert(counts and close(right(counts),(1920-60)*.38) and close(counts.offsets.Top,(40+491+12)*.38),'header below map')
+    assert(close(right(base),right(quest)) and close(base.offsets.Top,(128+73.3+12)*.38),'work mode under quest')
+    E.measure={518,210,73.3,70}
     for i=1,12 do run(40) end
     assert(close(right(base),(1920-60)*.38) and close(base.offsets.Top,(40+491+12)*.38),'short list fits below')
+    assert(counts.offsets.Right==0,'no separated counts when a short list fits')
     E.measure={518,77,73.3};E.vpw=2560
     for i=1,12 do run(40) end
     assert(base.offsets.Right==0 and close(right(quest),(2560-36-491-12)*.38),'field quest only')

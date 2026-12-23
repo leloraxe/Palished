@@ -25,30 +25,31 @@ local function indexOf(place)
     for i,key in ipairs(places) do if place == key then return i end end
 end
 -- There is no player HUD at the title. Use a measured full base there.
-local function panels(d,c,at,side,width,height,quest)
-    local x,y,tx,ty,k=0,0,0,0,1
+local function panels(d,c,at,side,width,height,quest,header)
+    local x,y,tx,ty,k,baseY=0,0,0,0,1,nil
     local custom=d.minimapPanels=="custom" and {x=tonumber(d.minimapPanelsX),y=tonumber(d.minimapPanelsY)}
     if custom or d.minimapPanels=="below" and d.minimapPlace=="topright" and Map.inColumn(at,c) then
-        x,y,tx,ty,k=Map.panelTransforms(at,side,c,height,width,quest,custom)
+        x,y,tx,ty,k,baseY=Map.panelTransforms(at,side,c,height,width,quest,custom,header)
     end
     local right=c.X-Map.QUEST_RIGHT+x
     local top=Map.QUEST_TOP+y
-    return right+tx*k-Map.QUEST_WIDE,top+ty*k,right-Map.BASE_WIDE*k,top+quest*k,k
+    local split=baseY and {x=c.X-Map.QUEST_RIGHT-Map.BASE_WIDE,y=top+quest+baseY,h=header}
+    return right+tx*k-Map.QUEST_WIDE,top+ty*k,right-Map.BASE_WIDE*k,top+(quest+(split and header or 0))*k,k,split
 end
 return function(owner,holder,ui,say,later,measure,changed,shape,visible)
     local picker,d,tiles,presets = {},{},{},{}
     local open,editingStack,generation = false,false,0
     local header,screen,slider,mapTab,stackTab,mapTools,stackTools,game,below
     local draw,canvas,drag,layout,slate,scroll
-    local left,top,side,qx,qy,bx,by,k
-    local W,H,Q=518,609,73.3
+    local left,top,side,qx,qy,bx,by,k,split
+    local W,H,Q,head=518,609,73.3,70
     local resize,frames=nil,0
     local function sample()
         if not measure then return false end
-        local ok,w,h,q=pcall(measure)
+        local ok,w,h,q,info=pcall(measure)
         if not ok or not w or not h or not q or w<=0 or h<=0 or q<0 or q>h then return false end
-        if w==W and h==H and q==Q then return false end
-        W,H,Q=w,h,q
+        if w==W and h==H and q==Q and head==info then return false end
+        W,H,Q,head=w,h,q,info
         return true
     end
     local heading = ui.box(holder,"HorizontalBox")
@@ -174,8 +175,10 @@ return function(owner,holder,ui,say,later,measure,changed,shape,visible)
             if editingStack then
                 dx,dy=-W/2,-H/2
                 if Q>0 and inside(x,y,qx,qy,Map.QUEST_WIDE,Q) then dx,dy,grab=qx-x,qy-y,true
-                elseif H-Q>5 and inside(x,y,bx,by,Map.BASE_WIDE*k,(H-Q)*k) then
-                    dx,dy,grab=(bx-x)/k+Map.BASE_WIDE-Map.QUEST_WIDE,(by-y)/k-Q,true
+                elseif split and inside(x,y,split.x,split.y,Map.BASE_WIDE,split.h) then
+                    dx,dy,grab=split.x-x+Map.BASE_WIDE-Map.QUEST_WIDE,split.y-y-Q,true
+                elseif H-Q>5 and inside(x,y,bx,by,Map.BASE_WIDE*k,(H-Q-(split and split.h or 0))*k) then
+                    dx,dy,grab=(bx-x)/k+Map.BASE_WIDE-Map.QUEST_WIDE,(by-y)/k-Q-(split and split.h or 0),true
                 end
             elseif inside(x,y,left,top,side,side) then
                 dx,dy,grab=left+side/2-x,top+side/2-y,true
@@ -310,7 +313,7 @@ return function(owner,holder,ui,say,later,measure,changed,shape,visible)
                 end
             end
         end
-        local quest,base=panel(2),panel(7)
+        local quest,base,counts=panel(2),panel(7),panel(2)
         local pin,pinImage=image(cyan)
         local glyph,icon=image({R=1,G=1,B=1,A=1})
         local loaded,texture=pcall(LoadAsset,arrow)
@@ -389,9 +392,10 @@ return function(owner,holder,ui,say,later,measure,changed,shape,visible)
             glyph:SetLayout(rect(x+(n-a)/2,y+(n-a)/2,a,a))
             pin:SetZOrder(editingStack and 4 or 8)
             glyph:SetZOrder(editingStack and 5 or 9)
-            qx,qy,bx,by,k=panels(d,canvas,at,side,W,H,Q)
+            qx,qy,bx,by,k,split=panels(d,canvas,at,side,W,H,Q,head)
             quest(qx,qy,Map.QUEST_WIDE,Q)
-            base(bx,by,Map.BASE_WIDE*k,(H-Q)*k)
+            base(bx,by,Map.BASE_WIDE*k,(H-Q-(split and split.h or 0))*k)
+            if split then counts(split.x,split.y,Map.BASE_WIDE,split.h) else counts(0,0,0,0) end
             local which=activePlace()
             for i,t in ipairs(tiles) do t.image:SetColorAndOpacity(i==which and selected or pale) end
             for i,b in ipairs(presets) do b:SetTabActive(side==Map.SIZES[sizes[i][1]]) end

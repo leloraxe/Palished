@@ -112,7 +112,7 @@ end
 -- The quest still occupies its slot after moving. Subtract that height from
 -- the column so the base begins just below the map. Only the base and its
 -- decorations shrink, and only when the Pal commands need the space.
-function M.panels(drawn, size, canvas, block, width, quest)
+function M.panels(drawn, size, canvas, block, width, quest, header)
     local below = M.below(drawn.Y, size)
     local height = canvasHeight(canvas)
     local upper = M.QUEST_TOP + below <= height / 2
@@ -129,6 +129,17 @@ function M.panels(drawn, size, canvas, block, width, quest)
     local top = math.max(0, math.min(room - quest, math.max(COMPASS_BOTTOM, drawn.Y) - M.QUEST_TOP))
     if base > 0 and room - below < base * MIN_BASE_SCALE and
             canvas.X + right >= math.max(M.QUEST_WIDE, width or 0) then
+        -- Only split when the full list would otherwise move left. Keep
+        -- Base Info under the map if its header fits there. The header
+        -- still occupies a slot above work mode in the native column.
+        if header and header > 0 and base > header and below + header + M.PANEL_GAP <= room then
+            local edge = math.min(right, -M.QUEST_RIGHT - M.BASE_WIDE - M.PANEL_GAP)
+            local questTop = COMPASS_BOTTOM - M.QUEST_TOP
+            local y = questTop + M.PANEL_GAP - header
+            if canvas.X + edge >= math.max(M.QUEST_WIDE, width or 0) and y + block <= room then
+                return y, 0, questTop - y, 1, edge + M.QUEST_RIGHT, below - y - quest
+            end
+        end
         -- A larger map leaves too little vertical room for the workers.
         -- Move their parent once, including any decorations added by other
         -- mods. Keep the quest at native size, aligned above the worker list.
@@ -144,13 +155,13 @@ function M.panels(drawn, size, canvas, block, width, quest)
     return y, (right + M.QUEST_RIGHT) / scale, (top - y) / scale, scale
 end
 -- The same parent translation and child correction drive the preview and HUD.
-function M.panelTransforms(drawn, size, canvas, block, width, quest, custom)
+function M.panelTransforms(drawn, size, canvas, block, width, quest, custom, header)
     if custom then
         local x, y = M.panelShift(canvas, custom.x, custom.y, width, block)
         return x, y, 0, 0, 1
     end
-    local y, qx, qy, k, x = M.panels(drawn, size, canvas, block, width, quest)
-    return x or 0, y, qx, qy, k
+    local y, qx, qy, k, x, baseY = M.panels(drawn, size, canvas, block, width, quest, header)
+    return x or 0, y, qx, qy, k, baseY
 end
 -- DT_WorldMapUIData's rows (GetMapUIRowData is not called: a run that did crashed the test game twice, STUDY.md)
 M.MAPS = {

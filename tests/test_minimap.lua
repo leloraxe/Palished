@@ -937,6 +937,70 @@ do
         E.preload()
         check(not E.api.panelMetrics(),'no worker measurement carried across a map change')
     end
+    -- Native Base Info is a separate CampName header above the work
+    -- mode and worker list. Growing Grounds can replace those children.
+    do
+        local cfg=below({minimapSize='large',minimapOffsetX='4'})
+        load(cfg);local hud,p=worldQ();local col=stack(p.live,560)
+        local function item(parent,key,h)
+            local w=part('CanvasPanel',key)
+            function w:GetDesiredSize() return {X=336,Y=self.high or h or 0} end
+            function w:IsVisible() return not self.hidden end
+            if parent then w.parent=parent;parent.children[#parent.children+1]=w end
+            return w
+        end
+        local line=item(col,'HorizontalBox_Border_Top',4)
+        local panel=item(col,'WBP_IngameMenu_Task_Simple')
+        local root=item(nil,'CanvasPanel_0');panel.WidgetTree=obj({RootWidget=root})
+        local outer=item(root,'VerticalBox_0')
+        local info=item(outer,'CanvasPanel_BaseInfo')
+        local blur=item(info,'BackgroundBlur_54')
+        local all=item(info,'VerticalBox_All')
+        local header=item(all,'CampName',70)
+        local work=item(all,'VerticalBox_SimpleInfoToggle_01',387)
+        local order=item(work,'CanvasPanel_Order')
+        local workers=item(work,'CanvasPanel_WorkerInfo')
+        local extra=item(work,'Canvas_RemainPalNum')
+        local mission=item(outer,'Overlay_SimpleInfoToggle_01')
+        step()
+        local function positions(size)
+            local tx,ty=col.translation.X,col.translation.Y
+            local quest=col.children[1]
+            check(near(tx,math.min(-36-size+60,-388)-12) and near(ty+quest.translation.Y+28,128),'left column clears compass')
+            check(near(tx+header.translation.X,0) and near(ty+28+73+header.translation.Y,40+size+12),
+                'base counts below the map at '..size)
+            check(tr(header)==tr(line) and near(ty+28+73+header:GetDesiredSize().Y,128+73+12),'work panel follows quest')
+            check(near(blur.scale.Y,387/(387+header:GetDesiredSize().Y)) and blur.pivot.Y==1,'no orphaned background')
+            check(not order.moves and not workers.moves and not extra.moves and not mission.moves and not p.worker.moves and not col.children[2].moves,
+                'retain native ownership of worker rows, missions, timers and inspection')
+        end
+        check(not header.moves and not line.moves and not blur.scale and near(col.translation.X,0),
+            '310 fits below: do not move Base Info or the work mode')
+        local _,_,_,head=E.api.panelMetrics();check(head==70,'preview gets native header height')
+        cfg.minimapSize='491';E.api.apply();step();positions(491)
+        step(60);check(header.moves==1 and line.moves==1,'stationary base leaves widgets alone')
+        header.high=47;step(5);positions(491)
+        cfg.minimapSize='xsmall';E.api.apply();step()
+        check(tr(header)=='0,0' and tr(line)=='0,0' and col.translation.X==0 and blur.scale.Y==1,
+            'shrinking the map restores the intact panel')
+        cfg.minimapSize='491';E.api.apply();step();positions(491)
+        panel.hidden=true;col.high=77;step(5)
+        check(tr(header)=='0,0' and tr(line)=='0,0' and blur.scale.Y==1 and blur.pivot.Y==.5,'leaving the base restores real header and blur')
+        panel.hidden=false;col.high=560;step(5);positions(491)
+        order.hidden=true;step(5)
+        check(tr(header)=='0,0' and blur.scale.Y==1,'collapsed work rows no longer leave a gap')
+        order.hidden=false;step(5);positions(491)
+        order.parent=item(nil,'GG_Card_Holder');step(5)
+        check(tr(header)=='0,0' and tr(line)=='0,0' and blur.scale.Y==1,'GG replacement stays together')
+        work.children={workers,extra};step(5);check(tr(header)=='0,0','no native work mode, no split')
+        work.children[3]=order;order.parent=work;step(5);positions(491)
+        cfg.minimapPanels='custom';E.api.apply();step()
+        check(tr(header)=='0,0' and tr(line)=='0,0' and blur.scale.Y==1,'custom position remains grouped')
+        cfg.minimapPanels='below';E.api.apply();step();positions(491)
+        cfg.minimapPanels='game';E.api.apply()
+        check(tr(col)=='0,0' and tr(header)=='0,0' and tr(line)=='0,0' and blur.scale.Y==1 and blur.pivot.Y==.5,
+            'restoring the game puts every original widget back')
+    end
     dy,dx,qy,k=placement({X=822,Y=1080},557,518,73)
     check(dx<0,'the last pixel fits beside the map')
     for _,canvas in ipairs({{X=821,Y=1080},{X=640,Y=1080},false}) do
