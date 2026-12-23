@@ -90,6 +90,15 @@ Use Settings > Mod Settings > Palished or edit config.lua. Minimap and
 collection display changes made in the menu take effect when you apply.
 Restart Palworld for other changes. A missing line uses its default.
 
+Under General, choose Responsiveness and restart Palworld.
+Disabled keeps the game's timing. Snappier (default, including upgrades)
+speeds up glider deployment, weapon changes, mounting, effigy pickups,
+opening the inventory and some Settings transitions. It also shortens the
+follow-through after a sphere throw and any remaining dismount or grounded
+air dash animation. Instant uses the shortest supported transitions.
+Both faster modes can remember one early weapon switch for up to 120 ms.
+Stamina costs, cooldowns and server checks still apply.
+
 Install it in your own game. On a DEDICATED SERVER, also put the same Palished
 folder in the server's Pal/Binaries/Win64/ue4ss/Mods and restart it: there it
 runs only the missed spheres and the ammo slot.

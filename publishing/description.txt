@@ -85,6 +85,8 @@ Every setting in the game's menu
 
 Settings now has a Mod Settings menu (left column) with a Palished tab, in the game's own style. The minimap and collection display update right away. Restart Palworld for other settings. Prefer a file? Edit config.lua in the Palished folder.
 
+Under General, choose Responsiveness and restart Palworld. Snappier is on by default. Deploy your glider, switch weapons, mount up, collect effigies and open your inventory faster. Choose Instant for the shortest transitions or Disabled to keep the game's timing. Stamina costs and cooldowns stay the same.
+
 More about installing
 
 Playing on a dedicated server? Missed spheres and the ammo slot work where the world is hosted. In solo or as a co-op host, that is your game. On a dedicated server, put the same Palished folder in the server's Pal/Binaries/Win64/ue4ss/Mods too and restart it.

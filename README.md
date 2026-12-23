@@ -51,6 +51,18 @@ These features run where the world is hosted, either in your own game or on the 
 - **A missed Pal Sphere stays on the ground.** A thrown sphere that catches nothing is lost in the game. With Palished, where it stops bouncing one sphere of the same kind lies on the ground, to pick up again. One sphere for one sphere; a capture still uses its sphere up. A sphere thrown into the void is lost as before.
 - **A dedicated ammo slot.** The last slot of each player's inventory takes only ammo: put a stack there once (click it, or right-click it in the grid) and the same ammo you pick up tops it up. The slot keeps its ammo when you sort the inventory. The equipment screen shows it as a sixth section under the Sphere Module, with the game's own word for ammo, and the right column spreads down to the bottom of the Food row. The inventory gets **one slot more** than the game gives, so the ammo slot takes none of yours (`ammoExtraSlot`). To give that slot back before you remove Palished, turn `ammoExtraSlot` off where the world is hosted and load the world once: each player who has it gets it back. If something sits in it, the game's own sort makes room first; a full inventory keeps it until a later load. Removed without that, Palished leaves one more ordinary slot at the end: nothing lost, nothing shifted. A player with no inventory pouch gets the extra slot with his first pouch.
 
+## Responsiveness
+
+Open **Settings › Mod Settings › Palished › General**, choose **Responsiveness**, apply and restart Palworld.
+
+- **Disabled** keeps the game's timing.
+- **Snappier** is the default, including when you keep an older config. It plays supported transitions at twice their usual speed.
+- **Instant** uses the shortest supported transitions. Some actions still need a few frames or a response from the server.
+
+This covers glider deployment, weapon changes, mounting, effigy pickups, opening the inventory and some Settings transitions. It also shortens the follow-through after throwing a Pal Sphere and any remaining dismount or air dash animation on landing. Some moves finish before you touch the ground.
+
+Both faster modes can remember one early weapon switch for up to 120 ms. They leave stamina costs, cooldowns and server checks in place.
+
 ## Equipment, crafting and navigation
 
 - **R** repairs the selected item at a repair bench.
