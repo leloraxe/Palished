@@ -6,6 +6,19 @@ stuck-Pal rescue. If you still need those features without Growing Grounds,
 keep Palished 1.6.0-beta. Keep your config.lua when updating.
 https://www.nexusmods.com/palworld/mods/6047
 
+UPDATING FROM 1.8.1
+Close Palworld and stop the server if you are updating it too. Move the
+old Palished folder outside Mods as a backup. Install the new folder and
+copy your saved config.lua into it. Snappier is on by default. To keep
+the game's timing, choose Disabled under General > Responsiveness, apply
+and restart. To return to 1.8.1, close the game and replace the new folder
+with your backup, including its config.lua. Repeat on any updated server
+while it is stopped. Keep only one copy in Mods.
+
+Using Growing Grounds 0.2.7-beta or 0.2.10-beta? Load your world before
+opening Mod Settings. Opening it at the title screen first caused a crash
+when loading a world in our Proton tests.
+
 HOW TO INSTALL
 
 You need Palworld 1.1 on Steam and a free mod loader, UE4SS for Palworld 4.0.0. It is not in this download.
@@ -107,6 +120,8 @@ air dash animation. Instant uses the shortest supported transitions.
 The Pal selector moves faster in both directions. The sphere display
 comes back faster when you cycle spheres with the panel hidden.
 Both faster modes can remember one early weapon switch for up to 120 ms.
+Right-clicking a weapon requests the change on button press. In multiplayer,
+the server still confirms the equip or removal.
 Stamina costs, cooldowns and server checks still apply.
 
 Install it in your own game. On a DEDICATED SERVER, also put the same Palished

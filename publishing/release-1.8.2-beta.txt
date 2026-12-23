@@ -1,0 +1,20 @@
+Palished 1.8.2-beta — Place your minimap, find journal notes and choose faster controls
+
+Responsiveness starts on Snappier, including when you update. Under General, choose Disabled for the game's timing or Instant for the shortest transitions. Apply and restart Palworld. Weapon changes, the Pal selector, sphere display and several interactions respond faster. Right-clicking a weapon requests the change when you press the button. Server confirmation, stamina costs and cooldowns still apply.
+
+Open Settings > Mod Settings > Palished > Minimap. Choose Round or Square to turn it on, then open Place on the screen. Drag the map, choose a light square or resize it in the preview. With Left and below, a tall worker list can move beside the map while the base counts stay underneath. The Pal inspection bar stays on screen.
+
+Journal notes show a blue page and a check for collected notes by default. Choose Missing only to see what you still need. Pick effigy species in one grid and adjust how much collected icons fade or turn grey.
+
+Updating from 1.8.1? Close the game and move the old Palished folder outside Mods. Install the new folder and copy your saved config.lua into it. Keep the backup to roll back. The minimap starts off on a fresh install.
+
+Upgrading from 1.6? Growing Grounds 0.2.9-beta or later handles the bed fix, bed count and stuck-Pal rescue. With Growing Grounds 0.2.7-beta or 0.2.10-beta, load your world before opening Mod Settings. Doing this in the opposite order caused a crash in our Proton tests.
+
+Tested in solo play on Palworld 1.1.1 using UE4SS for Palworld 4.0.0 under Proton. The Growing Grounds 0.2.12-beta candidate passed the title-screen check in both load orders. The paired HUD layout still needs dedicated multiplayer and native Windows testing.
+
+Thanks for the journal and HUD suggestions! Tell us how the update feels in your world. Share ideas and report bugs with your game and loader versions so we can investigate.
+https://www.nexusmods.com/palworld/mods/6048?tab=posts
+https://www.curseforge.com/palworld/lua-code-mods/palished
+https://github.com/leloraxe/Palished/issues
+
+Made with OpenAI Codex and Claude under LeLorax's direction.

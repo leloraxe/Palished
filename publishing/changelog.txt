@@ -1,4 +1,4 @@
-1.8.2-beta — Find journal notes on the minimap
+1.8.2-beta — Place your minimap, find journal notes and choose faster controls
 
 New in General, Responsiveness starts on Snappier. Deploy your glider, switch weapons, mount up, collect effigies and open your inventory faster. Spend less time finishing a sphere throw. Dismounts and air dash landings also benefit when the animation is still playing.
 Choose Instant for the shortest transitions or Disabled for the game's timing. Apply and restart Palworld. Both faster modes can remember one early weapon switch for up to 120 ms. Stamina costs, cooldowns and server checks still apply.
@@ -18,12 +18,14 @@ Open Place on the screen under Minimap. Drag the map in the larger preview or cl
 
 The “Below the minimap” option is now called “Left and below”. Your existing choice carries over. With a top-right map, the base panel stays together underneath while it fits. If the list gets too tall, Pal Work Mode and workers move left under the quest. Base Info stays below the map when space allows. Cards from other mods stay together unless they support separate placement of Base Info. Fixed the Pal inspection bar sliding off screen. Thanks for reporting it!
 
+If you use Growing Grounds 0.2.7-beta or 0.2.10-beta, load your world before opening Mod Settings. Opening it at the title screen first caused a crash in our Proton tests.
+
 Thanks for suggesting journal notes! Tell us how the map works in your world, and please report any missing or misplaced notes so we can investigate.
 https://www.nexusmods.com/palworld/mods/6048?tab=posts
 https://www.curseforge.com/palworld/lua-code-mods/palished
 https://github.com/leloraxe/Palished/issues
 
-Made with OpenAI Codex and Claude under lelorax's direction.
+Made with OpenAI Codex and Claude under LeLorax's direction.
 
 1.8.1-beta — Pick which effigies appear on your minimap
 

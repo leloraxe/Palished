@@ -6,6 +6,8 @@
 
 **Upgrading from 1.6?** Growing Grounds 0.2.9-beta or later now handles the bed fix, bed count and stuck-Pal rescue. If you need those features without Growing Grounds, keep Palished 1.6.0-beta.
 
+Using Growing Grounds 0.2.7-beta or 0.2.10-beta? Load your world before opening Mod Settings. Opening it at the title screen first caused a crash when loading a world in our Proton tests.
+
 ## How to install
 
 ![How to install Palished: five steps and where each file goes](https://raw.githubusercontent.com/leloraxe/Palished/810cc641445086dae26ea7a15c0940fc9b3b5c68/assets/showcase/install-palished.png)

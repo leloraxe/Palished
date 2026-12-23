@@ -6,6 +6,8 @@ Spot wild Pals, find your base and explore dungeons with a customizable minimap.
 
 **Upgrading from 1.6?** [Growing Grounds](https://www.nexusmods.com/palworld/mods/6047) 0.2.9-beta or later now handles the bed fix, bed count and stuck-Pal rescue. If you need those features without Growing Grounds, keep Palished 1.6.0-beta.
 
+Using Growing Grounds 0.2.7-beta or 0.2.10-beta? Load your world before opening Mod Settings. Opening it at the title screen first caused a crash when loading a world in our Proton tests.
+
 ## How to install
 
 ![How to install Palished: five steps and where each file goes](assets/showcase/install-palished.png)
@@ -95,6 +97,10 @@ Repair shortcuts only act in the repair-bench menu; Disabled buttons remain disa
 
 Keep the included `enabled.txt`. If your loader uses an explicit mods list, enable `Palished` there without replacing the other entries.
 
+**Updating from 1.8.1**
+
+Close the game and stop any server you are updating. Move your old `Palished` folder outside `Mods` as a backup. Install the new folder and copy your old `config.lua` into it. To roll back, close the game and replace the new folder with the backup. Do the same on any updated server while it is stopped. Keep only one copy in `Mods`.
+
 **Changing settings**
 
 The Palished tab supports English and Simplified Chinese (简体中文). Minimap and collection changes take effect when you apply. Restart for other settings. Keep your config.lua when updating. Missing lines use their defaults. The minimap is off by default.
@@ -105,11 +111,11 @@ Remove only the `Palished` folder and its loader-list entry while the game is cl
 
 ## Version and testing
 
-**1.8.2-beta** adds journal notes, groups minimap settings and reduces the download size. [Read the release notes](publishing/changelog.txt).
+**1.8.2-beta** adds journal notes, a visual minimap editor and three Responsiveness modes. Snappier is the default, including on upgrade. [Read the release notes](publishing/release-1.8.2-beta.txt).
 
 The new minimap features were tested in solo play on Palworld **1.1.1** (build 27405241) with UE4SS Palworld **4.0.0** (Okaetsu/RE-UE4SS, 30afe5ff), running Windows executables through Wine/Proton. Use one loader only: the Workshop UE4SS and a manual install together crash the game. Automated checks cover menu/disabled-button guards, native repair routes, Ctrl priority, cooldown, localized button hints, the durability HUD, the unarmed icon, the equipment layout, the craft ring (also at a dedicated server's uneven pace), the craft time, the compass markers, boss and tower boss icons, the minimap, the collection count, the ammo slot, its extra slot and its way back, the missed spheres, the Palatable link, the Mod Settings menu and its Palished tab, and the feature switches of `config.lua`.
 
-The minimap was tested in a solo world and a dungeon. Dedicated multiplayer with the new filters, live raids and open-world cave detection still need more testing.
+The minimap was tested in a solo world and a dungeon. In solo tests with the Growing Grounds 0.2.12-beta candidate, both load orders passed the transition from Mod Settings at the title screen into a world. We also checked that a tall panel splits beside the map and comes back together when the map shrinks. Dedicated multiplayer with the new layout and filters, live raids and open-world cave detection still need more testing.
 
 Not verified across other game/loader versions, native Windows OS installations, controller bindings, or other HUD mods. A meteorite far from you may keep the game's own icon on the world map, when the game has not loaded it yet. A randomizer world's bosses were checked in Completely Random (five bosses), not in Randomize by Region; a defeated moved boss's blue check is not seen yet. The effigy totals are the effigies and notes placed in the world in this game version; a game update that places more leaves them behind. UI names may change in future game updates. The durability HUD is for the equipped tool/weapon, not every inventory item.
 
