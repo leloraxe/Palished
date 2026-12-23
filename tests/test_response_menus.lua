@@ -56,7 +56,7 @@ for _, mode in ipairs({"snappier","instant"}) do
  assert(run(pal,left,1,1)==expected); assert(run(pal,right,1,1)==expected)
  assert(run(pal,anim,1,1)==1) -- Damage and unrelated animations untouched.
  for _, w in ipairs({aim,hud}) do
-  assert(run(w,anim,1,1,1)==expected)
+  assert(run(w,anim,1,1,1)==2) -- Reverse HUD reveals need intermediate frames, including in Instant.
   assert(run(w,anim,1,1,0)==1) -- Hide stays vanilla.
   assert(run(w,anim,1,1,2)==1)
  end

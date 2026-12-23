@@ -1,7 +1,6 @@
 -- Installed 1.1 menu transitions, Pal selection and loadout HUD reveal. Inventory
 -- opens inside this main menu; its SameAccessoryNoticeAnim is deliberately excluded.
--- Keep the engine's sequence, end events and callback proxies. Instant uses a finite
--- rate so completion occurs on the next animation evaluation, after delegates bind.
+-- Keep the engine's sequence, end events and callback proxies.
 local P = require("palished")
 local ROOT = "/Game/Pal/Blueprint/UI/UserInterface/MainMenu/"
 local PAL = "WidgetBlueprintGeneratedClass /Game/Pal/Blueprint/UI/UserInterface/InGame/PalGauge/WBP_Ingame_PalHPGauge.WBP_Ingame_PalHPGauge_C"
@@ -36,7 +35,9 @@ return function(R)
                 local speed = P.value(rate)
                 -- Respect paused/reversed/nonstandard playback supplied by another mod.
                 if type(speed) ~= "number" or speed <= 0 or speed ~= speed or speed == math.huge then return end
-                local wanted = R.instant and math.max(speed, 240) or speed * R.factor
+                -- Fast reverse playback can leave the HUD fully transparent,
+                -- even at 4x during world load. Keep both reveals at Snappier.
+                local wanted = R.instant and not revealOnly[class] and math.max(speed, 240) or speed * R.factor
                 if wanted < math.huge then rate:set(wanted) end
                 return
             end
