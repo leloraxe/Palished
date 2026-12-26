@@ -23,6 +23,11 @@ M.valid = valid
 -- A real object of the game: not a class default object (0x10) nor an archetype (0x20), which the game's screens are
 -- also announced for.
 function M.live(o) return valid(o) and not o:HasAnyFlags(0x30) end
+-- IsValid can be true again after the game reuses an address. Keep the class
+-- address with a marker so a later pass can reject an unrelated object.
+function M.liveClass(o)
+    if M.live(o) then return o:GetClass():GetAddress() end
+end
 -- The same object, by address: two handles can name one object.
 function M.same(a, b) return valid(a) and valid(b) and a:GetAddress() == b:GetAddress() end
 

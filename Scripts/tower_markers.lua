@@ -18,7 +18,7 @@
 -- the map's tower icon exists and its boss is beaten; it stays until the game lets its glyph go.
 -- Not handled: the World Tree's bosses, which the map shows with their own key and gate icons (WBP_Map_StandAloneBossIcon).
 local Palished = require("palished")
-local valid, live, log, Visibility = Palished.valid, Palished.live, Palished.log, Palished.Visibility
+local valid, liveClass, log, Visibility = Palished.valid, Palished.liveClass, Palished.log, Palished.Visibility
 local _, once = Palished.logger()
 local COMPASS_ICON = "/Game/Pal/Blueprint/UI/UserInterface/InGame/Compass/WBP_IngameCompass_BossTower.WBP_IngameCompass_BossTower_C"
 local MAP_ICON = "/Game/Pal/Blueprint/UI/UserInterface/Map/WBP_Map_IconTower.WBP_Map_IconTower_C"
@@ -145,7 +145,7 @@ local function dressCompass(c)
     inner:SetSize(box:GetSize())
     icon:SetRenderScale({X=SCALE, Y=SCALE})
     picture:SetVisibility(Visibility.Collapsed)
-    c.icon, c.name = icon, name
+    c.icon, c.name, c.iconClass = icon, name, liveClass(icon)
     log("Tower bosses: compass icon made for " .. name)
 end
 
@@ -178,7 +178,7 @@ end
 
 local function refreshMap(batch)
     for k, m in pairs(map) do
-        if not live(m.widget) or (m.icon and not valid(m.icon)) then
+        if liveClass(m.widget) ~= m.class or (m.icon and not valid(m.icon)) then
             map[k] = nil
         elseif not m.icon and not m.skip then
             try(m, dressMap, m, batch)
@@ -191,7 +191,7 @@ local function tick()
     local here
     for k, c in pairs(compass) do
         local holder = c.holder
-        if not live(holder) or (c.icon and not valid(c.icon)) then
+        if liveClass(holder) ~= c.class or (c.icon and liveClass(c.icon) ~= c.iconClass) then
             compass[k] = nil
         elseif holder.MyLocationID.A == MINE then
             compass[k] = nil -- a field boss of boss_markers.lua
@@ -220,7 +220,8 @@ local function guarded()
 end
 
 local function remember(list, o, entry)
-    if not live(o) then return end
+    entry.class = liveClass(o)
+    if not entry.class then return end
     local address = o:GetAddress()
     list[address] = entry
     return address

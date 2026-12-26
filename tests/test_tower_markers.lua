@@ -18,9 +18,11 @@ local TYPES={[1]='GrassBoss',[3]='ForestBoss',[13]='WorldTreeBoss'}
 
 local E
 local nextId=0
+local class={GetAddress=function() return -1 end}
 local function obj(t)
     t=t or {};nextId=nextId+1;t.id=nextId;t.alive=true
     function t:IsValid() return self.alive end
+    function t:GetClass() assert(self.alive);return self.class or class end
     function t:HasAnyFlags(mask) assert(self.alive);return ((self.flags or 0)&mask)~=0 end
     function t:GetAddress() assert(self.alive);return self.id end
     return t
@@ -125,6 +127,22 @@ end
 local function logged(text) local n=0 for _,l in ipairs(E.logs) do if l:find(text,1,true) then n=n+1 end end return n end
 local function iconIn(h) return h.Image_Icon.parent.children[2] end
 local function new(path,o) E.notify[path](o);return o end
+
+-- An address can become a different class without IsValid going false.
+do
+    load('leader')
+    local m=new(MAP_ICON,mapIcon(tower(1,300)))
+    local h=new(COMPASS_ICON,holder(guid(41),100))
+    E.locations={location(guid(41),tower(1,100))}
+    m.class,h.class=obj(),obj()
+    local reads=0
+    function m:IsVisible() reads=reads+1;return true end
+    E.beaten={GrassBoss_Normal=2}
+    advance(0);advance(1500)
+    assert(reads==0 and not iconIn(h) and #m.Icon.parent.children==2,'no reads or writes on recycled glyphs')
+    local active=new(MAP_ICON,mapIcon(tower(1,300)));advance(0)
+    assert(#active.Icon.parent.children==3,'the next map still works')
+end
 
 -- 1. The compass: a tower far away keeps its glyph; within 350 m it gets the leader's icon, no check until beaten
 do

@@ -10,7 +10,7 @@
 -- (SM_supplyBox_A, SM_Meteor), loaded with the engine's ImportFileAsTexture2D. Without them the crate
 -- falls back to the game's box (T_icon_compass_02) and the meteorite keeps the game's meteor.
 local Palished = require("palished")
-local valid, live, same, log = Palished.valid, Palished.live, Palished.same, Palished.log
+local valid, liveClass, same, log = Palished.valid, Palished.liveClass, Palished.same, Palished.log
 local MARKERS = { -- path, short class name for the load pass, where the marker is shown
     {"/Game/Pal/Blueprint/UI/UserInterface/InGame/Compass/WBP_IngameCompass_Supply.WBP_IngameCompass_Supply_C", "WBP_IngameCompass_Supply_C", "compass"},
     {"/Game/Pal/Blueprint/UI/UserInterface/Map/WBP_Map_IconSupply.WBP_Map_IconSupply_C", "WBP_Map_IconSupply_C", "map"},
@@ -42,18 +42,21 @@ local utility
 -- A dead entry goes before anything is added: an address freed by the engine can come back as a new object.
 local function prune(list)
     for i = #list, 1, -1 do
-        if not live(list[i].o) then
+        if liveClass(list[i].o) ~= list[i].class then
             if list == icons then painted[list[i].key] = nil end
             table.remove(list, i)
         end
     end
 end
-local function remember(list, o, kind, how)
+local function remember(list, o, kind, how, expected)
+    local class = liveClass(o)
+    if not class or (expected and expected ~= class) then return end
     prune(list)
-    if not live(o) then return end
     local key = o:GetAddress()
-    for _, x in ipairs(list) do if x.key == key then return end end
-    list[#list + 1] = {o=o, key=key, kind=kind, how=how}
+    for _, x in ipairs(list) do if x.key == key then return x end end
+    local entry = {o=o, key=key, class=class, kind=kind, how=how}
+    list[#list + 1] = entry
+    return entry
 end
 local function blank(g) return g.A == 0 and g.B == 0 and g.C == 0 and g.D == 0 end
 local function sameId(a, b) return a.A == b.A and a.B == b.B and a.C == b.C and a.D == b.D end
@@ -188,21 +191,18 @@ local function setUp(how)
         inHook = true
         local ok, err = pcall(function()
             local icon = context:get()
-            local key = icon:GetAddress()
+            local expected
             if how == "map" then
-                local class = fresh[key]
-                if not class then return end -- another kind of map icon: one table look, nothing more
+                local key = icon:GetAddress()
+                expected = fresh[key]
+                if not expected then return end -- another kind of map icon: one table look, nothing more
                 fresh[key] = nil
-                if not live(icon) or icon:GetClass():GetAddress() ~= class then return end
-            elseif not live(icon) then return end
-            remember(icons, icon, nil, how)
-            prune(models); prune(things)
-            for _, entry in ipairs(icons) do
-                if entry.key == key then
-                    local kind = kindOf(entry)
-                    if kind then paint(entry, kind) end
-                end
             end
+            local entry = remember(icons, icon, nil, how, expected)
+            if not entry then return end
+            prune(models); prune(things)
+            local kind = kindOf(entry)
+            if kind then paint(entry, kind) end
         end)
         inHook = false
         if not ok then log("ERROR supply marker: " .. tostring(err)) end
@@ -232,14 +232,17 @@ return function(later)
     for _, m in ipairs(MARKERS) do
         NotifyOnNewObject(m[1], function(icon)
             -- The class exists once its first marker does: the hook goes in before that marker is set up.
-            if m[3] == "compass" then installHook(COMPASS_SETUP, "compass")
-            else
-                installHook(MAP_SETUP, "map")
-                pcall(function() fresh[icon:GetAddress()] = icon:GetClass():GetAddress() end)
-            end
+            local how = m[3]
+            installHook(how == "compass" and COMPASS_SETUP or MAP_SETUP, how)
+            local class = liveClass(icon)
+            if not class then return end
+            if how == "map" then fresh[icon:GetAddress()] = class end
             -- The compass names the marker's place on its next tick, the map right after making its icon;
             -- look then, and once more later.
-            inWorld(200, function() remember(icons, icon, nil, m[3]); refresh() end)
+            inWorld(200, function()
+                remember(icons, icon, nil, how, class)
+                refresh()
+            end)
             inWorld(1500, refresh)
         end)
     end
@@ -247,12 +250,12 @@ return function(later)
     -- place are set after construction, read only when a marker is judged.
     NotifyOnNewObject(MODEL, function(o)
         remember(models, o)
-        inWorld(500, function() remember(models, o); refresh() end)
+        inWorld(500, refresh)
     end)
     for _, w in ipairs(WATCH) do
         NotifyOnNewObject(w[1], function(o)
             remember(things, o, w[3], w[4])
-            inWorld(500, function() remember(things, o, w[3], w[4]); refresh() end)
+            inWorld(500, refresh)
         end)
     end
     -- A mod loaded in the middle of a game finds what already exists (one second after load: see main.lua).

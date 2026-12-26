@@ -27,9 +27,11 @@ local function copy(t) local c={} for k,v in pairs(t) do c[k]=type(v)=='table' a
 
 local E -- the fake engine of the running case
 local nextId=0
+local class={GetAddress=function() return -1 end}
 local function obj(t)
     t=t or {};nextId=nextId+1;t.id=nextId;t.alive=true;t.flags=t.flags or 0
     function t:IsValid() return self.alive end
+    function t:GetClass() assert(self.alive);return self.class or class end
     function t:GetAddress() assert(self.alive,'address of a dead object') return self.id end
     function t:HasAnyFlags(m) assert(self.alive and math.type(m)=='integer') return self.flags&m~=0 end
     return t
@@ -157,6 +159,25 @@ for _,name in ipairs({'supply-crate.png','supply-meteorite.png'}) do
     local w=head:byte(17)<<24|head:byte(18)<<16|head:byte(19)<<8|head:byte(20)
     local h=head:byte(21)<<24|head:byte(22)<<16|head:byte(23)<<8|head:byte(24)
     assert(w==64 and h==64,name..' is 64 x 64')
+end
+
+-- A foreign object can pass IsValid on a retained handle, both before
+-- the first timer and between refreshes. Never re-register it on retry.
+for _,elapsed in ipairs({0,250}) do
+    load()
+    local id,place=guid(6,1,2,3),at(6000,8000)
+    local bad,good=mapIcon(id,place),mapIcon(id,place)
+    local rock,model=actor(place),obj({LocationId=id})
+    announce(MAPICON,bad);announce(ROCK,rock);announce(MODEL,model)
+    advance(elapsed)
+    local reads=0
+    bad.class,rock.class,model.class=obj(),obj(),obj()
+    function bad:GetLocationPoint() reads=reads+1 end
+    function rock:K2_GetActorLocation() reads=reads+1;return place end
+    announce(MAPICON,good);advance(2000)
+    assert(reads==0 and isGame(good),'ignore recycled marker, actor and model')
+    announce(ROCK,actor(place));advance(500)
+    assert(isRock(good),'the live marker still works')
 end
 
 -- 1. crate by its model's LocationId, meteorite by the rock at its place; a third marker is never written
