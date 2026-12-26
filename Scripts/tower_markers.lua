@@ -18,7 +18,7 @@
 -- the map's tower icon exists and its boss is beaten; it stays until the game lets its glyph go.
 -- Not handled: the World Tree's bosses, which the map shows with their own key and gate icons (WBP_Map_StandAloneBossIcon).
 local Palished = require("palished")
-local valid, log, Visibility = Palished.valid, Palished.log, Palished.Visibility
+local valid, live, log, Visibility = Palished.valid, Palished.live, Palished.log, Palished.Visibility
 local _, once = Palished.logger()
 local COMPASS_ICON = "/Game/Pal/Blueprint/UI/UserInterface/InGame/Compass/WBP_IngameCompass_BossTower.WBP_IngameCompass_BossTower_C"
 local MAP_ICON = "/Game/Pal/Blueprint/UI/UserInterface/Map/WBP_Map_IconTower.WBP_Map_IconTower_C"
@@ -53,6 +53,7 @@ local towers = {} -- location id "A:B:C:D" -> boss type name
 local searched = -math.huge
 local compass = {} -- holder address -> {holder, icon, name, shown (the check), skip}
 local map = {} -- map icon address -> {widget, icon, skip}
+local queued = false -- the next-frame pass owns the map until it runs
 
 -- Resolve only when a live glyph needs it. LoadAsset requires the first engine tick.
 local function asset(path)
@@ -149,10 +150,15 @@ local function dressCompass(c)
 end
 
 -- A map tower whose boss is beaten: the boss icon over the glyph, at its place; the game's button stays under it.
-local function dressMap(m, done)
+local function dressMap(m, batch)
     local widget = m.widget
+    -- Closing the map hides its widgets before the engine collects them. A reused widget
+    -- can become visible again, so leave it eligible for the next tick.
+    if not widget:IsVisible() then return end
     local name = typeName(widget.BossTower)
-    if not name or not done[name] or not known(name, m) then return end
+    if not name then return end
+    batch.done = batch.done or beaten(widget)
+    if not batch.done[name] or not known(name, m) then return end
     local glyph = widget.Icon
     local icon = boss(widget, name, widget.BossTower:K2_GetActorLocation())
     check(icon, true)
@@ -170,12 +176,22 @@ local function try(entry, fn, ...)
     end
 end
 
+local function refreshMap(batch)
+    for k, m in pairs(map) do
+        if not live(m.widget) or (m.icon and not valid(m.icon)) then
+            map[k] = nil
+        elseif not m.icon and not m.skip then
+            try(m, dressMap, m, batch)
+        end
+    end
+end
+
 local function tick()
-    local done -- the beaten bosses, read at most once a tick
+    local batch = {} -- share one defeat record across the compass and map on this tick
     local here
     for k, c in pairs(compass) do
         local holder = c.holder
-        if not valid(holder) or (c.icon and not valid(c.icon)) then
+        if not live(holder) or (c.icon and not valid(c.icon)) then
             compass[k] = nil
         elseif holder.MyLocationID.A == MINE then
             compass[k] = nil -- a field boss of boss_markers.lua
@@ -191,19 +207,12 @@ local function tick()
             end
         end
         if compass[k] == c and c.icon and c.shown ~= true then
-            done = done or beaten(holder)
-            local on = done[c.name] == true
+            batch.done = batch.done or beaten(holder)
+            local on = batch.done[c.name] == true
             if c.shown ~= on then check(c.icon, on); c.shown = on end -- a beaten boss stays beaten: not asked again
         end
     end
-    for k, m in pairs(map) do
-        if not valid(m.widget) or (m.icon and not valid(m.icon)) then
-            map[k] = nil
-        elseif not m.icon and not m.skip then
-            done = done or beaten(m.widget)
-            try(m, dressMap, m, done)
-        end
-    end
+    if not queued then refreshMap(batch) end
 end
 local function guarded()
     local ok, err = pcall(tick)
@@ -211,7 +220,7 @@ local function guarded()
 end
 
 local function remember(list, o, entry)
-    if not valid(o) then return end
+    if not live(o) then return end
     local address = o:GetAddress()
     list[address] = entry
     return address
@@ -221,22 +230,27 @@ return function(later, choice)
     pick = choice == "duo" and 2 or 1
     RegisterLoadMapPreHook(function()
         kept, towers, searched, compass, map = {}, {}, -math.huge, {}, {} -- the world being left (JEU.md)
+        queued = false
     end)
     -- Each new glyph is remembered; the tick dresses it once its id or tower is set (the game sets them in the same
     -- frame). A map icon is looked at on the next frame too, so a beaten boss shows as the map opens.
     NotifyOnNewObject(COMPASS_ICON, function(o) remember(compass, o, {holder=o}) end)
     NotifyOnNewObject(MAP_ICON, function(o)
-        local m = {widget=o}
-        local address = remember(map, o, m)
-        if not address then return end
+        -- The game builds the towers together. Schedule one pass for the whole group and
+        -- let a new world schedule its own pass even if the old callback hasn't run yet.
+        if not remember(map, o, {widget=o}) or queued then return end
+        local current = map
+        queued = true
         later(0, function()
-            if map[address] == m and valid(m.widget) and not m.icon and not m.skip then
-                try(m, function() dressMap(m, beaten(m.widget)) end)
-            end
+            if map ~= current then return end
+            queued = false
+            refreshMap({})
         end)
     end)
     -- A mod loaded in the middle of a game finds the glyphs that already exist (one second after load: see main.lua).
+    local initial = map
     later(1000, function()
+        if map ~= initial then return end
         for _, o in ipairs(FindAllOf("WBP_IngameCompass_BossTower_C") or {}) do remember(compass, o, {holder=o}) end
         for _, o in ipairs(FindAllOf("WBP_Map_IconTower_C") or {}) do remember(map, o, {widget=o}) end
     end)

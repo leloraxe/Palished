@@ -21,6 +21,7 @@ local nextId=0
 local function obj(t)
     t=t or {};nextId=nextId+1;t.id=nextId;t.alive=true
     function t:IsValid() return self.alive end
+    function t:HasAnyFlags(mask) assert(self.alive);return ((self.flags or 0)&mask)~=0 end
     function t:GetAddress() assert(self.alive);return self.id end
     return t
 end
@@ -41,6 +42,7 @@ local function widget(t)
     t=obj(t)
     function t:SetVisibility(v) self.visibility=v end
     function t:GetVisibility() return self.visibility end
+    function t:IsVisible() assert(self.alive);return self.visibility~=1 and self.visibility~=2 end
     function t:GetParent() return self.parent end
     return t
 end
@@ -221,6 +223,55 @@ do
     local old=new(MAP_ICON,mapIcon(tower(1,300)))
     E.mapHook();advance(0)
     assert(not E.made and old.Icon.visibility==0 and logged('ERROR')==0,'no deferred write to the old map')
+end
+
+-- The map makes a batch of icons together and can keep all of them alive while closed.
+do
+    load('leader')
+    local batch={}
+    for i=1,8 do batch[i]=new(MAP_ICON,mapIcon(tower(i<=4 and 1 or 3,i))) end
+    E.beaten={GrassBoss_Normal=1}
+    E.loop() -- the periodic tick can arrive just before the queued opening pass
+    advance(0)
+    assert(E.records==1 and E.made==4,'one record read shared by all eight towers on opening')
+    for _,m in ipairs(batch) do m.visibility=1 end
+    E.beaten.ForestBoss_Normal=1
+    advance(3000)
+    assert(E.records==1 and E.made==4,'no record reads or new portraits while closed')
+    for _,m in ipairs(batch) do m.visibility=0 end
+    advance(1000)
+    assert(E.records==2 and E.made==8 and logged('ERROR')==0,'refresh reused widgets after reopening')
+end
+
+-- Skip templates, hidden widgets and missing towers before asking for player data.
+do
+    load('leader')
+    E.beaten={GrassBoss_Normal=1}
+    E.locations={location(guid(71),tower(1,100))}
+    for _,flag in ipairs({0x10,0x20}) do
+        local m=mapIcon(tower(1,100));m.flags=flag;new(MAP_ICON,m)
+        local h=holder(guid(71),100);h.flags=flag;new(COMPASS_ICON,h)
+    end
+    local hidden=new(MAP_ICON,mapIcon(tower(1,100)));hidden.visibility=2
+    local late=new(MAP_ICON,mapIcon(nil))
+    advance(1000)
+    assert(E.records==0 and not E.made and E.searches==0 and logged('ERROR')==0)
+    late.BossTower=tower(1,100);advance(1000)
+    assert(E.records==1 and late.Icon.visibility==1,'a late tower can still be dressed')
+end
+
+-- A pending first frame and the startup scan both belong to the old world.
+do
+    load('leader')
+    E.beaten={GrassBoss_Normal=1}
+    local old=new(MAP_ICON,mapIcon(tower(1,100)))
+    E.all.WBP_Map_IconTower_C={old}
+    E.mapHook()
+    local fresh=mapIcon(tower(1,200));fresh.id=old.id;new(MAP_ICON,fresh)
+    advance(0)
+    assert(E.records==1 and fresh.Icon.visibility==1,'new world does not wait for an old batch')
+    advance(2000)
+    assert(old.Icon.visibility==0 and E.made==1 and logged('ERROR')==0,'old startup scan skipped')
 end
 
 realprint('tower_markers: all checks passed')
