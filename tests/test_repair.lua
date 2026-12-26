@@ -29,7 +29,11 @@ w.BndEvt__WBP_RepairEquipment_WBP_IngameMenu_Repair_K2Node_ComponentBoundEvent_2
 w.BndEvt__WBP_RepairEquipment_WBP_IngameMenu_Repair_K2Node_ComponentBoundEvent_3_OnClickedRepairAllButton__DelegateSignature=function()count.all=count.all+1 end
 package.preload.UEHelpers=function()return {GetKismetTextLibrary=function()return {Conv_StringToText=function(_,s)return s end}end}end
 package.preload.durability=function()return {}end
-package.preload.settings=function()return setmetatable({},{__index=function()return true end})end
+-- Only the repair feature and the stub subscribers below belong to this fake window.
+package.preload.settings=function()
+    return {repairKeys=true,durabilityBar=true,craftRing=true,craftTime=true,
+        compassSupplyDrops=true,compassBosses=true,towerBosses='off',collectionCount='off',minimap='off'}
+end
 local layoutLater
 package.preload.equipment_layout=function()return function(later)layoutLater=later end end
 local ringLater
@@ -60,6 +64,8 @@ function RegisterHook(path,fn)
  hooks[path]=fn
 end
 function NotifyOnNewObject(path,fn)notifications[path]=fn end
+local travel
+function RegisterLoadMapPreHook(fn) travel=fn end
 local oldprint=print
 function print(s)assert(tostring(s):find('^%[Palished%] '),'log tag: '..tostring(s));logs[#logs+1]=s end
 local function advance(ms)
@@ -169,6 +175,15 @@ local function makeWindow()
  return x
 end
 local function both(x)local s,a=count.single,count.all;press('single');press('all');return count.single==s+1 and count.all==a+1 and x.hits.single==1 and x.hits.all==1 end
+do
+    windows={};reload();advance(1000)
+    local old=makeWindow();windows={old};notifications[PATH](old)
+    keys.single();travel()
+    local fresh=makeWindow();windows={fresh};notifications[PATH](fresh);advance(600)
+    assert(old.WBP_IngameMenu_Repair.WBP_IngameMenu_RepairButton.Text_Main.text=='Repair','old label untouched')
+    assert(fresh.hits.single==0 and old.hits.single==0,'queued repair never crosses worlds')
+    assert(both(fresh),'repair works after travel')
+end
 windows={};reload();advance(1000);refused('single');refused('all')
 local w2=makeWindow();windows={w2};notifications[PATH](w2);assert(both(w2),'a window announced by the creation notice')
 w2.valid=false;windows={};press('single');assert(w2.hits.single==1,'a dead window was used');refused('single');refused('all')

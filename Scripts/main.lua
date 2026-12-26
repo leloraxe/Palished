@@ -28,6 +28,7 @@ local SINGLE = "BndEvt__WBP_RepairEquipment_WBP_IngameMenu_Repair_K2Node_Compone
 local ALL = "BndEvt__WBP_RepairEquipment_WBP_IngameMenu_Repair_K2Node_ComponentBoundEvent_3_OnClickedRepairAllButton__DelegateSignature"
 local hooked = {}
 local pending, cooldown = nil, false
+local repairLater, cancelRepairs = Palished.scopedTimer(later)
 local seen = false -- a repair window was announced, and no search since has found them all gone
 
 -- The repair-all label is not a reflected variable in this game build.
@@ -77,7 +78,7 @@ local function labelled(context)
     local window = context:get()
     seen = true
     safe(function() labelWindow(window) end)
-    later(100, function() labelWindow(window) end)
+    repairLater(100, function() labelWindow(window) end)
 end
 local tries = {}
 local function installHooks()
@@ -90,12 +91,16 @@ local function installHooks()
     end
 end
 if settings.repairKeys then
+    RegisterLoadMapPreHook(function()
+        cancelRepairs()
+        pending, cooldown, seen = nil, false, false
+    end)
     NotifyOnNewObject(PATH, function(window)
         seen = true
         -- The class exists once its first window does: the hooks go in now, before that window's first call.
         safe(installHooks)
-        later(100, function() installHooks(); labelWindow(window) end)
-        later(600, function() labelWindow(window) end)
+        repairLater(100, function() installHooks(); labelWindow(window) end)
+        repairLater(600, function() labelWindow(window) end)
     end)
     -- A mod loaded in the middle of a game finds the windows that already exist.
     -- One second after load, so that nothing of ours runs on the game thread while the scripts are still loading.
@@ -145,11 +150,11 @@ local function queue(mode)
         return
     end
     pending = mode
-    later(30, function()
+    repairLater(30, function()
         local selected = pending
         pending = nil
         cooldown = true
-        later(300, function() cooldown = false end)
+        repairLater(300, function() cooldown = false end)
         dispatch(selected)
     end)
 end

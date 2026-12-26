@@ -125,6 +125,7 @@ local function boot(off)
     package.preload.ammo_slot=function() started.ammo_slot=true;return function(...) given.ammo_slot={...};return 'ammo module' end end
     ExecuteInGameThreadWithDelay=function() end;LoopInGameThreadWithDelay=function() end
     NotifyOnNewObject=function() notices=notices+1 end
+    RegisterLoadMapPreHook=function(fn) assert(type(fn)=='function') end
     RegisterKeyBind=function() keys=keys+1 end
     Key={R=82};ModifierKey={CONTROL=17}
     assert(load(MAIN,'@main.lua'))()
