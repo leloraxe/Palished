@@ -121,7 +121,7 @@ end
 local function picture(kind, context)
     local p = pictures[kind]
     if p and valid(p.tex) then return p.tex end
-    if p and p.file == false then return nil end -- absent or refused once: not asked again this session
+    if p and p.file == false then return nil end -- absent or refused once in this world
     local file = p and p.file or Palished.modFile("Icons", FILES[kind])
     local tex, why = Palished.importPicture(context, file)
     if not tex then
@@ -215,6 +215,20 @@ local function installHook(path, how)
 end
 
 return function(later)
+    -- An old icon can still pass IsValid during travel. Forget the world before loading the next
+    -- one and cancel its pending work before it can put any of those objects back in the lists.
+    -- The registered Blueprint hooks belong to the session and stay installed.
+    local generation = 0
+    RegisterLoadMapPreHook(function()
+        generation = generation + 1
+        icons, models, things = {}, {}, {}
+        fresh, painted, pictures = {}, {}, {}
+        box, utility = nil, nil
+    end)
+    local function inWorld(ms, fn)
+        local world = generation
+        later(ms, function() if world == generation then fn() end end)
+    end
     for _, m in ipairs(MARKERS) do
         NotifyOnNewObject(m[1], function(icon)
             -- The class exists once its first marker does: the hook goes in before that marker is set up.
@@ -225,24 +239,24 @@ return function(later)
             end
             -- The compass names the marker's place on its next tick, the map right after making its icon;
             -- look then, and once more later.
-            later(200, function() remember(icons, icon, nil, m[3]); refresh() end)
-            later(1500, refresh)
+            inWorld(200, function() remember(icons, icon, nil, m[3]); refresh() end)
+            inWorld(1500, refresh)
         end)
     end
     -- Remembered at once, so that a marker set up in the same frame finds them; a model's LocationId and an actor's
     -- place are set after construction, read only when a marker is judged.
     NotifyOnNewObject(MODEL, function(o)
         remember(models, o)
-        later(500, function() remember(models, o); refresh() end)
+        inWorld(500, function() remember(models, o); refresh() end)
     end)
     for _, w in ipairs(WATCH) do
         NotifyOnNewObject(w[1], function(o)
             remember(things, o, w[3], w[4])
-            later(500, function() remember(things, o, w[3], w[4]); refresh() end)
+            inWorld(500, function() remember(things, o, w[3], w[4]); refresh() end)
         end)
     end
     -- A mod loaded in the middle of a game finds what already exists (one second after load: see main.lua).
-    later(1000, function()
+    inWorld(1000, function()
         for _, m in ipairs(MARKERS) do
             for _, o in ipairs(FindAllOf(m[2]) or {}) do remember(icons, o, nil, m[3]) end
         end

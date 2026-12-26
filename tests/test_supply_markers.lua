@@ -85,6 +85,7 @@ local function load(opts)
         return realopen((path:gsub('\\','/')),mode)
     end
     NotifyOnNewObject=function(path,fn) assert(not E.notify[path],'one notice per class');E.notify[path]=fn end
+    RegisterLoadMapPreHook=function(fn) assert(not E.travel);E.travel=fn end
     FindAllOf=function(name) E.finds=(E.finds or 0)+1;return E.all[name] end
     local lib=obj({})
     function lib:ImportFileAsTexture2D(context,file)
@@ -460,6 +461,56 @@ do
     -- the hooked functions not loaded at the first notice: hooked at a later one
     load();E.unloaded=true;local m1=marker(guid(8,0,0,0));announce(ICON,m1);assert(not E.hooks[COMPASS_SETUP],'refused')
     E.unloaded=nil;announce(ICON,marker(guid(8,1,0,0)));assert(E.hooks[COMPASS_SETUP],'hooked at the next notice')
+end
+
+-- Travel can leave old objects looking valid, even at an address used again in the next world.
+do
+    load()
+    local id,place=guid(6,1,2,3),at(6000,8000)
+    local function icon()
+        local m=mapIcon(id,place)
+        local class=obj({})
+        function m:GetClass() return class end
+        return m
+    end
+    local setup='/Game/Pal/Blueprint/UI/WorldMap/IconWidgets/WBP_WorldMap_IconBase_NoDesign.WBP_WorldMap_IconBase_NoDesign_C:Setup'
+    local old=icon()
+    announce(ROCK,actor(place));announce(MAPICON,old)
+    E.hooks[setup]({get=function() return old end})
+    assert(isRock(old) and #E.imports==1)
+    local waiting=icon()
+    announce(MAPICON,waiting);announce(MODEL,obj({LocationId=id}))
+    E.all.WBP_Map_IconSupply_C={old} -- the delayed startup scan would also pick this up
+    E.travel()
+    assert(not E.api.kindAt(place),'a meteorite cannot follow the player into another world')
+    local stale=0
+    local function readOld() stale=stale+1 end
+    old.GetLocationPoint=readOld;waiting.GetLocationPoint=readOld
+    E.hooks[setup]({get=function() return waiting end})
+    local current=icon();current.id=old.id
+    announce(MAPICON,current)
+    E.hooks[setup]({get=function() return current end})
+    advance(1600)
+    assert(isGame(current) and stale==0 and not E.finds,'old icon, model, timers and startup scan discarded')
+    assert(not E.api.kindAt(place),'old actor retry ignored')
+    announce(ROCK,actor(place));advance(500)
+    assert(isRock(current) and #E.imports==2 and current.Icon.Brush.ResourceObject~=old.Icon.Brush.ResourceObject,
+        'fresh texture for the new world')
+    assert(E.registers==1 and loggedLike('ERROR')==0,'hook survives travel without duplicate registration')
+end
+
+-- An old 1500 ms refresh must not run against the next world's markers either.
+do
+    load()
+    announce(ICON,marker(guid(1,2,3,4)));advance(1150)
+    E.travel()
+    local m=mapIcon(guid(4,3,2,1),at(5000,5000))
+    local reads=0
+    function m:GetLocationPoint() reads=reads+1 end
+    announce(MAPICON,m)
+    advance(400)
+    assert(reads==1,'only the refresh for the new icon ran')
+    assert(loggedLike('ERROR')==0)
 end
 
 print,io.open=realprint,realopen
