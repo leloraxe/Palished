@@ -111,6 +111,7 @@ local controls = {} -- active control address -> page and row; cleared with the 
 local pages = {} -- window address -> {owner, box = Palished's panel, rows, byKey}
 local hooked, failure = {}, nil
 local settings, onEffigies, onMinimap, later, panelMetrics
+local windowAddress, closingAddress
 local function guard(fn)
     local ok, err = pcall(fn)
     if not ok and failure ~= tostring(err) then
@@ -338,7 +339,9 @@ local function build(owner)
     end
     -- once the rows have been built on screen, the values again (as Beryl settles its own rows)
     later(300, function() guard(function()
-        if valid(owner) and not owner.GameSettings.SomethingChanged and pages[owner:GetAddress()] == p then fill(p, Config.read()) end
+        if pages[p.address] ~= p or closingAddress == p.address or not live(owner) or not owner:IsVisible() then return end
+        local game = owner.GameSettings
+        if valid(game) and not game.SomethingChanged then fill(p, Config.read()) end
     end) end)
     local function ms(s) return string.format("%.0f", s * 1000) end
     log("Palished section: ready in the Mod Settings menu, " .. #p.rows .. " rows, in " .. ms(os.clock() - t0) .. " ms (panel "
@@ -441,21 +444,42 @@ local function menuHook(h)
 end
 
 local adopt
--- The game builds its pages again (it clears the scroll list first): ours again after it. The hook may never fire (unproven).
-local function reset(context)
+-- ClosePanel starts a transition. IsVisible can stay true long enough for the
+-- first build to create a video player. Leave an existing player's cleanup alone.
+local function closing(context)
     local owner = context:get()
+    if live(owner) then closingAddress = owner:GetAddress() end
+end
+-- The game can reuse the same window and rebuild its pages after reopening.
+local function reset(context)
+    if not windowAddress and not closingAddress then return end
+    local owner = context:get()
+    if not live(owner) or owner:GetAddress() ~= (windowAddress or closingAddress) then return end
+    closingAddress = nil
     later(100, function() adopt(owner, true) end)
+end
+local function windowHooks()
+    hook(WINDOW .. ":ClosePanel", closing)
+    hook(WINDOW .. ":ResetInnerSettingWidgets", reset)
 end
 -- The window is built (or built again: ResetInnerSettingWidgets): the shared menu's hooks, its left button and page, then our
 -- panel. The hooks go in from a timer, never from inside a hook (JEU.md), once the window's classes are loaded.
 function adopt(owner, again)
     if not live(owner) then return end
+    local address = owner:GetAddress()
+    if windowAddress and windowAddress ~= address then return end
+    windowAddress = address
+    windowHooks() -- bounded retry if the functions were unavailable at creation
+    if closingAddress == address then return end
+    if not owner:IsVisible() then
+        if again then later(500, function() adopt(owner, false) end) end
+        return
+    end
     shared(function() -- the shared menu does not depend on our panel being healthy
         local before, started = attempts, os.clock()
         for _, h in ipairs(ModsTab.hooks()) do
             if not hooked[h.path] then hook(h.path, menuHook(h)) end
         end
-        hook(WINDOW .. ":ResetInnerSettingWidgets", reset)
         -- the cost of each mod's copy of the shared hooks, measured on PK's first look (JEU.md guesses 17 ms for each lookup)
         if attempts > before then log(string.format("Palished section: %d hook tries in %.0f ms of CPU time", attempts - before, (os.clock() - started) * 1000)) end
         ModsTab.window(owner)
@@ -472,11 +496,19 @@ end
 
 return function(timer, shared, effigies, minimap, measure)
     panelMetrics = measure
-    later, settings, onEffigies, onMinimap = timer, shared, effigies, minimap
-    RegisterLoadMapPreHook(function() pages = {}; controls = {}; ModsTab.forget() end) -- handles of the world being left (JEU.md)
+    settings, onEffigies, onMinimap = shared, effigies, minimap
+    local cancel
+    later, cancel = Palished.scopedTimer(timer)
+    local function forget()
+        cancel()
+        windowAddress, closingAddress, pages, controls = nil, nil, {}, {}
+        ModsTab.forget()
+    end
+    RegisterLoadMapPreHook(forget)
     NotifyOnNewObject(WINDOW, function(owner)
-        controls = {}
-        pages = {} -- one Settings window at a time: a record is of a window that is gone, its address may be this one's
+        forget() -- a new window can reuse the previous one's address
+        windowHooks() -- a close and reopen may both precede our first timer
+        -- Wait until Construct before inspecting the object, even for its address.
         later(100, function() adopt(owner, true) end) -- after the window ran its Construct and made its pages
     end)
     log("Loaded: a Palished tab in the Mod Settings menu of Settings (left column, under Controls)")

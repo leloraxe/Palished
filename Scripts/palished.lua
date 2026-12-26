@@ -8,7 +8,7 @@ local M = {}
 
 -- The version of the mod: the one place it is written. tools/package.py reads it for the name of the zip, and the Mod
 -- Settings tab shows it above Palished's section.
-M.VERSION = "1.8.3-preview.2"
+M.VERSION = "1.8.3-preview.3"
 
 -- In the link's ammo slot index (palatable_wire.lua, 0..4094): "the last slot of each player's Common container". Sent by
 -- Palished's own server part (server_ammo.lua), which reserves each player's last slot; Palatable sends a real index (0).
@@ -41,6 +41,25 @@ end
 -- A game-thread timer whose callback is guarded by safe.
 function M.later(ms, fn)
     ExecuteInGameThreadWithDelay(ms, function() M.safe(fn) end)
+end
+
+-- Only for work that belongs to a particular window or world. The engine can still
+-- run its timer after reset, but the captured objects are released immediately.
+-- Keep startup and hook registration on the original timer.
+function M.scopedTimer(schedule)
+    local pending = {}
+    local function later(ms, fn)
+        local function run()
+            local action = pending[run]
+            if action then
+                pending[run] = nil
+                action()
+            end
+        end
+        pending[run] = fn
+        schedule(ms, run)
+    end
+    return later, function() pending = {} end
 end
 
 -- The hooks of a Blueprint class, put in as soon as the game makes its first object. `install` tries them, bounded by the

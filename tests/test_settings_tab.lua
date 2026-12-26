@@ -384,7 +384,7 @@ do
     local box=ours(w);assert(box and box.parent==page(w) and box.visibility==1 and page(w).visibility==1 and button(w) and #w.column.children==6,'our panel in the shared page, the button under Controls')
     local tips=box.children[2];assert(tips.Slot.Padding.Left==30 and #tips.children==3,'the tips box')
     assert(tips.children[1].brush.id=='Image_52' and tips.children[3].brush.id=='Image_105' and tips.children[3].Slot.HorizontalAlignment==1,'its background and icon')
-    local note=tips.children[2];assert(note.text=='Palished 1.8.3-preview.2: changes apply the next time Palworld starts; the effigy display and the minimap change at once.' and note.font==14 and note.color.yellow and note.Slot.Padding.Left==40,'its text')
+    local note=tips.children[2];assert(note.text=='Palished 1.8.3-preview.3: changes apply the next time Palworld starts; the effigy display and the minimap change at once.' and note.font==14 and note.color.yellow and note.Slot.Padding.Left==40,'its text')
     assert(titles(box)=='General,Repair bench,HUD,Workbenches,Equipment,Inventory,Compass and map,Pal Spheres,Minimap,Appearance,Tracking,Collectibles','sections in order')
     local hud=section(box,'HUD');assert(hud.font==18 and hud.Slot.Padding.Top==6,'titles in the Common titles\' style')
     local pic=picture(box,'HUD');assert(pic.texture.name=='settings-hud','HUD picture')
@@ -546,13 +546,45 @@ do
     w2:clickMenu(button(w2));assert(page(w2):IsVisible() and row1(w2).children[1].active,'its page answers')
 end
 
+-- Loads and replacement may leave the previous window looking valid until collection.
+do
+    put(SHIPPED);load()
+    local old=newWindow();E.notify(old);E.mapHook()
+    function old:IsValid() error('inspected the old window after travel') end
+    run(100)
+    assert(not ours(old) and not E.players[1],'no late panel or video')
+    local waiting=newWindow({notReady=true});E.notify(waiting);run(100)
+    waiting.GameSettings.VerticalBoxs=array({panel('a'),panel('b'),panel('c')})
+    local active=newWindow({address=waiting.address});E.notify(active)
+    run(100);run(500)
+    assert(not ours(waiting) and ours(active) and #E.players==1,'a retry cannot replace the new window')
+    fire(RESET,active);E.mapHook()
+    function active:IsValid() error('inspected the old window during reset or settle') end
+    run(100);run(300);run(500)
+    assert(logged('ERROR')==0 and #E.players==1,'no delayed work on the old window')
+    local hidden=newWindow();E.notify(hidden);hidden.visibility=1;run(100);run(500)
+    assert(not ours(hidden) and #E.players==1,'closed before the first build')
+    local fresh=appear();assert(ours(fresh) and #E.players==2,'next window still works')
+    load()
+    local reused=newWindow();E.notify(reused);reused.visibility=1;run(100);run(500)
+    assert(not ours(reused) and E.hooks[RESET],'listen for reopening after a quick first close')
+    reused.visibility=0;fire(RESET,reused);run(100)
+    assert(ours(reused) and #E.players==1,'reopening can reuse the window without a new notice')
+    load()
+    local fading=newWindow();E.notify(fading)
+    fire(WINDOW..':ClosePanel',fading);run(100);run(500)
+    assert(fading:IsVisible() and not ours(fading) and #E.players==0,'the closing animation still looks visible')
+    fire(RESET,fading);run(100)
+    assert(ours(fading) and #E.players==1,'reopening after a close request restores the panel')
+end
+
 -- 7. The game's minimum font size raises our note; no tips box: a plain note; a missing picture: collapsed, said
 do
     put(SHIPPED);load({minFont=18});local w=appear()
     assert(ours(w).children[2].children[2].font==18,'note raised to the minimum')
     load({minFont=12,tipsSize=16});w=appear();assert(ours(w).children[2].children[2].font==16,'already larger: kept')
     load();w=appear({noTips=true})
-    assert(ours(w).children[2].text:find('Palished 1.8.3-preview.2: changes apply the next time',1,true),'plain note')
+    assert(ours(w).children[2].text:find('Palished 1.8.3-preview.3: changes apply the next time',1,true),'plain note')
     os.remove(dir..'/Pictures/settings-compass.jpg')
     load();w=appear()
     assert(picture(ours(w),'Compass and map').visibility==1 and logged('Palished section: picture not found')==1,'missing picture collapsed, said')
@@ -741,7 +773,7 @@ end
 do
     put(SHIPPED);load();E.language='zh-Hans'
     local w=appear();local box=ours(w)
-    assert(box.children[2].children[2].text=='Palished 1.8.3-preview.2: 更改将在下次启动幻兽帕鲁时生效；雕像显示和小地图会立即更改。','the note in Chinese')
+    assert(box.children[2].children[2].text=='Palished 1.8.3-preview.3: 更改将在下次启动幻兽帕鲁时生效；雕像显示和小地图会立即更改。','the note in Chinese')
     assert(titles(box)=='常规,修理台,界面,工作台,装备,物品栏,指南针和地图,帕鲁球,小地图,外观,追踪,收藏品','the titles in Chinese: '..titles(box))
     local cjk='[\228-\233][\128-\191][\128-\191]' -- a character of U+4E00 to U+9FFF in UTF-8
     local rows=rowsOf(box);assert(#rows==38,'all the rows')
