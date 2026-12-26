@@ -131,6 +131,8 @@ do
         return h,m,ic,lb
     end
     local old,oldMenu,oldIcon,oldLabel=world('old')
+    notify(oldMenu);mapHook();jobs[#jobs]()
+    assert(not U.update(old) and oldLabel.value=='','no delayed adoption after travel')
     notify(oldMenu);jobs[#jobs]()
     assert(U.update(old) and oldLabel.value=='Mains nues' and oldIcon.visible)
     mapHook()

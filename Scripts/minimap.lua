@@ -100,7 +100,7 @@ local TITLE = Layout.TITLE
 local CANVAS_EVERY = 3000 -- ms between two looks at the canvas's size (a window resized): not each frame
 local BLOCK_EVERY = 100 -- ms between two readings of the quest and base panels' height: not each frame
 local LAYOUTS = "/Script/UMG.Default__WidgetLayoutLibrary"
-local later, settings, supply
+local settings, supply
 local kept = {} -- game assets and imported pictures of this world, by path (forgotten at a map load: JEU.md)
 local pushed -- current HUD, quest stack, original offset, applied shift and next size check
 local P -- the panel drawn now: its widgets and what they show
@@ -1491,8 +1491,10 @@ local function zoomKeys()
 end
 
 return setmetatable(M, {__index = Layout, __call = function(_, timer, shared, supplies)
-    later, settings, supply = timer, shared, supplies
+    settings, supply = shared, supplies
+    local afterHud, cancelHud = Palished.scopedTimer(timer)
     RegisterLoadMapPreHook(function() -- handles of the world being left (JEU.md)
+        cancelHud()
         P, kept, huds, maps, points, players, pals, pushed = nil, {}, {}, {}, {}, {}, nil, nil
         markers.reset()
         dungeons, lone, fieldBosses = {}, {}, nil
@@ -1502,7 +1504,7 @@ return setmetatable(M, {__index = Layout, __call = function(_, timer, shared, su
     NotifyOnNewObject(HUD, function(hud)
         if not live(hud) then return end
         huds[hud:GetAddress()] = hud
-        later(200, function()
+        afterHud(200, function()
             if live(hud) and M.layout(settings) and not (P and Palished.same(P.hud, hud)) then draw(hud) end
         end)
     end)
@@ -1522,7 +1524,7 @@ return setmetatable(M, {__index = Layout, __call = function(_, timer, shared, su
     NotifyOnNewObject("/Script/Pal.PalInvaderIncidentBase", function(o)
         if settings.minimap ~= "off" and settings.minimapPals ~= "off" and valid(o) then incidents[o:GetAddress()] = o end
     end)
-    later(1000, function()
+    timer(1000, function()
         scan()
         if not P then apply() end
     end)

@@ -294,6 +294,12 @@ end
 do
     boot()
     local hud=newHud();equip(hud,newWeapon(100,100))
+    announce(PATH,hud);loadMap();W.advance(750)
+    assert(W.writes==0 and #W.constructed==0,'no adoption after leaving a world')
+end
+do
+    boot()
+    local hud=newHud();equip(hud,newWeapon(100,100))
     W.advance(100);announce(PATH,hud);W.advance(50)
     assert(#W.constructed==0,'adopted before its delay')
     W.advance(650)

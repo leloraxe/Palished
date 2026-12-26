@@ -121,11 +121,15 @@ local function installHook()
 end
 unarmed.changed=guarded
 -- The HUD and its widgets belong to the world being left: forgotten, not touched (JEU.md); the next world's HUD is adopted.
-RegisterLoadMapPreHook(function() state.hud,state.bar,state.text,state.last,state.ratio,state.color,state.shown=nil,nil,nil,nil,nil,nil,nil end)
+local afterHud,cancelHud=Palished.scopedTimer(later)
+RegisterLoadMapPreHook(function()
+    cancelHud()
+    state.hud,state.bar,state.text,state.last,state.ratio,state.color,state.shown=nil,nil,nil,nil,nil,nil,nil
+end)
 NotifyOnNewObject(PATH,function(hud)
     -- The class exists once its first HUD does: the hook goes in now, before that HUD's first call.
     pcall(installHook)
-    later(500,function()installHook();adopt(hud)end)
+    afterHud(500,function()installHook();adopt(hud)end)
 end)
 -- A mod loaded in the middle of a game finds the HUD that already exists (one second after load: see main.lua).
 later(1000,function()

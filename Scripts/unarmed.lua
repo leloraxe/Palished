@@ -52,7 +52,11 @@ end
 local function adopt(candidate)
     if live(candidate) and valid(candidate:GetOwningPlayer()) then menu=candidate end
 end
-RegisterLoadMapPreHook(function() menu,painted=nil,nil end) -- handles of the world being left (JEU.md)
+local afterMenu,cancelMenu=Palished.scopedTimer(later)
+RegisterLoadMapPreHook(function()
+    cancelMenu()
+    menu,painted=nil,nil
+end)
 -- U.changed: set by durability.lua, which draws the tile; called after the game's SelectWeapon, which has just picked
 -- the row (the fist's or a weapon's), so the tile follows in the same frame.
 local tries=0
@@ -72,7 +76,7 @@ NotifyOnNewObject(path,function(candidate)
     pcall(installHook)
     -- Creation notifications can precede widget initialization. Read its flags
     -- after construction, on the game thread, as the other HUD modules do.
-    later(100,function()
+    afterMenu(100,function()
         adopt(candidate);installHook()
     end)
 end)

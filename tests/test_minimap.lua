@@ -255,6 +255,15 @@ local function world()
     return hud
 end
 
+-- Travel before the 200 ms HUD pass. The old HUD remains valid in the simulator.
+do
+    load(settings());jobs()
+    local old=newHud();E.hud=old;E.notify[HUD](old)
+    E.preload();jobs()
+    assert(#old.root.children==0,'the old HUD received a minimap')
+    local fresh=world();assert(#fresh.root.children>0,'no minimap on the new HUD')
+end
+
 -- Ground, air and held size are separate. A mid-flight turn-around starts at the visible range.
 do
     load(settings());world();step(10)
