@@ -140,6 +140,7 @@ local function load(existing,ammo,opts)
     writes,logs,jobs,notify,now={},{},{},{},0
     local windows={}
     local env={windows=windows}
+    function RegisterLoadMapPreHook(fn) env.travel=fn end
     function NotifyOnNewObject(path,fn) notify[path]=fn end
     local hooks={};env.hooks=hooks
     function StaticFindObject(path) if path:find('WBP_InventoryEquipment_C:',1,true) then error('the hook path is not looked up by the script: RegisterHook does it (17 ms): '..path,2) end end
@@ -202,6 +203,13 @@ local function wroteTo(name,fn) for _,w in ipairs(writes) do if w.slot==name and
 local function expectTop(s,top,anchor,what)
     near(topOf(s),top,what..' top')
     near(s.anchors.Minimum.Y,anchor,what..' anchor min');near(s.anchors.Maximum.Y,anchor,what..' anchor max')
+end
+
+do
+    local env=load()
+    env.announce(build{anchor=0})
+    env.travel();env.advance(600)
+    assert(#writes==0,'no alignment of the old screen')
 end
 
 -- 1. first pass, with the native numbers

@@ -6,6 +6,7 @@ local PATH = '/Game/Pal/Blueprint/UI/UserInterface/MainMenu/InventoryEquipment/W
 local function environment()
     local e = {jobs = {}, hooks = {}, tries = {}, callbacks = {}, notices = 0, scans = 0, windows = {}, logs = {}}
     print = function(s) e.logs[#e.logs + 1] = s end
+    RegisterLoadMapPreHook = function(fn) assert(not e.travel); e.travel = fn end
     NotifyOnNewObject = function(path, fn)
         assert(path == PATH); e.notices = e.notices + 1; e.notify = fn
     end
@@ -74,6 +75,25 @@ for mask = 1, 7 do
     e.service.start(); e.hooks[PATH .. ':Setup']({get = function() return window end})
     assert(seen[1] == 'late' and e.notices == 1 and #e.jobs == 0, 'late enable joins existing hooks')
 end
+-- Old objects may still be valid. A reset drops old passes, including a nested
+-- next-frame callback, without dropping the startup scan or the new window.
+do
+    local env = environment()
+    local calls = {}
+    local function record(w) calls[#calls+1] = w end
+    env.service.subscribe({name='travel', pass100=record, pass600=record, scan=record,
+        forget=function() record('reset') end})
+    env.service.start()
+    env.notify('old')
+    env.service.later(0,function() env.service.later(0,function() record('old nested') end) end)
+    env.run(0)
+    env.travel()
+    env.windows={'new'}
+    env.notify('new')
+    env.run(0);env.run(100);env.run(600);env.run(1000)
+    assert(table.concat(calls,',')=='reset,new,new,new' and env.scans==1)
+end
+
 -- Failure in one subscriber never prevents later subscribers, on hooks or timers.
 e = environment()
 local reached = {}

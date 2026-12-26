@@ -514,6 +514,20 @@ end
 
 -- 7. a map load forgets the screens: an old button's address is no longer ours; a new world's screen is built afresh
 do
+    local M = load()
+    local old = screen()
+    notify(old); loadMap(); advance(600)
+    check(boxesIn(old) == 0 and not M.button(old), "no late section on the old screen")
+    local nextScreen = screen({id=2}); open(M, nextScreen)
+    hooks[CHANGED]({})
+    loadMap()
+    local fresh = screen({id=3}); windows = {}; open(M, fresh)
+    local newer = makeSlot(0, "common")
+    common.slots[0] = newer
+    hooks[CHANGED]({}); advance(200)
+    check(M.button(fresh).MyItemSlotWidget.targetSlot == newer, "a canceled refresh does not block the next world")
+end
+do
     local M = load(); local w = screen(); open(M, w)
     local old = M.button(w)
     loadMap()
@@ -644,6 +658,23 @@ do
     end
     local function rclick(b) hooks[EQUIP]({get = function() return b end}); advance(10) end
     check(hooks[EQUIP] ~= nil, "the right-click hook is installed")
+    -- Travel before pickup, before deposit, and before returning a swapped stack.
+    -- All three old objects still answer IsValid, as can happen during travel.
+    for completed = 0, 2 do
+        local _, old = fresh()
+        common.slots[0].item, common.slots[0].StackCount = "Arrow", 5
+        common.slots[4].item, common.slots[4].StackCount = "PistolBullet", 30
+        hooks[EQUIP]({get = function() return old.gridButtons[4] end})
+        for i = 1, completed do
+            table.sort(jobs, function(a,b) return a.at < b.at or (a.at == b.at and a.seq < b.seq) end)
+            local nextFrame = table.remove(jobs, 1)
+            assert(nextFrame.at == now)
+            nextFrame.fn()
+            check(#old.selected == i, "reached selection step " .. i)
+        end
+        loadMap(); advance(10)
+        check(#old.selected == completed and logged("ERROR") == 0, "no selection after travel at step " .. completed)
+    end
     -- into an empty ammo slot
     local M, w = fresh()
     common.slots[7].item, common.slots[7].StackCount = "Arrow", 20

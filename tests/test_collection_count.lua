@@ -394,6 +394,11 @@ end
 -- 11. A map loads: the pictures and boxes of the world left are forgotten
 do
     load();E.record=record({},{})
+    local old=window();E.notify(old);E.mapHook();run(100);run(600)
+    assert(#boxes(old)==0 and E.loads==0,'old window ignored before loading pictures')
+end
+do
+    load();E.record=record({},{})
     local w=window();E.notify(w);run(100);assert(E.loads==13,'pictures loaded')
     local old=boxes(w)
     E.mapHook()

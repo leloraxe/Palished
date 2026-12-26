@@ -2,9 +2,14 @@
 -- each failure is isolated, including the delayed passes and the initial scan.
 local PATH = "/Game/Pal/Blueprint/UI/UserInterface/MainMenu/InventoryEquipment/WBP_InventoryEquipment.WBP_InventoryEquipment_C"
 local CLASS = "WBP_InventoryEquipment_C"
-local log = require("palished").log
+local Palished = require("palished")
+local log = Palished.log
 return function(later)
     local M = {inHook = false}
+    -- The screen and all its subscribers leave the world together, including
+    -- next-frame work scheduled from inside a subscriber.
+    local cancel
+    M.later, cancel = Palished.scopedTimer(later)
     local subscribers, hooked, tries, callbacks = {}, {}, {}, {}
     local started = false
     local function dispatch(event, ...)
@@ -38,12 +43,17 @@ return function(later)
     function M.start()
         if started or #subscribers == 0 then return end
         started = true
+        RegisterLoadMapPreHook(function()
+            cancel()
+            dispatch("forget")
+        end)
         NotifyOnNewObject(PATH, function(window)
             install()
             dispatch("notice", window)
-            later(100, function() install(); dispatch("pass100", window) end)
-            later(600, function() dispatch("pass600", window) end)
+            M.later(100, function() install(); dispatch("pass100", window) end)
+            M.later(600, function() dispatch("pass600", window) end)
         end)
+        -- Startup resolves the current screens at execution time.
         later(1000, function()
             install()
             local screens = FindAllOf(CLASS) or {}

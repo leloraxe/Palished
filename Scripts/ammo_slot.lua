@@ -446,6 +446,7 @@ end
 -- may not be loaded yet, and each try costs a lookup of about 17 ms (JEU.md), here in the frame of a screen opening.
 -- The callbacks are made once (a failed RegisterHook leaves the loader a reference to its callback), not at each try.
 local specs
+local pending = false
 local function makeSpecs()
     local list = {}
     local function spec(path, fn) list[#list + 1] = {path = path, fn = fn} end
@@ -467,7 +468,6 @@ local function makeSpecs()
         guarded(hideList, list) -- the list's buttons are made inside its own Setup, so they are found here
         later(100, function() guarded(hideList, list) end) -- the one late pass, for what the game fills after
     end)
-    local pending = false
     spec(CHANGED, function() -- a container changed: our slot object may be another, the list is made anew
         if pending or (next(windows) == nil and next(lists) == nil) then return end
         pending = true
@@ -517,11 +517,14 @@ local function installHooks(screen, only)
 end
 
 return function(timer, shared, lifecycle)
-    later, link = timer, shared
-    inventory = lifecycle or require("inventory")(later)
-    RegisterLoadMapPreHook(function() windows, byButton, lists = {}, {}, {} end) -- handles of the world being left (JEU.md)
+    inventory = lifecycle or require("inventory")(timer)
+    later, link = inventory.later, shared
     inventory.subscribe({
         name = "ammo slot",
+        forget = function()
+            windows, byButton, lists = {}, {}, {}
+            pending = false -- a canceled container refresh cannot clear this itself
+        end,
         notice = function() pcall(installHooks, true) end,
         Setup = function(window)
             M.build(window)

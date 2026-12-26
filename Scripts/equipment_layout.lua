@@ -279,11 +279,11 @@ return function(later, ammo, mode, lifecycle)
     local function opened(window)
         local ok, ready = pcall(align, window, ammo, mode)
         if not ok then log("ERROR equipment layout: " .. tostring(ready)) end
-        if ok and not ready then later(0, function() align(window, ammo, mode) end) end
+        if ok and not ready then inventory.later(0, function() align(window, ammo, mode) end) end
     end
     local function place(window) align(window, ammo, mode) end
     -- A section made after the normal passes must still join the spread.
-    if ammo then ammo.afterBuild(function(window) later(0, function() place(window) end) end) end
+    if ammo then ammo.afterBuild(function(window) inventory.later(0, function() place(window) end) end) end
     inventory.subscribe({name = "equipment layout", Construct = opened, Setup = opened,
         pass100 = place, pass600 = place, scan = place})
     if not lifecycle then inventory.start() end

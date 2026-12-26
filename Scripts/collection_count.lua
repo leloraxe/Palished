@@ -61,7 +61,7 @@ local WHITE = {R=1, G=1, B=1, A=1}
 -- The compact box: each kind HOLD seconds, then FADE out and FADE in; the fade is looked at every TICK ms.
 local HOLD, FADE, TICK, AWAY = 3.0, 0.25, 50, 500
 local turn = 1 -- the kind the compact box shows, kept from one opening to the next
-local later -- the game-thread timer of main.lua
+local later -- inventory work scoped to the current world
 local font = FONT -- the counts' size for the window being made
 local settings = {} -- main.lua's settings (collectionCount: "all", "compact" or "off")
 
@@ -501,8 +501,8 @@ local function show(window, since)
 end
 
 return function(timer, shared, lifecycle)
-    later, settings = timer, shared or {collectionCount = "all"}
-    local inventory = lifecycle or require("inventory")(later)
+    local inventory = lifecycle or require("inventory")(timer)
+    later, settings = inventory.later, shared or {collectionCount = "all"}
     local function guarded(window, since)
         local ok, err = pcall(function()
             if not inHook then timedPrepare(window) end
@@ -530,15 +530,14 @@ return function(timer, shared, lifecycle)
         inHook = false
         if undressed() then later(0, function() guarded(window, since) end) end
     end
-    RegisterLoadMapPreHook(function()
-        -- handles of the world being left (JEU.md); stops the compact box
-        pictures, missing, note, current, operation, born = {}, {}, nil, {}, nil, {}
-    end)
     local function draw(window)
         guarded(window, born[window:GetAddress()] or clock())
     end
     inventory.subscribe({
         name = "collection count", Construct = opened, Setup = opened,
+        forget = function()
+            pictures, missing, note, current, operation, born = {}, {}, nil, {}, nil, {}
+        end,
         notice = function(window) born[window:GetAddress()] = clock() end,
         pass100 = draw, pass600 = draw, scan = draw,
     })
