@@ -230,7 +230,8 @@ local function screen(o)
     w.WBP_PalPlayerInventoryScrollList = list
     w.wrap = wrap
     w.selected = {}
-    w.Model = {InventoryModel = {SelectItemSlot = function(_, id, press)
+    w.Model = new("ScreenModel", nil, {InventoryModel = new("InventoryModel")})
+    function w.Model.InventoryModel:SelectItemSlot(id, press)
         w.selected[#w.selected + 1] = {id = id, press = press}
         if not lift.model then return end
         local s = (id.Container == "common" and common or essential).slots[id.SlotIndex]
@@ -243,7 +244,7 @@ local function screen(o)
             s.item, s.StackCount = lift.held[1], lift.held[2]
             lift.held = lift.swapHands and old or nil
         end
-    end}}
+    end
     return w
 end
 
@@ -660,7 +661,7 @@ do
     check(hooks[EQUIP] ~= nil, "the right-click hook is installed")
     -- Travel before pickup, before deposit, and before returning a swapped stack.
     -- All three old objects still answer IsValid, as can happen during travel.
-    for completed = 0, 2 do
+    local function interrupted(completed, change, reason)
         local _, old = fresh()
         common.slots[0].item, common.slots[0].StackCount = "Arrow", 5
         common.slots[4].item, common.slots[4].StackCount = "PistolBullet", 30
@@ -672,8 +673,20 @@ do
             nextFrame.fn()
             check(#old.selected == i, "reached selection step " .. i)
         end
-        loadMap(); advance(10)
-        check(#old.selected == completed and logged("ERROR") == 0, "no selection after travel at step " .. completed)
+        local selected = old.selected
+        change(old); advance(10)
+        check(#selected == completed and logged("ERROR") == 0, "no selection after " .. reason .. " at step " .. completed)
+        if old.asked then check(#old.asked == 0, "no widget calls on a recycled window") end
+    end
+    interrupted(0, function() loadMap() end, "travel")
+    for completed = 1, 2 do
+        interrupted(completed, function() loadMap() end, "travel")
+        interrupted(completed, function(w) w.vis = 1 end, "close")
+        interrupted(completed, function(w) reuse(w, {}) end, "window reuse")
+        interrupted(completed, function(w) w.Model.alive = false end, "screen model destroyed")
+        interrupted(completed, function(w) w.Model.InventoryModel = new("InventoryModel") end, "model replacement")
+        interrupted(completed, function() common.slots[0] = makeSlot(0, "common") end, "ammo slot replacement")
+        interrupted(completed, function() common.slots[4] = makeSlot(4, "common") end, "source replacement")
     end
     -- into an empty ammo slot
     local M, w = fresh()

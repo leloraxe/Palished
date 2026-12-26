@@ -404,6 +404,10 @@ local function shown()
         if still(entry.window, entry.class) and valid(entry.button) and entry.window:IsVisible() then return entry end
     end
 end
+local function inventoryModel(window)
+    local panel = window.Model
+    return valid(panel) and panel.InventoryModel
+end
 local function snap(button)
     local entry = shown()
     if not entry or not valid(button) or ours(button) then return end
@@ -420,19 +424,35 @@ local function snap(button)
     if not isAmmo(window, from) then return end
     if lifted(window) then log("Ammo slot: right-click on ammo while an item is held; left alone") return end
     local what, held = describe(from), describe(target)
-    local model = window.Model.InventoryModel
+    local model = inventoryModel(window)
+    if not valid(model) then return end
+    -- The two later clicks belong to this screen and this pair of slots.
+    -- Closing the bag or rebuilding it need not invalidate the old handles.
+    -- Keep addresses and ask the current inventory for each object again.
+    local key, modelKey = window:GetAddress(), model:GetAddress()
+    local fromKey, targetKey = from:GetAddress(), target:GetAddress()
+    local function current()
+        if windows[key] ~= entry or not still(window, entry.class) or not window:IsVisible() then return end
+        local active = inventoryModel(window)
+        if not valid(active) or active:GetAddress() ~= modelKey then return end
+        local source, destination = commonSlot(window, index), commonSlot(window, entry.index)
+        if not source or source:GetAddress() ~= fromKey or not destination or destination:GetAddress() ~= targetKey then return end
+        return active, source, destination
+    end
     model:SelectItemSlot(from:GetSlotId(), 0)
     later(0, function() guarded(function()
-        if not valid(window) or not valid(from) or not valid(target) then return end
+        local active, _, destination = current()
+        if not active then return end
         if not lifted(window) then
             log("Ammo slot: right-click on " .. what .. " in Common slot " .. index .. ": the game did not pick it up; nothing moved")
             return
         end
-        model:SelectItemSlot(target:GetSlotId(), 0)
+        active:SelectItemSlot(destination:GetSlotId(), 0)
         later(0, function() guarded(function()
-            if not valid(window) or not valid(from) then return end
+            local inventory, source = current()
+            if not inventory then return end
             local back = lifted(window)
-            if back then model:SelectItemSlot(from:GetSlotId(), 0) end
+            if back then inventory:SelectItemSlot(source:GetSlotId(), 0) end
             log("Ammo slot: right-click put " .. what .. " from Common slot " .. index .. " into the ammo slot (it held "
                 .. held .. (back and "; that went to slot " .. index or "") .. ")"
                 .. (back and lifted(window) and "; something is still held" or ""))
