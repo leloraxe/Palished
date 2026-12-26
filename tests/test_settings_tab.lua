@@ -295,7 +295,7 @@ local function world(opts)
         assert(outer.alive)
         -- the media player (opened, it plays: PlayOnOpen), its file source, its texture (a width once a frame is drawn)
         if class==E.media.MediaPlayer then
-            local pl=obj({name='player',state='new'});E.players[#E.players+1]=pl
+            local pl=obj({name='player',state='new',class=class});E.players[#E.players+1]=pl
             function pl:SetLooping(on) self.looping=on end
             function pl:OpenSource(src) self.source=src;if E.noOpen then return false end self.state='playing';return true end
             function pl:Play() self.state='playing' end
@@ -576,6 +576,22 @@ do
     assert(fading:IsVisible() and not ours(fading) and #E.players==0,'the closing animation still looks visible')
     fire(RESET,fading);run(100)
     assert(ours(fading) and #E.players==1,'reopening after a close request restores the panel')
+    fading:clickLeft('game');fading:clickMenu(button(fading));run(500)
+    local player=E.players[1];assert(player.state=='playing')
+    fire(WINDOW..':ClosePanel',fading);fire(RESET,fading)
+    assert(player.state=='playing','no media calls in the close hook')
+    run(0);assert(player.state=='closed','stop before rebuilding, even while the window still looks visible')
+    run(100);run(500)
+    assert(#E.players==2 and E.players[2].state=='playing' and player.state=='closed','same panel reopens with a working video')
+    local recycled=E.players[2]
+    fire(WINDOW..':ClosePanel',fading)
+    recycled.class=obj({name='other'});run(0);run(500)
+    assert(recycled.state=='playing','never close a recycled player handle')
+    local closing=appear();local last=E.players[#E.players]
+    fire(WINDOW..':ClosePanel',closing);E.mapHook()
+    function last:IsValid() error('inspected the old player after travel') end
+    run(0);run(500)
+    assert(logged('ERROR')==0,'travel cancels pending cleanup')
 end
 
 -- 7. The game's minimum font size raises our note; no tips box: a plain note; a missing picture: collapsed, said
@@ -751,6 +767,9 @@ do
     w,h=open(legacy:gsub('minimapShowYakumo = true','minimapShowYakumo = false'))
     assert(h.label:find('None'))
     fire(TAB_CLICK,h);E.mapHook();run(1);assert(not E.relicLoads,'map change while expanding releases the old panel')
+    w,h=open(SHIPPED);enable(w,3)
+    fire(TAB_CLICK,h);fire(WINDOW..':ClosePanel',w);fire(RESET,w);run(1)
+    assert(not E.relicLoads,'a quick reopen cannot revive the old picker expansion')
 end
 
 -- The middle choice is the default. All three survive Apply and reopening.

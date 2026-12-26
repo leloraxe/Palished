@@ -110,7 +110,7 @@ local CENTER = 2 -- EHorizontalAlignment
 local controls = {} -- active control address -> page and row; cleared with the window
 local pages = {} -- window address -> {owner, box = Palished's panel, rows, byKey}
 local hooked, failure = {}, nil
-local settings, onEffigies, onMinimap, later, panelMetrics
+local settings, onEffigies, onMinimap, later, cancel, panelMetrics
 local windowAddress, closingAddress
 local function guard(fn)
     local ok, err = pcall(fn)
@@ -174,7 +174,9 @@ local function play(p, v)
         return
     end
     f:close()
-    local player = StaticConstructObject(StaticFindObject(MEDIA .. "MediaPlayer"), p.owner)
+    local mediaPlayer = StaticFindObject(MEDIA .. "MediaPlayer")
+    local player = StaticConstructObject(mediaPlayer, p.owner)
+    local playerClass = mediaPlayer:GetAddress()
     local source = StaticConstructObject(StaticFindObject(MEDIA .. "FileMediaSource"), p.owner)
     local texture = StaticConstructObject(StaticFindObject(MEDIA .. "MediaTexture"), p.owner)
     source.FilePath = v.file
@@ -188,16 +190,21 @@ local function play(p, v)
     end
     local parented, playing, drawn, seen = valid(p.owner:GetParent()), true, false, false
     local function there() return pages[p.address] == p and valid(p.owner) and classOf(p.owner) == class end
+    local function ours() return valid(player) and classOf(player) == playerClass end
     local function stop() -- closed only while its window is surely there: its page kept, valid, its class the same
-        if there() and valid(player) then pcall(function() player:Close() end) end
+        if p.stopVideo ~= stop then return end
+        p.stopVideo = nil
+        if there() and ours() then pcall(function() player:Close() end) end
     end
+    p.stopVideo = stop
     local look
     local function tick()
+        if p.stopVideo ~= stop then return end
         local ok, err = pcall(look)
         if not ok then stop(); once("Palished section: the Pal Spheres video stopped: " .. tostring(err)) end
     end
     look = function()
-        if not there() or not valid(v.image) or not valid(player) then return stop() end
+        if not there() or not valid(v.image) or not ours() then return stop() end
         if p.owner:IsVisible() then seen = true elseif seen then return stop() end -- the window left the screen: closed
         if parented and not valid(p.owner:GetParent()) then return stop() end -- the window lost its parent: closed
         local shown = ModsTab.shown(p.owner) and valid(p.box) and p.box:IsVisible()
@@ -213,6 +220,12 @@ local function play(p, v)
         later(LOOK, tick)
     end
     tick()
+end
+
+local function startVideo(p)
+    if not p.video or p.stopVideo then return end
+    local ok, err = pcall(play, p, p.video)
+    if not ok then once("Palished section: the Pal Spheres video stopped: " .. tostring(err)) end
 end
 
 -- A row's value as the control holds it now: the choice's index, or ON/OFF.
@@ -257,7 +270,13 @@ local function build(owner)
     local box, created = ModsTab.section(owner, NAME, Palished.VERSION, say(NOTE))
     if not box then return false end -- the window's Game Settings page has not run its Construct yet
     if not created then
-        if old and valid(old.box) and old.box:GetAddress() == box:GetAddress() then return true end
+        if old and Palished.same(old.box, box) then
+            if old.closed then
+                old.closed = nil
+                startVideo(old)
+            end
+            return true
+        end
         pages[address] = nil
         once("Palished section: already on this page, left as it is")
         return true
@@ -268,7 +287,7 @@ local function build(owner)
     local pc = StaticFindObject(UTILITY):GetLocalPlayerController(owner)
     local p = {owner = owner, address = address, box = box, rows = {}, byKey = {}, follows = {}}
     p.ui = Buttons(owner, widgets, pc, ModsTab.makePrivate,
-        function() return pages[address] == p and valid(owner) and valid(box) end)
+        function() return pages[address] == p and not p.closed and valid(owner) and owner:IsVisible() and valid(box) end)
     local sample = child(common, "WBP_OptionSettings_Common_HideCraftExpLog")
     local rowClass = LoadAsset(ROW)
     local t1 = os.clock()
@@ -333,10 +352,7 @@ local function build(owner)
     -- the mod's tab appears
     assert(ModsTab.ready(owner, box), "could not add the Palished tab to the Mod Settings page")
     pages[owner:GetAddress()] = p
-    if p.video then
-        local ok, err = pcall(play, p, p.video)
-        if not ok then once("Palished section: the Pal Spheres video stopped: " .. tostring(err)) end
-    end
+    startVideo(p)
     -- once the rows have been built on screen, the values again (as Beryl settles its own rows)
     later(300, function() guard(function()
         if pages[p.address] ~= p or closingAddress == p.address or not live(owner) or not owner:IsVisible() then return end
@@ -367,7 +383,7 @@ local function changed(context)
         local entry = controls[address]
         if not entry then return end
         local p, row = entry.page, entry.row
-        if pages[p.address] ~= p or p.filling or not valid(p.owner) or not valid(p.box) or not valid(row.row) then return end
+        if p.filling or not p.ui.current() or not valid(row.row) then return end
         local c = row.choices and row.row.WBP_OptionSettings_ListContentLR or row.row.WBP_OptionSettings_ListContentSwitch
         if not valid(c) or c:GetAddress() ~= address then return end
         -- Hover fires the same hook; only an actual movement marks settings changed.
@@ -444,11 +460,21 @@ local function menuHook(h)
 end
 
 local adopt
--- ClosePanel starts a transition. IsVisible can stay true long enough for the
--- first build to create a video player. Leave an existing player's cleanup alone.
+-- IsVisible stays true during the fade. Cancel builds, picker work and video
+-- ticks now, even if Reset runs before the next frame. Only close the player
+-- outside the hook, while its page still belongs to this window.
 local function closing(context)
     local owner = context:get()
-    if live(owner) then closingAddress = owner:GetAddress() end
+    if not live(owner) then return end
+    local address = owner:GetAddress()
+    if windowAddress and windowAddress ~= address then return end
+    closingAddress = address
+    cancel()
+    local p = pages[address]
+    if p then
+        p.closed = true
+        if p.stopVideo then later(0, p.stopVideo) end
+    end
 end
 -- The game can reuse the same window and rebuild its pages after reopening.
 local function reset(context)
@@ -497,7 +523,6 @@ end
 return function(timer, shared, effigies, minimap, measure)
     panelMetrics = measure
     settings, onEffigies, onMinimap = shared, effigies, minimap
-    local cancel
     later, cancel = Palished.scopedTimer(timer)
     local function forget()
         cancel()
