@@ -6,7 +6,7 @@ Drag and resize your minimap in a preview of your screen. Spot wild Pals, follow
 
 **Upgrading from 1.6?** [Growing Grounds](https://www.nexusmods.com/palworld/mods/6047) 0.2.9-beta or later now handles the bed fix, bed count and stuck-Pal rescue. If you need those features without Growing Grounds, keep Palished 1.6.0-beta.
 
-Using Growing Grounds 0.2.7-beta or 0.2.10-beta? Load your world before opening Mod Settings to avoid a crash we saw on Proton. We tested the fix with Growing Grounds 0.2.12-beta.
+Using Growing Grounds 0.2.7-beta or 0.2.10-beta? Load your world before opening Mod Settings to avoid a crash we saw on Proton. With 0.2.10-beta, the base panel stays together. We recommend Growing Grounds 0.2.12-beta for the title-screen fix and separate Base Info placement.
 
 ## How to install
 
@@ -97,7 +97,7 @@ Repair shortcuts only act in the repair-bench menu; Disabled buttons remain disa
 
 Keep the included `enabled.txt`. If your loader uses an explicit mods list, enable `Palished` there without replacing the other entries.
 
-**Updating from 1.8.1**
+**Updating from an earlier version**
 
 Close the game and stop any server you are updating. Move your old `Palished` folder outside `Mods` as a backup. Install the new folder and copy your old `config.lua` into it. To roll back, close the game and replace the new folder with the backup. Do the same on any updated server while it is stopped. Keep only one copy in `Mods`.
 
@@ -111,11 +111,11 @@ Remove only the `Palished` folder and its loader-list entry while the game is cl
 
 ## Version and testing
 
-**1.8.2-beta** adds journal notes, a visual minimap editor and three Responsiveness modes. Snappier is the default, including on upgrade. [Read the release notes](publishing/release-1.8.2-beta.txt).
+**1.8.4-beta** adds smooth cave zoom and fixes delayed map, menu and inventory actions that could run after you left a world or closed a window. [Read the release notes](publishing/release-1.8.4-beta.txt).
 
 The new minimap features were tested in solo play on Palworld **1.1.1** (build 27405241) with UE4SS Palworld **4.0.0** (Okaetsu/RE-UE4SS, 30afe5ff), running Windows executables through Wine/Proton. Use one loader only: the Workshop UE4SS and a manual install together crash the game. Automated checks cover menu/disabled-button guards, native repair routes, Ctrl priority, cooldown, localized button hints, the durability HUD, the unarmed icon, the equipment layout, the craft ring (also at a dedicated server's uneven pace), the craft time, the compass markers, boss and tower boss icons, the minimap, the collection count, the ammo slot, its extra slot and its way back, the missed spheres, the Palatable link, the Mod Settings menu and its Palished tab, and the feature switches of `config.lua`.
 
-We tested the minimap in a solo world and a dungeon. With Growing Grounds 0.2.12-beta, both load orders passed the transition from Mod Settings at the title screen into a solo world. One client also joined a private dedicated server twice. We checked that the panel stayed together when it fit, split when the map grew too large, and regrouped after resizing. Live raids, open-world cave detection and multiple players connected at once still need testing.
+We tested the minimap in a solo world, an open-world cave and a dungeon. With Growing Grounds 0.2.12-beta, both load orders passed the transition from Mod Settings at the title screen into a solo world. In the earlier 1.8.2-beta test, one client also joined a private dedicated server twice. We checked that the panel stayed together when it fit, split when the map grew too large, and regrouped after resizing. Live raids and multiple players connected at once still need testing.
 
 Not verified across other game/loader versions, native Windows OS installations, controller bindings, or other HUD mods. A meteorite far from you may keep the game's own icon on the world map, when the game has not loaded it yet. A randomizer world's bosses were checked in Completely Random (five bosses), not in Randomize by Region; a defeated moved boss's blue check is not seen yet. The effigy totals are the effigies and notes placed in the world in this game version; a game update that places more leaves them behind. UI names may change in future game updates. The durability HUD is for the equipped tool/weapon, not every inventory item.
 

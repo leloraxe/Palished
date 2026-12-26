@@ -44,7 +44,7 @@ You need **Palworld 1.1 on Steam** and a free mod loader, **UE4SS for Palworld 4
 - **Zoom in flight.** Choose a separate distance for flying mounts. Land to return to your ground zoom. Hold to enlarge lets you pick a key for a bigger view until you let go.
 - **Track catches.** Show wild Pals and raiders, with a red ring for alphas. Choose With capture progress to see the bonus count for each wild Pal. Green means complete.
 - **Find a challenge.** Show nearby dungeons, sealed realms and bosses. Grey out cleared targets with a check or hide them. Dungeon entrances can reappear when their bosses return.
-- **Go underground.** Turn on Underground for a closer view of the floor around you in a dungeon or cave. It has its own zoom.
+- **Go underground.** Set Underground to View from above. The map eases in to 30 m in caves and dungeons. Use + and - to adjust the distance from 25 to 100 m for this session. Your surface zoom returns when you leave.
 - **Fine-tune the icons.** Set the sizes of effigies, Pals and places separately. Adjust colours, opacity and refresh rate under Appearance.
 
 The Palished tab supports English and Simplified Chinese (简体中文). Minimap and collection changes take effect when you apply. Restart for other settings. Keep your config.lua when updating.

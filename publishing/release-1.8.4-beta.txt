@@ -1,0 +1,18 @@
+Palished 1.8.4-beta — Smoother cave zoom and fixes for the map, menus and inventory
+
+Choose Settings > Mod Settings > Palished > Minimap, then set Underground to View from above. The minimap eases in to 30 m when you go underground. Use + and - to adjust the distance from 25 to 100 m for this session. Your surface zoom returns when you leave. The minimap stays off by default.
+
+World map markers now ignore objects the game has recycled. Hidden tower markers skip extra checks. Closing Options cancels pending icon loads and stops the preview video. Closing your inventory interrupts queued ammo swaps. Leaving a world clears pending HUD, inventory and repair actions.
+
+Growing Grounds is optional. With 0.2.12-beta, we tested both load orders and opened Mod Settings before entering a world. Base Info can move separately when the worker list gets too tall. With 0.2.10-beta, load your world before opening Mod Settings and expect the base panel to stay together. Use the same precaution with 0.2.7-beta.
+
+To update, close the game and stop any server you are updating. Move the old Palished folder outside Mods, install the new folder and copy your saved config.lua into it. Keep the backup to roll back.
+
+Tested in solo play on Palworld 1.1.1 with UE4SS for Palworld 4.0.0 under Proton. Native Windows and dedicated multiplayer remain unverified for this build. We could not reproduce the reported Windows crashes.
+
+Thanks for the reports! Tell us how the update works in your world. If you hit a crash, save UE4SS.log and the latest crash report before restarting. Remove personal details and share the steps, game version, loader version and other mods so we can investigate.
+https://www.nexusmods.com/palworld/mods/6048?tab=posts
+https://www.curseforge.com/palworld/lua-code-mods/palished
+https://github.com/leloraxe/Palished/issues
+
+Made with OpenAI Codex and Claude under LeLorax's direction.

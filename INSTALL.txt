@@ -1,4 +1,4 @@
-Palished 1.8.3-preview — Custom Minimap and QoL Fixes
+Palished 1.8.4-beta — Custom Minimap and QoL Fixes
 
 UPDATING FROM 1.6?
 Growing Grounds 0.2.9-beta or later now handles the bed fix, bed count and
@@ -6,18 +6,20 @@ stuck-Pal rescue. If you still need those features without Growing Grounds,
 keep Palished 1.6.0-beta. Keep your config.lua when updating.
 https://www.nexusmods.com/palworld/mods/6047
 
-UPDATING FROM 1.8.1
+UPDATING FROM 1.8.2 OR AN EARLIER VERSION
 Close Palworld and stop the server if you are updating it too. Move the
 old Palished folder outside Mods as a backup. Install the new folder and
 copy your saved config.lua into it. Snappier is on by default. To keep
 the game's timing, choose Disabled under General > Responsiveness, apply
-and restart. To return to 1.8.1, close the game and replace the new folder
+and restart. To roll back, close the game and replace the new folder
 with your backup, including its config.lua. Repeat on any updated server
 while it is stopped. Keep only one copy in Mods.
 
 Using Growing Grounds 0.2.7-beta or 0.2.10-beta? Load your world before
 opening Mod Settings. Opening it at the title screen first caused a crash
-when loading a world in our Proton tests.
+when loading a world in our Proton tests. For the title-screen fix and
+separate placement of Base Info, use Growing Grounds 0.2.12-beta.
+Growing Grounds is optional.
 
 HOW TO INSTALL
 
@@ -37,8 +39,10 @@ Open Settings > Mod Settings > Palished. Under Minimap, choose Round or Square
 and apply. It starts off. Use + and - to zoom while playing. Choose North or
 Your view, and turn on wild Pals, effigies or the underground view separately.
 Choose Zoom while flying to set a separate distance for flying mounts.
-Underground starts at 30 m from centre to edge. Use + and - in a cave
-or dungeon to change that distance without changing your surface zoom.
+Choose View from above under Underground. In a cave or dungeon the
+map eases in to 30 m from centre to edge. Use + and - to adjust it
+between 25 and 100 m for this session. Your surface zoom returns
+when you leave.
 Hold to enlarge lets you choose a key for a bigger map until you release it.
 Appearance controls colours, opacity and refresh rate. Tracking includes Pals,
 bosses, dungeons and custom map markers. Markers can stay nearby, appear at
@@ -150,19 +154,16 @@ UE4SS-settings.ini, or change HotReloadKey. Restart Palworld after installing.
 Upgrading from 1.1.2 or earlier: delete the old PKRepairKeys folder and its
 line in the loader's mods list first.
 
-Tested in solo play on Palworld 1.1.1 (build 27405241) with UE4SS for Palworld
-4.0.0 (30afe5ff) via Wine/Proton. The new minimap options still need testing
-on a dedicated server. Earlier versions: 1.0.5.102999, UE4SS 2281fa31.
-On 1.2.0 the author confirmed R and Ctrl+R in game. 1.3.0's features were seen
-on the author's dedicated server; 1.3.1 fixed a crash of the boss icons after
-a return to the title screen. New in 1.4.0, seen in game by the author: the
-Palished tab, the collection count, the crate on the world map, and the
-randomizer's bosses in a Completely Random world.
-Other versions, native Windows OS, controller bindings and HUD-mod conflicts
-remain unverified.
+TESTING AND TROUBLESHOOTING
+The target is Palworld 1.1.1 (Steam build 27405241) with UE4SS for
+Palworld 4.0.0 (30afe5ff). See the release notes for tested setups.
+If the game crashes, keep UE4SS.log and the latest crash report before
+restarting. Tell us whether it happened at launch, in Mod Settings, on
+opening the map or on returning to the title screen. Include the mods
+you use and remove personal information before sharing files.
 
-Uninstall: close the game; remove only Palished and its loader-list entry.
-Palished never edits your save files directly.
+To uninstall, close the game and remove only Palished and its loader-list
+entry. Palished never edits your save files directly.
 
 We'd love to hear how Palished plays for you. Share your experience or report
 a bug on Nexus Mods, CurseForge or GitHub using the links above so we can
