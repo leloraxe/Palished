@@ -199,7 +199,9 @@ local function load(s,supply)
         assert(me==E.pc.Pawn and types[1]==0 and self_==true)
         E.traces=(E.traces or 0)+1
         if to.Z-from.Z<1000 then if E.roof then hit.Location={Z=E.roof};return true end return false end
-        E.ray=(E.ray or 0)%5+1
+        E.ray=from==E.origin and E.ray+1 or 1
+        E.origin=from
+        if E.mask then return E.mask & (1 << (E.ray-1)) ~= 0 end
         return E.ray<=(E.hits or 0)
     end
     local layouts=obj({}) -- the window: E.viewport (pixels) over E.scale; E.layouts false: the library is not there
@@ -1771,6 +1773,20 @@ do
     check(weak.Relic,'tracking resumes without duplicate listeners')
 end
 
+do
+    load(settings())
+    local underground=require('minimap_underground')
+    for _,under in ipairs({false,true}) do
+        for mask=0,31 do
+            E.mask=mask
+            local hits=0
+            for i=0,4 do hits=hits+((mask>>i)&1) end
+            local cave,dungeon=underground.detect({pc=E.pc,under=under},{X=0,Y=0,Z=0})
+            check(cave==(hits>=(under and 4 or 5)) and not dungeon,'five-ray cave decision')
+        end
+    end
+end
+
 -- 7d. underground: off unless chosen (no ray cast); in a cave (five rays on rock, two looks in a row) the view from above in place of the
 -- picture and the fog, at its own zoom, placed where it was taken, copied onto black; taken again only once far enough;
 -- four hits keep it, three leave it; + and - step its own zoom; a lower roof brings the camera under it; in a dungeon's
@@ -1785,7 +1801,7 @@ do
     E.all.PalLocationPointFastTravel={point(30,0)}
     hud=world();E.rt=obj({});step()
     local holder=hud.root.children[1];local image,fog,layer=find(holder,'Picture'),find(holder,'Fog'),find(holder,'Layer')
-    check(E.traces==5 and E.spawns==nil and fog.visibility==3,'above ground: five rays at the slow step, the map')
+    check(E.traces==1 and E.spawns==nil and fog.visibility==3,'open sky needs one trace')
     E.hits=5;step(30);check(find(holder,'Underground')==nil and image.visibility~=1,'one look: not yet')
     step(29)
     local d=find(holder,'Underground');local M=E.module;local map=M.MAPS.MainMap

@@ -23,8 +23,6 @@ local STATIC = {0} -- ObjectTypeQuery1, WorldStatic: rock and ground, not a base
 local BLACK, WHITE = {R = 0, G = 0, B = 0, A = 1}, {R = 1, G = 1, B = 1, A = 1}
 local DOWN = {X = 0, Y = 0.7071068, Z = 0, W = 0.7071068} -- a pitch of -90 degrees: north up, east right in the picture
 
--- Whether a cave, from the five rays that hit: all five, or four once there (so that a step near its mouth does not flicker).
-function M.cave(hits, before) return hits >= (before and 4 or 5) end
 -- Whether a point lies in one of the boxes {X, Y, Z (the centre), x, y, z (half sizes)}.
 function M.inside(boxes, at)
     for _, b in ipairs(boxes) do
@@ -136,12 +134,15 @@ function M.detect(P, at)
     end
     local system, me = StaticFindObject(SYSTEM), P.pc.Pawn
     local from = {X = at.X, Y = at.Y, Z = at.Z + 100}
-    local hits = 0
-    for _, d in ipairs(RAYS) do
+    -- Enter on five hits, stay on four. Stop as soon as no remaining ray
+    -- can change the answer, including the first miss under open sky.
+    local needed = P.under and 4 or 5
+    for i, d in ipairs(RAYS) do
         if system:LineTraceSingleForObjects(me, from, {X = from.X + d[1], Y = from.Y + d[2], Z = from.Z + d[3]}, STATIC, false,
-            {}, 0, {}, true, BLACK, WHITE, 0) then hits = hits + 1 end
+            {}, 0, {}, true, BLACK, WHITE, 0) then needed = needed - 1 end
+        if needed == 0 then return true, false end
+        if needed > #RAYS - i then return false, false end
     end
-    return M.cave(hits, P.under), false
 end
 -- Resize the cached image on each frame. Only capture at the wider
 -- endpoint and at the final zoom, never at every intermediate distance.
