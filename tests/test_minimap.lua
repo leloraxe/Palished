@@ -1406,9 +1406,37 @@ do
     local icon;for _,i in ipairs(all(holder,'Icon')) do if i.visibility==3 then icon=i end end
     check(icon and icon.angle==90,'the icon upright')
     check(find(holder,'Arrow').angle==30,'the arrow: the character against the view')
-    local n=find(holder,'North').Slot.position;check(math.abs(n.X-(105-95-10))<1e-6 and math.abs(n.Y-(105-10))<1e-6,'N on the left: north, facing east')
+    local n=find(holder,'North').Slot.position;check(math.abs(n.X-4.2)<1e-6 and math.abs(n.Y-95)<1e-6,'N inside the left frame: north, facing east')
     local turns=find(holder,'World').turns;step(5);check(find(holder,'World').turns==turns,'the same view: nothing written')
     check(find(holder,'Coords').text:match('^%-?%d+, %-?%d+$') and not find(holder,'Region'),'coordinates alone')
+end
+
+-- Off-axis bearings distinguish a square rim from the inscribed circle.
+do
+    local s=settings({minimap='square',minimapTurn='turn',minimapSize='360'})
+    load(s)
+    local hud=world()
+    local function north(yaw,x,y)
+        E.pc.ControlRotation.Yaw=yaw;step()
+        local n=find(hud.root,'North').Slot.position
+        check(math.abs(n.X-x)<1e-6 and math.abs(n.Y-y)<1e-6,s.minimap..' north at '..yaw..' degrees')
+    end
+    local near,far,radius=7.2,332.8,162.8 -- frame clearance on a 360-unit square
+    north(45,near,near)
+    north(135,near,far)
+    north(-135,far,far)
+    north(-45,far,near)
+    north(30,170-radius/math.sqrt(3),near)
+    north(-120,far,170+radius/math.sqrt(3))
+    north(180,170,far)
+    local label=find(hud.root,'North')
+    local y=label.Slot.position.Y+label.translation.Y
+    check(y+20<360 and y>=find(hud.root,'Coords').Slot.position.Y+18,'bottom N clears the frame and coordinates')
+    s.minimap='round';E.api.apply()
+    local diag=170/math.sqrt(2)
+    north(45,170-diag,170-diag)
+    s.minimap='square';s.minimapTurn='north';E.api.apply()
+    north(45,170,0)
 end
 
 -- Notes use the journal row, including punctuation, independently of the effigy filters.

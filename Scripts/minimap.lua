@@ -634,6 +634,11 @@ local function build(hud, wasFlying)
         p.north = text("North", 12, "Bold")
         p.north:SetText(FText("N"))
         p.northSlot = put(p.holder, p.north, S / 2 - 10, -4, 20, 20, 3)
+        -- The square frame scales with the panel. Centre the visible glyph
+        -- (7 units below the slot centre in the HUD font) on its inner rim.
+        local border = l.turn and not l.round and S * 0.02 or 0
+        p.northRadius = S / 2 - 10 - border
+        if border > 0 then p.north:SetRenderTranslation({X = 0, Y = -7}) end
         if l.region then -- in a box that shrinks a long name to its width (PK: "the title text is getting cut off")
             p.title = text("Region", math.min(math.max(12, least), 15), "Bold")
             local fit = make(tree, "ScaleBox", "Title")
@@ -644,7 +649,8 @@ local function build(hud, wasFlying)
         end
         if l.coords then -- on the panel, above the band the N goes round when the panel turns
             p.coords = text("Coords", math.min(math.max(10, least), 14), "Medium")
-            put(p.holder, p.coords, 0, S - 38, S, 18, 3)
+            p.coordsLift = border > 0 and border + 7 or 0
+            put(p.holder, p.coords, 0, S - 38 - p.coordsLift, S, 18, 3)
         end
     end)
     if not ok then
@@ -1199,7 +1205,7 @@ local function room(e, x, y, radius)
     if ax + 14 > radius or ay + 9 > radius then return false end
     if P.layout.round and (ax + 14)^2 + (ay + 9)^2 > radius^2 then return false end
     if ax < 25 and ay < 20 then return false end
-    if P.coords and ax < 57 and math.abs(y - radius + 27) < 17 then return false end
+    if P.coords and ax < 57 and math.abs(y - radius + 27 + P.coordsLift) < 17 then return false end
     for _, other in ipairs(P.pals) do
         if other.key and other ~= e then
             local r = other.ringSize / 2
@@ -1422,8 +1428,11 @@ local function step(now)
                 if e.badge then e.badge:SetRenderTransformAngle(turn) end
             end
         end
-        local nx, ny = M.offset(1, 0, turn) -- north, on the rim
-        P.northSlot:SetPosition({X = S / 2 + nx * (S / 2 - 10) - 10, Y = S / 2 + ny * (S / 2 - 10) - 10})
+        local nx, ny = M.offset(1, 0, turn)
+        -- On a square, extend the north ray until its larger component reaches a side.
+        local half, distance = S / 2 - 10, P.northRadius
+        if not l.round then distance = distance / math.max(math.abs(nx), math.abs(ny)) end
+        P.northSlot:SetPosition({X = half + nx * distance, Y = half + ny * distance})
         P.turn = turn
     end
     local arrow = me:K2_GetActorRotation().Yaw - turn
