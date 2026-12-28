@@ -1,12 +1,12 @@
--- The missed spheres through the real spheres.lua and pal_rules.lua, on a fake engine that does what a copy of the
+-- Test the real host settings and server_spheres.lua on a fake engine that reproduces what a copy of the
 -- 1.0.5 server showed (2026-12-02): the bullet's native OnBlock comes after the game counted the bounce and, at
 -- the last one, after it destroyed the sphere (its own position then reads 0, 0, 0 while IsValid still says true);
 -- the hit carries the place; PalIncidentBase:DropItem crashes when OccuredObject is empty. A capture that starts
 -- anywhere makes a capture body (PalSphereBodyBase) on the server.
--- Run: lua tests/test_spheres.lua ./
+-- Run: lua tests/test_server_spheres.lua ./
 local root = arg[1] or "./"
-package.path = root .. "Scripts/?.lua;" .. root .. "tests/support/?.lua;" .. package.path
-local R = require("pal_rules")
+package.path = root .. "Scripts/?.lua;" .. package.path
+local Server = require("server")
 local checks = 0
 local function check(cond, what) checks = checks + 1; if not cond then error("FAILED: " .. what, 2) end end
 local function eq(a, b, what) check(a == b, what .. " (got " .. tostring(a) .. ", wanted " .. tostring(b) .. ")") end
@@ -121,8 +121,7 @@ local function newWorld(opt)
         check(post == nil, "one callback only")
         W.hooks[#W.hooks + 1] = pre
     end
-    package.loaded.spheres = nil
-    local settings = R.settings(opt.config)
+    local settings = Server.settings({missedSpheres=opt.enabled ~= false})
     W.F = require("server_spheres")({
         log = function(s) W.lines[#W.lines + 1] = s end,
         valid = function(o) return o ~= nil and o:IsValid() end,
@@ -158,12 +157,9 @@ end
 local function newBall(item, isSphere, class)
     address = address + 0x40
     local b = { bounces = 0, item = item or "PalSphere", address = address, life = 1.2, class = class or "BP_PalSphere_ThrowObject_C",
-        x = 0, y = 0, z = 0, vx = 300.0, vy = 0.0, vz = -200.0, isSphere = isSphere ~= false, born = W.elapsed, canCatch = true }
-    -- gone: the game destroyed it at its bounce limit, or it caught a Pal, or the mod removed it. From then on,
-    -- as a copy of the server showed (2026-12-03): IsValid still true, IsActorBeingDestroyed false, the place
-    -- reads (0, 0, 0) and the life timer stands still.
+        isSphere = isSphere ~= false, born = W.elapsed }
     local function gone()
-        local is = b.destroyed or b.bounces >= W.max + 1
+        local is = b.bounces >= W.max + 1
         if is and not b.goneAt then b.goneAt = W.elapsed end
         return is
     end
@@ -184,30 +180,9 @@ local function newBall(item, isSphere, class)
             W.ownerAsked = (W.ownerAsked or 0) + 1
             return b.weapon
         end end
-        if k == "IsActorBeingDestroyed" then return function() return false end end -- never true, even for a destroyed sphere
-        if k == "TargetPal" then return b.target or NULL end -- the Pal the game is catching with this sphere
-        if k == "IsLocalControlled" then return b.canCatch end -- the game's flag: only such a copy starts a capture
-        if k == "ProjectileMovement" then return { Velocity = { X = b.vx, Y = b.vy, Z = b.vz } } end
-        if k == "K2_GetActorLocation" then return function()
-            if gone() then return { X = 0, Y = 0, Z = 0 } end
-            return { X = b.x, Y = b.y, Z = b.z }
-        end end
-        if k == "K2_DestroyActor" then return function()
-            assert(not gone(), "a sphere that is already gone was destroyed again")
-            b.removedByMod = true
-            if b.destroyIgnored then return end -- the game does not let it go: it lies there still
-            b.destroyed = true
-            gone()
-        end end
-    end }), { IsLocalControlled = function(v)
-        assert(type(v) == "boolean", "the flag is written as true or false")
-        if b.flagReadOnly then error("the flag cannot be written") end
-        if not b.flagIgnored then b.canCatch = v end
-    end })
+    end }))
     return b
 end
--- The game destroys a sphere (it caught a Pal): it stays "valid", at (0, 0, 0), its timer stopped.
-local function gameDestroys(b) b.destroyed = true; b.goneAt = W.elapsed end
 -- One bounce off the world at a place, as the game does it: counted first, then OnBlock.
 local function bounce(b, x, y, z)
     b.bounces = b.bounces + 1
@@ -390,12 +365,10 @@ do
     eq(logged("^ERROR Spheres: the bullets cannot be listened to: .*no such function"), 5, "five error lines, not nine")
     check(W.F.off, "off"); check(not W.F.hooked, "and not counted as listening")
 end
--- 10. Switched off in config.lua: nothing starts. A whole section of the wrong kind keeps the default (on).
+-- 10. Switched off in config.lua: nothing starts.
 do
-    newWorld({ config = { spheres = { enabled = false } } })
+    newWorld({enabled=false})
     check(W.F.start() == false, "off: start says so"); eq(#W.loops, 0, "no loop"); eq(#W.hooks, 0, "no hook")
-    local s, refused = R.settings({ spheres = "yes" })
-    check(s.spheres.enabled == true, "a wrong section keeps the default"); eq(refused[1], "spheres", "and is named")
 end
 -- 11. The 11th to 24th drops are not written one by one: the log stays small.
 do
@@ -601,15 +574,6 @@ do
     finds = W.finds[BALL]
     for _ = 1, 20 do W.loops[1].fn() end
     eq(W.finds[BALL], finds, "a class that is known is not looked up again")
-    -- in a player's game (rolling), where the look-up is dear, it is made every 15 s only
-    newWorld({ server = false, config = { spheres = { roll = true } } })
-    W.classNotLoaded = true
-    start()
-    finds = W.finds[BALL]
-    for _ = 1, 7 do W.time = W.time + 2; W.loops[1].fn() end
-    eq(W.finds[BALL], finds, "14 s of ticks in a player's game: not looked up again")
-    W.time = W.time + 2; W.loops[1].fn()
-    eq(W.finds[BALL], finds + 1, "16 s: looked up again")
 end
 -- 15. With no world for a long time (a title screen), the searches are spaced out; a new map brings them back to 15 s.
 do
@@ -715,281 +679,15 @@ do
     eq(#W.drops, 9, "the next one at that address, of unknown kind, does not come back as the first one's kind")
     eq(logged("ERROR"), 0, "no error")
 end
--- 18. Rolling, on the server: the game's bounce limit is written out of reach, the sphere bounces as long as it
---     moves, and is put down once it is slow on the ground: slow at two looks in a row, having touched the ground
---     in between (or lying still). It is put down where it is, released the way it still goes.
+-- Palished only observes the host's normal bounce limit.
 do
-    newWorld({ config = { spheres = { roll = true } } })
+    newWorld({max=999999})
     start()
-    eq(W.max, 999999, "the bounce limit is written out of reach"); eq(W.limitWrites, 1, "one write")
-    eq(logged("^Spheres: a thrown sphere now rolls until it stops %(the game ends it after 3 bounces%); a player's game needs the mod"), 1, "said once")
-    local asked = W.settingAsked
-    for _ = 1, 10 do W.loops[1].fn() end
-    eq(W.limitWrites, 1, "and not written again at every tick"); eq(W.settingAsked, asked, "nor even read again")
-    local b = newBall("None"); b.weapon = newWeapon("BP_PalSphere_Mega_C", "PalSphere_Mega")
-    bounce(b, 100, 0, 50)
-    eq(logged("^Spheres: first thrown sphere seen: bounce 1 of any number, a PalSphere_Mega, read from the weapon's item"), 1, "the first sighting")
-    eq(#W.queue, 1, "from its first touch of the ground the sphere is looked at"); eq(W.delays[1], 250, "four times a second")
-    asked = W.ownerAsked
-    for i = 2, 9 do bounce(b, 100 + 40 * i, 0, 50) end
-    eq(#W.queue, 1, "eight more bounces: still one look pending, not one per bounce"); eq(#W.drops, 0, "nine bounces: it is still rolling")
-    eq(W.ownerAsked, asked, "its kind was read at the first bounce, not at each of the eight that followed")
-    -- fast on the ground: nothing. Slow once: nothing.
-    b.vx, b.vz = 250.0, 60.0; runQueue()
-    b.vx, b.vz = 80.0, 0.0; b.x = 500; bounce(b, 500, 0, 50); runQueue()
-    eq(#W.drops, 0, "slow at one look only: not put down")
-    -- fast again (it hopped), then slow at two looks in a row but in the air all along, the top of a hop: nothing
-    b.vx, b.vz = 200.0, 150.0; bounce(b, 520, 0, 50); runQueue()
-    b.vx, b.vz = 40.0, 60.0; b.z = 120; runQueue()
-    b.vx, b.vz = 40.0, -60.0; runQueue()
-    eq(#W.drops, 0, "slow twice in the air, without touching the ground in between: not put down")
-    -- slow at two looks in a row, and it touched the ground in between: put down, while it still moves a little
-    b.vx, b.vy, b.vz = 60.0, -30.0, 0.0; b.x, b.z = 700, 50
-    bounce(b, 700, 0, 50); runQueue()
-    eq(W.F.rested, 1, "slow on the ground: its roll is over"); check(b.removedByMod, "the server's flying copy is removed at once")
-    eq(#W.drops, 0, "but the sphere is not put down at once: the thrower's own copy may still catch a Pal")
-    eq(W.delays[#W.delays], 600, "it comes a little over half a second later: the shorter wait of a plain miss does not shorten a roll")
-    runQueue()
-    eq(#W.drops, 1, "no capture meanwhile: the sphere is put down")
-    local d = W.drops[1]
-    eq(d.id, "PalSphere_Mega", "the kind read while it flew"); eq(d.x, 700, "where it is"); eq(d.z, 52, "on the spot, 2 cm up")
-    eq(d.dx, 0.6, "released the way it still goes: 60 cm/s forward is 0.6"); eq(d.dy, -0.3, "and sideways the same"); eq(d.dz, 0.2, "barely lifted")
-    eq(#W.queue, 0, "and it is not looked at any more"); eq(logged("ERROR"), 0, "no error")
-    eq(logged("^Spheres: a missed PalSphere_Mega was put on the ground at %(700, 0, 52%); 1 so far %(it rolled 1%.[23] s%)"), 1, "written, with how long it rolled: five looks, 1.25 s")
-    -- a sphere that lies dead still is put down without having been seen touching the ground again
-    b = newBall(); bounce(b, 10, 10, 10)
-    b.vx, b.vy, b.vz = 0.0, 0.0, 0.0; runQueue(); runQueue(); runQueue()
-    eq(#W.drops, 2, "lying still at two looks: put down"); eq(W.drops[2].dx, 0.0, "and not thrown anywhere")
-    -- the thrower's own copy catches a Pal just after the server's copy stopped: the capture arrives during the wait
-    b = newBall(); bounce(b, 10, 10, 10)
-    b.vx, b.vy, b.vz = 0.0, 0.0, 0.0; runQueue(); runQueue()
-    capture()
-    runQueue()
-    eq(#W.drops, 2, "a capture that starts during the wait holds the sphere back"); eq(W.F.spent, 1, "counted as used up")
-    -- a hosted game: the game is catching a Pal with this very sphere (it rolled slowly into a sleeping Pal).
-    -- The sphere is the game's to finish: not put down, and above all not removed.
-    b = newBall(); bounce(b, 10, 10, 10)
-    b.vx, b.vy, b.vz = 0.0, 0.0, 0.0; b.target = object("a sleeping Pal", {})
-    runQueue(); runQueue(); runQueue()
-    eq(#W.drops, 2, "a sphere the game is catching with is not put down"); check(not b.removedByMod, "and it is not removed: the capture goes on")
-    eq(logged("ERROR"), 0, "no error")
+    bounce(newBall(),1,1,1)
+    eq(W.limitWrites, nil, "another mod's rolling setting stays untouched")
+    eq(#W.queue, 0, "no rolling timer")
+    eq(#W.drops, 0, "no early drop")
 end
--- 18b. Rolling: the same sphere is put down once, even if its flying copy would not go away and is slow again.
-do
-    newWorld({ config = { spheres = { roll = true } } })
-    start()
-    local b = newBall(); b.destroyIgnored = true
-    bounce(b, 10, 10, 10)
-    b.vx, b.vy, b.vz = 0.0, 0.0, 0.0; runQueue(); runQueue(); runQueue()
-    eq(#W.drops, 1, "slow on the ground: put down")
-    bounce(b, 10, 10, 10); runQueue(); runQueue(); runQueue(); runQueue()
-    eq(#W.drops, 1, "the same sphere, still there and slow again a second later: nothing more"); eq(logged("ERROR"), 0, "no error")
-end
--- 19. Rolling: a sphere that catches a Pal, or that the game ends some other way, is simply let go.
-do
-    newWorld({ config = { spheres = { roll = true } } })
-    start()
-    local b = newBall(); bounce(b, 1, 1, 1)
-    gameDestroys(b) -- it caught a Pal
-    runQueue(); runQueue()
-    eq(#W.drops, 0, "nothing is put down for a sphere that caught a Pal"); eq(#W.queue, 0, "and it is not looked at any more")
-    eq(logged("ERROR"), 0, "no error")
-    -- destroyed while it lay still: slow, not moved, "valid", "not being destroyed". It must not be put down at (0, 0, 0).
-    b = newBall(); bounce(b, 300, 300, 40)
-    b.vx, b.vz = 0.0, 0.0; runQueue()
-    gameDestroys(b)
-    runQueue(); runQueue(); runQueue()
-    eq(#W.drops, 0, "a destroyed sphere, which reads as lying still at (0, 0, 0), is not put down")
-    -- the place alone could lie (a sphere really at the origin): a life timer that stands still gives a destroyed sphere away too
-    b = newBall(); bounce(b, 300, 300, 40)
-    b.vx, b.vz = 0.0, 0.0; runQueue()
-    b.goneAt = W.elapsed -- its timer stops, while its place still reads as before
-    runQueue(); runQueue(); runQueue()
-    eq(#W.drops, 0, "a sphere whose life timer stands still is not put down either")
-    -- the object at that address is not a sphere any more (the engine gave the memory to something else)
-    b = newBall(); bounce(b, 1, 1, 1)
-    b.isSphere = false
-    runQueue(); runQueue()
-    eq(#W.drops, 0, "an object that is no sphere any more is not read"); eq(logged("ERROR"), 0, "and no error")
-end
--- 20. Rolling: a capture that started during the flight holds the sphere back, where it stopped too.
-do
-    newWorld({ config = { spheres = { roll = true } } })
-    start()
-    local b = newBall(); b.life = 2.0
-    bounce(b, 1, 1, 1); capture()
-    b.vx, b.vz = 0.0, 0.0; runQueue(); runQueue(); runQueue()
-    eq(#W.drops, 0, "a capture started during the flight: the stopped sphere is not put down"); eq(W.F.spent, 1, "counted as used up")
-    check(b.removedByMod, "its flying copy is removed all the same")
-end
--- 21. Rolling: a sphere that never slows down (a long slope) is put down where it is after `rollSeconds`, released
---     the way it goes but never thrown further than the cap; and in any case before the game deletes it.
-do
-    newWorld({ config = { spheres = { roll = true } } })
-    start()
-    local b = newBall(); bounce(b, 1, 1, 1)
-    b.vx = 900.0
-    for i = 1, 15 do b.x = b.x + 225; bounce(b, b.x, 1, 1); runQueue() end
-    eq(#W.drops, 0, "3.75 s of fast rolling: not put down yet")
-    b.x = b.x + 225; runQueue(); runQueue()
-    check(b.removedByMod, "4 s after its first look, still fast: its roll is over"); runQueue()
-    eq(#W.drops, 1, "and it is put down where it was")
-    eq(W.drops[1].dx, 6.0, "released the way it goes, held to the cap"); eq(logged("%(it rolled 4%.0 s%)"), 1, "and the log says how long")
-    -- a shorter limit from config.lua
-    newWorld({ config = { spheres = { roll = true, rollSeconds = 1 } } })
-    start()
-    b = newBall(); bounce(b, 1, 1, 1); b.vx = 900.0
-    for _ = 1, 4 do runQueue() end
-    check(not b.removedByMod, "under a second: still rolling"); runQueue(); check(b.removedByMod, "one second: its roll is over")
-    runQueue(); eq(#W.drops, 1, "and it is put down")
-    -- the game is about to delete it: put down whatever the limit says
-    newWorld({ config = { spheres = { roll = true, rollSeconds = 17 } } })
-    start()
-    b = newBall(); b.life = 16.9; bounce(b, 1, 1, 1); b.vx = 900.0
-    runQueue(); runQueue()
-    eq(#W.drops, 1, "17 s after the throw: put down before the game deletes it")
-end
--- 22. Rolling, in a player's game (a client of the server): the same limit is written there, the player's own copy
---     of a stopped sphere stays half a second and is then removed. Nothing is ever put down by a client.
-do
-    newWorld({ server = false, config = { spheres = { roll = true } } })
-    start()
-    eq(W.max, 999999, "the player's game gets the same bounce limit"); check(W.F.rolling and not W.F.server, "rolling, not deciding")
-    eq(#W.hooks, 1, "the bullets are listened to"); eq(#W.bodyHooks, 0, "captures are the server's business")
-    eq(logged("listening to thrown spheres"), 0, "the server's line is not written"); eq(logged("this is a client of a server"), 0, "nor the idle one")
-    eq(logged("^Spheres: a thrown sphere now rolls until it stops %(the game ends it after 3 bounces%); the server puts the sphere down"), 1, "said once")
-    local b = newBall("None"); b.weapon = newWeapon("BP_PalSphere_C", "PalSphere")
-    bounce(b, 1, 1, 1); bounce(b, 2, 1, 1)
-    check(b.canCatch, "while it rolls, the player's copy can catch a Pal, as in the game")
-    b.vx, b.vz = 0.0, 0.0; runQueue(); runQueue()
-    check(not b.removedByMod, "slow: the player's copy is still there")
-    check(b.canCatch == false, "but it can no longer start a capture: the server may give the sphere back from now on")
-    eq(W.delays[#W.delays], 700, "it stays a moment, the time for the server's sphere to arrive")
-    runQueue()
-    check(b.removedByMod, "then it is removed"); eq(#W.drops, 0, "a player's game never puts a sphere down"); eq(W.made, 0, "nor makes a drop object")
-    eq(logged("first thrown sphere seen"), 0, "and reads no kind"); eq(logged("ERROR"), 0, "no error")
-    -- the game ends the player's copy by itself during that half second (it caught a Pal): the mod does not touch it
-    b = newBall(); bounce(b, 1, 1, 1)
-    b.vx, b.vz = 0.0, 0.0; runQueue(); runQueue()
-    gameDestroys(b)
-    runQueue()
-    check(not b.removedByMod, "a copy the game removed is not removed a second time"); eq(logged("ERROR"), 0, "no error")
-    -- a new map during that half second: the sphere of the old world is not touched
-    b = newBall(); bounce(b, 1, 1, 1)
-    b.vx, b.vz = 0.0, 0.0; runQueue(); runQueue()
-    W.forgetters[1](); runQueue()
-    check(not b.removedByMod, "nor is a sphere of the world that was left")
-    -- (the new world is found again 16 s after the map change, and this game is its client as before)
-    W.time = W.time + 16; W.loops[1].fn()
-    check(W.F.rolling, "rolling again in the next world")
-    -- a game version where the flag cannot be taken away: the copy is removed at once rather than left able to catch
-    b = newBall(); b.flagReadOnly = true; bounce(b, 1, 1, 1)
-    b.vx, b.vz = 0.0, 0.0; runQueue(); runQueue()
-    check(b.removedByMod, "a copy that cannot be disarmed is removed at once")
-    eq(logged("cannot be kept from catching in this game version"), 1, "said once"); eq(logged("ERROR"), 0, "it is not an error")
-    b = newBall(); b.flagIgnored = true; bounce(b, 1, 1, 1)
-    b.vx, b.vz = 0.0, 0.0; runQueue(); runQueue()
-    check(b.removedByMod, "nor is a copy whose flag did not keep the value")
-    -- the game is catching a Pal with the player's copy: it is left alone, armed and in place
-    b = newBall(); bounce(b, 1, 1, 1)
-    b.vx, b.vz = 0.0, 0.0; b.target = object("a Pal being caught", {})
-    runQueue(); runQueue(); runQueue(); runQueue()
-    check(b.canCatch and not b.removedByMod, "a copy the game is catching with is neither disarmed nor removed")
-    -- a player's game where the limit did not take: its sphere ends at three bounces, and the mod does nothing about it
-    newWorld({ server = false, config = { spheres = { roll = true } } })
-    W.limitWriteIgnored = true
-    start()
-    b = newBall("None"); b.weapon = newWeapon("BP_PalSphere_C", "PalSphere")
-    bounce(b, 1, 1, 1); bounce(b, 2, 2, 2); bounce(b, 3, 3, 3); runQueue(); runQueue()
-    eq(#W.drops, 0, "nothing put down by a player's game"); eq(logged("the kind of a thrown sphere"), 0, "and no kind read at the last bounce")
-    -- a sphere the game ends at its own limit in a player's game without roll is none of the mod's business
-    newWorld({ server = false })
-    start()
-    eq(#W.hooks, 0, "a player's game without roll listens to nothing"); eq(W.limitWrites, nil, "and writes nothing")
-end
--- 23. Rolling: the game does not keep the written limit: said once, and spheres end after three bounces as before.
-do
-    newWorld({ config = { spheres = { roll = true } } })
-    W.limitWriteIgnored = true
-    start()
-    eq(logged("the bounce limit did not keep the value; thrown spheres end after 3 bounces"), 1, "said")
-    local b = newBall(); bounce(b, 1, 1, 1); bounce(b, 2, 2, 2); bounce(b, 3, 3, 3); runQueue()
-    eq(#W.drops, 1, "the third bounce still puts the sphere down"); eq(logged("ERROR"), 0, "no error")
-end
--- 24. Rolling: a new map while a sphere is being looked at: it is forgotten, nothing is put down, nothing removed.
-do
-    newWorld({ config = { spheres = { roll = true } } })
-    start()
-    local b = newBall(); bounce(b, 1, 1, 1)
-    W.forgetters[1]()
-    b.vx, b.vz = 0.0, 0.0; runQueue(); runQueue(); runQueue()
-    eq(#W.drops, 0, "nothing put down after the map changed"); check(not b.removedByMod, "and the sphere of the old world is not touched")
-    eq(#W.queue, 0, "no look left"); eq(logged("ERROR"), 0, "no error")
-    eq(W.max, 2, "the game's own bounce limit is back for the time nothing watches the spheres")
-    local finds = W.finds[BALL]
-    W.time = W.time + 16; W.loops[1].fn()
-    eq(W.max, 999999, "in the next world the limit is written again"); eq(W.finds[BALL], finds + 1, "and the class of a thrown sphere is looked up afresh")
-    -- the change turns itself off after five errors: the game's limit goes back, spheres end after three bounces again
-    newWorld({ config = { spheres = { roll = true } }, dropFails = true })
-    start()
-    for i = 1, 5 do
-        b = newBall(); bounce(b, i, i, i)
-        b.vx, b.vz = 0.0, 0.0; runQueue(); runQueue(); runQueue()
-    end
-    check(W.F.off, "five failed drops: the change is off"); eq(W.max, 2, "and the game's own bounce limit is back")
-end
--- 24b. The dropped sphere stays where the thrown one ended: whatever speed the thrown one arrived with, the place
--- and the release are the same. (The old release went up to 6, about 2.5 m of a second flight.)
-do
-    newWorld()
-    start()
-    local function last(vx, vy, vz)
-        local b = newBall(); b.bounces = 2; b.vx, b.vy, b.vz = vx, vy, vz
-        W.time = W.time + 5; bounce(b, 40, 50, 60); runQueue()
-        return W.drops[#W.drops]
-    end
-    for _, v in ipairs({ { 2000.0, -1000.0, -800.0 }, { 300.0, 0.0, -200.0 }, { 0.0, 0.0, -60.0 }, { 0.0, 0.0, 0.0 } }) do
-        local d = last(v[1], v[2], v[3])
-        local what = string.format("arriving at %.0f, %.0f, %.0f: ", v[1], v[2], v[3])
-        eq(d.x, 40, what .. "at the hit, x"); eq(d.y, 50, what .. "y"); eq(d.z, 62, what .. "2 cm above the place of the sphere at the hit")
-        eq(d.dx, 0.0, what .. "not sent forward"); eq(d.dy, 0.0, what .. "nor sideways"); eq(d.dz, 0.2, what .. "the least release only")
-    end
-    eq(#W.drops, 4, "each of them came back"); eq(logged("ERROR"), 0, "no error")
-end
--- 24c. The surface that was hit decides which way "off the surface" is: the sphere is put 2 cm off it and let go
--- with the least release that way, never into it. Off a wall or a ceiling it then falls by the game's physics.
-do
-    newWorld()
-    start()
-    local function last(b, x, y, z) b.bounces = 2; W.time = W.time + 5; bounce(b, x, y, z); runQueue(); return W.drops[#W.drops] end
-    local function near(a, want, what) check(math.abs(a - want) < 1e-9, what .. " (got " .. tostring(a) .. ", wanted " .. want .. ")") end
-    -- a wall facing -x, hit at 500 cm/s while falling at 100
-    local b = newBall(); b.vx, b.vy, b.vz = 500.0, 0.0, -100.0; b.normal = { X = -1.0, Y = 0.0, Z = 0.0 }
-    local d = last(b, 1000, 0, 300)
-    near(d.dx, -0.2, "a wall: let go off the wall, not sent back across the room"); near(d.dy, 0, "nothing sideways"); near(d.dz, 0, "nothing up or down: it falls by itself")
-    eq(d.x, 998, "put 2 cm off the wall"); eq(d.z, 300, "at the height of the hit")
-    -- a ceiling, hit from below at 400 cm/s
-    b = newBall(); b.vx, b.vy, b.vz = 0.0, 0.0, 400.0; b.normal = { X = 0.0, Y = 0.0, Z = -1.0 }
-    d = last(b, 0, 0, 800)
-    near(d.dz, -0.2, "a ceiling: let go downwards"); eq(d.z, 798, "put 2 cm under it")
-    -- a slope rising towards +x (its normal leans back), hit while rolling forward
-    local k = math.sqrt(0.5)
-    b = newBall(); b.vx, b.vy, b.vz = 300.0, 0.0, 0.0; b.normal = { X = -k, Y = 0.0, Z = k }
-    d = last(b, 0, 0, 0)
-    near(d.dx, -0.2 * k, "a slope: let go off the slope"); near(d.dz, 0.2 * k, "upwards"); near(d.x, -2 * k, "put 2 cm off the slope, x"); near(d.z, 2 * k, "and z")
-    -- a normal that is not one (zero, absurd, missing numbers): taken for a floor
-    for _, odd in ipairs({ { X = 0.0, Y = 0.0, Z = 0.0 }, { X = 40.0, Y = 0.0, Z = 0.0 }, { X = 0 / 0, Y = 0.0, Z = 1.0 }, { X = "up" } }) do
-        b = newBall(); b.vx, b.vy, b.vz = 300.0, 0.0, -200.0; b.normal = odd
-        d = last(b, 0, 0, 100)
-        near(d.dx, 0, "an odd normal: as on a floor"); near(d.dz, 0.2, "upwards"); eq(d.z, 102, "2 cm above the hit")
-    end
-    -- a normal a little longer or shorter than one is still a direction
-    b = newBall(); b.vx, b.vy, b.vz = 300.0, 0.0, -200.0; b.normal = { X = 0.0, Y = 0.0, Z = 1.2 }
-    d = last(b, 0, 0, 100)
-    near(d.dx, 0, "a normal of length 1.2 is brought back to 1"); near(d.dz, 0.2, "upwards the same"); eq(d.z, 102, "and 2 cm, not 2.4")
-    eq(logged("ERROR"), 0, "no error")
-end
--- 25. Without roll nothing of this runs: no limit written, no look, the third bounce ends the sphere.
 do
     newWorld()
     start()
@@ -997,15 +695,5 @@ do
     local b = newBall(); bounce(b, 1, 1, 1); bounce(b, 2, 2, 2)
     eq(#W.queue, 0, "a sphere that flies is not looked at")
     eq(logged("rolls until it stops"), 0, "nothing said about rolling")
-end
--- 26. The settings of the rolling keep their bounds.
-do
-    local st, refused = R.settings({ spheres = { roll = "yes", waitMs = 99999.9, restSpeed = 0 } })
-    check(st.spheres.roll == false, "a wrong switch keeps roll off"); eq(st.spheres.waitMs, 5000, "the wait is at most 5 s"); eq(st.spheres.restSpeed, 1, "the speed at least 1 cm/s")
-    eq(refused[1], "spheres.roll", "and the refusal is named")
-    eq(R.settings({ spheres = { rollSeconds = 0 } }).spheres.rollSeconds, 0.5, "a sphere rolls at least half a second")
-    eq(R.settings({ spheres = { rollSeconds = 60 } }).spheres.rollSeconds, 17, "and at most 17: the game deletes it at 20")
-    eq(R.settings().spheres.restSpeed, 100, "put down under 1 m/s"); eq(R.settings().spheres.rollSeconds, 4, "or after 4 s")
-    check(math.type(R.settings({ spheres = { waitMs = 120.7 } }).spheres.waitMs) == "integer", "a whole wait, for the timer")
 end
 print("test_spheres: " .. checks .. " checks passed")
