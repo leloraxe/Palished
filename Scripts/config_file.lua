@@ -199,9 +199,10 @@ function M.save(values)
     for i = #lines, 1, -1 do if lines[i]:match("^%s*}%s*$") then close = i; break end end
     if not close then lines = {table.unpack(TEMPLATE)}; close = #lines end
     local done = {}
-    for i, line in ipairs(lines) do
+    -- If a manual merge left duplicate keys, edit the last assignment Lua reads.
+    for i = #lines, 1, -1 do
         -- the comma is optional: a hand-edited last line may have none
-        local code, comment = split(line)
+        local code, comment = split(lines[i])
         local indent, name = code:match("^(%s*)([%a_][%w_]*)%s*=%s*[^,]-%s*,?%s*$")
         if name and values[name] ~= nil and not done[name] then
             local head = indent .. name .. " = " .. literal(values[name]) .. ","

@@ -164,6 +164,16 @@ do
     assert(C.save({collectionCount='compact'}));assert(get():find('collectionCount = "compact", %-%- d'),'one space before the comment')
 end
 
+-- A manual merge can leave two shape lines. The last one is read on restart.
+do
+    put('return {\n    minimap = "off", -- old\n    minimap = "round", -- current\n}\n')
+    local C=module()
+    assert(C.read().minimap=='round')
+    assert(C.save({minimap='square'}))
+    assert(module().read().minimap=='square','an old duplicate line must not undo Square after a reload')
+    assert(get():find('minimap = "off", -- old',1,true) and get():find('minimap = "square", -- current',1,true))
+end
+
 -- 4. a line missing from the file is added before the closing brace; no file: a whole file
 do
     local C=module()
