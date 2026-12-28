@@ -5,7 +5,7 @@ local Map = require("minimap_layout")
 local Config = require("config_file")
 local V, places = P.Visibility, Config.CHOICES.minimapPlace
 local shapeLabels = {off="Off", round="Round", square="Square"}
-local fields = {"minimapPlace","minimapSize","minimapOffsetX","minimapOffsetY",
+local fields = {"minimap","minimapPlace","minimapSize","minimapOffsetX","minimapOffsetY",
     "minimapPanels","minimapPanelsX","minimapPanelsY"}
 local sizes = {{"xsmall","Extra small"},{"small","Small"},{"medium","Medium"},{"large","Large"},{"xlarge","Extra large"}}
 local arrow = "/Game/Pal/Texture/UI/InGame/T_icon_map_player.T_icon_map_player"
@@ -56,7 +56,7 @@ return function(owner,holder,ui,say,later,measure,changed,visible)
     -- Keep the shape in the same draft as size and position. Never infer it
     -- from a native selector index when the player applies another setting.
     local shapeRow = ui.box(holder,"HorizontalBox")
-    local shapeButtons,originalShape = {},nil
+    local shapeButtons = {}
     local function selectShape(shape)
         d.minimap=shape
         for key,b in pairs(shapeButtons) do b:SetTabActive(key==shape) end
@@ -425,8 +425,8 @@ return function(owner,holder,ui,say,later,measure,changed,visible)
         end
         target(editingStack)
     end
-    header=ui.button(heading,0,say("Place on the screen"),function()
-        open,generation,drag=not open,generation+1,nil
+    local function expand(show)
+        open,generation,drag=show,generation+1,nil
         preview:SetVisibility(open and V.SelfHitTestInvisible or V.Collapsed)
         refresh()
         if not open then return end
@@ -440,18 +440,16 @@ return function(owner,holder,ui,say,later,measure,changed,visible)
             end)
             if not ok then once("Placement preview: "..tostring(err)) end
         end)
-    end)
-    preview:SetVisibility(V.Collapsed)
-    function picker.fill(values)
-        for _,key in ipairs(fields) do d[key]=values[key] or Config.default(key) end
-        originalShape=values.minimap
-        selectShape(originalShape)
-        refresh()
     end
-    function picker.write(values,saved)
+    header=ui.button(heading,0,say("Place on the screen"),function() expand(not open) end)
+    preview:SetVisibility(V.Collapsed)
+    function picker.fill(values,reopened)
+        for _,key in ipairs(fields) do d[key]=values[key] or Config.default(key) end
+        selectShape(d.minimap)
+        if reopened and open then expand(false) else refresh() end
+    end
+    function picker.write(values)
         for _,key in ipairs(fields) do values[key]=d[key] end
-        -- A manual edit since the menu opened wins if the shape was untouched.
-        values.minimap=d.minimap==originalShape and saved.minimap or d.minimap
     end
     return picker
 end

@@ -236,7 +236,8 @@ local function choice(row)
     if row.choices then return Config.CHOICES[row.key][value(row) + 1] or Config.default(row.key) end
     return value(row)
 end
-local function fill(p, values)
+local function fill(p, values, reopened)
+    p.original = values
     p.filling = true
     for _, row in ipairs(p.rows) do
         local v = values[row.key]
@@ -251,7 +252,7 @@ local function fill(p, values)
     p.filling = false
     for _, row in ipairs(p.rows) do row.shown = value(row) end
     p.picker.fill(values)
-    p.placement.fill(values)
+    p.placement.fill(values, reopened)
     pictures(p)
 end
 
@@ -272,6 +273,7 @@ local function build(owner)
         if old and Palished.same(old.box, box) then
             if old.closed then
                 old.closed = nil
+                fill(old, Config.read(), true)
                 startVideo(old)
             end
             return true
@@ -403,18 +405,28 @@ local function apply(context)
         local page = context:get()
         local p
         for _, q in pairs(pages) do if valid(q.owner) and valid(page) and valid(q.owner.GameSettings) and q.owner.GameSettings:GetAddress() == page:GetAddress() then p = q end end
-        if not p then return end
+        if not p or p.closed then return end
         local values = {}
         for _, row in ipairs(p.rows) do values[row.key] = choice(row) end
         p.picker.write(values)
-        local saved, same = Config.read(), true
-        p.placement.write(values, saved)
-        for _, name in ipairs(Config.NAMES) do if saved[name] ~= values[name] then same = false end end
-        if same then return end -- the game applied something else
-        local ok, err = Config.save(values)
-        if not ok then log("Palished section: config.lua not saved (" .. tostring(err) .. ")"); return end
-        p.picker.fill(values)
-        p.placement.fill(values)
+        p.placement.write(values)
+        -- Keep file edits to fields the player left alone. Compare against the
+        -- values shown when this draft opened, including the two pickers.
+        local saved, changed, edited = Config.read(), false, false
+        for _, name in ipairs(Config.NAMES) do
+            if values[name] ~= p.original[name] then
+                edited = true
+                if values[name] ~= saved[name] then changed = true end
+                saved[name] = values[name]
+            end
+        end
+        if not edited then return end
+        values = saved
+        if changed then
+            local ok, err = Config.save(values)
+            if not ok then log("Palished section: config.lua not saved (" .. tostring(err) .. ")"); return end
+        end
+        fill(p, values)
         local before = settings.collectionCount
         settings.collectionCount = values.collectionCount
         if before ~= values.collectionCount and onEffigies then onEffigies(values.collectionCount) end
@@ -423,6 +435,7 @@ local function apply(context)
             if settings[name] ~= values[name] then settings[name] = values[name]; moved = true end
         end
         if moved and onMinimap then onMinimap() end
+        if not changed then return end
         local off = {}
         for _, name in ipairs(Config.NAMES) do
             if (values[name] == false or values[name] == "off" or values[name] == "disabled") and not name:find("^minimap") then off[#off + 1] = name end

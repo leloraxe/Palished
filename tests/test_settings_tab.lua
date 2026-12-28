@@ -874,11 +874,22 @@ do
     assert(square.active and not w.GameSettings.SomethingChanged,'fresh world keeps Square and ignores the previous window')
     w:clickTab(round);fire(APPLY,w.GameSettings)
     assert(E.shared.minimap=='round' and get():find('minimap = "round"',1,true))
-    put((get():gsub('minimap = "round"', 'minimap = "square"')))
+    w:clickTab(square)
+    fire(RESET,w);run(100)
+    assert(square.active,'a reset while editing preserves the draft')
+    fire(WINDOW..':ClosePanel',w);run(0);w.GameSettings.SomethingChanged=false
+    fire(RESET,w);run(100)
+    assert(round.active and not square.active,'the same panel discards unconfirmed changes on reopen')
+    put((get():gsub('minimap = "round"', 'minimap = "square"'):gsub('minimapZoom = "medium"', 'minimapZoom = "far"')
+        :gsub('minimapOffsetX = "0"', 'minimapOffsetX = "230"'):gsub('minimapTurn = "north"', 'minimapTurn = "turn"')
+        :gsub('minimapOpacity = "100"', 'minimapOpacity = "80"')))
     byLabel(ours(w),'Repair keys'):SetSwitcher(false)
     fire(APPLY,w.GameSettings)
     assert(square.active and E.shared.minimap=='square' and get():find('minimap = "square"',1,true),'unrelated Apply keeps the file edit')
+    local saved=require('config_file').read()
+    assert(saved.minimapZoom=='far' and saved.minimapOffsetX=='230' and saved.minimapTurn=='turn' and saved.minimapOpacity=='80' and saved.repairKeys==false)
     w:clickTab(off);fire(APPLY,w.GameSettings)
+    assert(require('config_file').read().minimapTurn=='turn','next Apply uses the refreshed controls')
     assert(E.shared.minimap=='off' and get():find('minimap = "off"',1,true),'Off still applies')
 end
 
