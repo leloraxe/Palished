@@ -26,7 +26,7 @@ local CLASS = "WBP_RepairEquipment_C"
 local PATH = "/Game/Pal/Blueprint/UI/Repair/WBP_RepairEquipment.WBP_RepairEquipment_C"
 local SINGLE = "BndEvt__WBP_RepairEquipment_WBP_IngameMenu_Repair_K2Node_ComponentBoundEvent_2_OnClickedRepairButton__DelegateSignature"
 local ALL = "BndEvt__WBP_RepairEquipment_WBP_IngameMenu_Repair_K2Node_ComponentBoundEvent_3_OnClickedRepairAllButton__DelegateSignature"
-local hooked = {}
+local hooks = Palished.hooks()
 local pending, cooldown = nil, false
 local repairLater, cancelRepairs = Palished.scopedTimer(later)
 local seen = false -- a repair window was announced, and no search since has found them all gone
@@ -69,25 +69,15 @@ end
 -- the panel and its buttons, at each opening; Construct runs once the window's widgets are built, after the buttons'
 -- texts are synced. Whichever comes last writes the label before the first frame; both write only a missing suffix.
 -- The passes 100 and 600 ms later stay, to put back a label the game wrote again after them.
--- Looked for by path only until hooked: RegisterHook looks the function up itself (and throws when its package is not
--- loaded yet), so one lookup of a /Game path, which costs about 17 ms in this game (JEU.md), and this now runs in the
--- window's opening frame. A try that fails leaves the loader a reference to the callback, so the callback is made once
--- and a path is tried a few times only. The loader keeps a Blueprint function's hooks by its name, so a hook outlives a
--- reload of the class.
 local function labelled(context)
     local window = context:get()
     seen = true
     safe(function() labelWindow(window) end)
     repairLater(100, function() labelWindow(window) end)
 end
-local tries = {}
 local function installHooks()
     for _, name in ipairs({"OnSetup", "Setup", "Construct"}) do
-        local path = PATH .. ":" .. name
-        if not hooked[path] and (tries[path] or 0) < 6 then
-            tries[path] = (tries[path] or 0) + 1
-            hooked[path] = pcall(RegisterHook, path, labelled) or nil
-        end
+        hooks.bind(PATH .. ":" .. name, labelled)
     end
 end
 if settings.repairKeys then

@@ -108,7 +108,7 @@ local CENTER = 2 -- EHorizontalAlignment
 
 local controls = {} -- active control address -> page and row; cleared with the window
 local pages = {} -- window address -> {owner, box = Palished's panel, rows, byKey}
-local hooked, failure = {}, nil
+local hooks, failure = Palished.hooks(), nil
 local settings, onEffigies, onMinimap, later, cancel, panelMetrics
 local windowAddress, closingAddress
 local function guard(fn)
@@ -445,17 +445,7 @@ local function apply(context)
     end)
 end
 
--- RegisterHook looks the function up itself and throws when it is missing: one lookup of a /Game path (about 17 ms,
--- JEU.md), not two. A try that fails leaves the loader a reference to the callback, hence a few tries only.
-local tries, attempts = {}, 0
-local function hook(path, fn)
-    if hooked[path] then return true end
-    if (tries[path] or 0) >= 6 then return false end
-    tries[path] = (tries[path] or 0) + 1
-    attempts = attempts + 1
-    hooked[path] = pcall(RegisterHook, path, fn) or nil
-    return hooked[path] == true
-end
+local hook = hooks.bind
 
 -- The shared menu already listens to this Blueprint class. A picker button
 -- lives outside its tab bar, so dispatch it locally from the same hook.
@@ -515,12 +505,12 @@ function adopt(owner, again)
         return
     end
     shared(function() -- the shared menu does not depend on our panel being healthy
-        local before, started = attempts, os.clock()
+        local before, started = hooks.attempts, os.clock()
         for _, h in ipairs(ModsTab.hooks()) do
-            if not hooked[h.path] then hook(h.path, menuHook(h)) end
+            if not hooks[h.path] then hook(h.path, menuHook(h)) end
         end
         -- the cost of each mod's copy of the shared hooks, measured on PK's first look (JEU.md guesses 17 ms for each lookup)
-        if attempts > before then log(string.format("Palished section: %d hook tries in %.0f ms of CPU time", attempts - before, (os.clock() - started) * 1000)) end
+        if hooks.attempts > before then log(string.format("Palished section: %d hook tries in %.0f ms of CPU time", hooks.attempts - before, (os.clock() - started) * 1000)) end
         ModsTab.window(owner)
     end)
     if failure then return end

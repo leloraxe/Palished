@@ -35,7 +35,7 @@ local WALK = 3000 -- widgets looked at, at most, in one walk of the inventory li
 local M = {}
 local later, link
 local windows, byButton = {}, {} -- the screens we built: window address -> entry, button address -> entry
-local hooked, failure = {}, nil
+local hooks, failure = Palished.hooks(), nil
 local caption -- the title's text, given once by the game
 
 -- A handle kept from an earlier moment is asked whether it is still its object before anything else is called on it.
@@ -510,23 +510,17 @@ local function makeSpecs()
     return list
 end
 
-local TRIES = 6 -- lookups of one path before it is given up: a path missing after that is not coming
-local tries = {}
 local function installHooks(screen, only)
     specs = specs or makeSpecs()
     for _, item in ipairs(specs) do
         local path = item.path
-        if not hooked[path] and (tries[path] or 0) < TRIES then
+        if not hooks[path] then
             local mine = not only
             if only then
                 for _, class in ipairs(only) do mine = mine or path:sub(1, #class + 1) == class .. ":" end
             end
             if mine then
-                tries[path] = (tries[path] or 0) + 1
-                -- RegisterHook looks the function up itself and refuses one whose package is not loaded yet: one lookup
-                -- of the /Game path (about 17 ms, JEU.md), not two.
-                if pcall(RegisterHook, path, item.fn) then
-                    hooked[path] = true
+                if hooks.bind(path, item.fn) then
                     log("Ammo slot: hooked " .. path)
                 elseif screen then once("Ammo slot: no function " .. path .. " to hook; that part is off")
                 else once("Ammo slot: " .. path .. " is not loaded yet, will look again when the equipment screen opens") end
@@ -556,7 +550,7 @@ return function(timer, shared, lifecycle)
         pcall(installHooks, true, {LIST, BUTTON}) -- the list and its slot buttons; the equipment screen's 100 ms later
         -- With the hook in, the list's own Setup (still to come) hides the button and has its late pass; only a list whose
         -- hook could not go in yet is hidden here.
-        local covered = hooked[LIST .. ":Setup"]
+        local covered = hooks[LIST .. ":Setup"]
         later(100, function()
             guarded(installHooks, true, {LIST, BUTTON})
             if not covered then guarded(hideList, list) end

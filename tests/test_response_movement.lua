@@ -13,6 +13,7 @@ local mesh = object {GetAnimInstance = function() return anim end}
 local pawn = object {GetMainMesh = function() return mesh end, GetCurrentMontage = function() return m end}
 local action = object {RideAnimation = m, ToJunctionTime = 0.4, ToFinalTime = 0.6, owner = pawn}
 package.loaded.palished = {
+    hooks = require('palished').hooks,
     valid = function(o) return o and o:IsValid() end,
     same = function(a, b) return a == b end,
     value = function(o) return o end,

@@ -188,7 +188,7 @@ end
 -- map icons made and not yet set up: address -> class address (the map's hook sees every map icon; an entry left
 -- behind matches only a supply icon at the same address)
 local fresh = {}
-local hooked = {}
+local hooks = Palished.hooks()
 local function setUp(how)
     return function(context)
         inHook = true
@@ -211,12 +211,6 @@ local function setUp(how)
         if not ok then log("ERROR supply marker: " .. tostring(err)) end
     end
 end
-local function installHook(path, how)
-    -- RegisterHook looks the function up itself and refuses one not loaded yet: one lookup of the /Game path (about
-    -- 17 ms in this game, JEU.md), none once hooked.
-    if not hooked[path] then hooked[path] = pcall(RegisterHook, path, setUp(how)) end
-end
-
 return function(later)
     -- An old icon can still pass IsValid during travel. Forget the world before loading the next
     -- one and cancel its pending work before it can put any of those objects back in the lists.
@@ -242,10 +236,11 @@ return function(later)
         box, utility = nil, nil
     end)
     for _, m in ipairs(MARKERS) do
+        local how = m[3]
+        local path, setup = how == "compass" and COMPASS_SETUP or MAP_SETUP, setUp(how)
         NotifyOnNewObject(m[1], function(icon)
             -- The class exists once its first marker does: the hook goes in before that marker is set up.
-            local how = m[3]
-            installHook(how == "compass" and COMPASS_SETUP or MAP_SETUP, how)
+            hooks.bind(path, setup)
             local class = liveClass(icon)
             if not class then return end
             if how == "map" then fresh[icon:GetAddress()] = class end

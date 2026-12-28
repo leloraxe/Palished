@@ -209,7 +209,7 @@ end
 -- pictures (LoadAsset), and PK's game froze on 10 Dec 2026 with a load inside the inventory's Setup (collection_count.lua).
 -- A tick later they are still in its CustomMarkerMap a second before that first showing, and come up with the game's own.
 local SETUP = COMPASS .. ":Setup"
-local hooked = false
+local hooks = Palished.hooks()
 local defer -- main.lua's game-thread timer
 local generation = 0
 local function opened(context)
@@ -221,9 +221,7 @@ local function opened(context)
     end)
 end
 local function installHook()
-    -- RegisterHook looks the function up itself and refuses one whose package is not loaded yet: one lookup of the
-    -- /Game path (about 17 ms in this game, JEU.md), not two, and none once hooked.
-    if not hooked then hooked = pcall(RegisterHook, SETUP, opened) end
+    hooks.bind(SETUP, opened)
 end
 
 return function(later)

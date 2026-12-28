@@ -10,7 +10,7 @@ return function(later)
     -- next-frame work scheduled from inside a subscriber.
     local cancel
     M.later, cancel = Palished.scopedTimer(later)
-    local subscribers, hooked, tries, callbacks = {}, {}, {}, {}
+    local subscribers, hooks, callbacks = {}, Palished.hooks(), {}
     local started = false
     local function dispatch(event, window)
         local pass = {} -- earlier subscribers can provide widgets for this pass only
@@ -56,10 +56,7 @@ return function(later)
     end
     function install()
         for _, event in ipairs({"Construct", "Setup"}) do
-            if not hooked[event] and (tries[event] or 0) < 6 then
-                tries[event] = (tries[event] or 0) + 1
-                hooked[event] = pcall(RegisterHook, PATH .. ":" .. event, callbacks[event])
-            end
+            hooks.bind(PATH .. ":" .. event, callbacks[event])
         end
     end
     function M.subscribe(subscriber) subscribers[#subscribers + 1] = subscriber end

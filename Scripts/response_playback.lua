@@ -100,17 +100,13 @@ return function(R)
         local m = p:GetCurrentMontage()
         if P.valid(m) and R.transition(m:GetFName():ToString()) == "throw" then play(p, m) end
     end
+    local hooks = P.hooks()
     local function after(path, event, fn)
-        local done, attempts = false, 0
-        P.watch(path, P.later, function()
-            if done or attempts >= 6 then return true end
-            attempts = attempts + 1
-            done = pcall(RegisterHook, path .. ":" .. event, function(context)
-                local ok, err = pcall(fn, context)
-                if not ok then R.once("Responsiveness " .. event .. ": " .. tostring(err)) end
-            end)
-            return done
-        end)
+        local function run(context)
+            local ok, err = pcall(fn, context)
+            if not ok then R.once("Responsiveness " .. event .. ": " .. tostring(err)) end
+        end
+        P.watch(path, P.later, function() return hooks.bind(path .. ":" .. event, run) end)
     end
     after(THROW, "On Throw", sphere)
     after(AIR, "OnEndAction", dash)

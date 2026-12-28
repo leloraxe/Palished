@@ -14,7 +14,7 @@ local MONTAGES = {
 
 return function(R)
     if R.mode == "disabled" then return end
-    local originals, hooked, tries = {}, {}, {}
+    local originals, hooks = {}, P.hooks()
     local ready = false
     RegisterLoadMapPreHook(function() originals = {} end)
 
@@ -63,16 +63,17 @@ return function(R)
     end
     local callbacks = {SetupRider = setup, OnBeginAction = begin, OnEndAction = finish}
     local function install()
+        ready = true
         for name, fn in pairs(callbacks) do
-            if not hooked[name] and (tries[name] or 0) < 6 then
-                tries[name] = (tries[name] or 0) + 1
-                hooked[name] = pcall(RegisterHook, CLASS .. ":" .. name, function(...)
+            local path = CLASS .. ":" .. name
+            if not hooks[path] then
+                local bound = hooks.bind(path, function(...)
                     local ok, err = pcall(fn, ...)
                     if not ok then R.once("Responsiveness mount: " .. tostring(err)) end
                 end)
+                ready = ready and bound
             end
         end
-        ready = hooked.SetupRider and hooked.OnBeginAction and hooked.OnEndAction
         return ready
     end
     P.watch(CLASS, P.later, install)

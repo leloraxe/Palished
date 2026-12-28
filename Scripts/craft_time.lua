@@ -30,7 +30,6 @@ local GAP = "  "
 
 local panels, count = {}, 0
 local running, handle, failure, told = false, nil, nil, false
-local hooked = {}
 
 local valid, log = Palished.valid, Palished.log
 
@@ -319,18 +318,10 @@ end)
 
 return function(later)
     RegisterLoadMapPreHook(forget) -- the panels of the world being left (JEU.md)
-    local tries = {}
+    local hooks = Palished.hooks()
     local function hook()
-        -- RegisterHook looks the function up itself (a Blueprint function exists only after its package has loaded) and
-        -- throws when it is missing, so one lookup of the /Game path (about 17 ms, JEU.md), not two. A try that fails
-        -- leaves the loader a reference to the callback, hence a few tries only.
-        for path, fn in pairs({[PROGRESS] = sample, [COUNT] = rewritten}) do
-            if not hooked[path] and (tries[path] or 0) < 6 then
-                tries[path] = (tries[path] or 0) + 1
-                hooked[path] = pcall(RegisterHook, path, fn) or nil
-            end
-        end
-        return hooked[PROGRESS] and hooked[COUNT]
+        local progress = hooks.bind(PROGRESS, sample)
+        return hooks.bind(COUNT, rewritten) and progress
     end
     -- The indicator holds a craft panel in its own tree: both classes are loaded once its first object is.
     Palished.watch(INDICATOR, later, hook)

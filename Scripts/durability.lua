@@ -105,20 +105,13 @@ end
 -- weapon menu's SelectWeapon, which picks the fist's row, does the same through unarmed.lua. The 250 ms tick stays for
 -- what no call of the game announces: the tool wearing down, riding, the tile hidden.
 local HOOK=PATH..":Update Weapon"
-local hooked=false
+local hooks=Palished.hooks()
 local function follow(context)
     local hud=context:get()
     if not valid(hud) then return end
     if same(state.hud,hud) then guarded() else adopt(hud) end
 end
-local tries=0
-local function installHook()
-    -- RegisterHook looks the function up itself and throws when it is missing: one lookup of the /Game path (about 17 ms,
-    -- JEU.md), not two. A try that fails leaves the loader a reference to the callback, hence a few tries only.
-    if hooked or tries>=6 then return end
-    tries=tries+1
-    hooked=pcall(RegisterHook,HOOK,follow)
-end
+local function installHook() hooks.bind(HOOK,follow) end
 unarmed.changed=guarded
 -- The HUD and its widgets belong to the world being left: forgotten, not touched (JEU.md); the next world's HUD is adopted.
 local afterHud,cancelHud=Palished.scopedTimer(later)

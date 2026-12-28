@@ -85,6 +85,26 @@ function M.batch(later, run)
     return q
 end
 
+-- Each module owns its registrations. UE4SS retains callbacks even when
+-- a Blueprint isn't loaded, so reuse the first callback and bound retries.
+function M.hooks()
+    local h, pending = {attempts = 0}, {}
+    function h.bind(path, fn)
+        if h[path] then return true end
+        local entry = pending[path]
+        if not entry then
+            entry = {fn = fn, tries = 0}
+            pending[path] = entry
+        end
+        if entry.tries >= 6 then return false end
+        entry.tries, h.attempts = entry.tries + 1, h.attempts + 1
+        if not pcall(RegisterHook, path, entry.fn) then return false end
+        h[path], pending[path] = true, nil
+        return true
+    end
+    return h
+end
+
 -- The hooks of a Blueprint class, put in as soon as the game makes its first object. `install` tries them, bounded by the
 -- module's own gate, and returns true once every one is in. The class exists once its first object does: the hooks go in
 -- at that notice, before the object's first call, so that the first panel of a session is drawn in the game's frame too

@@ -81,6 +81,23 @@ noticed[2].fn()
 check(#delayed == 4 and delayed[4].ms == 100, "a try that throws is repeated, not thrown into the game")
 NotifyOnNewObject = nil
 
+-- Each path gets the original callback, even if the caller supplied a
+-- new closure on retry. Success and exhaustion both stop registration.
+do
+    local h, first, missing = P.hooks(), {}, true
+    function RegisterHook(path, fn)
+        first[path] = first[path] or fn
+        check(first[path] == fn, "stable callback on retry")
+        if missing then error("not loaded") end
+    end
+    for _=1,50 do check(not h.bind("a",function() end),"unavailable path") end
+    check(h.attempts==6 and not h.a,"bounded even for a burst")
+    check(not h.bind("b",function() end),"independent first attempt")
+    missing=false
+    check(h.bind("b",function() end) and h.bind("b",function() end) and h.attempts==8,"one success")
+    RegisterHook=nil
+end
+
 -- child
 local function panel(names)
     local p = object()

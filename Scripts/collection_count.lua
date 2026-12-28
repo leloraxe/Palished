@@ -66,7 +66,7 @@ local font = FONT -- the counts' size for the window being made
 local settings = {} -- main.lua's settings (collectionCount: "all", "compact" or "off")
 
 local current = {} -- the inventory window that has our boxes: its address, and each box with the count it shows
-local hooked, toggled, utility, widgets, failure = false, false, nil, nil, nil
+local utility, widgets, failure
 local costs -- kind -> rank -> effigies that rank asks at the statue, read once from the game's rank table
 -- Effigy pictures by path, kept between windows: finding one by its path (StaticFindObject) took about 27 ms in the
 -- game, 350 ms for the thirteen at each opening (measured 2026-12-02). Forgotten when a map loads, since a handle from
@@ -398,14 +398,13 @@ end
 
 -- What the boxes need beyond the screen itself, made ready from the timer passes only (see inHook): the money row's
 -- and Easy Bulk Storage's hooks (the money class is loaded with the inventory's), the rank table, the pictures.
-local written = {}
+local hooks = Palished.hooks()
 local spent = 0 -- the last preparing's time, for the timing line
 local function prepare(window)
     local mode = settings.collectionCount
     if failure or (mode ~= "all" and mode ~= "compact") then return end
-    for _, path in ipairs(WRITES) do written[path] = written[path] or pcall(RegisterHook, path, after) end
-    hooked = written[WRITES[1]] and written[WRITES[2]] or false
-    toggled = toggled or pcall(RegisterHook, TOGGLE, follow)
+    for _, path in ipairs(WRITES) do hooks.bind(path, after) end
+    hooks.bind(TOGGLE, follow)
     if costs == nil and not unread then
         local ok, err = pcall(readCosts)
         if not ok then unread = tostring(err) end
@@ -427,7 +426,9 @@ local function timedPrepare(window)
     spent = clock() - t
 end
 -- Whether a hook can draw now: the hooks and the rank table are there (a picture can follow on the next tick).
-local function prepared() return hooked and toggled and (costs ~= nil or unread ~= nil) end
+local function prepared()
+    return hooks[WRITES[1]] and hooks[WRITES[2]] and hooks[TOGGLE] and (costs ~= nil or unread ~= nil)
+end
 
 local function show(window, since)
     if failure or not live(window) then return end

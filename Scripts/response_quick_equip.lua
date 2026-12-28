@@ -28,7 +28,7 @@ end
 
 return function(inventory)
     local window, pending, changed
-    local installed = {}
+    local hooks = P.hooks()
     local _, once = P.logger()
     local function restore()
         local b = changed
@@ -63,13 +63,12 @@ return function(inventory)
         end
     end
     local function hook(name, fn)
-        if installed[name] then return true end
-        local ok = pcall(RegisterHook, BUTTON .. name, function(...)
+        local path = BUTTON .. name
+        if hooks[path] then return true end
+        return hooks.bind(path, function(...)
             local success, err = pcall(fn, ...)
             if not success then once("Quick equip: " .. tostring(err)) end
         end)
-        installed[name] = ok
-        return ok
     end
     local function bind(w)
         if not P.live(w) then return end

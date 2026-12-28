@@ -520,6 +520,12 @@ do
     assert(E.registers==1 and loggedLike('ERROR')==0,'hook survives travel without duplicate registration')
 end
 
+do
+    load();E.unloaded=true
+    for i=1,50 do announce(MAPICON,mapIcon(guid(i,0,0,0),false)) end
+    assert(E.registers==6,'missing map setup has a bounded retry count')
+end
+
 -- The initial pass has already run. One burst gets one refresh per delay.
 do
     load();advance(1000)

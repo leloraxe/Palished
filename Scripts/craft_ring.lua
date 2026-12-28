@@ -21,7 +21,7 @@ local SAME = 0.0005 -- a ring this close to its first sample has nothing to glid
 
 local rings, count = {}, 0 -- the rings followed, by the address of their craft info
 local now, pace = 0, nil   -- steps counted while the loop runs; the last pace measured on any ring
-local running, handle, hooked, failure = false, nil, false, nil
+local running, handle, failure = false, nil, nil
 local valid, log = Palished.valid, Palished.log
 
 local function position(ring)
@@ -135,16 +135,7 @@ end)
 
 return function(later)
     RegisterLoadMapPreHook(forget) -- the gauges of the world being left (JEU.md)
-    local tries = 0
-    local function hook()
-        -- RegisterHook looks the function up itself (a Blueprint function exists only after its package has loaded) and
-        -- throws when it is missing, so one lookup of the /Game path (about 17 ms, JEU.md), not two. A try that fails
-        -- leaves the loader a reference to the callback, hence a few tries only.
-        if hooked or tries >= 6 then return hooked end
-        tries = tries + 1
-        hooked = pcall(RegisterHook, HOOK, sample)
-        return hooked
-    end
-    Palished.watch(PATH, later, hook)
+    local hooks = Palished.hooks()
+    Palished.watch(PATH, later, function() return hooks.bind(HOOK, sample) end)
     log("Loaded: smooth craft ring; follows the game's own progress and writes the ring only")
 end
