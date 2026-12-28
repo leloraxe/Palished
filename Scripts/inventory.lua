@@ -22,13 +22,18 @@ return function(later)
             end
         end
     end
-    local install
+    local function install()
+        for _, event in ipairs({"Construct", "Setup"}) do
+            hooks.bind(PATH .. ":" .. event, callbacks[event])
+        end
+    end
     local pending = {}
-    local function settle(window)
+    local function settle(window, created)
         -- Notice and Setup usually arrive together. Setup alone can reopen
         -- the same screen, including after the early pass has already run.
         local key = window.GetAddress and window:GetAddress() or window
-        if pending[key] and not pending[key].early then return end
+        -- A newly created widget can already have its predecessor's address.
+        if not created and pending[key] and not pending[key].early then return end
         local opening = {}
         pending[key] = opening
         M.later(100, function()
@@ -54,11 +59,6 @@ return function(later)
             if event == "Setup" and window then settle(window) end
         end
     end
-    function install()
-        for _, event in ipairs({"Construct", "Setup"}) do
-            hooks.bind(PATH .. ":" .. event, callbacks[event])
-        end
-    end
     function M.subscribe(subscriber) subscribers[#subscribers + 1] = subscriber end
     function M.start()
         if started or #subscribers == 0 then return end
@@ -71,7 +71,7 @@ return function(later)
         NotifyOnNewObject(PATH, function(window)
             install()
             dispatch("notice", window)
-            settle(window)
+            settle(window, true)
         end)
         -- Startup resolves the current screens at execution time.
         later(1000, function()

@@ -112,6 +112,19 @@ for event in pairs(healthy) do
     if event ~= 'name' then assert(reached[event] == (event == 'scan' and 2 or 1)) end
 end
 assert(not e.service.inHook and #e.logs == 8)
+-- A newly allocated window can reuse the last one's address before 100 ms.
+do
+    local env, calls = environment(), {}
+    local function record(w) calls[#calls+1]=w end
+    env.service.subscribe({name='reuse',pass100=record,pass600=record})
+    env.service.start()
+    local function address() return 12 end
+    local old, fresh = {GetAddress=address}, {GetAddress=address}
+    env.notify(old);env.notify(fresh)
+    env.hooks[PATH..':Setup']({get=function() return fresh end})
+    env.run(100);env.run(600)
+    assert(#calls==2 and calls[1]==fresh and calls[2]==fresh,'only the new window owns retries')
+end
 -- Missing functions get six attempts at most; late arrival uses the same callbacks.
 e = environment(); e.missing = true; e.service.subscribe({name = 'one'}); e.service.start()
 for _ = 1, 10 do e.notify({}); e.run(100); e.run(600) end
