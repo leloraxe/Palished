@@ -37,7 +37,6 @@ local later, link
 local windows, byButton = {}, {} -- the screens we built: window address -> entry, button address -> entry
 local hooked, failure = {}, nil
 local caption -- the title's text, given once by the game
-local built -- called with the screen when a section is made on it (the layout re-aligns then)
 
 -- A handle kept from an earlier moment is asked whether it is still its object before anything else is called on it.
 -- The game destroys the widgets of a closed screen and gives their memory to other objects; IsValid then says yes
@@ -343,14 +342,14 @@ local function build(window)
     entry.index = index
     -- A new section hides the button once, for a list set up before it existed (its own Setup found no record then).
     refresh(entry, fresh)
-    if fresh and built then built(window) end
     return button
 end
 
-function M.build(window) return guarded(build, window) end
-
--- `fn(window)` is called each time a section is made on a screen (the layout asks, to spread the column over it).
-function M.afterBuild(fn) built = fn end
+function M.build(window, pass)
+    local button = guarded(build, window)
+    if pass then pass.ammo = button end
+    return button
+end
 
 -- The section's slot button on this screen, built or not yet; used by the layout, which spreads the column.
 function M.button(window)
@@ -546,12 +545,8 @@ return function(timer, shared, lifecycle)
             pending = false -- a canceled container refresh cannot clear this itself
         end,
         notice = function() pcall(installHooks, true) end,
-        Setup = function(window)
-            M.build(window)
-            later(100, function() M.build(window) end)
-            later(600, function() M.build(window) end)
-        end,
-        pass100 = function(window) guarded(installHooks, true); M.build(window) end,
+        Construct = M.build, Setup = M.build,
+        pass100 = function(window, pass) guarded(installHooks, true); M.build(window, pass) end,
         pass600 = M.build,
         initial = function(screens) guarded(installHooks, #screens > 0) end,
         scan = M.build,

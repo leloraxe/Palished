@@ -73,7 +73,7 @@ for mask = 1, 7 do
     assert(e.scans == 1 and e.tries[PATH .. ':Construct'] == 1 and e.tries[PATH .. ':Setup'] == 1)
     e.service.subscribe({name = 'late', Setup = function() seen = {'late'} end})
     e.service.start(); e.hooks[PATH .. ':Setup']({get = function() return window end})
-    assert(seen[1] == 'late' and e.notices == 1 and #e.jobs == 0, 'late enable joins existing hooks')
+    assert(seen[1] == 'late' and e.notices == 1 and #e.jobs == 2, 'reused Setup schedules just the two shared passes')
 end
 -- Old objects may still be valid. A reset drops old passes, including a nested
 -- next-frame callback, without dropping the startup scan or the new window.

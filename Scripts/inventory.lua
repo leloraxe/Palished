@@ -12,14 +12,36 @@ return function(later)
     M.later, cancel = Palished.scopedTimer(later)
     local subscribers, hooked, tries, callbacks = {}, {}, {}, {}
     local started = false
-    local function dispatch(event, ...)
+    local function dispatch(event, window)
+        local pass = {} -- earlier subscribers can provide widgets for this pass only
         for _, subscriber in ipairs(subscribers) do
             local fn = subscriber[event]
             if fn then
-                local ok, err = pcall(fn, ...)
+                local ok, err = pcall(fn, window, pass)
                 if not ok then log("ERROR inventory " .. subscriber.name .. " (" .. event .. "): " .. tostring(err)) end
             end
         end
+    end
+    local install
+    local pending = {}
+    local function settle(window)
+        -- Notice and Setup usually arrive together. Setup alone can reopen
+        -- the same screen, including after the early pass has already run.
+        local key = window.GetAddress and window:GetAddress() or window
+        if pending[key] and not pending[key].early then return end
+        local opening = {}
+        pending[key] = opening
+        M.later(100, function()
+            if pending[key] ~= opening then return end
+            opening.early = true
+            install()
+            dispatch("pass100", window)
+        end)
+        M.later(600, function()
+            if pending[key] ~= opening then return end
+            pending[key] = nil
+            dispatch("pass600", window)
+        end)
     end
     for _, event in ipairs({"Construct", "Setup"}) do
         callbacks[event] = function(context)
@@ -29,9 +51,10 @@ return function(later)
             M.inHook = true
             dispatch(event, window)
             M.inHook = previous
+            if event == "Setup" and window then settle(window) end
         end
     end
-    local function install()
+    function install()
         for _, event in ipairs({"Construct", "Setup"}) do
             if not hooked[event] and (tries[event] or 0) < 6 then
                 tries[event] = (tries[event] or 0) + 1
@@ -45,13 +68,13 @@ return function(later)
         started = true
         RegisterLoadMapPreHook(function()
             cancel()
+            pending = {}
             dispatch("forget")
         end)
         NotifyOnNewObject(PATH, function(window)
             install()
             dispatch("notice", window)
-            M.later(100, function() install(); dispatch("pass100", window) end)
-            M.later(600, function() dispatch("pass600", window) end)
+            settle(window)
         end)
         -- Startup resolves the current screens at execution time.
         later(1000, function()

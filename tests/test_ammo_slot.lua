@@ -392,7 +392,7 @@ do
     for i = 1, 41 do if w.gridButtons[i].vis == 0 then others = others + 1 end end
     check(others == 41 and w.essentialButton.vis == 0, "the other grid buttons and Essential's slot 0 stay")
     check(logged("Ammo slot: Common slot 0 in the inventory grid: hidden (1 of 43 list buttons)") == 1, "grid line")
-    -- never built twice: later passes, a second notice, the layout asking, all find it
+    -- never built twice: later passes, a second notice, repeated requests, all find it
     advance(3000)
     notify(w); advance(1000)
     for _ = 1, 3 do M.build(w) end
@@ -585,18 +585,23 @@ do
     end
 end
 
--- 10b. afterBuild: called once per section made, never for a section that exists
+-- 10b. A single build per pass. A reused Setup still retries the link.
 do
-    local M, link = load(); local calls = {}
-    M.afterBuild(function(w) calls[#calls + 1] = w end)
-    link.record = nil
-    local w = screen(); open(M, w); advance(1000)
-    check(#calls == 0, "no section, no call")
+    local M, link = load({record=false})
+    advance(1000)
+    local w = screen()
+    local context = {get=function() return w end}
+    notify(w)
+    hooks[INVENTORY .. ":Construct"](context)
+    hooks[INVENTORY .. ":Setup"](context)
+    advance(600)
+    check(link.opened==4 and boxesIn(w)==0,"one check per Construct, Setup, early and late pass")
+    hooks[INVENTORY .. ":Setup"](context)
     link.record = {version = {0, 2, 0}, ammoSlot = 0}
-    hooks[INVENTORY .. ":Setup"]({get = function() return w end}); advance(1000)
-    check(#calls == 1 and calls[1] == w and boxesIn(w) == 1, "called when the section is made, by the Setup hook")
-    notify(w); advance(1000); M.build(w)
-    check(#calls == 1, "not called again for the section that exists")
+    advance(100)
+    check(link.opened==6 and boxesIn(w)==1,"a late record can build the section on a reused screen")
+    advance(500)
+    check(link.opened==7 and boxesIn(w)==1,"one late pass and no second section")
 end
 
 -- 11. screens that are not ours to touch: the class default object, a screen without the Sphere Module, a dead one
@@ -829,9 +834,8 @@ do
     notify(w); notifyList(w.WBP_PalPlayerInventoryScrollList)
     hooks[LIST .. ":Setup"]({get = function() return w.WBP_PalPlayerInventoryScrollList end})
     hooks[INVENTORY .. ":Setup"]({get = function() return w end})
-    -- the layout's Construct and Setup hooks, then its passes at 100 and 600 ms, each ask for the section
-    M.build(w); M.build(w)
-    advance(100); M.build(w); advance(500); M.build(w); advance(3000)
+    hooks[INVENTORY .. ":Construct"]({get = function() return w end})
+    advance(3600)
     check(w.gridButtons[0].vis == 1 and w.gridButtons[1].vis == 0, "slot 0 hidden, the others not")
     check(w.walks == 3, "walks of the list in one opening of the equipment screen: " .. w.walks)
     w.walks = 0; M.build(w); M.build(w)

@@ -171,14 +171,13 @@ end
 start(settings.responsiveness == "snappier" or settings.responsiveness == "instant", "Responsiveness",
     function() require("responsiveness")(settings.responsiveness) end)
 start(settings.durabilityBar or settings.unarmedTile, "HUD", function() require("durability") end)
--- The ammo slot first: the layout asks it to draw its section, and spreads the right column over six boxes when it did.
+-- The ammo slot provides the sixth button before layout runs in each pass.
 local inventory = require("inventory")(later)
 start(settings.responsiveness == "snappier" or settings.responsiveness == "instant", "Quick equip",
     function() require("response_quick_equip")(inventory) end)
-local ammo -- ammo_slot's module, or nil: the screen is then the game's own
-start(settings.ammoSlot, "Ammo slot", function() ammo = require("ammo_slot")(later, require("palatable_link").start(), inventory) end)
+start(settings.ammoSlot, "Ammo slot", function() require("ammo_slot")(later, require("palatable_link").start(), inventory) end)
 start(true, "Equipment layout",
-    function() require("equipment_layout")(later, ammo, settings.equipmentLayout, inventory) end)
+    function() require("equipment_layout")(later, settings.equipmentLayout, inventory) end)
 start(settings.craftRing, "Craft ring", function() require("craft_ring")(later) end)
 start(settings.craftTime, "Craft time", function() require("craft_time")(later) end)
 local supply -- the supply pictures' module, when on: the minimap asks it what fell at a supply point

@@ -137,7 +137,7 @@ do
     for _,m in ipairs({'durability','equipment_layout','craft_ring','craft_time','supply_markers','boss_markers','collection_count','settings_tab','ammo_slot','palatable_link'}) do
         assert(started[m],m..' started')
     end
-    assert(given.ammo_slot[2]=='link' and given.equipment_layout[2]=='ammo module','the ammo slot gets the link, the layout gets the ammo slot')
+    assert(given.ammo_slot[2]=='link' and given.equipment_layout[3]==given.ammo_slot[3],'ammo gets the link and shares a lifecycle with layout')
     assert(not started.hardwood,'the hardwood help: hidden since 1.5.1, never started')
     assert(not started.hold_repair,'hold repair: retired since Palworld 1.1, never started')
     assert(not started.bed_count,'the bed count: moved to Growing Grounds 0.2.9-beta, never started')
@@ -158,11 +158,11 @@ do
     started=boot({durabilityBar=true});assert(started.durability,'the HUD timer still runs for the Unarmed tile alone')
     started=boot({durabilityBar=true,unarmedTile=true});assert(not started.durability,'no HUD timer when both are off')
     -- the ammo slot is its own switch: off, nothing of it starts and the layout gets no ammo module
-    started=boot({ammoSlot=true});assert(not started.ammo_slot and not started.palatable_link and started.equipment_layout and given.equipment_layout[2]==nil,'ammo slot off: the layout alone, no link (the hardwood help that used it too is hidden)')
+    started=boot({ammoSlot=true});assert(not started.ammo_slot and not started.palatable_link and started.equipment_layout and given.equipment_layout[2]=='normal','ammo slot off: the layout alone, no link (the hardwood help that used it too is hidden)')
     started=boot({});assert(started.equipment_layout,'the layout always runs: Normal or Compact')
     -- the layout's module gets the word: normal or compact
-    boot({});assert(given.equipment_layout[3]=='normal','normal by default')
-    started=boot({layout='compact'});assert(started.equipment_layout and given.equipment_layout[3]=='compact','compact given')
+    boot({});assert(given.equipment_layout[2]=='normal','normal by default')
+    started=boot({layout='compact'});assert(started.equipment_layout and given.equipment_layout[2]=='compact','compact given')
     started=boot({compassBosses=true});assert(not started.boss_markers and started.craft_time,'one module off, the rest on')
     started=boot({collectionCount=true});assert(not started.collection_count and started.craft_time,'effigies off: their module not started')
     -- Palished's section of the Mod Settings tab turns the effigies on: their module starts then, once; off again starts nothing

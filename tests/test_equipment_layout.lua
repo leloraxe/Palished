@@ -136,6 +136,7 @@ end
 
 -- `existing` fills the windows that are already in the game when the mod loads; without it the game is empty at load
 local UNLOADED=false -- the screen's Blueprint functions are not loaded: the loader refuses a hook
+local PATH='/Game/Pal/Blueprint/UI/UserInterface/MainMenu/InventoryEquipment/WBP_InventoryEquipment.WBP_InventoryEquipment_C'
 local function load(existing,ammo,opts)
     writes,logs,jobs,notify,now={},{},{},{},0
     local windows={}
@@ -174,7 +175,13 @@ local function load(existing,ammo,opts)
         now=target
     end
     if existing then existing(windows) end
-    dofile(root..'Scripts/equipment_layout.lua')(later,ammo,opts)
+    local lifecycle=require('inventory')(later)
+    if ammo then
+        local function provide(w,pass) pass.ammo=ammo.build(w) end
+        lifecycle.subscribe({name='ammo',Construct=provide,Setup=provide,pass100=provide,pass600=provide,scan=provide})
+    end
+    dofile(root..'Scripts/equipment_layout.lua')(later,opts,lifecycle)
+    lifecycle.start()
     -- NotifyOnNewObject receives the class path
     env.announce=function(win) local fn
         for p,f in pairs(notify) do assert(p:find('WBP_InventoryEquipment_C',1,true));fn=f end
@@ -390,7 +397,7 @@ end
 --    the ammo module is asked to build before anything is measured; without its button the column is the game's five
 do
     local built=0
-    local function module(button) return {afterBuild=function() end,build=function(w) built=built+1;return button and w.WBP_ItemSlotButton_Ammo end} end
+    local function module(button) return {build=function(w) built=built+1;return button and w.WBP_ItemSlotButton_Ammo end} end
     for _,A in ipairs({0,0.5}) do
         local win,p=build{anchor=A,ammo=true}
         local env=load(nil,module(true));built=0
@@ -430,22 +437,20 @@ do
     assert(not wroteTo('section Modifier'),'too tall: right column untouched');expectLog(LEFT)
 end
 
--- 9. the section is made after the layout's own passes (the record arrives late, or the screen is kept between
---    openings): the ammo module tells the layout, which spreads the six boxes then
+-- 9. Setup on a reused window gets its own retries if the link returns late.
 do
-    local ready,onBuilt=false,nil
-    local mod={afterBuild=function(fn) onBuilt=fn end,
-        build=function(w) return ready and w.WBP_ItemSlotButton_Ammo or nil end}
+    local ready=false
+    local mod={build=function(w) return ready and w.WBP_ItemSlotButton_Ammo or nil end}
     local win,p=build{ammo=true}
     local env=load(nil,mod);run(win,env);env.advance(3000)
     expectLog(FULL) -- the game's five boxes first
-    assert(type(onBuilt)=='function','the layout registered with the ammo module')
+    env.hooks[PATH..':Setup']({get=function() return win end})
     local foodBottom=611.98999+120
     local before=topOf(p.Modifier.section.Slot)
     near(before,505.98999,'five boxes: Modifier under the spread of five')
     logs={}
-    ready=true -- the module's own Setup hook made the section now, and tells the layout
-    onBuilt(win);env.advance(0)
+    ready=true
+    env.advance(100)
     local gap=(foodBottom-120-6*80)/5
     for i,n in ipairs({'Head','Body','Shield','Glider','Modifier','Ammo'}) do
         if i>1 then expectTop(p[n].section.Slot,120+(i-1)*(80+gap),0,'late six boxes '..n) end
@@ -461,7 +466,6 @@ end
 --     Setup can come before the widgets are built (nothing measured: the left column is placed, the right waits),
 --     Construct places what is left; or Construct comes first and places both.
 do
-    local PATH='/Game/Pal/Blueprint/UI/UserInterface/MainMenu/InventoryEquipment/WBP_InventoryEquipment.WBP_InventoryEquipment_C'
     local expected={120,216.4974975,312.994995,409.4924925,505.98999}
     local function rightPlaced(p,what)
         for i,n in ipairs({'Head','Body','Shield','Glider','Modifier'}) do expectTop(p[n].section.Slot,expected[i],0,what..' '..n) end
@@ -504,7 +508,6 @@ end
 
 -- a function that never comes: tried 6 times at most for each path over any number of screens, and none once hooked
 do
-    local PATH='/Game/Pal/Blueprint/UI/UserInterface/MainMenu/InventoryEquipment/WBP_InventoryEquipment.WBP_InventoryEquipment_C'
     UNLOADED=true;local env=load()
     for i=1,10 do local win=build{};env.windows[i]=win;env.announce(win);env.advance(100) end
     assert(next(env.hooks)==nil and env.registers<=12,'bounded tries (two paths), got '..env.registers)
@@ -573,7 +576,7 @@ do -- compact: the food two on top, the other three drawn under them, the Food b
 end
 do -- compact with the ammo slot: six boxes spread down to the last food row, the ammo box's bottom on it
     local win,p,row,cells=foodRow{ammo=true}
-    local module={afterBuild=function() end,build=function(w) return w.WBP_ItemSlotButton_Ammo end}
+    local module={build=function(w) return w.WBP_ItemSlotButton_Ammo end}
     run(win,load(nil,module,'compact'))
     assert(moves(cells)==FOLDED,'folded')
     local step=(694-120-6*80)/5
@@ -617,7 +620,6 @@ do -- an unknown word is the normal layout
     assert(moves(cells)=='0,0 0,0 0,0 0,0 0,0','not folded');expectLog(FULL)
 end
 do -- compact before the screen's Construct: nothing measured, nothing placed; the next frame places it all
-    local PATH='/Game/Pal/Blueprint/UI/UserInterface/MainMenu/InventoryEquipment/WBP_InventoryEquipment.WBP_InventoryEquipment_C'
     local win,p,row,cells=foodRow()
     local env=load(nil,nil,'compact');env.windows[1]=win;win.built=false;env.announce(win)
     env.hooks[PATH..':Setup']({get=function() return win end})

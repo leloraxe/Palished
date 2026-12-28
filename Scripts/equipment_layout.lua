@@ -227,14 +227,12 @@ end
 
 -- Returns true once both columns are placed; false while the right column (or the food row) cannot be measured yet.
 -- mode: "normal" or "compact".
-local function align(window, ammo, mode)
+local function align(window, extra, mode)
     if not live(window) then return true end
     local compact = mode == "compact"
     -- the food slots first: their gap is the one compact puts between a box and the next title
     local folded = compact and arrangeFood(window)
     if folded then log(folded) end
-    -- The ammo section, when the server runs Palatable with it, is built first so that it takes part in the layout.
-    local extra = ammo and ammo.build(window)
     local weapon = groupSlot(window, "WBP_ItemSlotButton_Weapon_00")
     local accessory = groupSlot(window, "WBP_ItemSlotButton_Accessory_01")
     local food = groupSlot(window, "WBP_ItemSlotButton_Food_00")
@@ -264,8 +262,7 @@ local function align(window, ammo, mode)
     return rightReady and folded ~= false
 end
 
--- ammo: ammo_slot.lua's module when the ammo slot is on (its build(window) draws the sixth section and gives its slot
--- button; its afterBuild(fn) calls fn(window) whenever it made a section), else nil: the layout is then the game's five boxes.
+-- The ammo subscriber runs first and supplies the sixth button, if ready.
 -- The columns are placed in the frame the game fills the screen (PK, 2026-12-10: Palished's parts "load up" where the
 -- vanilla renders instantly; the game makes this screen anew at each opening). A hook on a Blueprint function runs
 -- after its body: Construct runs once the screen's widgets are built (they can be measured), Setup at each opening
@@ -273,17 +270,15 @@ end
 -- widgets are built cannot measure the right column, which then waits one frame. The passes 100 and 600 ms after the
 -- creation notice stay, to settle anything the game changed after them.
 -- mode: equipmentLayout, "normal" (the default) or "compact".
-return function(later, ammo, mode, lifecycle)
+return function(later, mode, lifecycle)
     mode = mode == "compact" and "compact" or "normal"
     local inventory = lifecycle or require("inventory")(later)
-    local function opened(window)
-        local ok, ready = pcall(align, window, ammo, mode)
+    local function opened(window, pass)
+        local ok, ready = pcall(align, window, pass.ammo, mode)
         if not ok then log("ERROR equipment layout: " .. tostring(ready)) end
-        if ok and not ready then inventory.later(0, function() align(window, ammo, mode) end) end
+        if ok and not ready then inventory.later(0, function() align(window, pass.ammo, mode) end) end
     end
-    local function place(window) align(window, ammo, mode) end
-    -- A section made after the normal passes must still join the spread.
-    if ammo then ammo.afterBuild(function(window) inventory.later(0, function() place(window) end) end) end
+    local function place(window, pass) align(window, pass.ammo, mode) end
     inventory.subscribe({name = "equipment layout", Construct = opened, Setup = opened,
         pass100 = place, pass600 = place, scan = place})
     if not lifecycle then inventory.start() end
