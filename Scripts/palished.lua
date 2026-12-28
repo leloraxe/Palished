@@ -67,6 +67,24 @@ function M.scopedTimer(schedule)
     return later, function() pending = {} end
 end
 
+-- Group notices from one frame. Clearing pending on travel detaches the
+-- old callback without blocking a new batch in the next world.
+function M.batch(later, run)
+    local q = {}
+    function q.collect()
+        if q.pending then return q.pending end
+        local batch = {}
+        q.pending = batch
+        later(0, function()
+            if q.pending ~= batch then return end
+            q.pending = nil
+            run(batch)
+        end)
+        return batch
+    end
+    return q
+end
+
 -- The hooks of a Blueprint class, put in as soon as the game makes its first object. `install` tries them, bounded by the
 -- module's own gate, and returns true once every one is in. The class exists once its first object does: the hooks go in
 -- at that notice, before the object's first call, so that the first panel of a session is drawn in the game's frame too

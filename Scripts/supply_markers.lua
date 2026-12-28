@@ -103,13 +103,16 @@ end
 -- What fell at a place of the world, "crate", "meteor" or nil: the minimap asks it for the supply points it shows, so that
 -- they get the same pictures as the compass and the map (PK, 2026-12-18: "if the user has the custom icons, so is the
 -- minimap"). A dead entry goes first: its address may be another object's now.
-local function kindAt(at)
+local function nearby(at)
     if not at or (at.X == 0 and at.Y == 0) then return nil end
-    prune(things)
     for _, t in ipairs(things) do
         local place = t.how == "actor" and t.o:K2_GetActorLocation() or t.o.TargetLocation
         if near(place, at) then return t.kind end
     end
+end
+local function kindAt(at)
+    prune(things)
+    return nearby(at)
 end
 local function kindOf(entry)
     local id, at = whereIs(entry)
@@ -118,7 +121,7 @@ local function kindOf(entry)
             if sameId(model.o.LocationId, id) then return "crate" end
         end
     end
-    return kindAt(at)
+    return nearby(at)
 end
 
 local function picture(kind, context)
@@ -218,17 +221,26 @@ return function(later)
     -- An old icon can still pass IsValid during travel. Forget the world before loading the next
     -- one and cancel its pending work before it can put any of those objects back in the lists.
     -- The registered Blueprint hooks belong to the session and stay installed.
-    local generation = 0
+    local inWorld, cancel = Palished.scopedTimer(later)
+    -- Each frame of new icons gets its own full delay. Setup still paints
+    -- immediately, even when several icons share the same retry.
+    local queue = Palished.batch(inWorld, function(batch)
+        if #batch > 0 then
+            inWorld(200, function()
+                for _, e in ipairs(batch) do remember(icons, e.o, nil, e.how, e.class) end
+                refresh()
+            end)
+            inWorld(1500, refresh)
+        end
+        if batch.models then inWorld(500, refresh) end
+    end)
     RegisterLoadMapPreHook(function()
-        generation = generation + 1
+        cancel()
+        queue.pending = nil
         icons, models, things = {}, {}, {}
         fresh, painted, pictures = {}, {}, {}
         box, utility = nil, nil
     end)
-    local function inWorld(ms, fn)
-        local world = generation
-        later(ms, function() if world == generation then fn() end end)
-    end
     for _, m in ipairs(MARKERS) do
         NotifyOnNewObject(m[1], function(icon)
             -- The class exists once its first marker does: the hook goes in before that marker is set up.
@@ -237,25 +249,18 @@ return function(later)
             local class = liveClass(icon)
             if not class then return end
             if how == "map" then fresh[icon:GetAddress()] = class end
-            -- The compass names the marker's place on its next tick, the map right after making its icon;
-            -- look then, and once more later.
-            inWorld(200, function()
-                remember(icons, icon, nil, how, class)
-                refresh()
-            end)
-            inWorld(1500, refresh)
+            local batch = queue.collect()
+            batch[#batch+1] = {o=icon, how=how, class=class}
         end)
     end
     -- Remembered at once, so that a marker set up in the same frame finds them; a model's LocationId and an actor's
     -- place are set after construction, read only when a marker is judged.
     NotifyOnNewObject(MODEL, function(o)
-        remember(models, o)
-        inWorld(500, refresh)
+        if remember(models, o) then queue.collect().models = true end
     end)
     for _, w in ipairs(WATCH) do
         NotifyOnNewObject(w[1], function(o)
-            remember(things, o, w[3], w[4])
-            inWorld(500, refresh)
+            if remember(things, o, w[3], w[4]) then queue.collect().models = true end
         end)
     end
     -- A mod loaded in the middle of a game finds what already exists (one second after load: see main.lua).

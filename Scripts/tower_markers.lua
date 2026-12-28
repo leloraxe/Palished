@@ -53,7 +53,7 @@ local towers = {} -- location id "A:B:C:D" -> boss type name
 local searched = -math.huge
 local compass = {} -- holder address -> {holder, icon, name, shown (the check), skip}
 local map = {} -- map icon address -> {widget, icon, skip}
-local queued = false -- the next-frame pass owns the map until it runs
+local opening -- next-frame pass for towers created together
 
 -- Resolve only when a live glyph needs it. LoadAsset requires the first engine tick.
 local function asset(path)
@@ -212,7 +212,7 @@ local function tick()
             if c.shown ~= on then check(c.icon, on); c.shown = on end -- a beaten boss stays beaten: not asked again
         end
     end
-    if not queued then refreshMap(batch) end
+    if not opening.pending then refreshMap(batch) end
 end
 local function guarded()
     local ok, err = pcall(tick)
@@ -229,24 +229,16 @@ end
 
 return function(later, choice)
     pick = choice == "duo" and 2 or 1
+    opening = Palished.batch(later, refreshMap)
     RegisterLoadMapPreHook(function()
         kept, towers, searched, compass, map = {}, {}, -math.huge, {}, {} -- the world being left (JEU.md)
-        queued = false
+        opening.pending = nil
     end)
     -- Each new glyph is remembered; the tick dresses it once its id or tower is set (the game sets them in the same
     -- frame). A map icon is looked at on the next frame too, so a beaten boss shows as the map opens.
     NotifyOnNewObject(COMPASS_ICON, function(o) remember(compass, o, {holder=o}) end)
     NotifyOnNewObject(MAP_ICON, function(o)
-        -- The game builds the towers together. Schedule one pass for the whole group and
-        -- let a new world schedule its own pass even if the old callback hasn't run yet.
-        if not remember(map, o, {widget=o}) or queued then return end
-        local current = map
-        queued = true
-        later(0, function()
-            if map ~= current then return end
-            queued = false
-            refreshMap({})
-        end)
+        if remember(map, o, {widget=o}) then opening.collect() end
     end)
     -- A mod loaded in the middle of a game finds the glyphs that already exist (one second after load: see main.lua).
     local initial = map

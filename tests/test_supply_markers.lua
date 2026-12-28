@@ -520,6 +520,24 @@ do
     assert(E.registers==1 and loggedLike('ERROR')==0,'hook survives travel without duplicate registration')
 end
 
+-- The initial pass has already run. One burst gets one refresh per delay.
+do
+    load();advance(1000)
+    local reads=0
+    local setup='/Game/Pal/Blueprint/UI/WorldMap/IconWidgets/WBP_WorldMap_IconBase_NoDesign.WBP_WorldMap_IconBase_NoDesign_C:Setup'
+    for i=1,8 do
+        local m=mapIcon(guid(i,1,1,1),false)
+        function m:GetLocationPoint() reads=reads+1 end
+        announce(MAPICON,m)
+        E.hooks[setup]({get=function() return m end})
+    end
+    assert(reads==8,'Setup never waits for a batch')
+    advance(200);assert(reads==16,'one early pass across eight icons')
+    advance(1300);assert(reads==24,'one late pass across eight icons')
+    for i=1,8 do announce(ROCK,actor(at(i,100))) end
+    advance(500);assert(reads==32,'one model pass across eight icons')
+end
+
 -- An old 1500 ms refresh must not run against the next world's markers either.
 do
     load()
