@@ -18,7 +18,7 @@ files = [
     'Scripts/server.lua', 'Scripts/server_spheres.lua', 'Scripts/server_ammo.lua',
     'Scripts/server_ammo_extra.lua', 'Scripts/server_ammo_sort.lua', 'Scripts/server_link.lua',
     'Scripts/server_slot_back.lua', 'Scripts/minimap_markers.lua', 'Scripts/minimap_layout.lua',
-    'Scripts/minimap_underground.lua', 'Scripts/minimap.lua',
+    'Scripts/minimap_players.lua', 'Scripts/minimap_underground.lua', 'Scripts/minimap.lua',
 
     'Icons/supply-crate.png', 'Icons/supply-meteorite.png', 'Icons/collection-note.png',
     'Icons/minimap-round.png', 'Icons/minimap-square.png', 'Icons/minimap-round-frame.png',

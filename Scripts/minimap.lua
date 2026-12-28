@@ -53,7 +53,6 @@ local MASK = "/Game/Pal/Material/UI/Common/MI_UI_RetainerMask_00.MI_UI_RetainerM
 local CLOUD = "/Game/Pal/Material/UI/Menu/MI_UI_Menu_MapCloud.MI_UI_Menu_MapCloud"
 local HUD = "/Game/Pal/Blueprint/UI/WBP_PlayerUI.WBP_PlayerUI_C"
 local MAP = "/Game/Pal/Blueprint/UI/UserInterface/Map/WBP_Map_Base.WBP_Map_Base_C"
-local PLAYER = "/Script/Pal.PalPlayerCharacter"
 local UTILITY = "/Script/Pal.Default__PalUtility"
 local MATERIALS = "/Script/Engine.Default__KismetMaterialLibrary"
 local UMG = "/Script/UMG."
@@ -105,7 +104,8 @@ local kept = {} -- game assets and imported pictures of this world, by path (for
 local pushed -- current HUD, quest stack, original offset, applied shift and next size check
 local P -- the panel drawn now: its widgets and what they show
 local huds, maps = {}, {} -- the live HUDs and world map screens the game announced
-local points, players = {}, {} -- the places and the player characters the game made, by address
+local points = {} -- places by address
+local players, markers
 local pals -- nil until the first look with tracking enabled
 local dungeons = {} -- the dungeons the game made (their instance models), by address: {model, at}
 local lone = {} -- the places of the bosses that stand alone, by address: {point, at, texture, beaten}
@@ -167,7 +167,9 @@ local function put(canvas, widget, x, y, w, h, z)
     return slot
 end
 
-local function drop()
+local function drop(layout)
+    markers.reset(layout)
+    if not layout then players.reset() end
     if P and P.deep and valid(P.deep.cap) then pcall(function() P.deep.cap:K2_DestroyActor() end) end
     if P and valid(P.holder) then pcall(function() P.holder:RemoveFromParent() end) end
     P = nil
@@ -183,7 +185,7 @@ local function scaleLayer()
     P.layerSlot:SetSize({X = side, Y = side})
     P.imageSlot:SetSize({X = side, Y = side})
     P.fogSlot:SetSize({X = side, Y = side})
-    for _, pool in ipairs({P.icons, P.effigies, P.notes, P.pals, P.bosses}) do for _, e in ipairs(pool) do e.cx = nil end end
+    for _, pool in ipairs(P.pools) do for _, e in ipairs(pool) do e.cx = nil end end
     if P.deep and P.deep.at then Underground.place(P) end
     P.at = nil
 end
@@ -277,29 +279,6 @@ local function hold(now)
     end
     if held ~= P.held then resize(held) end
 end
--- Only a mounted Pal in MOVE_Flying counts. Keep the two manual zooms independent.
-local function inFlight()
-    -- The controller possesses the mount during a ride. GetRidePal needs the rider.
-    local utility = StaticFindObject(UTILITY)
-    local rider = utility:GetPlayerCharacter(P.pc)
-    if not valid(rider) then return false end
-    local mount = utility:GetRidePal(rider)
-    if not valid(mount) then return false end
-    local movement = mount.CharacterMovement
-    return valid(movement) and movement.MovementMode == 5
-end
-local function flight(now)
-    if air and now >= (P.nextRide or 0) then
-        P.nextRide = now + 150
-        local ok, flying = pcall(inFlight)
-        if not ok then
-            once("Minimap: flight zoom unavailable (" .. tostring(flying) .. ")")
-            P.nextRide, flying = math.huge, false
-        end
-        P.flying = flying
-    end
-end
-
 -- Retarget from the last displayed frame. A cave can interrupt a takeoff,
 -- and a second key press can arrive before the first zoom has finished.
 local function zoom(now)
@@ -543,9 +522,10 @@ end
 -- The panel on a HUD: holder (place, opacity) > box (the mask) > clip > world (turns) > layer (moves) > picture, fog, icons;
 -- the arrow in the clip; the frame, the N and the coordinates over the box, the region above it, in the holder.
 local function build(hud, wasFlying)
-    drop()
     local l = M.layout(settings)
+    drop(l)
     if not l then return end
+    players.start()
     local started = os.clock()
     local tree, root = canvasOf(hud)
     local utility = StaticFindObject(UTILITY)
@@ -555,9 +535,10 @@ local function build(hud, wasFlying)
     if airSetting ~= l.fly then airSetting, air = l.fly, l.fly end
     local flying = wasFlying == true and air ~= nil
     local S = l.size
-    local p = {hud = hud, pc = pc, layout = l, size = S, icons = {}, effigies = {}, notes = {}, pals = {}, bosses = {}, mates = {},
+    local p = {hud = hud, pc = pc, utility = utility, layout = l, size = S, icons = {}, effigies = {}, notes = {}, pals = {}, bosses = {}, mates = {},
         scale = S / (2 * (flying and air or range)), flying = flying, visibleRange = flying and air or range, floorMix = 0,
         data = utility:GetLocalWorldMapData(pc)}
+    p.pools = {p.icons, p.effigies, p.notes, p.pals, p.bosses, p.mates}
     assert(valid(p.data), "no world map data")
     local ok, err = pcall(function()
         p.holder = make(tree, "CanvasPanel", "Holder")
@@ -897,12 +878,10 @@ local function showIcons(pool, found, dress)
     local want, free = {}, {}
     for _, f in ipairs(found) do want[f.key] = f end
     for _, e in ipairs(pool) do
-        if not e.player then
-            local f = e.key and want[e.key]
-            if f and (f.pawn or e.x == f.x and e.y == f.y) and e.texture == f.texture and e.state == f.state and e.count == f.count then
-                want[e.key] = nil
-            else hide(e); free[#free + 1] = e end
-        end
+        local f = e.key and want[e.key]
+        if f and (f.pawn or e.x == f.x and e.y == f.y) and e.texture == f.texture and e.state == f.state and e.count == f.count then
+            want[e.key] = nil
+        else hide(e); free[#free + 1] = e end
     end
     for _, f in ipairs(found) do
         if want[f.key] then
@@ -1069,7 +1048,7 @@ local function relicPicture(kind, secret)
         or "Minimap: no picture for the effigies of kind " .. tostring(kind) .. "; a ? for them")
     return EFFIGY
 end
-local markers = require("minimap_markers")(relicPicture, once)
+markers = require("minimap_markers")(relicPicture, once)
 
 -- The raiders and the player's foes, by address (PK, 2026-12-18: "during a raid ... the raiders, the goons ... didn't
 -- have an icon"): the people of each raid on a base and their Pals (the raid's incident keeps their AI controllers: the
@@ -1257,24 +1236,6 @@ local function labels(at, turn)
     end
 end
 
--- The other players: their icons follow them at every step.
-local function showPlayers()
-    local me = P.pc.Pawn
-    local n = 0
-    for address, pawn in pairs(players) do
-        if not live(pawn) then players[address] = nil
-        elseif not Palished.same(pawn, me) then
-            n = n + 1
-            local e = P.mates[n]
-            if not e then e = {player = true}; P.mates[n] = e; P.icons[#P.icons + 1] = e end
-            icon(e, M.MEMBER)
-            local w = pawn:K2_GetActorLocation()
-            e.key, e.x, e.y = address, w.X, w.Y
-        end
-    end
-    for i = n + 1, #P.mates do hide(P.mates[i]) end
-end
-
 -- Whether the world map is open.
 local function mapOpen()
     for k, m in pairs(maps) do
@@ -1371,7 +1332,7 @@ local function step(now)
         elseif P.change then P.change = nil; setUnder(under, dungeon)
         else P.change = true end
     end
-    flight(now)
+    if air then players.flight(P, me, now) end
     if zoom(now) then slow = true end
     if slow or markers.dirty then
         markers.dirty = false
@@ -1401,7 +1362,7 @@ local function step(now)
         end
     end
     if P.deep and P.deep.opacity > 0 then Underground.refresh(P, at, deep) end
-    if next(players) then showPlayers() end
+    players.show(P, me)
     for _, e in ipairs(P.pals) do -- a Pal's icon follows it
         if e.pawn then
             if live(e.pawn) then local w = e.pawn:K2_GetActorLocation(); e.x, e.y = w.X, w.Y else hide(e) end
@@ -1409,7 +1370,7 @@ local function step(now)
     end
     -- icons placed on the layer once, and again after a zoom; a player's and a Pal's as they move
     local turn = l.turn and P.pc.ControlRotation.Yaw or 0
-    for _, pool in ipairs({P.icons, P.effigies, P.notes, P.pals, P.bosses}) do
+    for _, pool in ipairs(P.pools) do
         for _, e in ipairs(pool) do if e.key then place(e, turn, at) end end
     end
     if l.counts then labels(at, turn) end
@@ -1422,7 +1383,7 @@ local function step(now)
     end
     if P.turn ~= turn then
         P.world:SetRenderTransformAngle(-turn)
-        for _, pool in ipairs({P.icons, P.effigies, P.notes, P.pals, P.bosses}) do -- icons stay upright
+        for _, pool in ipairs(P.pools) do -- icons stay upright
             for _, e in ipairs(pool) do
                 if e.img then e.img:SetRenderTransformAngle(turn) end
                 if e.badge then e.badge:SetRenderTransformAngle(turn) end
@@ -1474,8 +1435,7 @@ local function apply()
         hud = nil
         for k, h in pairs(huds) do if live(h) then hud = h else huds[k] = nil end end
     end
-    drop()
-    if hud and M.layout(settings) then draw(hud, wasFlying) end
+    if hud then draw(hud, wasFlying) else drop() end
     -- the panels are at the game's place at once unless the new panel keeps them below it (its first step moves them)
     if not (P and (P.layout.stack or P.layout.panels and P.layout.place == M.PLACES.topright)) then restorePanels() end
 end
@@ -1487,7 +1447,6 @@ local function scan()
             if live(o) then points[o:GetAddress()] = {point = o, texture = k.texture, supply = k.supply, big = k.big, portal = k.portal, tower = k.tower} end
         end
     end
-    for _, o in ipairs(FindAllOf("PalPlayerCharacter") or {}) do if live(o) then players[o:GetAddress()] = o end end
     for _, m in ipairs(FindAllOf("WBP_Map_Base_C") or {}) do if live(m) then maps[m:GetAddress()] = m end end
     for _, h in ipairs(FindAllOf("WBP_PlayerUI_C") or {}) do if live(h) then huds[h:GetAddress()] = h end end
 end
@@ -1501,10 +1460,12 @@ end
 
 return setmetatable(M, {__index = Layout, __call = function(_, timer, shared, supplies)
     settings, supply = shared, supplies
+    players = require("minimap_players")(icon, hide, M.MEMBER, once)
     local afterHud, cancelHud = Palished.scopedTimer(timer)
     RegisterLoadMapPreHook(function() -- handles of the world being left (JEU.md)
         cancelHud()
-        P, kept, huds, maps, points, players, pals, pushed = nil, {}, {}, {}, {}, {}, nil, nil
+        P, kept, huds, maps, points, pals, pushed = nil, {}, {}, {}, {}, nil, nil
+        players.reset()
         markers.reset()
         dungeons, lone, fieldBosses = {}, {}, nil
         incidents = {}
@@ -1514,7 +1475,7 @@ return setmetatable(M, {__index = Layout, __call = function(_, timer, shared, su
         if not live(hud) then return end
         huds[hud:GetAddress()] = hud
         afterHud(200, function()
-            if live(hud) and M.layout(settings) and not (P and Palished.same(P.hud, hud)) then draw(hud) end
+            if live(hud) and settings.minimap ~= "off" and not (P and Palished.same(P.hud, hud)) then draw(hud) end
         end)
     end)
     NotifyOnNewObject(MAP, function(map) if live(map) then maps[map:GetAddress()] = map end end)
@@ -1526,7 +1487,6 @@ return setmetatable(M, {__index = Layout, __call = function(_, timer, shared, su
     for _, class in ipairs(DUNGEON_MODELS) do
         NotifyOnNewObject("/Script/Pal." .. class, function(o) if live(o) then dungeons[o:GetAddress()] = {model = o} end end)
     end
-    NotifyOnNewObject(PLAYER, function(o) if live(o) then players[o:GetAddress()] = o end end)
     NotifyOnNewObject("/Script/Pal.PalMonsterCharacter", function(o) if pals and live(o) then pals[o:GetAddress()] = {pawn = o} end end)
     -- a raid on a base: its incident, whose members are read at each slow look (one started before the minimap is not
     -- seen; its raiders still show once they fight the player)

@@ -546,7 +546,17 @@ do
     check(member==1,'one other player, not you')
     local before=E.mateIcon.Slot.position.X;mate.at.Y=mate.at.Y+2000;step()
     check(E.mateIcon.Slot.position.X>before,'their icon follows them')
-    mate.alive=false;step();check(E.mateIcon.visibility==1,'gone: hidden')
+    E.rider=E.pc.Pawn;E.pc.Pawn=pawn(0,0);step()
+    local function members()
+        local count=0
+        for _,i in ipairs(all(holder,'Icon')) do
+            if i.texture and i.texture.path:find('T_icon_map_member',1,true) and i.visibility==3 then count=count+1 end
+        end
+        return count
+    end
+    check(members()==1,'a mounted rider is still local with flight zoom disabled')
+    mate.alive=false;step();check(members()==0,'solo while mounted')
+    E.pc.Pawn=E.rider;step();check(E.mateIcon.visibility==1,'gone: hidden')
     -- a place the game let go
     E.all.PalLocationPointBaseCamp[1].alive=false;step(30)
     n=0;for _,i in ipairs(all(holder,'Icon')) do if i.visibility==3 then n=n+1 end end
@@ -1737,6 +1747,28 @@ do
     s.minimap='round';E.api.apply();step(2)
     spawn();s.minimapPals='off';E.api.apply();collectgarbage()
     check(not weak[1],'disabling only the tracker releases actors too')
+end
+
+do
+    local s=settings({minimapEffigies='missing',minimapNotes='shown'})
+    local m=load(s);world();step()
+    local original,calls=m.layout,0
+    m.layout=function(...) calls=calls+1;return original(...) end
+    local weak=setmetatable({},{__mode='v'})
+    local function announce(kind)
+        local o=obj()
+        weak[kind]=o
+        E.notify['/Script/Pal.PalLevelObject'..kind](o)
+    end
+    s.minimapEffigies='off';E.api.apply()
+    check(calls==1,'one layout per Apply')
+    announce('Relic');announce('Note');collectgarbage()
+    check(not weak.Relic and weak.Note,'only enabled categories retain actors')
+    s.minimap='off';E.api.apply();announce('Note');collectgarbage()
+    check(not weak.Note,'turning the map off stops pickup tracking')
+    s.minimap='round';s.minimapEffigies='missing';E.api.apply();step()
+    announce('Relic');collectgarbage()
+    check(weak.Relic,'tracking resumes without duplicate listeners')
 end
 
 -- 7d. underground: off unless chosen (no ray cast); in a cave (five rays on rock, two looks in a row) the view from above in place of the

@@ -72,8 +72,10 @@ return function(picture, once)
         return group
     end
     local notes, relics = tracker("Note"), tracker("Relic")
-    function M.reset()
-        notes.actors, relics.actors, M.dirty = nil, nil, false
+    function M.reset(layout)
+        if not layout or not layout.notes then notes.actors = nil end
+        if not layout or not layout.effigies then relics.actors = nil end
+        M.dirty = false
     end
     function M.near(panel, at, reach, note)
         local layout, found = panel.layout, {}
