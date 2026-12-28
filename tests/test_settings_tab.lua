@@ -886,7 +886,13 @@ do
     byLabel(ours(w),'Repair keys'):SetSwitcher(false)
     fire(APPLY,w.GameSettings)
     assert(square.active and E.shared.minimap=='square' and get():find('minimap = "square"',1,true),'unrelated Apply keeps the file edit')
-    local saved=require('config_file').read()
+    local config=require('config_file')
+    local saved=config.read()
+    local read=config.read
+    config.read=function() error('unexpected re-read') end
+    fire(APPLY,w.GameSettings)
+    config.read=read
+    assert(logged('ERROR')==0,'an unrelated Apply skips reading and writing config')
     assert(saved.minimapZoom=='far' and saved.minimapOffsetX=='230' and saved.minimapTurn=='turn' and saved.minimapOpacity=='80' and saved.repairKeys==false)
     w:clickTab(off);fire(APPLY,w.GameSettings)
     assert(require('config_file').read().minimapTurn=='turn','next Apply uses the refreshed controls')

@@ -398,35 +398,43 @@ local function changed(context)
     end)
 end
 
--- The game applies its settings (the window calls ApplySettings on each of its pages when the player confirms; the Game
--- Settings page is the window's, found through it): ours go to config.lua; the effigy display follows at once.
+-- Only read the file once a control differs from the last confirmed draft.
+-- Manual edits to untouched fields survive, including both pickers.
+local function saveDraft(p)
+    local draft = {}
+    for _, row in ipairs(p.rows) do draft[row.key] = choice(row) end
+    p.picker.write(draft)
+    p.placement.write(draft)
+    local saved, changed
+    for name, v in pairs(draft) do
+        if v ~= p.original[name] then
+            saved = saved or Config.read()
+            if v ~= saved[name] then saved[name], changed = v, true end
+        end
+    end
+    if not saved then return end
+    if changed then
+        local ok, err = Config.save(saved)
+        if not ok then log("Palished section: config.lua not saved (" .. tostring(err) .. ")"); return end
+    end
+    -- Refill all controls only when a file edit needs to appear on screen.
+    for name, v in pairs(draft) do
+        if saved[name] ~= v then fill(p, saved); return saved, changed end
+    end
+    p.original = saved
+    p.picker.fill(saved)
+    return saved, changed
+end
+
+-- The game applies every page when the player confirms.
 local function apply(context)
     guard(function()
         local page = context:get()
         local p
         for _, q in pairs(pages) do if valid(q.owner) and valid(page) and valid(q.owner.GameSettings) and q.owner.GameSettings:GetAddress() == page:GetAddress() then p = q end end
         if not p or p.closed then return end
-        local values = {}
-        for _, row in ipairs(p.rows) do values[row.key] = choice(row) end
-        p.picker.write(values)
-        p.placement.write(values)
-        -- Keep file edits to fields the player left alone. Compare against the
-        -- values shown when this draft opened, including the two pickers.
-        local saved, changed, edited = Config.read(), false, false
-        for _, name in ipairs(Config.NAMES) do
-            if values[name] ~= p.original[name] then
-                edited = true
-                if values[name] ~= saved[name] then changed = true end
-                saved[name] = values[name]
-            end
-        end
-        if not edited then return end
-        values = saved
-        if changed then
-            local ok, err = Config.save(values)
-            if not ok then log("Palished section: config.lua not saved (" .. tostring(err) .. ")"); return end
-        end
-        fill(p, values)
+        local values, changed = saveDraft(p)
+        if not values then return end
         local before = settings.collectionCount
         settings.collectionCount = values.collectionCount
         if before ~= values.collectionCount and onEffigies then onEffigies(values.collectionCount) end
