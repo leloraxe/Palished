@@ -74,11 +74,15 @@ check(tried == 1 and #delayed == 2 and delayed[2].ms == 100, "not hooked at the 
 answer = true
 noticed[1].fn()
 check(tried == 2 and #delayed == 2, "hooked at the notice: no repeat")
+delayed[1].fn();delayed[2].fn();noticed[1].fn()
+check(tried == 2, "no startup, pending or new attempts after success")
 answer = false
 local boom = true
 P.watch("/Game/Y.Y_C", pass, function() if boom then error("no", 0) end end)
 noticed[2].fn()
 check(#delayed == 4 and delayed[4].ms == 100, "a try that throws is repeated, not thrown into the game")
+for _=1,50 do noticed[2].fn() end
+check(#delayed==4,"only one retry for a burst of failed notices")
 NotifyOnNewObject = nil
 
 -- Each path gets the original callback, even if the caller supplied a

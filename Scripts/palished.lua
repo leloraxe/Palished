@@ -87,6 +87,7 @@ end
 
 -- Each module owns its registrations. UE4SS retains callbacks even when
 -- a Blueprint isn't loaded, so reuse the first callback and bound retries.
+local HOOK_TRIES = 6
 function M.hooks()
     local h, pending = {attempts = 0}, {}
     function h.bind(path, fn)
@@ -96,7 +97,7 @@ function M.hooks()
             entry = {fn = fn, tries = 0}
             pending[path] = entry
         end
-        if entry.tries >= 6 then return false end
+        if entry.tries >= HOOK_TRIES then return false end
         entry.tries, h.attempts = entry.tries + 1, h.attempts + 1
         if not pcall(RegisterHook, path, entry.fn) then return false end
         h[path], pending[path] = true, nil
@@ -105,17 +106,24 @@ function M.hooks()
     return h
 end
 
--- The hooks of a Blueprint class, put in as soon as the game makes its first object. `install` tries them, bounded by the
--- module's own gate, and returns true once every one is in. The class exists once its first object does: the hooks go in
--- at that notice, before the object's first call, so that the first panel of a session is drawn in the game's frame too
--- (PK, 2026-12-10: "load up" against the vanilla's instant). A try that left a hook out is repeated 100 ms later. A mod
--- loaded in the middle of a game finds the class already there: one more try a second after load (see main.lua).
+-- Install before the first widget draws. Coalesce retries for a burst of
+-- objects and retire the watcher after success or repeated failure.
 function M.watch(path, later, install)
+    local remaining, queued = HOOK_TRIES, false
+    local function attempt()
+        if remaining == 0 then return end
+        remaining = remaining - 1
+        if install() then remaining = 0 end
+    end
     NotifyOnNewObject(path, function()
-        local ok, hooked = pcall(install)
-        if not (ok and hooked) then later(100, install) end
+        if remaining == 0 then return end
+        pcall(attempt)
+        if remaining > 0 and not queued then
+            queued = true
+            later(100, function() queued = false; attempt() end)
+        end
     end)
-    later(1000, install)
+    later(1000, attempt) -- the class may already exist at startup
 end
 
 -- An engine object by path, or nil: absent, or StaticFindObject raised.
