@@ -256,12 +256,13 @@ return function(E)
         return entry and string.format("%s x%d", entry.name, entry.count) or "nothing"
     end
 
-    -- One look at one container. Returns false when an item kind could not be told yet (the look is redone).
+    -- Diagnostics only. Preserve the first snapshot per login, then stop
+    -- reading stacks once this session can no longer log their changes.
     local function look(P, common)
         local SLOT = P.slot
-        if SLOT == nil then return true end
+        if SLOT == nil or (P.seen and F.lines >= MAX_LINES) then return end
         local slots = common.ItemSlotArray
-        local now, inSlot, ammoAt = {}, nil, {}
+        local now, inSlot = {order = {}}, nil
         for i = 1, #slots do
             local s = slots[i]
             if valid(s) then
@@ -269,11 +270,13 @@ return function(E)
                 if count > 0 then
                     local name = s.ItemId.StaticId:ToString()
                     local t = typeA(name)
-                    if t == nil then return false end
+                    if t == nil then return end -- retry once the data is ready
                     local index = i - 1
-                    local entry = { name = name, count = count, ammo = t == AMMO }
-                    if index == SLOT then inSlot = entry end
-                    if entry.ammo then now[index] = entry; ammoAt[#ammoAt + 1] = index end
+                    if t == AMMO or index == SLOT then
+                        local entry = { name = name, count = count, ammo = t == AMMO }
+                        if index == SLOT then inSlot = entry end
+                        if entry.ammo then now[index] = entry; now.order[#now.order + 1] = index end
+                    end
                 end
             end
         end
@@ -281,12 +284,10 @@ return function(E)
         P.seen = now
         if not before then
             log(string.format("Ammo slot: player %d seen: %d slots, slot %d holds %s, ammo stacks in slots %s", P.n, #slots, SLOT, held(inSlot),
-                #ammoAt > 0 and table.concat(ammoAt, ", ") or "none"))
+                #now.order > 0 and table.concat(now.order, ", ") or "none"))
         else
-            local order = {}
-            for index in pairs(now) do order[#order + 1] = index end
-            table.sort(order)
-            for _, index in ipairs(order) do
+            -- Both snapshots already follow the container's slot order.
+            for _, index in ipairs(now.order) do
                 local e, was = now[index], before[index]
                 local added
                 if not was or was.name ~= e.name then added = e.count
@@ -295,10 +296,7 @@ return function(E)
                     line(string.format("Ammo slot: %s +%d landed in slot %d (slot %d held %s; player %d)", e.name, added, index, SLOT, held(inSlot), P.n))
                 end
             end
-            order = {}
-            for index in pairs(before) do order[#order + 1] = index end
-            table.sort(order)
-            for _, index in ipairs(order) do
+            for _, index in ipairs(before.order) do
                 local was, e = before[index], now[index]
                 if not e or e.name ~= was.name then
                     line(string.format("Ammo slot: %s x%d left slot %d (slot %d holds %s; player %d)", was.name, was.count, index, SLOT, held(inSlot), P.n))
@@ -313,7 +311,6 @@ return function(E)
         else
             P.foreign = nil
         end
-        return true
     end
 
     local function isServer()

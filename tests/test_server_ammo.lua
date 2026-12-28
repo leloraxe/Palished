@@ -62,7 +62,7 @@ local function newSlot(index)
     end })
     s.object = object("slot" .. index, setmetatable({}, { __index = function(_, k)
         if k == "SlotIndex" then return s.index end
-        if k == "StackCount" then return s.count end
+        if k == "StackCount" then W.stackReads=(W.stackReads or 0)+1; return s.count end
         if k == "ItemId" then return { StaticId = { ToString = function() assert(s.name, "the name of an empty slot was read"); return s.name end } } end
         if k == "Permission" then return perm end
     end }), { Permission = function(v)
@@ -369,6 +369,12 @@ do
     end
     eq(logged("landed in slot") + logged("left slot"), 300, "300 arrival and departure lines and no more")
     eq(logged("lines written; the rest of this run is not logged"), 1, "and the line that says so"); eq(#W.logs - before, 301, "nothing else in the log")
+    W.stackReads = 0
+    resetAll(p); ticks(10)
+    eq(W.stackReads, 0, "no more diagnostic scans")
+    eq(filter(p), "7", "the permission is still repaired")
+    login(p); ticks(2)
+    eq(W.stackReads, 42, "one fresh snapshot after login even past the limit")
 end
 
 -- 8. Server only: a client of a server writes nothing.
