@@ -41,7 +41,6 @@ local LABELS = {
     compassBosses = "Nearby bosses on the compass",
     towerBosses = "Tower bosses on the compass, and on the map once beaten",
     collectionCount = "Effigies and notes above the money",
-    minimap = "Minimap (+ and - zoom while you play)",
     minimapTurn = "Top of the minimap",
     minimapZoom = "Zoom, centre to edge",
     minimapFlyZoom = "Zoom while flying",
@@ -68,7 +67,7 @@ local LABELS = {
 }
 -- the words a choice row shows, in the order of config_file.lua's words for it
 local CHOICES = {responsiveness = {"Disabled", "Snappier", "Instant"}, collectionCount = {"All", "Compact", "Off"}, equipmentLayout = {"Normal", "Compact"},
-    towerBosses = {"Leader", "Pal + leader", "Off"}, minimap = {"Off", "Round", "Square"},
+    towerBosses = {"Leader", "Pal + leader", "Off"},
     minimapTurn = {"North", "Your view"}, minimapZoom = {"150 m", "75 m", "300 m"},
     minimapFlyZoom = {"Off", "150 m", "300 m", "450 m", "600 m"}, minimapEnlarge = {"Off", "H", "Left Alt", "Right Alt", "Mouse 5"},
     minimapMarkers = {"Nearby", "Off", "Nearby and distant at edge"},
@@ -98,8 +97,8 @@ local SECTIONS = {
     {"Inventory", {"collectionCount"}, follows = {"collectionCount", "settings-effigies-"}, beside = true},
     {"Compass and map", {"compassSupplyDrops", "compassBosses", "towerBosses"}, picture = "settings-compass"},
     {"Pal Spheres", {"missedSpheres"}, video = "settings-spheres"},
-    {"Minimap", {"minimap", "minimapTurn", "minimapZoom", "minimapFlyZoom", "minimapEnlarge",
-        "minimapUnderground"}},
+    {"Minimap (+ and - zoom while you play)", {"minimapTurn", "minimapZoom", "minimapFlyZoom", "minimapEnlarge",
+        "minimapUnderground"}, placement = true},
     {"Appearance", {"minimapOpacity", "minimapInfo", "minimapFrameColor", "minimapTint",
         "minimapBattle", "minimapBattleColor", "minimapSmooth"}},
     {"Tracking", {"minimapMarkers", "minimapDungeons", "minimapBosses", "minimapPals", "minimapPlaceIcons", "minimapPalIcons"}},
@@ -323,6 +322,10 @@ local function build(owner)
             end
         end
         local tr = os.clock()
+        if section.placement then
+            p.placement = Placement(owner, holder, p.ui, say, later, panelMetrics, ModsTab.changed,
+                function() return ModsTab.shown(owner) and box:IsVisible() end)
+        end
         for _, key in ipairs(section[2]) do
             local row = widgets:Create(owner, rowClass, pc)
             assert(valid(row), "Could not make a Palished row")
@@ -335,10 +338,7 @@ local function build(owner)
             local r = {key = key, row = row, choices = shown}
             p.rows[#p.rows + 1] = r
             p.byKey[key] = r
-            if key == "minimap" then
-                p.placement = Placement(owner, holder, p.ui, say, later, panelMetrics, ModsTab.changed,
-                    function() return choice(r) end, function() return ModsTab.shown(owner) and box:IsVisible() end)
-            elseif key == "minimapEffigies" then
+            if key == "minimapEffigies" then
                 p.picker = Picker.create(owner, holder, p.ui, say, later, ModsTab.changed)
             end
             local control = shown and row.WBP_OptionSettings_ListContentLR or row.WBP_OptionSettings_ListContentSwitch
@@ -390,7 +390,6 @@ local function changed(context)
         local now = value(row)
         if now == row.shown then return end
         row.shown = now
-        if row.key == "minimap" then p.placement.refresh() end
         if row.key == "minimapEffigies" then p.picker.show(now ~= 0) end
         shared(function() ModsTab.changed(p.owner) end)
         if row.choices then pictures(p, row.key) end
@@ -408,13 +407,14 @@ local function apply(context)
         local values = {}
         for _, row in ipairs(p.rows) do values[row.key] = choice(row) end
         p.picker.write(values)
-        p.placement.write(values)
         local saved, same = Config.read(), true
+        p.placement.write(values, saved)
         for _, name in ipairs(Config.NAMES) do if saved[name] ~= values[name] then same = false end end
         if same then return end -- the game applied something else
         local ok, err = Config.save(values)
         if not ok then log("Palished section: config.lua not saved (" .. tostring(err) .. ")"); return end
         p.picker.fill(values)
+        p.placement.fill(values)
         local before = settings.collectionCount
         settings.collectionCount = values.collectionCount
         if before ~= values.collectionCount and onEffigies then onEffigies(values.collectionCount) end

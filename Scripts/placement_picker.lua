@@ -4,6 +4,7 @@ local P = require("palished")
 local Map = require("minimap_layout")
 local Config = require("config_file")
 local V, places = P.Visibility, Config.CHOICES.minimapPlace
+local shapeLabels = {off="Off", round="Round", square="Square"}
 local fields = {"minimapPlace","minimapSize","minimapOffsetX","minimapOffsetY",
     "minimapPanels","minimapPanelsX","minimapPanelsY"}
 local sizes = {{"xsmall","Extra small"},{"small","Small"},{"medium","Medium"},{"large","Large"},{"xlarge","Extra large"}}
@@ -36,7 +37,7 @@ local function panels(d,c,at,side,width,height,quest,header)
     local split=baseY and {x=c.X-Map.QUEST_RIGHT-Map.BASE_WIDE,y=top+quest+baseY,h=header}
     return right+tx*k-Map.QUEST_WIDE,top+ty*k,right-Map.BASE_WIDE*k,top+(quest+(split and header or 0))*k,k,split
 end
-return function(owner,holder,ui,say,later,measure,changed,shape,visible)
+return function(owner,holder,ui,say,later,measure,changed,visible)
     local picker,d,tiles,presets = {},{},{},{}
     local open,editingStack,generation = false,false,0
     local header,screen,slider,mapTab,stackTab,mapTools,stackTools,game,below
@@ -52,6 +53,22 @@ return function(owner,holder,ui,say,later,measure,changed,shape,visible)
         W,H,Q,head=w,h,q,info
         return true
     end
+    -- Keep the shape in the same draft as size and position. Never infer it
+    -- from a native selector index when the player applies another setting.
+    local shapeRow = ui.box(holder,"HorizontalBox")
+    local shapeButtons,originalShape = {},nil
+    local function selectShape(shape)
+        d.minimap=shape
+        for key,b in pairs(shapeButtons) do b:SetTabActive(key==shape) end
+    end
+    for i,key in ipairs(Config.CHOICES.minimap) do
+        shapeButtons[key]=ui.button(shapeRow,i-1,say(shapeLabels[key]),function()
+            if key==d.minimap or not visible() then return end
+            selectShape(key)
+            changed(owner)
+            if open and draw then draw() end
+        end)
+    end
     local heading = ui.box(holder,"HorizontalBox")
     local preview = ui.box(holder,"VerticalBox")
     local function activePlace()
@@ -62,7 +79,7 @@ return function(owner,holder,ui,say,later,measure,changed,shape,visible)
             if (x==0 or x==1000) and y%500==0 then return (x==0 and 1 or 2)+(y==0 and 0 or y==500 and 4 or 2) end
         end
     end
-    function picker.refresh()
+    local function refresh()
         side = Map.size(d.minimapSize)
         if open then
             header:SetName(FText("-   "..say("Click or drag to move")),0)
@@ -380,7 +397,7 @@ return function(owner,holder,ui,say,later,measure,changed,shape,visible)
         end
         bar(rail,0.02,0.98,0,3)
         draw=function()
-            local s=shape()=="round" and "round" or "square"
+            local s=d.minimap=="round" and "round" or "square"
             if current~=s and P.valid(shapes[s]) then pinImage:SetBrushFromTexture(shapes[s],false);current=s end
             local place=Map.PLACES[d.minimapPlace]
             local at=Map.fit(place,side,d.minimapOffsetX,d.minimapOffsetY,0,canvas)
@@ -411,7 +428,7 @@ return function(owner,holder,ui,say,later,measure,changed,shape,visible)
     header=ui.button(heading,0,say("Place on the screen"),function()
         open,generation,drag=not open,generation+1,nil
         preview:SetVisibility(open and V.SelfHitTestInvisible or V.Collapsed)
-        picker.refresh()
+        refresh()
         if not open then return end
         local token=generation
         later(1,function()
@@ -427,10 +444,14 @@ return function(owner,holder,ui,say,later,measure,changed,shape,visible)
     preview:SetVisibility(V.Collapsed)
     function picker.fill(values)
         for _,key in ipairs(fields) do d[key]=values[key] or Config.default(key) end
-        picker.refresh()
+        originalShape=values.minimap
+        selectShape(originalShape)
+        refresh()
     end
-    function picker.write(values)
+    function picker.write(values,saved)
         for _,key in ipairs(fields) do values[key]=d[key] end
+        -- A manual edit since the menu opened wins if the shape was untouched.
+        values.minimap=d.minimap==originalShape and saved.minimap or d.minimap
     end
     return picker
 end
