@@ -242,6 +242,8 @@ local function fill(p, values, reopened)
     p.original = values
     p.filling = true
     for _, row in ipairs(p.rows) do
+        -- Construct can reset the label when the game reuses a closed window.
+        if reopened then row.row.BP_PalTextBlock_Name:SetText(FText(row.label)) end
         local v = values[row.key]
         if row.choices then
             local index = 0
@@ -336,10 +338,11 @@ local function build(owner)
             local s3 = holder:AddChildToVerticalBox(row)
             if valid(sample) then s3:SetPadding(sample.Slot.Padding) end
             row:SetInteractable(true)
-            row.BP_PalTextBlock_Name:SetText(FText(say(LABELS[key])))
+            local label = say(LABELS[key])
+            row.BP_PalTextBlock_Name:SetText(FText(label))
             local shown = nil -- the choice words, in the order of config_file.lua's
             if CHOICES[key] then shown = {}; for i, word in ipairs(CHOICES[key]) do shown[i] = say(word) end end
-            local r = {key = key, row = row, choices = shown}
+            local r = {key = key, row = row, label = label, choices = shown}
             p.rows[#p.rows + 1] = r
             p.byKey[key] = r
             if key == "minimapEffigies" then

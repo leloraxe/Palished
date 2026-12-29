@@ -883,7 +883,11 @@ do
     fire(RESET,w);run(100)
     assert(square.active,'a reset while editing preserves the draft')
     fire(WINDOW..':ClosePanel',w);run(0);w.GameSettings.SomethingChanged=false
+    local label=byLabel(ours(w),'Repair keys').BP_PalTextBlock_Name
+    local savedLabel=label.text
+    label.text='No text'
     fire(RESET,w);run(100)
+    assert(label.text==savedLabel,'restore a reused row whose Construct reset its text')
     assert(round.active and not square.active,'the same panel discards unconfirmed changes on reopen')
     put((get():gsub('minimap = "round"', 'minimap = "square"'):gsub('minimapZoom = "medium"', 'minimapZoom = "far"')
         :gsub('minimapOffsetX = "0"', 'minimapOffsetX = "230"'):gsub('minimapTurn = "north"', 'minimapTurn = "turn"')
