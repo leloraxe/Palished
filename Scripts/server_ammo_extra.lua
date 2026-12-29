@@ -125,12 +125,18 @@ return function(E)
 
     -- One player, at each tick of the ammo slot. P is the ammo slot's own record of him (n, tick); what this
     -- module remembers of him is P.extra, which the ammo slot forgets at each login and each new map.
-    function X.serve(P, account, common)
+    function X.serve(P, account, common, releaseFilter)
         if X.broken then return end
-        local e = P.extra
-        if not e then e = { since = P.tick - 1, tries = 0 }; P.extra = e end -- this tick is the first he is seen in
         local size = #common.ItemSlotArray
         if size < BASE then return end
+        local e = P.extra
+        if not e then
+            -- 1.8.4 could save an ammo-only restriction in the last regular
+            -- starter slot. A preview may already have added the extra slot.
+            releaseFilter(P, common, BASE - 1)
+            e = { since = P.tick - 1, tries = 0 }
+            P.extra = e
+        end
         if not e.at then
             if P.tick - e.since < FIRST_TICKS then return end
         elseif size ~= e.size then

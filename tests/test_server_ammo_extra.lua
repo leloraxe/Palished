@@ -411,6 +411,27 @@ do
     eq(values(), "6.0,6.0,6.0,6.0", "failed detached recount restores the definition")
 end
 
+-- Occupied starter slots can carry the old ammo restriction across a save.
+do
+    newWorld()
+    local old, preview, mixed = newPlayer(1, 42, {}), newPlayer(2, 43, {}), newPlayer(3, 42, {})
+    W.players = { old, preview, mixed }
+    for _, p in ipairs(W.players) do
+        put(p, 41, "Arrow", 9)
+        p.slots[42].A = {7}
+    end
+    mixed.slots[42].B = {11}
+    ticks(5)
+    for _, p in ipairs({old, preview}) do
+        eq(#p.array, 43, "exactly 43 after upgrade")
+        eq(layout(p), "41:Arrowx9", "original ammo stays put")
+        eq(#p.slots[42].A, 0, "saved ammo filter released on the former last slot")
+        eq(p.slots[43].A[1], 7, "only the new slot takes ammo")
+        eq(#p.slots[42].writes, 1, "released once")
+    end
+    eq(#mixed.slots[42].writes, 0, "another mod's mixed restrictions stay intact")
+end
+
 -- 7. An inventory already bigger than the game's count (grown at 6 per pouch, the values back at 3): nothing to add.
 do
     newWorld({ perPouch = 3.0 })

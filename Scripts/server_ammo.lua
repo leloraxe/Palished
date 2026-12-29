@@ -9,8 +9,8 @@
 -- some at the end, the extra slot one more. When it changes within one login, the slot moves: the ammo filter is written on the
 -- new last slot and cleared on the old one (ammo already in the old slot stays there until the player moves it). The slot is told "only ammo"
 -- through its Permission filter (PalItemPermission: TypeA, TypeB and item id lists; the game's check, read at 0x142fb1750, lets an item through when each non-empty list holds
--- its value, and an empty list holds everything). Permission is not saved: it is written again at each login, and
--- whenever it reads back without the filter.
+-- its value, and an empty list holds everything). Occupied slots can retain Permission across saves.
+-- Recheck the last slot each login and repair a missing filter.
 -- The exe has no reflected setter for it (only GetPermission and OnRep_Permission), so the write is a property
 -- write; each way is read back and the log says which one held. Nothing is created, moved or removed here: a
 -- non-ammo item already in the ammo slot stays where it is until the player moves it. Palished (on the players' games)
@@ -154,12 +154,24 @@ return function(E)
     local function writeFilter(slot) return writeWith(slot, { AMMO }, holds) end
     local function clearFilter(slot) return writeWith(slot, {}, isClear) end
 
+    -- Only remove the exact restriction Palished writes. Leave item-specific
+    -- rules or combined filters from other mods alone.
+    local function releaseFilter(P, common, index)
+        local slot = slotAt(common, index)
+        if not slot then return end
+        local ok, a, b, ids = pcall(filterOf, slot)
+        if not ok or #a ~= 1 or a[1] ~= AMMO or b ~= 0 or ids ~= 0 then return end
+        local cleared, why = clearFilter(slot)
+        if not cleared then
+            log(string.format("Ammo slot: player %d could not release slot %d (%s)", P.n, index, why))
+        end
+    end
+
     local function newPlayer()
         ordinal = ordinal + 1
         return { n = ordinal, tick = 0, rewrites = 0 }   -- P.slot: the player's ammo slot (his last), nil until seen
     end
-    -- A login (or a new world) makes a new Common container with an empty Permission: what the mod counted and said
-    -- for the old one is over. The cap on rewrites then stops a fight with another writer within one login only.
+    -- The cap on rewrites applies only to this login and container.
     local function fresh(P)
         P.rewrites, P.failedAt, P.seen, P.foreign = 0, nil, nil, nil
         P.saidGiveUp, P.saidFail, P.saidStart, P.saidNoSlot = nil, nil, nil, nil
@@ -390,7 +402,7 @@ return function(E)
                     served = served + 1
                     local ready = not cfg.extraSlot
                     if extra then
-                        local ok, result = pcall(extra.serve, P, account, common)
+                        local ok, result = pcall(extra.serve, P, account, common, releaseFilter)
                         if ok then ready = result
                         else
                             extra = nil
@@ -401,8 +413,7 @@ return function(E)
                         ensureFilter(P, common)
                         look(P, common)
                     elseif P.slot then
-                        local old = slotAt(common, P.slot)
-                        if old and holds(old) then clearFilter(old) end
+                        releaseFilter(P, common, P.slot)
                         P.slot = nil
                     end
                 end
