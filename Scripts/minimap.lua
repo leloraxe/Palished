@@ -37,7 +37,7 @@ function M.portrait(id)
 end
 -- the mod's own pictures (Icons/)
 local EFFIGY, CHECK, RING, ALPHA_RING = "minimap-effigy.png", "minimap-check.png", "minimap-pal.png", "minimap-alpha.png"
-local SWEEP = "minimap-sweep.png" -- a battle line: a soft white band, tinted
+
 -- the game's own: the compass's "cleared" check (a defeated boss's), and the strong-enemy mark
 local CLEAR, STRONG = texture("T_icon_compass_ClearCheck"), texture("T_icon_enemy_strong")
 local HUMAN = texture("T_character_common_human_00") -- a person's picture, for a raider who is not a Pal
@@ -92,8 +92,6 @@ local KEY_BOSS, GATE_BOSS, LAST_BOSS = texture("T_icon_compass_KeyBoss"), textur
 -- fills the box, its picture about half of it (drawn at a place's size it was 16 px beside a 28 px frame, shots/b4-bounty.png)
 local BOSS_BOX, BOSS_FRAME = 64, 42
 local BOSSES_MOST = 16 -- the most field bosses shown
-local SWEEP_HIGH, SWEEP_PERIOD = 0.07, 1600 -- a battle line's height (of the panel's side), ms to cross the panel
-local BATTLE_EVERY = 250 -- ms between two looks at the fight music
 local MAP_EVERY = 100 -- ms between two looks at the world map (open: the minimap hides): not each frame
 local TITLE = Layout.TITLE
 local CANVAS_EVERY = 3000 -- ms between two looks at the canvas's size (a window resized): not each frame
@@ -577,21 +575,9 @@ local function build(hud, wasFlying)
         put(p.holder, frame, 0, 0, S, S, 2)
         frame:SetBrushFromTexture(picture(pc, l.round and "minimap-round-frame.png" or "minimap-square-frame.png"), false)
         frame:SetColorAndOpacity(l.frame)
-        if l.battle then -- two lines that sweep the panel while the fight music plays, under the arrow; without their
-            -- picture, none (said once)
-            local ok, line = pcall(picture, pc, SWEEP)
-            if ok then
-                local h = math.max(6, math.floor(S * SWEEP_HIGH + 0.5))
-                p.sweeps, p.sweepHigh = {}, h
-                for i = 1, 2 do
-                    local w = make(tree, "Image", "Battle")
-                    local slot = put(p.clip, w, 0, -h, S, h, 8)
-                    w:SetBrushFromTexture(line, false)
-                    w:SetColorAndOpacity(l.battleColor)
-                    w:SetVisibility(Visibility.Collapsed)
-                    p.sweeps[i] = {img = w, slot = slot}
-                end
-            else once("Minimap: no battle lines (" .. tostring(line) .. ")") end
+        if l.battle then
+            local ok, light = pcall(require("minimap_light"), p, tree, make, put, picture)
+            if ok then p.light = light else once("Minimap: no combat light (" .. tostring(light) .. ")") end
         end
         -- the texts take the game's font from its place-name banner, in the plainer weights its HUD numbers use (the
         -- banner's Black, thick outline, reads oddly small), with a thin outline to stay readable over the map
@@ -1263,30 +1249,6 @@ local function setUnder(on, dungeon)
         or "Minimap: above ground, the map")
 end
 
--- The battle lines: shown while the fight music plays (asked every BATTLE_EVERY ms), sweeping down the panel one after the
--- other, half a crossing apart.
-local function battle(me, now)
-    if not P.battleAt or now - P.battleAt >= BATTLE_EVERY then
-        P.battleAt = now
-        local ok, rank = pcall(function()
-            local s = me.PlayerBattleSituation
-            return valid(s) and s.CurrentMaxRank or 0
-        end)
-        local on = ok and type(rank) == "number" and rank > 0
-        if on ~= (P.battle or false) then
-            P.battle = on
-            for _, w in ipairs(P.sweeps) do w.img:SetVisibility(on and Visibility.HitTestInvisible or Visibility.Collapsed) end
-            if on then once("Minimap: the fight music plays, the battle lines sweep it") end
-        end
-    end
-    if not P.battle then return end
-    local S, h = P.size, P.sweepHigh
-    for i, w in ipairs(P.sweeps) do
-        local f = (now / SWEEP_PERIOD + (i - 1) / 2) % 1
-        w.slot:SetPosition({X = 0, Y = math.floor((f * (S + h) - h) * 10 + 0.5) / 10})
-    end
-end
-
 -- An error, said once while it stays the same.
 local function fail(what, err)
     if failure ~= tostring(err) then
@@ -1324,7 +1286,7 @@ local function step(now)
     show(true)
     settle(now)
     local l, S = P.layout, P.size
-    if P.sweeps then battle(me, now) end
+    if P.light then P.light(me, now) end
     if slow and l.deep then -- switched once two looks in a row agree (the first, as a world loads, once said a cave: sandbox)
         Underground = Underground or require("minimap_underground")
         local under, dungeon = Underground.detect(P, at)

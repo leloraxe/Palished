@@ -479,11 +479,11 @@ do
     assert(table.concat(exact("Journal notes").selections,"|")=="Off|Shown with checks|Missing only")
     assert(exact("Journal notes").WBP_OptionSettings_ListContentLR.Current==1,"Journal notes defaults to Shown with checks")
     assert(table.concat(exact('Effigies').selections,'|')=='Off|Hidden until picked up|Shown with checks|Missing only' and table.concat(exact('Pals').selections,'|')=='Off|Wild Pals and raiders|With capture progress' and table.concat(exact('Underground').selections,'|')=='Off|View from above','effigies, Pals and underground, off first')
-    -- its look, in a section of its own: icon sizes, colours, the battle lines on, the smoothness every frame
+    -- its look, in a section of its own: icon sizes, colours, the combat light off, the smoothness every frame
     local look=section(box,'Appearance');assert(look and look.text=='Appearance','the look\'s section')
     assert(table.concat(exact('Place icons').selections,'|')=='Medium|Large|Extra large|Small' and exact('Pal icons') and exact('Effigy and note icons'),'three icon sizes')
     assert(table.concat(exact('Frame and text colour').selections,'|')=='White|Gold|Black|Red|Blue|Green|Purple' and table.concat(exact('Map picture').selections,'|')=='Normal|Darker|Vivid|Grey','colours and tint')
-    local battle=exact('Battle lines while the fight music plays');assert(battle and battle.WBP_OptionSettings_ListContentSwitch.CurrentIsOn==true and exact('Battle lines colour').selections[1]=='Red','the battle lines: on, red')
+    local battle=exact('Combat light around the minimap');assert(battle and battle.WBP_OptionSettings_ListContentSwitch.CurrentIsOn==false and exact('Combat light colour').selections[1]=='Red','combat light off, red selected')
     assert(table.concat(exact('Smoothness').selections,'|')=='Every frame|30 a second|15 a second' and exact('Smoothness').WBP_OptionSettings_ListContentLR.Current==0,'smoothness: every frame shown')
     w:clickMenu(button(w));w:finish()
     w:clickTab(round);zoom:SetSelecter_String(zoom.selections,1)

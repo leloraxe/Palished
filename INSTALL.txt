@@ -44,7 +44,9 @@ map eases in to 30 m from centre to edge. Use + and - to adjust it
 between 25 and 100 m for this session. Your surface zoom returns
 when you leave.
 Hold to enlarge lets you choose a key for a bigger map until you release it.
-Appearance controls colours, opacity and refresh rate. Tracking includes Pals,
+Appearance controls colours, opacity and refresh rate. Combat light starts off.
+Turn it on for a glow that follows the frame during fights. Its default colour is red.
+Tracking includes Pals,
 bosses, dungeons and custom map markers. Markers can stay nearby, appear at
 the edge too, or turn off.
 Under Collectibles, the default for Journal notes is Shown with checks.

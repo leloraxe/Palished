@@ -92,8 +92,8 @@ M.ZH_HANS = {
     ["Pal icons"] = "帕鲁图标",
     ["Frame and text colour"] = "边框和文字颜色",
     ["Map picture"] = "地图画面",
-    ["Battle lines while the fight music plays"] = "战斗音乐响起时显示战斗扫描线",
-    ["Battle lines colour"] = "战斗扫描线颜色",
+    ["Combat light around the minimap"] = "战斗时沿小地图边框显示流光",
+    ["Combat light colour"] = "战斗流光颜色",
     ["Smoothness"] = "流畅度",
     -- the choices
     ["All"] = "全部",

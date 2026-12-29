@@ -244,7 +244,8 @@ function M.layout(s)
         bigPlace = sized(PLACE_ICON * BIG_PLACE, s.minimapPlaceIcons), effigyIcon = sized(M.ICON, s.minimapEffigyIcons),
         pal = sized(PAL, s.minimapPalIcons), alpha = sized(ALPHA, s.minimapPalIcons), ring = sized(ROUND, s.minimapPalIcons),
         frame = M.color(s.minimapFrameColor, "white"), tint = {R = tint[1], G = tint[1], B = tint[1], A = 1},
-        saturation = tint[2], battle = s.minimapBattle ~= false, battleColor = M.color(s.minimapBattleColor, "red"),
+        saturation = tint[2], battle = s.minimapBattle == true, battleColor = s.minimapBattleColor and s.minimapBattleColor ~= "red"
+            and M.color(s.minimapBattleColor, "red") or {R = 1, G = 0.012, B = 0.025, A = 1},
         every = M.SMOOTH[s.minimapSmooth] or 0}
     for i, name in ipairs(Collections.names) do
         if s["minimapShow" .. name] == false then

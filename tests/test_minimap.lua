@@ -13,7 +13,7 @@ package.path=root..'Scripts/?.lua;'..package.path
 local SRC=assert(io.open(root..'Scripts/minimap.lua')):read('a')
 local dir=os.tmpname();os.remove(dir);assert(os.execute('mkdir -p "'..dir..'/Scripts" "'..dir..'/Icons"'))
 local function touch(name) local f=assert(io.open(dir..'/Icons/'..name,'w'));f:write('png');f:close() end
-for _,n in ipairs({'collection-note.png','minimap-round.png','minimap-square.png','minimap-round-frame.png','minimap-square-frame.png','minimap-effigy.png','minimap-check.png','minimap-pal.png','minimap-alpha.png','minimap-sweep.png','supply-crate.png','supply-meteorite.png'}) do touch(n) end
+for _,n in ipairs({'collection-note.png','minimap-round.png','minimap-square.png','minimap-round-frame.png','minimap-square-frame.png','minimap-effigy.png','minimap-check.png','minimap-pal.png','minimap-alpha.png','minimap-glow.png','minimap-spark.png','supply-crate.png','supply-meteorite.png'}) do touch(n) end
 local realprint=print
 local checks=0
 local function check(c,m) checks=checks+1;if not c then error(m,2) end end
@@ -1978,25 +1978,37 @@ do
     check(n==0 and logged('alphas keep their red ring alone')==1,'no mark in the game: the ring alone, said once')
 end
 
--- 7f. the battle lines: on by default, hidden until the fight music plays (asked a few times a second), then sweeping down
--- one after the other; hidden when it stops; in their colour; none when turned off
+-- 7f. Combat lighting is opt-in. Round rotates the whole group, Square follows the rounded corners.
 do
     load(settings())
-    local hud=world();local me=E.pc.Pawn;me.PlayerBattleSituation=obj({CurrentMaxRank=0})
-    step()
-    local lines=all(hud.root.children[1],'Battle')
-    check(#lines==2 and lines[1].texture.file=='minimap-sweep.png' and lines[1].tint.R==0.95 and lines[1].visibility==1,'two red lines, hidden without the fight music')
-    me.PlayerBattleSituation.CurrentMaxRank=17;step(10)
-    check(lines[1].visibility==3 and lines[2].visibility==3 and logged('the battle lines sweep it')==1,'a raid boss\'s music: they show')
-    local y1,y2=lines[1].Slot.position.Y,lines[2].Slot.position.Y
-    check(math.abs(y1-y2)>100,'half a crossing apart')
-    step();check(lines[1].Slot.position.Y~=y1,'they sweep')
-    me.PlayerBattleSituation.CurrentMaxRank=0;step(10);check(lines[1].visibility==1 and lines[2].visibility==1,'the music stops: hidden')
-    me.PlayerBattleSituation=nil;step(10);check(lines[1].visibility==1,'no battle state: hidden')
-    load(settings({minimapBattleColor='blue'}));hud=world();step()
-    check(all(hud.root.children[1],'Battle')[1].tint.B==1,'in their colour')
-    load(settings({minimapBattle=false}));hud=world();E.pc.Pawn.PlayerBattleSituation=obj({CurrentMaxRank=17});step(10)
-    check(#all(hud.root.children[1],'Battle')==0,'turned off: none')
+    local hud=world();E.pc.Pawn.PlayerBattleSituation=obj({CurrentMaxRank=12});step(10)
+    check(not find(hud.root,'Combat'),'no combat layer by default')
+    for _,shape in ipairs({'round','square'}) do
+        load(settings({minimap=shape,minimapBattle=true,minimapBattleColor=shape=='square' and 'blue' or 'red'}))
+        hud=world();local me=E.pc.Pawn;me.PlayerBattleSituation=obj({CurrentMaxRank=0});step()
+        local layer=find(hud.root,'Combat')
+        local lights=all(layer,'Light')
+        local head,tail=lights[#lights],lights[1]
+        check(layer.visibility==1 and head.texture.file=='minimap-spark.png' and tail.tint.A<0.2,'hidden glow, white spark, fading tail')
+        me.PlayerBattleSituation.CurrentMaxRank=17;step(10)
+        check(layer.visibility==3 and tail.tint[shape=='round' and 'R' or 'B']==1,'visible in combat in selected colour')
+        if shape=='round' then
+            local angle=layer.angle
+            step();check(layer.angle>angle and math.abs(head.translation.Y-3)<0.1 and head.translation.X==130,'round light rotates on rim')
+        else
+            local sides={}
+            for i=1,90 do
+                step()
+                local x,y=head.translation.X-130,head.translation.Y-130
+                local d=math.max(math.abs(x),math.abs(y))
+                check(d>122 and d<128,'square stays on the rim including corners')
+                sides[(d==math.abs(x) and (x>0 and 'right' or 'left') or y>0 and 'bottom' or 'top')]=true
+            end
+            check(sides.left and sides.right and sides.top and sides.bottom,'visits all four sides')
+        end
+        me.PlayerBattleSituation.CurrentMaxRank=0;step(10);check(layer.visibility==1,'hidden again after combat')
+        me.PlayerBattleSituation=nil;step(10);check(layer.visibility==1,'no battle state: hidden')
+    end
 end
 
 -- 7g. smoothness: a step every frame by default, 30 or 15 a second as chosen (the test's frames: 30 a second)

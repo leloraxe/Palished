@@ -34,9 +34,7 @@ M.ALL[#M.ALL + 1] = "settingsTab"
 -- PK, 20 Dec 2026, for a player who could not tell them apart), and which kind, all or one (the Pals of the 12 kinds the
 -- world holds, in EPalRelicType's order: Mimog's has none in it), the wild Pals, and underground the floor seen from
 -- above, "view": off as the game shows none of them. Its look (PK, 2026-12-18): each kind of icon's size, places as large
--- as a Pal's portrait at "medium"; the frame and text's colour, the map picture's tint; the battle lines, two lines that
--- sweep it while the fight music plays, on as PK asked ("if the player wants to disable"), and their colour; how often it
--- moves, every frame by default ("by default I'd raise it to have a smooth map")
+-- as a Pal's portrait at "medium". The combat light is opt-in and red by default.
 M.CHOICES = {responsiveness = {"disabled", "snappier", "instant"}, collectionCount = {"all", "compact", "off"}, equipmentLayout = {"normal", "compact"},
     towerBosses = {"leader", "duo", "off"}, minimap = {"off", "round", "square"}, minimapTurn = {"north", "turn"},
     minimapSize = {"medium", "large", "xlarge", "xsmall", "small"}, minimapZoom = {"medium", "near", "far"},
@@ -84,6 +82,7 @@ end
 function M.default(name)
     if name == "responsiveness" then return "snappier" end
     if name == "minimap" then return "round" end
+    if name == "minimapBattle" then return false end
     if name == "minimapNotes" then return "shown" end
     return M.CHOICES[name] and M.CHOICES[name][1] or true
 end
@@ -142,10 +141,10 @@ function M.read(say)
                 local said = '"' .. table.concat(words, '", "', 1, #words - 1) .. '" or "' .. words[#words] .. '"'
                 say(name .. " must be " .. said .. '; kept "' .. M.default(name) .. '"')
             end
-        elseif v == false then
-            values[name] = false
-        elseif v ~= true then
-            say(name .. " must be true or false; kept on")
+        elseif type(v) == "boolean" then
+            values[name] = v
+        else
+            say(name .. " must be true or false; kept " .. (values[name] and "on" or "off"))
         end
     end
     if found.foodLayout == "compact" and (found.equipmentLayout == nil or found.equipmentLayout == true) then

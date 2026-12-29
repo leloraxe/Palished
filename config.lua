@@ -44,8 +44,8 @@ return {
     minimapPalIcons = "medium",     -- the Pals' portraits: "medium", "large", "xlarge" or "small"
     minimapFrameColor = "white",    -- the frame and text: "white", "gold", "black", "red", "blue", "green" or "purple"
     minimapTint = "normal",         -- the map picture: "normal", "darker", "vivid" (more colour) or "grey"
-    minimapBattle = true,           -- two lines sweep the minimap while the fight music plays
-    minimapBattleColor = "red",     -- their colour: "red", "orange", "yellow", "purple", "blue" or "white"
+    minimapBattle = false,          -- a light travels around the frame during combat
+    minimapBattleColor = "red",     -- combat light: "red", "orange", "yellow", "purple", "blue" or "white"
     minimapSmooth = "frame",        -- how often it moves: "frame" (every frame, smoothest), "30" or "15" times a second
     -- Effigy species grid. Editing the selection sets minimapEffigyKind to "all" and saves these switches.
     minimapShowLifmunk = true,

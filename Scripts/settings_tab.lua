@@ -61,8 +61,8 @@ local LABELS = {
     minimapPalIcons = "Pal icons",
     minimapFrameColor = "Frame and text colour",
     minimapTint = "Map picture",
-    minimapBattle = "Battle lines while the fight music plays",
-    minimapBattleColor = "Battle lines colour",
+    minimapBattle = "Combat light around the minimap",
+    minimapBattleColor = "Combat light colour",
     minimapSmooth = "Smoothness",
 }
 -- the words a choice row shows, in the order of config_file.lua's words for it
