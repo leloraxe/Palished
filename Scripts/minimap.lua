@@ -1,21 +1,12 @@
--- HUD panel and refresh loop. Layout owns option parsing and projection. Markers owns
--- note and effigy state. Underground owns the optional floor capture and its cleanup.
--- Attach to the live WBP_PlayerUI canvas only. The class template has a canvas too.
--- The game's retainer mask clips a single layer (map, fog and icons). Panning costs
--- one position write, independent of icon count. The fog uses the game's render target.
--- WorldLocationToWidgetOffset maps +X to north and +Y to east. Keep the coordinates
--- in sync with WBP_Map_Base.PrintPosition. Hide the minimap over the full world map.
--- Move every frame or at the selected rate. Check surroundings once a second and
--- refresh collectibles on the next HUD step after a pickup. Actors are discovered
--- once when needed, then tracked through NotifyOnNewObject until world travel.
+-- Attach only to the live HUD. Its retainer clips one shared layer, so
+-- panning moves the map, fog and icons with a single position write.
 local Palished = require("palished")
 local Layout = require("minimap_layout")
 local valid, live, Visibility = Palished.valid, Palished.live, Palished.Visibility
 local log, once = Palished.logger()
 
 local M = {}
-M.TICK, M.SLOW = 1, 1000 -- ms: the loop's least delay (a step a frame at most), and the slow looks' period
--- the clock, in ms (a test gives its own)
+M.TICK, M.SLOW = 1, 1000 -- frame loop and nearby actor refresh, in ms
 function M.clock() return os.clock() * 1000 end
 local INGAME = "/Game/Pal/Texture/UI/InGame/"
 local function texture(name) return INGAME .. name .. "." .. name end
@@ -54,49 +45,33 @@ local UTILITY = "/Script/Pal.Default__PalUtility"
 local MATERIALS = "/Script/Engine.Default__KismetMaterialLibrary"
 local UMG = "/Script/UMG."
 local ARROW, MOST = Layout.ARROW_SIZE, 48 -- an icon's side (an effigy's, a player's), the arrow's, the most icons shown
-local SMALL_PLACE = 0.8 -- a dungeon's, of that (PK, 2026-12-20, on the first picture at a place's size: "slighly smaller id argue")
+local SMALL_PLACE = 0.8 -- dungeon icon scale
 local PALS_MOST = 24
 local BADGE, BADGE_AT = 0.5, 0.3 -- a badge's side, and its centre from the icon's, right and down on the screen, in icon sides
 local SILHOUETTE = {R = 0.25, G = 0.25, B = 0.25, A = 1} -- an effigy not picked up: its shape all grey, darkened
 local WHITE, CLEARED = {R = 1, G = 1, B = 1, A = 1}, {R = 0.5, G = 0.5, B = 0.5, A = 0.92} -- a cleared dungeon: grey
--- the dungeons (PK, 2026-12-20, after Nexus mod 6278 that marks them on the world map: "id like that on the minimap, the
--- dungeon that are done are grey out like the effigies, customisable so the player can disabled it or remote the already done
--- dungeons"). On 1.1 the game makes no place for a dungeon, even 8 m from its entrance (0 PalLocationPointDungeonPortal, seen
--- in the game 20 Dec 2026), so the minimap draws them from the game's own dungeons: an instance model each (141 in the
--- sandbox, the 18 sealed realms among them: a search by the base class returns those too), with where its entrance is on the
--- land and its boss's state (EPalDungeonInstanceBossState: 0 Spawned, 1 Dead)
+-- Palworld 1.1 has no portal point for most entrances. Instance models
+-- cover ordinary dungeons and sealed realms, including boss state.
 local DUNGEON, DUNGEON_MODEL = texture("T_icon_compass_dungeon"), "PalDungeonInstanceModel"
 local DUNGEON_MODELS = {DUNGEON_MODEL, "PalDungeonInstanceModelFixedDungeon"} -- both are announced when the game makes one
 M.BOSS_DEAD = 1
 local STALE = 30000 -- ms without a look at the dungeons, or at the lone bosses, after which they are looked for afresh
--- the bosses (PK, 2026-12-20: "field bosses and towers on the minimap, like the dungeons ... a beaten one greyed with the
--- game's check; a third word leaves the beaten ones out. Use the game's own boss and tower pictures, at the size other places
--- have"). Read in the game, 20 Dec 2026 (.local/sort-probe-20261219/probe-b1.log):
---   * the field bosses, the Pal alphas and the people with a bounty, are the world map's list (DT_BossSpawnerLoactionData: 159
---     rows, 33 of them a second copy of another, 7 on the World Tree's map). The map draws each with its boss icon
---     (WBP_Map_IconBoss): the Pal's portrait in the boss frame, a "?" while its place is not found (86 of 159 in the test
---     world), a person's bounty poster; it reads its check from the player's record (NormalBossDefeatFlag, by spawner);
---   * the towers' places (PalLocationPoint_BossTower, 8) and those of the bosses that stand alone (PalLocationPoint_
---     StandaloneBoss, 5: the World Tree's three middle bosses, its last boss and the whale) are all made with the world, 13 km
---     away too. Each holds its boss tower, which says whether this player beat its boss (IsLocalBossDefeated, the record's).
+-- Field bosses use map icons and spawner flags. Towers and standalone
+-- bosses expose IsLocalBossDefeated on their own location points.
 local BOSS_ICON = "/Game/Pal/Blueprint/UI/UserInterface/Map/WBP_Map_IconBoss.WBP_Map_IconBoss_C"
 local WIDGETS = "/Script/UMG.Default__WidgetBlueprintLibrary"
 local LONE = "PalLocationPoint_StandaloneBoss"
--- a lone boss's picture: the compass's, as the map's (WBP_Map_StandAloneBossIcon): the gate for the World Tree's last boss
--- (EPalBossType WorldTreeBoss, 13), the key for the others
+-- The final World Tree boss uses the gate icon. Other standalone bosses use a key.
 local KEY_BOSS, GATE_BOSS, LAST_BOSS = texture("T_icon_compass_KeyBoss"), texture("T_icon_compass_BossGate"), 13
--- the map's boss icon, in its units: its box, and the boss frame in it, which is drawn as large as a place; a person's poster
--- fills the box, its picture about half of it (drawn at a place's size it was 16 px beside a 28 px frame, shots/b4-bounty.png)
+-- Scale by the visible frame inside the larger native icon box.
 local BOSS_BOX, BOSS_FRAME = 64, 42
 local BOSSES_MOST = 16 -- the most field bosses shown
-local MAP_EVERY = 100 -- ms between two looks at the world map (open: the minimap hides): not each frame
+local MAP_EVERY = 100 -- ms between world map visibility checks
 local TITLE = Layout.TITLE
-local CANVAS_EVERY = 3000 -- ms between two looks at the canvas's size (a window resized): not each frame
-local BLOCK_EVERY = 100 -- ms between two readings of the quest and base panels' height: not each frame
+local CANVAS_EVERY = 3000 -- ms between viewport checks
 local LAYOUTS = "/Script/UMG.Default__WidgetLayoutLibrary"
 local settings, supply
-local kept = {} -- game assets and imported pictures of this world, by path (forgotten at a map load: JEU.md)
-local pushed -- current HUD, quest stack, original offset, applied shift and next size check
+local kept = {} -- assets for the current world, by path
 local P -- the panel drawn now: its widgets and what they show
 local huds, maps = {}, {} -- the live HUDs and world map screens the game announced
 local points = {} -- places by address
@@ -187,9 +162,7 @@ local function scaleLayer()
     if P.deep and P.deep.at then Underground.place(P) end
     P.at = nil
 end
--- The fog of the map shown: the render target the game keeps for it, which it makes a moment after the HUD (the sandbox,
--- 17 Dec 2026: none 200 ms after the HUD, there a few seconds later). Until then the picture shows alone, and the slow
--- steps ask again (P.fogless).
+-- Fog can arrive several seconds after the HUD. Retry until the render target exists.
 local function setFog()
     local map = P.map
     local rt = P.data:GetRenderTargetByMapName(FName(P.mapName))
@@ -225,7 +198,6 @@ local function setMap(name)
     scaleLayer()
 end
 
--- The HUD's root canvas.
 local function canvasOf(hud)
     local tree = hud.WidgetTree
     local root = valid(tree) and tree.RootWidget
@@ -233,8 +205,7 @@ local function canvasOf(hud)
     error("the HUD's canvas is not there", 0)
 end
 
--- The HUD canvas's size, in canvas units: the viewport over its scale. Read outside any Blueprint hook, on its own, with a
--- failure or a size under M.CANVAS_MIN meaning "unknown" (nil: the panel is then not limited, said once).
+-- A missing or implausibly small viewport leaves placement unconstrained.
 local function readCanvas(hud)
     local ok, size = pcall(function()
         local lib = StaticFindObject(LAYOUTS)
@@ -322,198 +293,7 @@ local function zoom(now)
     return changed or t == 1
 end
 
--- Keep the bottom-anchored worker card outside both transforms. Each target
--- keeps its own native values so a resize or a settings change cannot compound.
-local function part(widget, parent)
-    local t, pivot = widget.RenderTransform, widget.RenderTransformPivot
-    return {widget = widget, parent = parent, x = t.Translation.X, y = t.Translation.Y,
-        sx = t.Scale.X, sy = t.Scale.Y, px = pivot.X, py = pivot.Y, dx = 0, dy = 0, scale = 1}
-end
-local function findPanels(hud)
-    local _, root = canvasOf(hud)
-    for i = 0, root:GetChildrenCount() - 1 do
-        local c = root:GetChildAt(i)
-        if valid(c) and c:GetClass():GetFName():ToString() == M.QUEST then
-            local main = c.WidgetTree.RootWidget
-            local stack = Palished.child(main, "VerticalBox")
-            if valid(stack) and stack:IsA(UMG .. "VerticalBox") then
-                local quest = Palished.child(stack, "Overlay_QuestInfo")
-                if valid(quest) then
-                    return {hud = hud, stack = part(stack, main), quest = part(quest, stack)}
-                end
-            end
-        end
-    end
-end
-
-local function attached(t)
-    return valid(t.widget) and Palished.same(t.parent, t.widget:GetParent())
-end
-local function placePart(t, dx, dy, scale)
-    local w = t.widget
-    if scale ~= t.scale then
-        if scale == 1 then w:SetRenderTransformPivot({X = t.px, Y = t.py})
-        elseif t.scale == 1 then w:SetRenderTransformPivot({X = 1, Y = 0}) end
-        w:SetRenderScale({X = t.sx * scale, Y = t.sy * scale})
-        t.scale = scale
-    end
-    if dx ~= t.dx or dy ~= t.dy then
-        w:SetRenderTranslation({X = t.x + dx, Y = t.y + dy})
-        t.dx, t.dy = dx, dy
-    end
-end
--- Keep only the native containers. A card may replace its rows in place.
-local function baseParts(stack)
-    local child = Palished.child
-    local panel = child(stack, "WBP_IngameMenu_Task_Simple")
-    if not valid(panel) then return end
-    local tree = panel.WidgetTree
-    if not valid(tree) or not valid(tree.RootWidget) then return end
-    local outer = child(tree.RootWidget, "VerticalBox_0")
-    local info = outer and child(outer, "CanvasPanel_BaseInfo")
-    local all = info and child(info, "VerticalBox_All")
-    local header = all and child(all, "CampName")
-    local work = all and child(all, "VerticalBox_SimpleInfoToggle_01")
-    local blur = info and child(info, "BackgroundBlur_54")
-    local line = child(stack, "HorizontalBox_Border_Top")
-    if not (header and work and blur and line) then return end
-    return {panel = panel, header = part(header, all), line = part(line, stack), blur = part(blur, info),
-        work = work}
-end
-
--- A replacement card can opt in by naming one collapsed VerticalBox
--- OPK_BaseSplit_v1_<hex>. Only a direct child on this live card counts.
--- The provider owns every row. We only offset the native CampName and line.
-local function canSplit(work)
-    local order, workers, marker
-    for i = 0, work:GetChildrenCount() - 1 do
-        local w = work:GetChildAt(i)
-        if not valid(w) then return false end
-        local name = w:GetFName():ToString()
-        if name == "CanvasPanel_Order" then order = w
-        elseif name == "CanvasPanel_WorkerInfo" then workers = w
-        elseif name:match("^OPK_BaseSplit_") then
-            if marker or not name:match("^OPK_BaseSplit_v1_%x+$") then return false end
-            marker = w
-        end
-    end
-    if marker then
-        return not order and not workers and marker:IsA(UMG .. "VerticalBox")
-            and marker:GetVisibility() == Visibility.Collapsed and Palished.same(marker:GetParent(), work)
-    end
-    return order and workers and order:IsVisible() and workers:IsVisible()
-        and Palished.same(order:GetParent(), work) and Palished.same(workers:GetParent(), work)
-end
-
-local function placeBase(b, dx, dy)
-    local r = b.base
-    if not r or not dy and not r.split then return end
-    r.split = dy ~= nil
-    local factor = dy and 1 - b.header / r.cardHeight or 1
-    local blur = r.blur
-    if attached(blur) and blur.scale ~= factor then
-        -- Anchor the shared blur at the bottom so the vacated header
-        -- doesn't leave a translucent strip in front of the quest.
-        if factor == 1 then blur.widget:SetRenderTransformPivot({X=blur.px, Y=blur.py})
-        elseif blur.scale == 1 then blur.widget:SetRenderTransformPivot({X=1, Y=1}) end
-        blur.widget:SetRenderScale({X=blur.sx, Y=blur.sy * factor})
-        blur.scale = factor
-    end
-    if attached(r.header) then placePart(r.header, dx or 0, dy or 0, 1) end
-    if attached(r.line) then placePart(r.line, dx or 0, dy or 0, 1) end
-end
-
-local function measureBase(b)
-    if not b.base then b.base = baseParts(b.stack.widget) end
-    local r = b.base
-    if not r then return end
-    if not valid(r.panel) or not Palished.same(b.stack.widget, r.panel:GetParent()) or
-            not attached(r.header) or not attached(r.line) or not attached(r.blur) or
-            not valid(r.work) or not Palished.same(r.work:GetParent(), r.header.parent) then
-        placeBase(b)
-        b.base = nil
-        return
-    end
-    if not r.panel:IsVisible() or not r.work:IsVisible() or not r.header.widget:IsVisible()
-            or not canSplit(r.work) or r.work:GetDesiredSize().Y <= 0 then return end
-    -- The card can include missions between the header and the work rows.
-    local h, total = r.header.widget:GetDesiredSize().Y, r.header.parent:GetDesiredSize().Y
-    if h > 0 and total > h then r.cardHeight = total; return h end
-end
-
-local function resetParts(b)
-    placeBase(b)
-    if not attached(b.stack) then return end
-    placePart(b.stack, 0, 0, 1)
-    if attached(b.quest) then placePart(b.quest, 0, 0, 1) end
-end
-local function restorePanels()
-    local b = pushed
-    pushed = nil
-    if b and b.stack then
-        local ok, err = pcall(resetParts, b)
-        if not ok then once("Minimap: could not put the quest and base panels back (" .. tostring(err) .. ")") end
-    end
-end
-
-local function measurePanels(b)
-    local desired = b.stack.widget:GetDesiredSize()
-    local q = b.quest.widget
-    local quest = q:IsVisible() and q:GetDesiredSize().Y or 0
-    if desired.Y > 0 and desired.X > 0 and quest >= 0 and quest <= desired.Y then
-        b.wide, b.high, b.qh = desired.X, desired.Y, quest
-        b.header = nil
-        if desired.Y > quest + 12 then b.header = measureBase(b) end
-    end
-end
-
--- The editor gets dimensions, never HUD objects. When the automatic
--- split is active, reuse its last measurement even if Settings hides the HUD.
-local function panelMetrics()
-    if not P or not live(P.hud) then return end
-    local b = pushed
-    if not b or b.hud ~= P.hud or not b.stack or not attached(b.stack) or not attached(b.quest) then
-        b = findPanels(P.hud)
-    end
-    if not b then return end
-    if not b.high then measurePanels(b) end
-    return b.wide, b.high, b.qh, b.header
-end
-
-local function positionPanels(b)
-    pcall(measurePanels, b) -- retain the last dimensions during a rebuild
-    local x, y, qx, qy, scale, baseY = M.panelTransforms(b.drawn, b.size, b.canvas, b.high, b.wide, b.qh, b.custom, b.header)
-    placeBase(b, baseY and -x, baseY)
-    placePart(b.stack, x, y, scale)
-    placePart(b.quest, qx, qy, 1 / scale)
-end
-
--- The list grows in steps. Recheck its size at most every 100 ms while
--- stationary, and immediately when the minimap moves or changes size.
-local function settle(now)
-    local l = P.layout
-    if not l.stack and (not l.panels or l.place ~= M.PLACES.topright or not M.inColumn(P.drawn, P.canvas)) then
-        return restorePanels()
-    end
-    local size = P.size * (P.factor or 1)
-    if pushed and pushed.hud ~= P.hud then restorePanels() end
-    local b = pushed
-    if b and now < b.nextCheck and (not b.stack or b.drawn == P.drawn and b.size == size and b.canvas == P.canvas) then return end
-    if not b or not b.stack or not attached(b.stack) or not attached(b.quest) then
-        restorePanels()
-        local ok, found = pcall(findPanels, P.hud)
-        if not ok or not found then
-            pushed = {hud = P.hud, nextCheck = now + CANVAS_EVERY}
-            once("Minimap: the game's quest and base panels were not found, left where they are")
-            return
-        end
-        b, pushed = found, found
-    end
-    b.custom = l.stack
-    b.drawn, b.size, b.canvas, b.nextCheck = P.drawn, size, P.canvas, now + BLOCK_EVERY
-    local moved, err = pcall(positionPanels, b)
-    if not moved then once("Minimap: could not move the quest and base panels (" .. tostring(err) .. ")") end
-end
+local panels = require("minimap_panels")(canvasOf, CANVAS_EVERY, once)
 
 -- The panel on a HUD: holder (place, opacity) > box (the mask) > clip > world (turns) > layer (moves) > picture, fog, icons;
 -- the arrow in the clip; the frame, the N and the coordinates over the box, the region above it, in the holder.
@@ -605,7 +385,7 @@ local function build(hud, wasFlying)
         local border = l.turn and not l.round and S * 0.02 or 0
         p.northRadius = S / 2 - 10 - border
         if border > 0 then p.north:SetRenderTranslation({X = 0, Y = -7}) end
-        if l.region then -- in a box that shrinks a long name to its width (PK: "the title text is getting cut off")
+        if l.region then
             p.title = text("Region", math.min(math.max(12, least), 15), "Bold")
             local fit = make(tree, "ScaleBox", "Title")
             fit:SetStretch(3) -- EStretch ScaleToFitX: the width alone (fitting the height too shrank every name)
@@ -627,8 +407,7 @@ local function build(hud, wasFlying)
     log(string.format("Minimap: drawn on the HUD (%s) in %.0f ms", M.describe(l, P.visibleRange), (os.clock() - started) * 1000))
 end
 
--- A place's point on the world, read once (a place does not move); false when the map does not show it, nil while it is
--- not placed yet or cannot be read (asked again).
+-- Cache fixed world positions only after the game places the point.
 local function where(e)
     if e.at == nil then
         local ok, at = pcall(function()
@@ -641,14 +420,11 @@ local function where(e)
     end
     return e.at or nil
 end
--- A supply point's picture when the supply pictures are on: the crate's or the meteorite's, by what fell there; nil keeps
--- the game's (nothing known there yet, or the picture missing).
 local function supplyPicture(at)
     local kind = supply and supply.kindAt(at)
     local file = kind and supply.files[kind]
     if file and pcall(art, file) then return file end
 end
--- Where a dungeon's entrance is on the land, read once it is known.
 local function entrance(d)
     if not d.at then
         pcall(function()
@@ -659,11 +435,7 @@ local function entrance(d)
     end
     return d.at
 end
--- The dungeons near enough, added to the icons found: one whose boss is beaten is marked cleared, or left out where only
--- the open ones are wanted. Each one is checked at every look, as the places are: an address the game gave to another
--- object can pass as valid (JEU.md), so a handle is not kept unseen. For the same reason the dungeons are looked for
--- afresh when a panel first draws them and after STALE without a look (the big map open, a stay in a dungeon,
--- the setting off); an object whose state is not a number is no dungeon and is forgotten.
+-- Dungeon addresses can be recycled while the layer is hidden. Rescan after a long gap.
 local function dungeonsNear(add, found, mode, now)
     local side = math.floor(P.layout.placeIcon * SMALL_PLACE + 0.5)
     if not P.dungeonsAt or now - P.dungeonsAt > STALE then
@@ -688,8 +460,6 @@ local function dungeonsNear(add, found, mode, now)
         end
     end
 end
--- Whether this player beat the boss of a tower's place (or a lone boss's): true or false as the game says, nil when it
--- cannot be asked; and the boss's type.
 local function towerBeaten(point)
     local ok, done, kind = pcall(function()
         local t = point.BossTower
@@ -697,14 +467,10 @@ local function towerBeaten(point)
     end)
     if ok and type(done) == "boolean" then return done, kind end
 end
--- The icon just found, f, is a boss this player beat: cleared, or taken out where only the others are wanted.
 local function beaten(f, found, bosses)
     if bosses == "unbeaten" then found[#found] = nil else f.state = "cleared" end
 end
--- The lone bosses near enough (the World Tree's and the whale), added to the icons found, as the dungeons are: each place is
--- checked at every look, looked for afresh when a panel first draws them and after STALE without a look. One whose boss
--- does not answer is drawn plain and asked again, as a tower is, while it is a lone boss's place; another object at its
--- address is forgotten. Its picture is read once, and a boss once beaten is not asked again.
+-- As with dungeons, expire cached addresses after long gaps.
 local function loneNear(add, found, bosses, now)
     if not loneHooked then
         loneHooked = true
@@ -893,9 +659,7 @@ local function alphaMark()
     end
     return kept.strong or nil
 end
--- An effigy (PK, 2026-12-18): not picked up, the effigy's shape alone, all grey and dark, the same for every kind ("a more
--- custom icon" than a "?"; then "shape alone", "no colors", not on a medallion); picked up, its kind's picture a little
--- grey with the game's check ("use the one from the game when a boss is completed").
+-- Pooled images can switch between a silhouette, a species icon and a note.
 local function dressEffigy(e, f)
     local note = f.texture == Collections.noteIcon
     local amount = f.state and not note and P.layout.pickedGrey or f.secret and 1 or nil
@@ -908,16 +672,12 @@ local function dressEffigy(e, f)
     e.img:SetColorAndOpacity(tint)
     extra(e, "badge", f.state and clearMark() or nil, math.floor(e.size * BADGE + 0.5), 6, f.state)
 end
--- A place, where the dungeons are drawn: a cleared one greyed with the game's check, as a picked effigy; any other in its
--- colours (the image may have shown a cleared one before). The dungeon's picture is white, so taking its colour out shows
--- nothing: it is dimmed to a plain grey instead (seen in the game, 20 Dec 2026).
+-- Dungeon icons are already white, so dim cleared ones instead of desaturating.
 local function dressPlace(e, f)
     local done = f.state == "cleared"
     if done or e.dim then e.img:SetColorAndOpacity(done and CLEARED or WHITE); e.dim = done end
     if done or e.badgeOn then extra(e, "badge", done and clearMark() or nil, math.floor(e.size * BADGE + 0.5), 6, done) end
 end
--- A Pal: its ring, red for an alpha, which has the game's strong-enemy mark at its bottom right (PK, 2026-12-18: "add the
--- boss icon on their bottom right").
 local function dressPal(e, f)
     local complete = f.count and f.count == f.target
     if f.count and P.layout.numbers then
@@ -1047,9 +807,7 @@ local function relicPicture(kind, secret)
     return EFFIGY
 end
 
--- The raiders and the player's foes, by address (PK, 2026-12-18: "during a raid ... the raiders, the goons ... didn't
--- have an icon"): the people of each raid on a base and their Pals (the raid's incident keeps their AI controllers: the
--- host's game only), and whoever fights the player (the player's battle list, which the fight music follows).
+-- Only the host has raid incidents. All clients can read their own battle list.
 local function foesNow(me)
     local now = {}
     local function add(pawn) if live(pawn) then now[pawn:GetAddress()] = pawn end end
@@ -1269,7 +1027,7 @@ local function fail(what, err)
 end
 local function step(now)
     if not P then return end
-    if not live(P.hud) or not valid(P.pc) then restorePanels(); drop(); return end
+    if not live(P.hud) or not valid(P.pc) then panels.restore(); drop(); return end
     local me = P.pc.Pawn
     if not valid(me) then return end
     P.now = now
@@ -1289,16 +1047,16 @@ local function step(now)
     if not P.mapAt or now - P.mapAt >= MAP_EVERY then P.mapAt, P.mapShown = now, mapOpen() end
     if P.mapShown or not P.map then
         if not P.map then once("Minimap: hidden where the game knows no map (" .. tostring(P.mapName) .. ")") end
-        if not P.mapShown then restorePanels() end -- the big map open: the panels stay where they are
+        if not P.mapShown then panels.restore() end -- the big map open: the panels stay where they are
         show(false)
         return
     end
     hold(now)
     show(true)
-    settle(now)
+    panels.settle(P, now)
     local l, S = P.layout, P.size
     if P.light then P.light(me, now) end
-    if slow and l.deep then -- switched once two looks in a row agree (the first, as a world loads, once said a cave: sandbox)
+    if slow and l.deep then -- Confirm twice to ignore transient cave flags during load.
         Underground = Underground or require("minimap_underground")
         local under, dungeon = Underground.detect(P, at)
         if not (under ~= (P.under or false) or under and dungeon ~= P.dungeon) then P.change = nil
@@ -1391,7 +1149,7 @@ local function tick()
     local ok, err = pcall(step, now)
     if not ok then
         fail(", off until the next world or settings change: ", err)
-        restorePanels()
+        panels.restore()
         drop()
         pals, incidents = nil, {}
     end
@@ -1399,9 +1157,8 @@ end
 
 local function draw(hud, wasFlying)
     local ok, err = pcall(build, hud, wasFlying)
-    if not ok then restorePanels(); pals, incidents = nil, {}; fail(": ", err) end
+    if not ok then panels.restore(); pals, incidents = nil, {}; fail(": ", err) end
 end
--- The settings changed (the Palished tab): drawn again, or taken away when turned off.
 local function apply()
     zoomBy = 0
     zoomKeys(settings)
@@ -1413,10 +1170,9 @@ local function apply()
     end
     if hud then draw(hud, wasFlying) else drop() end
     -- the panels are at the game's place at once unless the new panel keeps them below it (its first step moves them)
-    if not (P and (P.layout.stack or P.layout.panels and P.layout.place == M.PLACES.topright)) then restorePanels() end
+    if not (P and (P.layout.stack or P.layout.panels and P.layout.place == M.PLACES.topright)) then panels.restore() end
 end
 
--- What is there already, when the minimap starts: the places, the players, the HUD and the map screen.
 local function scan()
     for _, k in ipairs(M.KINDS) do
         for _, o in ipairs(FindAllOf(k.class) or {}) do
@@ -1432,9 +1188,10 @@ return setmetatable(M, {__index = Layout, __call = function(_, timer, shared, su
     settings, supply = shared, supplies
     players = require("minimap_players")(icon, hide, M.MEMBER, once)
     local afterHud, cancelHud = Palished.scopedTimer(timer)
-    RegisterLoadMapPreHook(function() -- handles of the world being left (JEU.md)
+    RegisterLoadMapPreHook(function()
         cancelHud()
-        P, kept, huds, maps, points, pals, pushed = nil, {}, {}, {}, {}, nil, nil
+        P, kept, huds, maps, points, pals = nil, {}, {}, {}, {}, nil
+        panels.forget()
         players.reset()
         if not tracker then markers.travel() end
         dungeons, lone, fieldBosses = {}, {}, nil
@@ -1472,5 +1229,5 @@ return setmetatable(M, {__index = Layout, __call = function(_, timer, shared, su
     local l = M.layout(settings)
     local keys = (settings.minimapZoomIn or "default") == "default" and (settings.minimapZoomOut or "default") == "default"
     log("Loaded: minimap" .. (l and " (" .. M.describe(l) .. (keys and "; + and - zoom)" or "; custom zoom keys)") or ", off"))
-    return {apply = apply, panelMetrics = panelMetrics}
+    return {apply = apply, panelMetrics = function() return panels.metrics(P) end}
 end})
