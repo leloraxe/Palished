@@ -25,6 +25,8 @@ files = [
     'Icons/minimap-square-frame.png', 'Icons/minimap-effigy.png', 'Icons/minimap-check.png',
     'Icons/minimap-pal.png', 'Icons/minimap-alpha.png', 'Icons/minimap-glow.png', 'Icons/minimap-spark.png',
 
+    *(f'Icons/minimap-{kind}-{step}.png' for kind in ('catch', 'alpha') for step in range(6)),
+
     'Pictures/settings-hud.jpg', 'Pictures/settings-compass.jpg',
     'Pictures/settings-effigies-all.jpg', 'Pictures/settings-effigies-off.jpg',
     'Pictures/settings-effigies-compact.jpg', 'Pictures/settings-layout-normal.jpg',

@@ -590,6 +590,7 @@ local function build(hud, wasFlying)
                 t:SetFont(p.place.Text_RegionName.Font)
                 t.Font.Size = size; t.Font.FontMaterial = nil; t.Font.TypefaceFontName = FName(face)
                 t.Font.OutlineSettings.OutlineSize = 1
+                if part == "Count" then t.Font.OutlineSettings.OutlineColor = {R = 0, G = 0, B = 0, A = 1} end
                 t:SetFont(t.Font)
             end
             t:SetJustification(1) -- ETextJustify Center (no drop shadow: over the outline, the game drew it off to the left)
@@ -855,7 +856,7 @@ local function hide(e)
     if e.ringOn then extra(e, "ring", nil, nil, nil, false) end
     if e.px then e.px, P.labelsDirty = nil, true end
     if e.labelOn then e.label:SetVisibility(Visibility.Collapsed); e.labelOn = false end
-    e.count = nil
+    e.count, e.target = nil, nil
     e.key, e.x, e.y, e.pawn = nil, nil, nil, nil
 end
 -- What is near on the layer, in a pool of icons: an icon already there stays as it is (a Pal's moves at each step); the
@@ -865,7 +866,8 @@ local function showIcons(pool, found, dress)
     for _, f in ipairs(found) do want[f.key] = f end
     for _, e in ipairs(pool) do
         local f = e.key and want[e.key]
-        if f and (f.pawn or e.x == f.x and e.y == f.y) and e.texture == f.texture and e.state == f.state and e.count == f.count then
+        if f and (f.pawn or e.x == f.x and e.y == f.y) and e.texture == f.texture and e.state == f.state
+            and e.count == f.count and e.target == f.target then
             want[e.key] = nil
         else hide(e); free[#free + 1] = e end
     end
@@ -875,7 +877,7 @@ local function showIcons(pool, found, dress)
             if not e then e = {}; pool[#pool + 1] = e end
             icon(e, f.texture, f.size, f.z)
             if dress then dress(e, f) end
-            e.pin, e.count = f.pin, f.count
+            e.pin, e.count, e.target = f.pin, f.count, f.target
             e.key, e.x, e.y, e.cx, e.state, e.pawn = f.key, f.x, f.y, nil, f.state, f.pawn
         end
     end
@@ -919,16 +921,28 @@ end
 -- A Pal: its ring, red for an alpha, which has the game's strong-enemy mark at its bottom right (PK, 2026-12-18: "add the
 -- boss icon on their bottom right").
 local function dressPal(e, f)
-    if f.count then
+    local complete = f.count and f.count == f.target
+    if f.count and P.layout.numbers then
         if not e.label then
             e.label = P.makeText("Count", 10, "Bold")
+            -- The HUD font draws the digits six units below the slot centre.
+            if P.place then e.label:SetRenderTranslation({X = 0, Y = -6}) end
             e.labelSlot = put(P.clip, e.label, 0, 0, 46, 18, 6)
             e.label:SetVisibility(Visibility.Collapsed)
         end
-        e.label:SetText(FText(f.count))
-        e.label:SetColorAndOpacity({SpecifiedColor = Layout.color(f.complete and "green" or "white", "white"), ColorUseRule = 0})
+        e.label:SetText(FText(f.count .. "/" .. f.target))
+        e.label:SetColorAndOpacity({SpecifiedColor = Layout.color(complete and "green" or "white", "white"), ColorUseRule = 0})
     end
-    extra(e, "ring", f.state and ALPHA_RING or RING, f.size + P.layout.ring, 2, true)
+    local ring, width = f.state and ALPHA_RING or RING, P.layout.ring
+    if f.count and P.layout.progress then
+        -- Five segments for the normal goal. Custom goals keep zero and
+        -- completion distinct even when intermediate counts need rounding.
+        local step = math.floor(5 * f.count / f.target + 0.5)
+        if f.count > 0 and not complete then step = math.max(1, math.min(4, step)) end
+        ring = (f.state and "minimap-alpha-" or "minimap-catch-") .. step .. ".png"
+        width = 2 * width
+    end
+    extra(e, "ring", ring, f.size + width, 2, true)
     local mark = f.state and f.state:find("alpha") and alphaMark() or nil
     extra(e, "badge", mark, math.floor(f.size * 0.55 + 0.5), 4, mark ~= nil)
 end
@@ -1117,12 +1131,12 @@ local function palsNear(at, reach)
                     p.texture = portraitOf(id) or RING
                 end
                 local state = p.alpha and (foe and "alpha foe" or "alpha") or (foe and "foe" or false)
-                local count, complete
+                local count
                 if wild and counts then
                     local n = counts[p.id] or counts[p.id:gsub("^%u+_", "")] or 0
-                    count, complete = math.min(n, P.target) .. "/" .. P.target, n >= P.target
+                    count = math.max(0, math.min(n, P.target))
                 end
-                found[#found + 1] = {key = address, x = w.X, y = w.Y, d = d, pawn = p.pawn, state = state, count = count, complete = complete,
+                found[#found + 1] = {key = address, x = w.X, y = w.Y, d = d, pawn = p.pawn, state = state, count = count, target = count and P.target,
                     texture = p.texture, size = p.alpha and P.layout.alpha or P.layout.pal, z = 3}
             end)
             if not ok then -- a Pal just made may not have its parameters yet: asked again, left out after ten tries
@@ -1335,7 +1349,7 @@ local function step(now)
     for _, pool in ipairs(P.pools) do
         for _, e in ipairs(pool) do if e.key then place(e, turn, at) end end
     end
-    if l.counts then labels(at, turn) end
+    if l.numbers then labels(at, turn) end
     -- the layer: placed again once the player moved a tenth of a unit
     local map = P.map
     if not P.at or math.abs(at.X - P.at.X) * P.scale > 0.1 or math.abs(at.Y - P.at.Y) * P.scale > 0.1 then
@@ -1349,6 +1363,7 @@ local function step(now)
             for _, e in ipairs(pool) do
                 if e.img then e.img:SetRenderTransformAngle(turn) end
                 if e.badge then e.badge:SetRenderTransformAngle(turn) end
+                if l.progress and e.ring then e.ring:SetRenderTransformAngle(turn) end
             end
         end
         local nx, ny = M.offset(1, 0, turn)

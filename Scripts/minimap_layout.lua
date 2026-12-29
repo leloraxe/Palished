@@ -226,6 +226,7 @@ function M.layout(s)
     local blue, neutral = M.NOTE_BLUE, grey * 0.49
     local function channel(c) return (c * (1 - grey) + neutral) * shade end
     local alpha = PICKED_ALPHA[s.minimapCollectedFade] or PICKED_ALPHA.light
+    local capture = s.minimapPals == "counts" and (s.minimapCaptureStyle or "numbers")
     local l = {round = s.minimap == "round", turn = s.minimapTurn == "turn", size = M.size(s.minimapSize),
         range = M.ZOOMS[s.minimapZoom] or M.ZOOMS.medium, place = M.PLACES[s.minimapPlace] or M.PLACES.topleft,
         opacity = M.OPACITY[s.minimapOpacity] or 1, region = s.minimapInfo == "both" or s.minimapInfo == "region",
@@ -239,7 +240,8 @@ function M.layout(s)
         dungeons = (s.minimapDungeons == "all" or s.minimapDungeons == "open") and s.minimapDungeons or nil,
         bosses = (s.minimapBosses == "all" or s.minimapBosses == "unbeaten") and s.minimapBosses or nil,
         fly = FLIGHT[s.minimapFlyZoom], hold = HOLD[s.minimapEnlarge], markers = s.minimapMarkers,
-        counts = s.minimapPals == "counts", pals = s.minimapPals == "wild" or s.minimapPals == "counts", deep = s.minimapUnderground == "view",
+        counts = capture, numbers = capture and capture ~= "ring", progress = capture and capture ~= "numbers",
+        pals = s.minimapPals == "wild" or s.minimapPals == "counts", deep = s.minimapUnderground == "view",
         placeIcon = sized(PLACE_ICON, s.minimapPlaceIcons),
         bigPlace = sized(PLACE_ICON * BIG_PLACE, s.minimapPlaceIcons), effigyIcon = sized(M.ICON, s.minimapEffigyIcons),
         pal = sized(PAL, s.minimapPalIcons), alpha = sized(ALPHA, s.minimapPalIcons), ring = sized(ROUND, s.minimapPalIcons),

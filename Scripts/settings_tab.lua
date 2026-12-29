@@ -53,6 +53,7 @@ local LABELS = {
     minimapDungeons = "Dungeons",
     minimapBosses = "Bosses",
     minimapPals = "Pals",
+    minimapCaptureStyle = "Capture style",
     minimapUnderground = "Underground",
     minimapPlaceIcons = "Place icons",
     minimapEffigyIcons = "Effigy and note icons",
@@ -79,6 +80,7 @@ local CHOICES = {responsiveness = {"Disabled", "Snappier", "Instant"}, collectio
     minimapDungeons = {"Off", "All, cleared ones greyed", "Only those not cleared"},
     minimapBosses = {"Off", "All, beaten ones greyed", "Only those not beaten"},
     minimapPals = {"Off", "Wild Pals and raiders", "With capture progress"},
+    minimapCaptureStyle = {"Numbers", "Progress ring", "Ring and numbers"},
     minimapUnderground = {"Off", "View from above"}, minimapPlaceIcons = {"Medium", "Large", "Extra large", "Small"},
     minimapEffigyIcons = {"Medium", "Large", "Extra large", "Small"}, minimapPalIcons = {"Medium", "Large", "Extra large", "Small"},
     minimapFrameColor = {"White", "Gold", "Black", "Red", "Blue", "Green", "Purple"},
@@ -101,7 +103,7 @@ local SECTIONS = {
         "minimapUnderground"}, placement = true},
     {"Appearance", {"minimapOpacity", "minimapInfo", "minimapFrameColor", "minimapTint",
         "minimapBattle", "minimapBattleColor", "minimapSmooth"}},
-    {"Tracking", {"minimapMarkers", "minimapDungeons", "minimapBosses", "minimapPals", "minimapPlaceIcons", "minimapPalIcons"}},
+    {"Tracking", {"minimapMarkers", "minimapDungeons", "minimapBosses", "minimapPals", "minimapCaptureStyle", "minimapPlaceIcons", "minimapPalIcons"}},
     {"Collectibles", {"minimapEffigies", "minimapNotes", "minimapEffigyIcons", "minimapCollectedGrey", "minimapCollectedFade"}},
 }
 local CENTER = 2 -- EHorizontalAlignment

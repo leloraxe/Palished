@@ -14,6 +14,7 @@ local SRC=assert(io.open(root..'Scripts/minimap.lua')):read('a')
 local dir=os.tmpname();os.remove(dir);assert(os.execute('mkdir -p "'..dir..'/Scripts" "'..dir..'/Icons"'))
 local function touch(name) local f=assert(io.open(dir..'/Icons/'..name,'w'));f:write('png');f:close() end
 for _,n in ipairs({'collection-note.png','minimap-round.png','minimap-square.png','minimap-round-frame.png','minimap-square-frame.png','minimap-effigy.png','minimap-check.png','minimap-pal.png','minimap-alpha.png','minimap-glow.png','minimap-spark.png','supply-crate.png','supply-meteorite.png'}) do touch(n) end
+for step=0,5 do touch("minimap-catch-"..step..".png");touch("minimap-alpha-"..step..".png") end
 local realprint=print
 local checks=0
 local function check(c,m) checks=checks+1;if not c then error(m,2) end end
@@ -427,6 +428,28 @@ do
     t,n=labels();check(n==3 and t['3/8'] and t['8/8'] and not t['2/5'],'counter refresh and custom goal')
     E.bonus=nil;step(90);t,n=labels()
     check(n==0 and #all(hud.root,'Icon')==3 and hud.root.children[1].visibility==3,'missing record hides counts and leaves portraits')
+end
+
+for _,style in ipairs({'ring','both'}) do
+    load(settings({minimapPals='counts',minimapTurn='turn',minimapCaptureStyle=style}))
+    E.target=5;E.bonus={SheepBall=8,PinkCat=2}
+    E.all.PalMonsterCharacter={pal(50,0,'BOSS_SheepBall'),pal(-50,0,'PinkCat'),pal(0,90,'PinkCat_Ice')}
+    local hud=world();step()
+    local function rings()
+        local t={}
+        for _,w in ipairs(all(hud.root,'Ring')) do if w.visibility==3 then t[w.texture.file]=w end end
+        return t
+    end
+    local t=rings()
+    check(t['minimap-alpha-5.png'] and t['minimap-catch-2.png'] and t['minimap-catch-0.png'],'full alpha, partial and empty wild progress')
+    check(#all(hud.root,'Count')==(style=='both' and 3 or 0),'labels only in combined mode')
+    E.pc.ControlRotation.Yaw=90;step(3)
+    local ring=t['minimap-catch-2.png']
+    check(ring.angle==find(hud.root,'Icon').angle and ring.angle~=0,'ring stays upright as the map turns')
+    E.target=12;E.bonus.PinkCat=11;step(90)
+    check(rings()['minimap-catch-4.png'] and not rings()['minimap-catch-5.png'],'custom goal not complete early')
+    E.bonus=nil;step(90)
+    check(rings()['minimap-pal.png'] and rings()['minimap-alpha.png'],'missing record restores ordinary and alpha outlines')
 end
 
 do

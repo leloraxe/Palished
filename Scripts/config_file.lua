@@ -10,7 +10,7 @@ M.NAMES = {"responsiveness", "repairKeys", "durabilityBar", "unarmedTile", "equi
 -- These rows apply as soon as the player saves the tab.
 M.MINIMAP = {"minimap", "minimapTurn", "minimapSize", "minimapZoom", "minimapFlyZoom", "minimapEnlarge",
     "minimapMarkers", "minimapPlace", "minimapOffsetX", "minimapOffsetY", "minimapPanels", "minimapOpacity", "minimapInfo",
-    "minimapEffigies", "minimapEffigyKind", "minimapNotes", "minimapDungeons", "minimapBosses", "minimapPals", "minimapUnderground",
+    "minimapEffigies", "minimapEffigyKind", "minimapNotes", "minimapDungeons", "minimapBosses", "minimapPals", "minimapCaptureStyle", "minimapUnderground",
     "minimapPlaceIcons", "minimapEffigyIcons", "minimapCollectedGrey", "minimapCollectedFade", "minimapPalIcons", "minimapFrameColor", "minimapTint",
     "minimapBattle", "minimapBattleColor", "minimapSmooth", "minimapPanelsX", "minimapPanelsY"}
 local Collections = require("collections")
@@ -48,7 +48,7 @@ M.CHOICES = {responsiveness = {"disabled", "snappier", "instant"}, collectionCou
     minimapNotes = {"off", "shown", "missing"},
     minimapInfo = {"both", "coordinates", "region", "off"}, minimapEffigies = {"off", "secret", "shown", "missing"},
     minimapEffigyKind = Collections.choices, minimapDungeons = {"off", "all", "open"}, minimapBosses = {"off", "all", "unbeaten"},
-    minimapPals = {"off", "wild", "counts"},
+    minimapPals = {"off", "wild", "counts"}, minimapCaptureStyle = {"numbers", "ring", "both"},
     minimapUnderground = {"off", "view"}, minimapPlaceIcons = {"medium", "large", "xlarge", "small"},
     minimapEffigyIcons = {"medium", "large", "xlarge", "small"}, minimapPalIcons = {"medium", "large", "xlarge", "small"},
     minimapFrameColor = {"white", "gold", "black", "red", "blue", "green", "purple"},

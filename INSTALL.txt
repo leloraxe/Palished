@@ -49,6 +49,9 @@ Turn it on for a glow that follows the frame during fights. Its default colour i
 Tracking includes Pals,
 bosses, dungeons and custom map markers. Markers can stay nearby, appear at
 the edge too, or turn off.
+Under Tracking, choose Pals > With capture progress. Capture style offers
+Numbers (default), Progress ring or Ring and numbers. Green means complete.
+Place icons and Pal icons each have their own size control.
 Under Collectibles, the default for Journal notes is Shown with checks.
 Choose Missing only to hide collected notes, or Off to hide all notes.
 Resize effigies and notes together. Adjust greying and transparency

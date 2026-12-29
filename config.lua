@@ -36,6 +36,7 @@ return {
     minimapDungeons = "off",        -- dungeon and sealed realm entrances on it: "off", "all" (those near you; one whose boss is beaten is greyed, with a check) or "open" (only those whose boss is not beaten)
     minimapBosses = "off",          -- bosses on it: "off", "all" (the field bosses, towers, World Tree bosses and the whale near you, with the map's own boss icons; one you have beaten is greyed, with a check) or "unbeaten" (only those you have not beaten)
     minimapPals = "off",            -- Pals on it: "off", or "wild" (the wild Pals near you, alphas ringed red; raiders and their Pals on a red ring) or "counts" (also show wild Pals’ capture bonus progress)
+    minimapCaptureStyle = "numbers", -- with capture progress: "numbers", "ring" or "both"
     minimapUnderground = "off",     -- in a dungeon or a cave: "off", or "view" (the floor around you seen from above, nearer)
     minimapPlaceIcons = "medium",   -- the size of places' icons (fast travel, bases, dungeons...; bases and towers a little larger): "medium", "large", "xlarge" or "small"
     minimapEffigyIcons = "medium",  -- effigy and note icons: "medium", "large", "xlarge" or "small"
