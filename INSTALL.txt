@@ -1,4 +1,4 @@
-Palished 1.8.5-preview — Custom Minimap and QoL Fixes
+Palished 1.8.5-beta — Custom Minimap and QoL Fixes
 
 UPDATING FROM 1.6?
 Growing Grounds 0.2.9-beta or later now handles the bed fix, bed count and
@@ -6,7 +6,7 @@ stuck-Pal rescue. If you still need those features without Growing Grounds,
 keep Palished 1.6.0-beta. Keep your config.lua when updating.
 https://www.nexusmods.com/palworld/mods/6047
 
-UPDATING FROM 1.8.2 OR AN EARLIER VERSION
+UPDATING FROM 1.8.4 OR EARLIER
 Close Palworld and stop the server if you are updating it too. Move the
 old Palished folder outside Mods as a backup. Install the new folder and
 copy your saved config.lua into it. Snappier is on by default. To keep
@@ -14,6 +14,11 @@ the game's timing, choose Disabled under General > Responsiveness, apply
 and restart. To roll back, close the game and replace the new folder
 with your backup, including its config.lua. Repeat on any updated server
 while it is stopped. Keep only one copy in Mods.
+
+Your previous settings take priority. With the original 1.8.4 config.lua,
+the minimap stays off and combat effects stay on. For the new defaults,
+choose Round in the Palished tab and switch off Combat light under Appearance.
+The light replaces the two moving lines. Your colour choice carries over.
 
 Using Growing Grounds 0.2.7-beta or 0.2.10-beta? Load your world before
 opening Mod Settings. Opening it at the title screen first caused a crash
@@ -60,8 +65,6 @@ Under Effigies, Missing only hides anything you already picked up.
 Open Effigy species to choose icons. Use Clear and pick one for a single
 species, or Select all to show all 12. Turning off Effigies hides this
 row and keeps your choices.
-Under Pals, With capture progress shows the bonus count for each wild Pal.
-A green number means you have earned the full capture bonus for that species.
 Under Minimap, open Place on the screen. Drag the map or click a light square
 to move it without resizing. Choose a preset or drag the slider from 160 to 540.
 Select Quest and base panels to move them together while the minimap is on.
@@ -97,6 +100,8 @@ Gameplay, where the world is hosted (your game in solo or as host, or the server
 A missed Pal Sphere stays on the ground, one sphere for one sphere, to pick up.
 A new player keeps all 42 regular slots and gets an extra Ammo slot under the Sphere Module.
 No pouch is needed. Allow about 30 seconds after loading the world.
+Existing characters keep their items. Move any ammo left in the regular grid
+into the new Ammo slot. Install the update on both host and players.
 It keeps its ammo when you sort the inventory.
 To give that extra slot back before you remove Palished: set ammoExtraSlot = false and load the world once
 (not while Palatable runs beside Palished). Removed without that, the slot stays as an ordinary slot.
