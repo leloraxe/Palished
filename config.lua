@@ -1,5 +1,5 @@
 -- Palished settings. Use Settings > Mod Settings menu > Palished, or edit this file and restart Palworld.
--- Missing settings use their defaults. The minimap starts off. Keep this file when you update Palished.
+-- Missing settings use their defaults. The minimap starts round. Keep this file when you update Palished.
 return {
     responsiveness = "snappier",   -- "disabled" (game timing), "snappier" (faster transitions) or "instant" (shortest supported timing)
     repairKeys = true,              -- R and Ctrl+R at the repair bench
@@ -15,7 +15,7 @@ return {
     compassBosses = true,           -- nearby bosses on the compass, with the map's own icon
     towerBosses = "leader",         -- tower bosses on the compass, and on the map once beaten: "leader" (the tower's leader), "duo" (its Pal with the leader) or "off"
     collectionCount = "all",        -- effigies and notes above the money: "all", "compact" (one box that changes) or "off"
-    minimap = "off",                -- a minimap on the HUD: "off", "round" or "square"; + and - zoom while you play
+    minimap = "round",              -- a minimap on the HUD: "off", "round" or "square"; + and - zoom while you play
     minimapTurn = "north",          -- the minimap's top: "north", or "turn" with your view
     minimapSize = "medium",         -- "medium", "large", "xlarge", "xsmall", "small" or a whole width from 160 to 540
     minimapZoom = "medium",         -- from its centre to its edge: "medium" (150 m), "near" (75 m) or "far" (300 m)

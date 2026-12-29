@@ -34,9 +34,9 @@ You need Palworld 1.1 on Steam and a free mod loader, UE4SS for Palworld 4.0.0. 
 4. Drop the Palished folder into Pal › Binaries › Win64 › ue4ss › Mods.
 5. Start Palworld. Load your own world: an Ammo box is in your inventory.
 
-TURN ON THE MINIMAP
-Open Settings > Mod Settings > Palished. Under Minimap, choose Round or Square
-and apply. It starts off. Use + and - to zoom while playing. Choose North or
+MINIMAP
+New installs start with a round minimap. Open Settings > Mod Settings >
+Palished to choose Off, Round or Square. Use + and - to zoom. Choose North or
 Your view, and turn on wild Pals, effigies or the underground view separately.
 Choose Zoom while flying to set a separate distance for flying mounts.
 Choose View from above under Underground. In a cave or dungeon the

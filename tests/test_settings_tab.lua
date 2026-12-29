@@ -458,7 +458,7 @@ do
     local _,shape=section(box,'Minimap (+ and - zoom while you play)')
     local off,round,square=table.unpack(shape.children)
     assert(off.label=='Off' and round.label=='Round' and square.label=='Square','all three minimap buttons visible together')
-    assert(off.active and not round.active and not square.active,'minimap off by default')
+    assert(not off.active and round.active and not square.active,'round minimap by default')
     local zoom=byLabel(box,'Zoom, centre to edge')
     assert(table.concat(zoom.selections,'|')=='150 m|75 m|300 m','zoom choices')
     assert(not byLabel(box,'Sideways offset') and not byLabel(box,'Vertical offset') and not byLabel(box,'Size'),'no duplicate placement rows')
@@ -496,7 +496,7 @@ do
     fire(LR,layout.WBP_OptionSettings_ListContentLR);assert(picture(box,'Equipment').texture.name=='settings-layout-compact' and picture(box,'Inventory').texture.name=='settings-effigies-off','layout picture: Compact, the effigy one kept')
     fire(APPLY,w.GameSettings)
     local t=get();assert(t:find('    craftTime = false,',1,true) and t:find('    durabilityBar = false,',1,true) and t:find('    craftRing = true,',1,true) and t:find('collectionCount = "off",',1,true) and t:find('equipmentLayout = "compact",',1,true),'written')
-    assert(t:find('settingsTab = true,',1,true) and t:find('Missing settings use their defaults. The minimap starts off.',1,true),'other lines kept')
+    assert(t:find('settingsTab = true,',1,true) and t:find('Missing settings use their defaults. The minimap starts round.',1,true),'other lines kept')
     assert(E.shared.collectionCount=='off' and E.turnedOn[1]=='off','the effigy display follows at once')
     assert(t:find('    minimap = "round",',1,true) and t:find('    minimapZoom = "near",',1,true) and t:find('    minimapTurn = "north",',1,true),'the minimap written, its other lines added')
     assert(E.shared.minimap=='round' and E.shared.minimapZoom=='near' and E.minimaps==1,'the minimap follows at once, told once')
@@ -849,7 +849,7 @@ end
 -- All three shapes are direct choices. A stale window or an unrelated Apply
 -- must not turn a manually configured square back into a round map.
 do
-    put((SHIPPED:gsub('minimap = "off"', 'minimap = "round"')))
+    put(SHIPPED)
     load()
     local function open()
         local w=appear()

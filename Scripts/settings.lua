@@ -1,9 +1,9 @@
 -- Which features are on: config.lua in the mod folder, read once at load through config_file.lua.
--- Missing or invalid settings use their defaults. The minimap starts off.
+-- Missing or invalid settings use their defaults. An explicit Off keeps the minimap disabled.
 -- collectionCount is a display, not a switch: "all", "compact" or "off" (true means "all", false "off"); anything
 -- else keeps "all". The Palished tab of Game Settings changes it while the game runs (see settings_tab.lua).
 -- equipmentLayout is "normal" or "compact" (true and false, as 1.5.0-beta wrote it, mean "normal"). The minimap's settings
--- are words (config_file.lua); the minimap starts off, and the log says its shape alone.
+-- are words (config_file.lua); the log reports the selected shape.
 local Config = require("config_file")
 local log = require("palished").log
 local settings = Config.read(function(reason) log("Config: " .. reason) end)

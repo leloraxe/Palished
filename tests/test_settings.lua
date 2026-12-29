@@ -1,7 +1,7 @@
 -- Behavioral harness: config.lua and the feature switches.
 -- settings.lua reads config.lua from the mod folder (found from its own path): false turns a feature off; a missing
 -- file, a missing line, a broken file or a value other than true/false keeps it on and says so. main.lua starts only
--- the features that are on. The minimap starts off and is logged separately. collectionCount is a display:
+-- the features that are on. The minimap starts round and is logged separately. collectionCount is a display:
 -- "all", "compact" or "off" (true is "all", false "off"); anything else keeps "all". equipmentLayout is "normal",
 -- "compact" (true and false, as 1.5.0-beta wrote it, are "normal"); main.lua always starts the layout and gives it the word.
 local root=arg[1] or './'
@@ -40,7 +40,7 @@ do
     end
     config(shipped);local s=read()
     assert(allOn(s) and logged('[Palished] Config: all other features on; effigies all')==1,'shipped: all on')
-    assert(s.minimap=='off' and logged('[Palished] Config: all other features on; effigies all; minimap off')==1,'the minimap off as shipped, said apart from the features')
+    assert(s.minimap=='round' and logged('[Palished] Config: all other features on; effigies all; minimap round')==1,'the minimap round as shipped, said apart from the features')
 end
 
 -- 2. no file: all on, one line
@@ -103,7 +103,7 @@ local function boot(off)
     local s={};for _,n in ipairs(NAMES) do s[n]=not off[n] end
     s.collectionCount=off.collectionCount and 'off' or 'all'
     s.equipmentLayout=off.layout or 'normal'
-    s.minimap=off.mapShape or 'off'
+    s.minimap=off.mapShape or 'round'
     s.towerBosses=off.towers or 'leader'
     package.loaded.settings=nil;package.preload.settings=function() return s end
     package.preload.UEHelpers=function() return {} end
@@ -143,7 +143,7 @@ do
     assert(not started.bed_count,'the bed count: moved to Growing Grounds 0.2.9-beta, never started')
     assert(started.tower_markers and given.tower_markers[2]=='leader','tower portraits on by default')
     local settings,apply=given.settings_tab[2],given.settings_tab[4]
-    apply();assert(not started.minimap,'the default does not load the map')
+    assert(started.minimap==1 and given.shape=='round','fresh installs start the minimap')
     for _,shape in ipairs({'round','square','off'}) do
         settings.minimap=shape;apply()
         assert(started.minimap==1 and given.shape==shape,'the tab updates the same minimap: '..shape)
@@ -151,7 +151,7 @@ do
     started=boot({mapShape='square'})
     assert(started.minimap==1 and given.shape=='square','a saved map starts with the game')
     local off={};for _,n in ipairs(NAMES) do off[n]=true end
-    off.towers='off'
+    off.towers='off';off.mapShape='off'
     started,keys,notices=boot(off)
     local only={};for m in pairs(started) do only[#only+1]=m end
     assert(keys==0 and notices==0 and #only==1 and started.equipment_layout,'everything off: no key, no notice, no module but the layout (Normal or Compact, never off)')

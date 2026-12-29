@@ -34,7 +34,7 @@ You need **Palworld 1.1 on Steam** and a free mod loader, **UE4SS for Palworld 4
 
 ![Palished minimap showing a base, a wild Pal and a dungeon floor](assets/showcase/card-minimap.png)
 
-Open Settings › Mod Settings › Palished. Under Minimap, choose Round or Square and apply. The map starts off. Use + and - to zoom as you play.
+New installs start with a round minimap. In Settings › Mod Settings › Palished, choose Off, Round or Square and apply. Use + and - to zoom as you play.
 
 - **Follow your route.** Keep north at the top or let the map turn with you. See bases, fast travel points, towers and supply drops. Custom map markers start on Nearby. You can hide them or keep up to four distant pins on the rim. Unexplored land stays covered.
 - **Zoom out in flight.** Choose a distance under Zoom while flying. The map eases back to your ground zoom when you land. Use + and - to adjust each view separately. Hold to enlarge lets you pick H, either Alt key or Mouse 5 for a bigger view until you let go.
@@ -103,7 +103,7 @@ Close the game and stop any server you are updating. Move your old `Palished` fo
 
 **Changing settings**
 
-The Palished tab supports English and Simplified Chinese (简体中文). Minimap and collection changes take effect when you apply. Restart for other settings. Keep your config.lua when updating. Missing lines use their defaults. The minimap is off by default.
+The Palished tab supports English and Simplified Chinese (简体中文). Minimap and collection changes take effect when you apply. Restart for other settings. Keep your config.lua when updating. Missing lines use their defaults. An existing Off or Square choice stays as saved.
 
 **Updating from 1.1.2 or earlier?** Delete the old mod folder and its line in the loader's mods list first, so that two copies never run together; see `INSTALL.txt`.
 

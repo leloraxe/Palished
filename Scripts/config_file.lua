@@ -29,8 +29,7 @@ M.ALL[#M.ALL + 1] = "settingsTab"
 -- Compact")
 -- the tower bosses' picture on the compass and the map (PK, 2026-12-16: "offer the player to choose"): "leader", the tower
 -- leader's portrait, PK's pick; "duo", the Pal with its leader; "off"
--- the minimap (PK, 2026-12-17: "fairly customisable", north up by default, "configurable with user direction"): off as the
--- game has none; its shape, direction, size, zoom (m from the centre to the edge), place, opacity (%) and its text; the
+-- The minimap starts round with north up. Its menu keeps Off, Round and Square in that order.
 -- effigies, "secret" (a dark grey shape until picked up, then its picture with a check) or "shown" (each its kind's picture;
 -- PK, 20 Dec 2026, for a player who could not tell them apart), and which kind, all or one (the Pals of the 12 kinds the
 -- world holds, in EPalRelicType's order: Mimog's has none in it), the wild Pals, and underground the floor seen from
@@ -84,6 +83,7 @@ end
 
 function M.default(name)
     if name == "responsiveness" then return "snappier" end
+    if name == "minimap" then return "round" end
     if name == "minimapNotes" then return "shown" end
     return M.CHOICES[name] and M.CHOICES[name][1] or true
 end
@@ -168,7 +168,7 @@ end
 
 local TEMPLATE = {
     "-- Palished settings. Use Settings > Mod Settings menu > Palished, or edit this file and restart Palworld.",
-    "-- Missing settings use their defaults. The minimap starts off. Keep this file when you update Palished.",
+    "-- Missing settings use their defaults. The minimap starts round. Keep this file when you update Palished.",
     "return {",
     "}",
 }

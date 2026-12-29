@@ -47,8 +47,9 @@ do
     put('return { equipmentLayout = false, foodLayout = "compact" }');assert(read().equipmentLayout=='normal','1.5.0-beta\'s OFF: normal')
     put('return { equipmentLayout = "normal", foodLayout = "compact" }');assert(read().equipmentLayout=='normal','a word written since wins')
     put('return { foodLayout = "game" }');assert(read().equipmentLayout=='normal' and #said==0,'old game food: normal, nothing said')
-    -- the minimap: off as shipped; its words read, a wrong one keeps the first word, said
-    put(nil);assert(C.read().minimap=='off' and C.read().minimapZoom=='medium' and C.read().minimapPlace=='topleft','no file: the minimap off, its defaults')
+    put(nil);assert(C.read().minimap=='round' and C.read().minimapZoom=='medium' and C.read().minimapPlace=='topleft','fresh minimap defaults')
+    put('return { repairKeys = false }');assert(C.read().minimap=='round','upgrade without a shape')
+    put('return { minimap = "off" }');assert(C.read().minimap=='off','explicit off survives an upgrade')
     put('return { minimap = "round", minimapTurn = "turn", minimapOpacity = "60", minimapInfo = "off" }')
     local mm=read();assert(mm.minimap=='round' and mm.minimapTurn=='turn' and mm.minimapOpacity=='60' and mm.minimapInfo=='off' and #said==0,'the minimap\'s words')
     for _,p in ipairs({'topleft','left','right','topright','bottomleft','bottomright'}) do
@@ -79,8 +80,8 @@ do
     end
     assert(C.whole(7)=='7' and C.whole('007')=='7' and C.whole(1001)==nil and C.whole(nil)==nil,'whole')
     put('return { minimap = true, minimapSize = "huge" }');mm=read()
-    assert(mm.minimap=='off' and mm.minimapSize=='medium' and #said==2,'true is no shape; a wrong size: medium')
-    assert(said[1]:find('must be "off", "round" or "square"; kept "off"',1,true) or said[2]:find('must be "off", "round" or "square"; kept "off"',1,true),'said')
+    assert(mm.minimap=='round' and mm.minimapSize=='medium' and #said==2,'true is no shape; a wrong size: medium')
+    assert(table.concat(said):find('must be "off", "round" or "square"; kept "round"',1,true),'said')
     -- the dungeons (20 Dec 2026): "off" as shipped (none drawn), "all" and "open" words, a wrong one "off" again, said
     put(nil);assert(C.read().minimapCollectedGrey=="light" and C.read().minimapCollectedFade=="light")
     put('return { minimapCollectedGrey = "off", minimapCollectedFade = "strong" }')
