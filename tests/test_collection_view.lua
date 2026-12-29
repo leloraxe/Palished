@@ -70,6 +70,10 @@ assert(#list == 1 and list[1].key == 3, "closest across both groups")
 assert(scans.PalLevelObjectRelic == 3 and scans.PalLevelObjectNote == 1, "one scan per type per world")
 for _, file in pairs(files) do os.remove(file) end
 
+local used = {}
+assert(View.reserve(used,-400) and not View.reserve(used,-400), "clamped compass edge")
+assert(View.reserve(used,50) and not View.reserve(used,90) and View.reserve(used,100))
+
 -- A dense map must keep the far corner, even at the image limit.
 local points = {}
 for i=1,1000,30 do for j=1,1000,30 do points[#points+1]={x=i,y=j} end end

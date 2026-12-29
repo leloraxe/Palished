@@ -107,11 +107,17 @@ local function drawMap(panel, tracker, at, art)
     end
 end
 
+local function compassVisible(e, show)
+    if e.visible == show then return end
+    e.holder:SetRenderOpacity(show and 1 or 0)
+    e.visible = show
+end
+
 local function drawCompass(panel, tracker, at, art)
     local radius = (panel.range*100)^2
     local function inside(r,d) return d+(r.z-at.Z)^2 <= radius end
     local found = View.select(tracker, panel, at, inside, panel.limit)
-    local wanted = {}
+    local wanted, used = {}, {}
     for _,f in ipairs(found) do wanted[f.key] = true end
     for k,e in pairs(panel.pool) do
         if not wanted[k] or not valid(e.holder) then
@@ -127,10 +133,12 @@ local function drawCompass(panel, tracker, at, art)
             serial = serial + 1
             e = {holder=holder, image=holder.Image_Icon, id={A=0x50616C69,B=0x73686564,C=0x46696E64,D=serial}}
             panel.pool[f.key] = e
-            Compass.attach(panel.body, holder, e.id, {X=f.x,Y=f.y,Z=f.source.z}, panel.range)
+            -- One native row is 67 HUD units. Keep game markers in the first row.
+            Compass.attach(panel.body, holder, e.id, {X=f.x,Y=f.y,Z=f.source.z}, panel.range, 68)
             e.image:SetVisibility(V.HitTestInvisible)
         end
         paint(e, f, art, tracker)
+        compassVisible(e, View.reserve(used, e.holder.RenderTransform.Translation.X))
     end
 end
 
@@ -210,7 +218,14 @@ return function(later, settings, tracker)
         end
         if not valid(pc) or not valid(pc.Pawn) then return 400 end
         local at = pc.Pawn:K2_GetActorLocation()
-        if onMap then update(map, drawMap, at, now)
+        if onMap then
+            if compass.next ~= 0 then
+                for _,e in pairs(compass.pool) do
+                    if valid(e.holder) then compassVisible(e, false) end
+                end
+                compass.next = 0
+            end
+            if map.layout.effigies or map.layout.notes then update(map, drawMap, at, now) end
         elseif onCompass then update(compass, drawCompass, at, now) end
         if not onMap and not (onCompass and compass.layout.effigies)
             and (settings.minimap == "off" or settings.minimapEffigies == "off") then
@@ -229,14 +244,14 @@ return function(later, settings, tracker)
     local function configure(panel, prefix, class)
         clear(panel)
         local l = Layout.collectibles(settings, settings[prefix.."Effigies"], settings[prefix.."Notes"])
-        panel.layout, panel.enabled, panel.failed, panel.next = l, l.notes or l.effigies, nil, 0
+        panel.layout, panel.enabled, panel.failed, panel.next = l, l.notes or l.effigies or (panel == map and compass.enabled), nil, 0
         if panel.enabled then
             for _, o in ipairs(FindAllOf(class) or {}) do if P.live(o) and o:IsVisible() then adopt(panel,o) end end
         end
     end
     local function apply()
-        configure(map, "worldMap", "WBP_Map_Body_C")
         configure(compass, "compass", "WBP_Ingame_Compass_C")
+        configure(map, "worldMap", "WBP_Map_Body_C")
         compass.range, compass.limit = tonumber(settings.compassRange), tonumber(settings.compassLimit)
         tracker.otherNotes = compass.layout.notes or map.layout.notes
         tracker.otherEffigies = compass.layout.effigies or map.layout.effigies

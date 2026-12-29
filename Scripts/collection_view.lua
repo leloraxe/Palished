@@ -14,6 +14,14 @@ function M.select(tracker, panel, at, inside, limit)
     if limit then for i = #out,limit+1,-1 do out[i] = nil end end
     return out
 end
+-- Native compass positions clamp to both edges. Reserve space in distance order.
+function M.reserve(used, x)
+    for _, other in ipairs(used) do
+        if math.abs(x - other) < 48 then return false end
+    end
+    used[#used+1] = x
+    return true
+end
 function M.visible(tracker, panel, at, view)
     local width, height, scale = view.width, view.height, view.scale
     local function project(r)
