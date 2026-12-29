@@ -1,4 +1,4 @@
-Palished 1.8.5-beta — Custom Minimap and QoL Fixes
+Palished 1.8.6-preview — Custom Minimap and QoL Fixes
 
 UPDATING FROM 1.6?
 Growing Grounds 0.2.9-beta or later now handles the bed fix, bed count and
@@ -6,10 +6,11 @@ stuck-Pal rescue. If you still need those features without Growing Grounds,
 keep Palished 1.6.0-beta. Keep your config.lua when updating.
 https://www.nexusmods.com/palworld/mods/6047
 
-UPDATING FROM 1.8.4 OR EARLIER
+UPDATING PALISHED
 Close Palworld and stop the server if you are updating it too. Move the
 old Palished folder outside Mods as a backup. Install the new folder and
-copy your saved config.lua into it. Snappier is on by default. To keep
+copy your saved config.lua and any discovered-*.txt files into it.
+Snappier is on by default. To keep
 the game's timing, choose Disabled under General > Responsiveness, apply
 and restart. To roll back, close the game and replace the new folder
 with your backup, including its config.lua. Repeat on any updated server
@@ -41,14 +42,16 @@ You need Palworld 1.1 on Steam and a free mod loader, UE4SS for Palworld 4.0.0. 
 
 MINIMAP
 New installs start with a round minimap. Open Settings > Mod Settings >
-Palished to choose Off, Round or Square. Use + and - to zoom. Choose North or
-Your view, and turn on wild Pals, effigies or the underground view separately.
-Choose Zoom while flying to set a separate distance for flying mounts.
+Palished to choose Off, Round or Square. Choose North or Your view.
+Zoom in key and Zoom out key change how far you see. The defaults are
++ and - on the keyboard or number pad. Reassign each key or choose Off.
+Use different keys. Zoom in wins if both use the same key.
+Map range while flying sets a separate distance for flying mounts.
 Choose View from above under Underground. In a cave or dungeon the
-map eases in to 30 m from centre to edge. Use + and - to adjust it
+map eases in to 30 m from centre to edge. Use the zoom keys to adjust it
 between 25 and 100 m for this session. Your surface zoom returns
 when you leave.
-Hold to enlarge lets you choose a key for a bigger map until you release it.
+Hold to enlarge panel makes the panel bigger at the same map range.
 Appearance controls colours, opacity and refresh rate. Combat light starts off.
 Turn it on for a glow that follows the frame during fights. Its default colour is red.
 Tracking includes Pals,
@@ -61,10 +64,23 @@ Under Collectibles, the default for Journal notes is Shown with checks.
 Choose Missing only to hide collected notes, or Off to hide all notes.
 Resize effigies and notes together. Adjust greying and transparency
 independently for collected icons. The check stays visible.
-Under Effigies, Missing only hides anything you already picked up.
-Open Effigy species to choose icons. Use Clear and pick one for a single
-species, or Select all to show all 12. Turning off Effigies hides this
-row and keeps your choices.
+Effigies has three options on each display.
+- Off hides them.
+- Discovered (grey) remembers effigies you pass within 150 m of. They
+  stay grey until collected. This is the default on new minimaps.
+- Full view shows species icons without a visit, even in unexplored
+  areas on the world map. Zoom in to separate nearby icons.
+Use Hide collected effigies to remove picked ones. The old Missing only
+setting becomes Full view with collected effigies hidden. Effigy species
+filters all three displays. Visits are kept per character and world
+in discovered-*.txt files beside config.lua.
+
+Under World map and compass, turn on notes and effigies independently.
+Both displays start off and work with the minimap disabled. The world
+map draws up to 96 markers in the visible area while open. The compass
+defaults to the five nearest collectibles within 150 m. You can adjust
+both the number and the distance.
+
 Under Minimap, open Place on the screen. Drag the map or click a light square
 to move it without resizing. Choose a preset or drag the slider from 160 to 540.
 Select Quest and base panels to move them together while the minimap is on.

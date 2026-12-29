@@ -34,13 +34,14 @@ You need **Palworld 1.1 on Steam** and a free mod loader, **UE4SS for Palworld 4
 
 ![Palished minimap showing a base, a wild Pal and a dungeon floor](assets/showcase/card-minimap.png)
 
-New installs start with a round minimap. In Settings › Mod Settings › Palished, choose Off, Round or Square and apply. Use + and - to zoom as you play.
+New installs start with a round minimap. In Settings › Mod Settings › Palished, choose Off, Round or Square and apply. Use + and - to zoom as you play. Reassign or disable **Zoom in key** and **Zoom out key** independently.
 
 - **Follow your route.** Keep north at the top or let the map turn with you. See bases, fast travel points, towers and supply drops. Custom map markers start on Nearby. You can hide them or keep up to four distant pins on the rim. Unexplored land stays covered.
-- **Zoom out in flight.** Choose a distance under Zoom while flying. The map eases back to your ground zoom when you land. Use + and - to adjust each view separately. Hold to enlarge lets you pick H, either Alt key or Mouse 5 for a bigger view until you let go.
+- **Zoom out in flight.** Choose a distance under Map range while flying. The map eases back to your ground zoom when you land. Use the zoom keys to adjust each view separately. **Hold to enlarge panel** makes the panel bigger without changing the distance you see.
 - **Find journal notes.** Look for the blue page from the inventory counter. By default, Shown with checks marks the notes you’ve collected. Under Collectibles, choose Missing only to hide collected notes or Off to hide all notes.
 - **Adjust collected icons.** Collectibles also lets you resize notes and effigies together. Set greying and transparency independently to Light, Medium, Strong or Off. The check stays visible even with both effects off.
-- **Hunt for effigies.** Choose Missing only to see pictures of the ones you still need. Each disappears as you collect it. To keep the surprise, choose Hidden until picked up. To keep collected ones on the map, choose Shown with checks. Open Effigy species to choose which icons appear. For just one species, choose Clear and select its icon. Select all brings them all back.
+- **Hunt for effigies.** Choose Off, Discovered (grey) or Full view. New minimaps start on Discovered. Pass within 150 m to remember an effigy across sessions for that character. Its grey silhouette becomes a checked species icon when you pick it up. Full view shows the species without a visit. Hide collected effigies separately. The previous Missing only setting carries over as Full view with collected effigies hidden.
+- **Use the world map or compass.** Enable effigies and journal notes separately under World map and compass. Both start off and work with the minimap disabled. The compass defaults to five nearby collectibles within 150 m. The open world map shows up to 96 markers in view. Zoom in to separate clusters. Full view can reveal effigies in unexplored areas. The Effigy species filter applies to all three displays.
 - **Track catches.** Under Tracking, Pals can show wild Pals and raiders, with a red ring for alphas. Choose **With capture progress**, then set **Capture style** to Numbers (default), Progress ring, or Ring and numbers. A blue segment fills with each catch toward the usual five. The ring turns green when complete. With a custom goal the ring shows approximate progress and the numbers stay exact. In a crowd, numbers give way to portraits. Adjust Place icons and Pal icons separately under Tracking.
 - **Find a challenge.** Show nearby dungeons, sealed realms, field bosses, bounties, towers, World Tree bosses and the whale. Grey out beaten targets with a check or hide them. Dungeon entrances can reappear when their bosses return.
 - **Go underground.** Set Underground to View from above. The map eases in to 30 m from centre to edge in caves and dungeons. Press + for 25 m or − to pull back as far as 100 m. The game remembers that distance for the session and restores your surface zoom when you leave.
@@ -101,7 +102,7 @@ Keep the included `enabled.txt`. If your loader uses an explicit mods list, enab
 
 **Updating from an earlier version**
 
-Close the game and stop any server you are updating. Move your old `Palished` folder outside `Mods` as a backup. Install the new folder and copy your old `config.lua` into it. To roll back, close the game and replace the new folder with the backup. Do the same on any updated server while it is stopped. Keep only one copy in `Mods`.
+Close the game and stop any server you are updating. Move your old `Palished` folder outside `Mods` as a backup. Install the new folder and copy your old `config.lua` and any `discovered-*.txt` files into it. These files keep your settings and discovery history. To roll back, close the game and replace the new folder with the backup. Do the same on any updated server while it is stopped. Keep only one copy in `Mods`.
 
 **Changing settings**
 
@@ -112,6 +113,8 @@ The Palished tab supports English and Simplified Chinese (简体中文). Minimap
 To remove Palished, follow the [extra slot instructions](#missed-spheres-and-the-ammo-slot) first if you want to restore the original inventory size. Close the game and remove the `Palished` folder and its loader-list entry. Palworld saves inventory capacity itself.
 
 ## Version and testing
+
+**1.8.6-preview** is a local test build. The discovery options, world map and compass collectibles, and configurable zoom keys described above are in this preview. The latest published version is 1.8.5-beta.
 
 **1.8.5-beta** keeps all 42 starter slots, adds capture rings and an optional combat light, and fixes Square selection and the north marker. [Read the release notes](publishing/release-1.8.5-beta.txt).
 
@@ -132,6 +135,17 @@ We’d love to hear how Palished feels in your game! Leave a comment, share your
 Made with OpenAI Codex and Claude under LeLorax's direction. The Lua code, tests and documentation are AI-generated. The author tested the mod in game. The screenshot is actual gameplay, not generated imagery. No AI service runs inside the mod.
 
 Unofficial Palworld mod, not affiliated with Pocketpair. All rights reserved; download and use are allowed. Reuploads, published modifications and reuse require permission. See [LICENSE.txt](LICENSE.txt).
+
+## Working on the minimap
+
+Start in `Scripts/minimap.lua` for the HUD and refresh loop. For a specific change, go directly to the module that owns it.
+
+| Change | Files in `Scripts/` |
+| --- | --- |
+| Zoom shortcuts | `minimap_keys.lua` |
+| Size, projection and placement | `minimap_layout.lua` for the math, `minimap_panels.lua` for native quest and base widgets |
+| Which collectibles qualify | `minimap_markers.lua` for all three displays, `effigy_discovery.lua` for saved visits |
+| World map and compass | `collection_view.lua` for selection, `collection_hud.lua` for widgets, `compass_slot.lua` for native compass markers |
 
 ## Build
 
