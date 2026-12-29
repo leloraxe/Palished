@@ -3,6 +3,7 @@
 -- the closing brace and stage all writes beside the original file.
 local Palished = require("palished")
 local Map = require("minimap_layout")
+local Keys = require("minimap_keys")
 local M = {}
 -- the rows of the Palished tab of the Mod Settings menu
 M.NAMES = {"responsiveness", "repairKeys", "durabilityBar", "unarmedTile", "equipmentLayout", "ammoSlot", "ammoExtraSlot", "missedSpheres",
@@ -12,30 +13,28 @@ M.MINIMAP = {"minimap", "minimapTurn", "minimapSize", "minimapZoom", "minimapFly
     "minimapMarkers", "minimapPlace", "minimapOffsetX", "minimapOffsetY", "minimapPanels", "minimapOpacity", "minimapInfo",
     "minimapEffigies", "minimapEffigyKind", "minimapNotes", "minimapDungeons", "minimapBosses", "minimapPals", "minimapCaptureStyle", "minimapUnderground",
     "minimapPlaceIcons", "minimapEffigyIcons", "minimapCollectedGrey", "minimapCollectedFade", "minimapPalIcons", "minimapFrameColor", "minimapTint",
-    "minimapBattle", "minimapBattleColor", "minimapSmooth", "minimapPanelsX", "minimapPanelsY"}
+    "minimapBattle", "minimapBattleColor", "minimapSmooth", "minimapPanelsX", "minimapPanelsY",
+    "minimapZoomIn", "minimapZoomOut", "minimapHidePicked", "worldMapEffigies", "worldMapNotes",
+    "compassEffigies", "compassNotes", "compassRange", "compassLimit", "hideFoundEffigies"}
 local Collections = require("collections")
 M.EFFIGY_NAMES = Collections.names
 for _, name in ipairs(M.EFFIGY_NAMES) do
     M.MINIMAP[#M.MINIMAP + 1] = "minimapShow" .. name
 end
-for _, key in ipairs(M.MINIMAP) do M.NAMES[#M.NAMES + 1] = key end
+M.live = {}
+for _, key in ipairs(M.MINIMAP) do
+    M.NAMES[#M.NAMES + 1] = key
+    M.live[key] = true
+end
 -- Every row plus settingsTab, which the menu does not show (it would turn itself off).
 M.ALL = {table.unpack(M.NAMES)}
 M.ALL[#M.ALL + 1] = "settingsTab"
 -- The menu order is independent of the overrides in M.default.
--- The effigy display and the equipment screen's layout (PK,
--- 2026-12-12: "two modes, normal and compact": "normal", his aligned columns; "compact", the Nexus player's packed screen;
--- a third, the game's own places, was dropped the same day: with the ammo slot it looked like Normal, PK: "Normal et
--- Compact")
--- the tower bosses' picture on the compass and the map (PK, 2026-12-16: "offer the player to choose"): "leader", the tower
--- leader's portrait, PK's pick; "duo", the Pal with its leader; "off"
--- The minimap starts round with north up. Its menu keeps Off, Round and Square in that order.
--- effigies, "secret" (a dark grey shape until picked up, then its picture with a check) or "shown" (each its kind's picture;
--- PK, 20 Dec 2026, for a player who could not tell them apart), and which kind, all or one (the Pals of the 12 kinds the
--- world holds, in EPalRelicType's order: Mimog's has none in it), the wild Pals, and underground the floor seen from
--- above, "view": off as the game shows none of them. Its look (PK, 2026-12-18): each kind of icon's size, places as large
--- as a Pal's portrait at "medium". The combat light is opt-in and red by default.
-M.CHOICES = {responsiveness = {"disabled", "snappier", "instant"}, collectionCount = {"all", "compact", "off"}, equipmentLayout = {"normal", "compact"},
+local effigies, notes = {"off", "secret", "shown"}, {"off", "missing", "shown"}
+M.CHOICES = {minimapZoomIn = Keys.keys, minimapZoomOut = Keys.keys,
+    worldMapEffigies = effigies, compassEffigies = effigies, worldMapNotes = notes, compassNotes = notes,
+    compassRange = {"150", "300", "50", "100"}, compassLimit = {"5", "10", "1", "3"},
+    responsiveness = {"disabled", "snappier", "instant"}, collectionCount = {"all", "compact", "off"}, equipmentLayout = {"normal", "compact"},
     towerBosses = {"leader", "duo", "off"}, minimap = {"off", "round", "square"}, minimapTurn = {"north", "turn"},
     minimapSize = {"medium", "large", "xlarge", "xsmall", "small"}, minimapZoom = {"medium", "near", "far"},
     minimapFlyZoom = {"off", "150", "300", "450", "600"}, minimapEnlarge = {"off", "h", "leftalt", "rightalt", "mouse5"},
@@ -46,7 +45,7 @@ M.CHOICES = {responsiveness = {"disabled", "snappier", "instant"}, collectionCou
     minimapCollectedGrey = {"light", "medium", "strong", "off"},
     minimapCollectedFade = {"light", "medium", "strong", "off"},
     minimapNotes = {"off", "shown", "missing"},
-    minimapInfo = {"both", "coordinates", "region", "off"}, minimapEffigies = {"off", "secret", "shown", "missing"},
+    minimapInfo = {"both", "coordinates", "region", "off"}, minimapEffigies = effigies,
     minimapEffigyKind = Collections.choices, minimapDungeons = {"off", "all", "open"}, minimapBosses = {"off", "all", "unbeaten"},
     minimapPals = {"off", "wild", "counts"}, minimapCaptureStyle = {"numbers", "ring", "both"},
     minimapUnderground = {"off", "view"}, minimapPlaceIcons = {"medium", "large", "xlarge", "small"},
@@ -82,7 +81,8 @@ end
 function M.default(name)
     if name == "responsiveness" then return "snappier" end
     if name == "minimap" then return "round" end
-    if name == "minimapBattle" then return false end
+    if name == "minimapBattle" or name == "minimapHidePicked" then return false end
+    if name == "minimapEffigies" then return "secret" end
     if name == "minimapNotes" then return "shown" end
     return M.CHOICES[name] and M.CHOICES[name][1] or true
 end
@@ -122,6 +122,11 @@ function M.read(say)
     if not ok or type(found) ~= "table" then
         say("config.lua could not be read (" .. tostring(ok and "not a table" or found) .. "); using defaults")
         return values
+    end
+    -- Until 1.8.5 "missing" combined full species pictures with a pickup filter.
+    if found.minimapEffigies == "missing" then
+        found.minimapEffigies = "shown"
+        if found.minimapHidePicked == nil then found.minimapHidePicked = true end
     end
     for name, v in pairs(found) do
         if RETIRED[name] then -- read below

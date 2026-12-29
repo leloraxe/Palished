@@ -381,12 +381,12 @@ do
     put((SHIPPED:gsub('craftRing = true,','craftRing = false,'):gsub('collectionCount = "all",','collectionCount = "compact",')))
     load();assert(logged('[Palished] Loaded: a Palished tab in the Mod Settings menu of Settings (left column, under Controls)')==1,'load line')
     local w=appear()
-    assert(E.privateCount==32 and E.namedCount==5 and E.nameLookups==5,'32 private widgets without name lookups; five shared widgets keep their checks')
+    assert(E.privateCount==33 and E.namedCount==5 and E.nameLookups==5,'33 private widgets without name lookups; five shared widgets keep their checks')
     local box=ours(w);assert(box and box.parent==page(w) and box.visibility==1 and page(w).visibility==1 and button(w) and #w.column.children==6,'our panel in the shared page, the button under Controls')
     local tips=box.children[2];assert(tips.Slot.Padding.Left==30 and #tips.children==3,'the tips box')
     assert(tips.children[1].brush.id=='Image_52' and tips.children[3].brush.id=='Image_105' and tips.children[3].Slot.HorizontalAlignment==1,'its background and icon')
-    local note=tips.children[2];assert(note.text=='Palished 1.8.5-beta: changes apply the next time Palworld starts; the effigy display and the minimap change at once.' and note.font==14 and note.color.yellow and note.Slot.Padding.Left==40,'its text')
-    assert(titles(box)=='General,Repair bench,HUD,Workbenches,Equipment,Inventory,Compass and map,Pal Spheres,Minimap (+ and - zoom while you play),Appearance,Tracking,Collectibles','sections in order')
+    local note=tips.children[2];assert(note.text=='Palished 1.8.6-preview: changes apply the next time Palworld starts; the effigy display and the minimap change at once.' and note.font==14 and note.color.yellow and note.Slot.Padding.Left==40,'its text')
+    assert(titles(box)=='General,Repair bench,HUD,Workbenches,Equipment,Inventory,Compass and map,Pal Spheres,Minimap,Appearance,Tracking,Collectibles,World map and compass','sections in order')
     local hud=section(box,'HUD');assert(hud.font==18 and hud.Slot.Padding.Top==6,'titles in the Common titles\' style')
     local pic=picture(box,'HUD');assert(pic.texture.name=='settings-hud','HUD picture')
     local hudSide=side(box,'HUD');assert(pic.parent==hudSide and #hudSide.children[1].children==2 and hudSide.children[2]==pic,'HUD: rows on the left, picture on the right')
@@ -397,8 +397,8 @@ do
     assert(picture(box,'Inventory').parent==side(box,'Inventory') and byLabel(box,'Effigies').parent==side(box,'Inventory').children[1],'Inventory: picture on the right')
     assert(picture(box,'Compass and map').parent==box and picture(box,'Compass and map').Slot.HorizontalAlignment==2,'compass: above its rows, centred')
     assert(picture(box,'Compass and map').texture.name=='settings-compass','compass picture')
-    assert(not picture(box,'Repair bench') and not picture(box,'Workbenches') and not picture(box,'Minimap (+ and - zoom while you play)') and not picture(box,'Appearance'),'no picture where the words are enough')
-    local rows=rowsOf(box);assert(#rows==38,'38 standard rows plus both pickers')
+    assert(not picture(box,'Repair bench') and not picture(box,'Workbenches') and not picture(box,'Minimap') and not picture(box,'Appearance'),'no picture where the words are enough')
+    local rows=rowsOf(box);assert(#rows==48,'48 standard rows plus both pickers')
     local tower=byLabel(box,'Tower bosses');assert(tower and tower.parent==box and tower.WBP_OptionSettings_ListContentLR.Current==0 and table.concat(tower.selections,'|')=='Leader|Pal + leader|Off','the tower boss row: three words, Leader shown, in the compass section')
     assert(not byLabel(box,"Research lab in each work's color") and not byLabel(box,'Research lab background in motion'),'no research lab rows: moved to Growing Grounds')
     assert(not byLabel(box,'Hardwood stands in'),'no hardwood row: hidden since 1.5.1')
@@ -455,18 +455,18 @@ do
     assert(E.brushWrites==brushes,'unrelated choice does not refresh pictures')
     opacity:SetSelecter_String(opacity.selections,0);fire(LR,opacity.WBP_OptionSettings_ListContentLR)
     -- the minimap's rows: words, in their own section, the shipped choices shown
-    local _,shape=section(box,'Minimap (+ and - zoom while you play)')
+    local _,shape=section(box,'Minimap')
     local off,round,square=table.unpack(shape.children)
     assert(off.label=='Off' and round.label=='Round' and square.label=='Square','all three minimap buttons visible together')
     assert(not off.active and round.active and not square.active,'round minimap by default')
-    local zoom=byLabel(box,'Zoom, centre to edge')
+    local zoom=byLabel(box,'Map range, centre to edge')
     assert(table.concat(zoom.selections,'|')=='150 m|75 m|300 m','zoom choices')
     assert(not byLabel(box,'Sideways offset') and not byLabel(box,'Vertical offset') and not byLabel(box,'Size'),'no duplicate placement rows')
     assert(table.concat(byLabel(box,'Minimap text').selections,'|')=='Region and coordinates|Coordinates|Region|Nothing' and byLabel(box,'Top of the minimap').selections[2]=='Your view','info and direction')
     local function exact(label) for _,r in ipairs(rowsOf(box)) do if r.BP_PalTextBlock_Name.text==label then return r end end end
     assert(table.concat(exact('Dungeons').selections,'|')=='Off|All, cleared ones greyed|Only those not cleared' and exact('Dungeons').WBP_OptionSettings_ListContentLR.Current==0,'the dungeons row: off by default')
-    assert(table.concat(exact('Zoom while flying').selections,'|')=='Off|150 m|300 m|450 m|600 m','flight choices')
-    assert(table.concat(exact('Hold to enlarge').selections,'|')=='Off|H|Left Alt|Right Alt|Mouse 5','hold choices')
+    assert(table.concat(exact('Map range while flying').selections,'|')=='Off|150 m|300 m|450 m|600 m','flight choices')
+    assert(table.concat(exact('Hold to enlarge panel').selections,'|')=='Off|H|Left Alt|Right Alt|Mouse 5','hold choices')
     assert(table.concat(exact('Custom map markers').selections,'|')=='Nearby|Off|Nearby and distant at edge','pin choices')
     local bosses=exact('Bosses');assert(bosses and table.concat(bosses.selections,'|')=='Off|All, beaten ones greyed|Only those not beaten' and bosses.WBP_OptionSettings_ListContentLR.Current==0,'the bosses row: three words, off by default')
     local order={};for _,r in ipairs(rowsOf(box)) do order[#order+1]=r.BP_PalTextBlock_Name.text end
@@ -480,7 +480,7 @@ do
     local style=exact("Capture style")
     assert(style and table.concat(style.selections,"|")=="Numbers|Progress ring|Ring and numbers" and style.WBP_OptionSettings_ListContentLR.Current==0,"capture style defaults to numbers")
     assert(exact("Journal notes").WBP_OptionSettings_ListContentLR.Current==1,"Journal notes defaults to Shown with checks")
-    assert(table.concat(exact('Effigies').selections,'|')=='Off|Hidden until picked up|Shown with checks|Missing only' and table.concat(exact('Pals').selections,'|')=='Off|Wild Pals and raiders|With capture progress' and table.concat(exact('Underground').selections,'|')=='Off|View from above','effigies, Pals and underground, off first')
+    assert(table.concat(exact('Effigies').selections,'|')=='Off|Discovered (grey)|Full view' and table.concat(exact('Pals').selections,'|')=='Off|Wild Pals and raiders|With capture progress' and table.concat(exact('Underground').selections,'|')=='Off|View from above','effigies, Pals and underground, off first')
     -- its look, in a section of its own: icon sizes, colours, the combat light off, the smoothness every frame
     local look=section(box,'Appearance');assert(look and look.text=='Appearance','the look\'s section')
     assert(table.concat(exact('Place icons').selections,'|')=='Medium|Large|Extra large|Small' and exact('Pal icons') and exact('Effigy and note icons'),'three icon sizes')
@@ -611,7 +611,7 @@ do
     assert(ours(w).children[2].children[2].font==18,'note raised to the minimum')
     load({minFont=12,tipsSize=16});w=appear();assert(ours(w).children[2].children[2].font==16,'already larger: kept')
     load();w=appear({noTips=true})
-    assert(ours(w).children[2].text:find('Palished 1.8.5-beta: changes apply the next time',1,true),'plain note')
+    assert(ours(w).children[2].text:find('Palished 1.8.6-preview: changes apply the next time',1,true),'plain note')
     os.remove(dir..'/Pictures/settings-compass.jpg')
     load();w=appear()
     assert(picture(ours(w),'Compass and map').visibility==1 and logged('Palished section: picture not found')==1,'missing picture collapsed, said')
@@ -641,7 +641,7 @@ end
 do
     load();local w=appear()
     local w2=newWindow({address=w.address});E.notify(w2);run(100)
-    assert(ours(w2) and #rowsOf(ours(w2))==38 and #row1(w2).children==1,'a new window at an old address: its page has the panel')
+    assert(ours(w2) and #rowsOf(ours(w2))==48 and #row1(w2).children==1,'a new window at an old address: its page has the panel')
     byLabel(ours(w2),'Repair keys').WBP_OptionSettings_ListContentSwitch.CurrentIsOn=false;fire(APPLY,w2.GameSettings)
     assert(logged('config.lua saved')==1 and get():find('    repairKeys = false,',1,true),'Apply reads the rows of the new window')
     -- the game builds its pages again: the scroll list cleared, the five added; the reset hook; the panel is made in the new page
@@ -650,9 +650,9 @@ do
     for _,x in ipairs({w3.GraphicSettings,w3.AudioSettings,w3.GameSettings,w3.OtherSettings,w3.KeySettings}) do w3.WBP_PalCommonScrollList:AddWidget(x);x:SetVisibility(1) end
     fire(RESET,w3);run(100);run(500)
     local new;for _,c in ipairs(w3.scroll.children) do if c.name:find('^ModSettingsPage') then new=c end end
-    assert(new and new~=old and named(new,'ModPanel_Palished_g1') and #rowsOf(new)==38,'a new page with Palished\'s panel in it')
+    assert(new and new~=old and named(new,'ModPanel_Palished_g1') and #rowsOf(new)==48,'a new page with Palished\'s panel in it')
     assert(#row1(w3).children==1 and row1(w3).children[1].visibility==4,'one tab, visible')
-    w3:finish();w3:clickMenu(button(w3));assert(new:IsVisible() and named(new,'ModPanel_Palished_g1'):IsVisible() and #rowsOf(named(new,'ModPanel_Palished_g1'))==38,'shown')
+    w3:finish();w3:clickMenu(button(w3));assert(new:IsVisible() and named(new,'ModPanel_Palished_g1'):IsVisible() and #rowsOf(named(new,'ModPanel_Palished_g1'))==48,'shown')
 end
 
 -- 8. The Pal Spheres video: its first frame as a picture at the opening, the video in its place once it has drawn a frame;
@@ -724,8 +724,9 @@ do
         r:SetSelecter_String(r.selections,index);fire(LR,r.WBP_OptionSettings_ListContentLR)
     end
     local w,h,container=open(SHIPPED)
-    assert(not container:IsVisible() and not E.relicLoads)
-    enable(w,3);assert(container:IsVisible() and h.label:find('All 12',1,true))
+    assert(container:IsVisible() and not E.relicLoads)
+    enable(w,0);assert(not container:IsVisible())
+    enable(w,2);assert(container:IsVisible() and h.label:find('All 12',1,true))
     fire(APPLY,w.GameSettings)
     w.GameSettings.SomethingChanged=false
     fire(TAB_CLICK,h);assert(not E.relicLoads,'no asset loads in a hook')
@@ -764,11 +765,11 @@ do
     assert(E.shared.minimapShowYakumo and E.shared.minimapShowLifmunk)
     -- Old intersection stays intact through unrelated changes. Editing the set
     -- promotes the displayed selection into the switches and clears the old limit.
-    local legacy=SHIPPED:gsub('minimapEffigies = "off"','minimapEffigies = "shown"')
+    local legacy=SHIPPED:gsub('minimapEffigies = "secret"','minimapEffigies = "shown"')
         :gsub('minimapEffigyKind = "all"','minimapEffigyKind = "yakumo"')
     w,h,container=open(legacy,1080)
     assert(h.label:find('Yakumo only'))
-    enable(w,3);fire(APPLY,w.GameSettings)
+    enable(w,1);fire(APPLY,w.GameSettings)
     assert(E.shared.minimapEffigyKind=='yakumo' and E.shared.minimapShowLifmunk)
     fire(TAB_CLICK,h);run(1)
     grid=container.children[2]
@@ -778,7 +779,7 @@ do
     w,h=open(legacy:gsub('minimapShowYakumo = true','minimapShowYakumo = false'))
     assert(h.label:find('None'))
     fire(TAB_CLICK,h);E.mapHook();run(1);assert(not E.relicLoads,'map change while expanding releases the old panel')
-    w,h=open(SHIPPED);enable(w,3)
+    w,h=open(SHIPPED);enable(w,2)
     fire(TAB_CLICK,h);fire(WINDOW..':ClosePanel',w);fire(RESET,w);run(1)
     assert(not E.relicLoads,'a quick reopen cannot revive the old picker expansion')
 end
@@ -803,13 +804,13 @@ end
 do
     put(SHIPPED);load();E.language='zh-Hans'
     local w=appear();local box=ours(w)
-    assert(box.children[2].children[2].text=='Palished 1.8.5-beta: 更改将在下次启动幻兽帕鲁时生效；雕像显示和小地图会立即更改。','the note in Chinese')
-    assert(titles(box)=='常规,修理台,界面,工作台,装备,物品栏,指南针和地图,帕鲁球,小地图（游戏中按 + 和 - 缩放）,外观,追踪,收藏品','the titles in Chinese: '..titles(box))
+    assert(box.children[2].children[2].text=='Palished 1.8.6-preview: 更改将在下次启动幻兽帕鲁时生效；雕像显示和小地图会立即更改。','the note in Chinese')
+    assert(titles(box)=='常规,修理台,界面,工作台,装备,物品栏,指南针和地图,帕鲁球,小地图,外观,追踪,收藏品,世界地图和指南针','the titles in Chinese: '..titles(box))
     local cjk='[\228-\233][\128-\191][\128-\191]' -- a character of U+4E00 to U+9FFF in UTF-8
-    local rows=rowsOf(box);assert(#rows==38,'all the rows')
+    local rows=rowsOf(box);assert(#rows==48,'all the rows')
     for _,r in ipairs(rows) do
         assert(r.BP_PalTextBlock_Name.text:find(cjk),'every row in Chinese: '..r.BP_PalTextBlock_Name.text)
-        for _,c in ipairs(r.selections or {}) do assert(c:find(cjk) or c:find('^%d+%%$'),'every choice in Chinese: '..c) end
+        for _,c in ipairs(r.selections or {}) do assert(c:find(cjk) or c:find('^%d+%%?$') or (r.BP_PalTextBlock_Name.text:find('地图按键') and c~='Default' and c~='Off'),'every choice in Chinese: '..c) end
     end
     local function exact(label) for _,r in ipairs(rowsOf(box)) do if r.BP_PalTextBlock_Name.text==label then return r end end end
     local place;walk(box,function(b) if b.label and b.label:find('屏幕位置',1,true) then place=b end end);assert(place,'Chinese placement button')
@@ -824,12 +825,12 @@ do
     assert(E.shared.minimap=='square' and get():find('minimap = "square"',1,true),'Chinese Square saves its config value')
     assert(get():find('minimapPanels = "below"',1,true) and E.shared.minimapPanels=='below','applied: config.lua keeps its English word, the minimap is given it')
     local map=exact('地图画面');assert(map and table.concat(map.selections,'|')=='普通|更暗|鲜艳|灰色','the map picture\'s choices')
-    assert(exact('雕像') and table.concat(exact('雕像').selections,'|')=='关闭|拾取前隐藏|显示，已拾取的打勾|仅未拾取的','the game\'s word for an effigy')
+    assert(exact('雕像') and table.concat(exact('雕像').selections,'|')=='关闭|已发现（灰色）|全部显示','the game\'s word for an effigy')
     local header
-    walk(box,function(b) if b.label and b.label:find('小地图雕像筛选',1,true) then header=b end end)
+    walk(box,function(b) if b.label and b.label:find('雕像筛选',1,true) then header=b end end)
     assert(header and header.label:find('全部 12 种',1,true))
     local show=exact('雕像')
-    show:SetSelecter_String(show.selections,3);fire(LR,show.WBP_OptionSettings_ListContentLR)
+    show:SetSelecter_String(show.selections,2);fire(LR,show.WBP_OptionSettings_ListContentLR)
     fire(TAB_CLICK,header);run(1)
     local tiles={}
     walk(box,function(b) if b.label then tiles[b.label]=b end end)
@@ -859,7 +860,7 @@ do
     local function open()
         local w=appear()
         w:clickMenu(button(w));w:finish()
-        local _,row=section(ours(w),'Minimap (+ and - zoom while you play)')
+        local _,row=section(ours(w),'Minimap')
         return w,table.unpack(row.children)
     end
     local w,off,round,square=open()

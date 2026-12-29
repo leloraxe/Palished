@@ -27,6 +27,12 @@ local HORIZONTAL = "/Script/UMG.HorizontalBox"
 local FILL, TOP = 1, 1 -- ESlateSizeRule Fill, EVerticalAlignment Top
 local NOTE = "changes apply the next time Palworld starts; the effigy display and the minimap change at once."
 local LABELS = {
+    minimapZoomIn = "Zoom in key", minimapZoomOut = "Zoom out key",
+    minimapHidePicked = "Hide collected effigies on minimap",
+    worldMapEffigies = "World map effigies", worldMapNotes = "World map journal notes",
+    compassEffigies = "Compass effigies", compassNotes = "Compass journal notes",
+    compassRange = "Compass collectible range", compassLimit = "Maximum compass collectibles",
+    hideFoundEffigies = "Hide collected effigies on map and compass",
     responsiveness = "Responsiveness",
     repairKeys = "Repair keys: R and Ctrl+R at the repair bench",
     durabilityBar = "Durability bar in the weapon tile",
@@ -42,9 +48,9 @@ local LABELS = {
     towerBosses = "Tower bosses on the compass, and on the map once beaten",
     collectionCount = "Effigies and notes above the money",
     minimapTurn = "Top of the minimap",
-    minimapZoom = "Zoom, centre to edge",
-    minimapFlyZoom = "Zoom while flying",
-    minimapEnlarge = "Hold to enlarge",
+    minimapZoom = "Map range, centre to edge",
+    minimapFlyZoom = "Map range while flying",
+    minimapEnlarge = "Hold to enlarge panel",
     minimapMarkers = "Custom map markers",
     minimapOpacity = "Opacity",
     minimapInfo = "Minimap text",
@@ -67,7 +73,17 @@ local LABELS = {
     minimapSmooth = "Smoothness",
 }
 -- the words a choice row shows, in the order of config_file.lua's words for it
-local CHOICES = {responsiveness = {"Disabled", "Snappier", "Instant"}, collectionCount = {"All", "Compact", "Off"}, equipmentLayout = {"Normal", "Compact"},
+local effigies = {"Off", "Discovered (grey)", "Full view"}
+local notes = {"Off", "Missing only", "Shown with checks"}
+local function zoomKeys(default)
+    local choices = {table.unpack(require("minimap_keys").labels)}
+    choices[1] = default
+    return choices
+end
+local CHOICES = {minimapZoomIn = zoomKeys("+ / Num +"), minimapZoomOut = zoomKeys("- / Num -"),
+    worldMapEffigies = effigies, compassEffigies = effigies, worldMapNotes = notes, compassNotes = notes,
+    compassRange = {"150 m", "300 m", "50 m", "100 m"}, compassLimit = {"5", "10", "1", "3"},
+    responsiveness = {"Disabled", "Snappier", "Instant"}, collectionCount = {"All", "Compact", "Off"}, equipmentLayout = {"Normal", "Compact"},
     towerBosses = {"Leader", "Pal + leader", "Off"},
     minimapTurn = {"North", "Your view"}, minimapZoom = {"150 m", "75 m", "300 m"},
     minimapFlyZoom = {"Off", "150 m", "300 m", "450 m", "600 m"}, minimapEnlarge = {"Off", "H", "Left Alt", "Right Alt", "Mouse 5"},
@@ -76,7 +92,7 @@ local CHOICES = {responsiveness = {"Disabled", "Snappier", "Instant"}, collectio
     minimapCollectedGrey = {"Light", "Medium", "Strong", "Off"},
     minimapCollectedFade = {"Light", "Medium", "Strong", "Off"},
     minimapNotes = {"Off", "Shown with checks", "Missing only"},
-    minimapInfo = {"Region and coordinates", "Coordinates", "Region", "Nothing"}, minimapEffigies = {"Off", "Hidden until picked up", "Shown with checks", "Missing only"},
+    minimapInfo = {"Region and coordinates", "Coordinates", "Region", "Nothing"}, minimapEffigies = effigies,
     minimapDungeons = {"Off", "All, cleared ones greyed", "Only those not cleared"},
     minimapBosses = {"Off", "All, beaten ones greyed", "Only those not beaten"},
     minimapPals = {"Off", "Wild Pals and raiders", "With capture progress"},
@@ -99,12 +115,14 @@ local SECTIONS = {
     {"Inventory", {"collectionCount"}, follows = {"collectionCount", "settings-effigies-"}, beside = true},
     {"Compass and map", {"compassSupplyDrops", "compassBosses", "towerBosses"}, picture = "settings-compass"},
     {"Pal Spheres", {"missedSpheres"}, video = "settings-spheres"},
-    {"Minimap (+ and - zoom while you play)", {"minimapTurn", "minimapZoom", "minimapFlyZoom", "minimapEnlarge",
+    {"Minimap", {"minimapTurn", "minimapZoom", "minimapFlyZoom", "minimapZoomIn", "minimapZoomOut", "minimapEnlarge",
         "minimapUnderground"}, placement = true},
     {"Appearance", {"minimapOpacity", "minimapInfo", "minimapFrameColor", "minimapTint",
         "minimapBattle", "minimapBattleColor", "minimapSmooth"}},
     {"Tracking", {"minimapMarkers", "minimapDungeons", "minimapBosses", "minimapPals", "minimapCaptureStyle", "minimapPlaceIcons", "minimapPalIcons"}},
-    {"Collectibles", {"minimapEffigies", "minimapNotes", "minimapEffigyIcons", "minimapCollectedGrey", "minimapCollectedFade"}},
+    {"Collectibles", {"minimapEffigies", "minimapNotes", "minimapEffigyIcons", "minimapCollectedGrey", "minimapCollectedFade", "minimapHidePicked"}},
+    {"World map and compass", {"worldMapEffigies", "worldMapNotes", "compassEffigies", "compassNotes",
+        "compassRange", "compassLimit", "hideFoundEffigies"}},
 }
 local CENTER = 2 -- EHorizontalAlignment
 
@@ -397,7 +415,9 @@ local function changed(context)
         local now = value(row)
         if now == row.shown then return end
         row.shown = now
-        if row.key == "minimapEffigies" then p.picker.show(now ~= 0) end
+        if row.key == "minimapEffigies" or row.key == "worldMapEffigies" or row.key == "compassEffigies" then
+            p.picker.show(value(p.byKey.minimapEffigies) + value(p.byKey.worldMapEffigies) + value(p.byKey.compassEffigies) > 0)
+        end
         shared(function() ModsTab.changed(p.owner) end)
         if row.choices then pictures(p, row.key) end
     end)
@@ -451,7 +471,7 @@ local function apply(context)
         if not changed then return end
         local off = {}
         for _, name in ipairs(Config.NAMES) do
-            if (values[name] == false or values[name] == "off" or values[name] == "disabled") and not name:find("^minimap") then off[#off + 1] = name end
+            if (values[name] == false or values[name] == "off" or values[name] == "disabled") and not Config.live[name] then off[#off + 1] = name end
         end
         log("Palished section: config.lua saved; " .. (#off == 0 and "every feature on" or "off: " .. table.concat(off, ", "))
             .. "; effigies " .. values.collectionCount .. "; minimap " .. values.minimap)

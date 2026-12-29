@@ -17,7 +17,9 @@ files = [
     'Scripts/palished.lua', 'Scripts/palatable_link.lua', 'Scripts/palatable_wire.lua',
     'Scripts/server.lua', 'Scripts/server_spheres.lua', 'Scripts/server_ammo.lua',
     'Scripts/server_ammo_extra.lua', 'Scripts/server_ammo_sort.lua', 'Scripts/server_link.lua',
-    'Scripts/server_slot_back.lua', 'Scripts/minimap_markers.lua', 'Scripts/minimap_layout.lua',
+    'Scripts/server_slot_back.lua', 'Scripts/compass_slot.lua', 'Scripts/effigy_discovery.lua',
+    'Scripts/collection_hud.lua', 'Scripts/collection_view.lua', 'Scripts/minimap_keys.lua',
+    'Scripts/minimap_markers.lua', 'Scripts/minimap_layout.lua',
     'Scripts/minimap_light.lua', 'Scripts/minimap_players.lua', 'Scripts/minimap_underground.lua', 'Scripts/minimap.lua',
 
     'Icons/supply-crate.png', 'Icons/supply-meteorite.png', 'Icons/collection-note.png',

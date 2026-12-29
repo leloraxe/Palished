@@ -8,7 +8,7 @@ local M = {}
 
 -- The version of the mod: the one place it is written. tools/package.py reads it for the name of the zip, and the Mod
 -- Settings tab shows it above Palished's section.
-M.VERSION = "1.8.5-beta"
+M.VERSION = "1.8.6-preview"
 
 -- In the link's ammo slot index (palatable_wire.lua, 0..4094): "the last slot of each player's Common container". Sent by
 -- Palished's own server part (server_ammo.lua), which reserves each player's last slot; Palatable sends a real index (0).
@@ -220,6 +220,16 @@ function M.importPicture(context, file)
     local tex = valid(lib) and lib:ImportFileAsTexture2D(context, file)
     if valid(tex) then return tex end
     return nil, "refused"
+end
+
+-- Palworld's Saturation parameter removes colour at 1 and adds it below 0.
+local SATURATION = "/Game/Pal/Material/UI/Ingame/M_UI_ColorSaturation.M_UI_ColorSaturation"
+function M.saturated(pc, art, path, amount)
+    local lib = StaticFindObject("/Script/Engine.Default__KismetMaterialLibrary")
+    local m = lib:CreateDynamicMaterialInstance(pc, art(SATURATION), FName("None"), 0)
+    m:SetTextureParameterValue(FName("Texture"), art(path))
+    m:SetScalarParameterValue(FName("Saturation"), amount)
+    return m
 end
 
 return M

@@ -41,9 +41,6 @@ local EFFIGY, CHECK, RING, ALPHA_RING = "minimap-effigy.png", "minimap-check.png
 -- the game's own: the compass's "cleared" check (a defeated boss's), and the strong-enemy mark
 local CLEAR, STRONG = texture("T_icon_compass_ClearCheck"), texture("T_icon_enemy_strong")
 local HUMAN = texture("T_character_common_human_00") -- a person's picture, for a raider who is not a Pal
--- the game's UI material that takes the colour out of a picture: its "Texture", and "Saturation", how much colour it takes
--- out (0 none, 1 all: grey; below 0 it adds some); names read in the pak, the direction seen in the sandbox (18 Dec 2026)
-local SATURATION = "/Game/Pal/Material/UI/Ingame/M_UI_ColorSaturation.M_UI_ColorSaturation"
 -- a custom marker's picture by its IconType: the compass's own list (WBP_IngameCompass_CustomMarker's Textures)
 function M.markerTexture(kind)
     if type(kind) ~= "number" or kind < 0 or kind > 15 then kind = 0 end
@@ -112,7 +109,10 @@ local fieldBosses -- the map's field bosses, read once a world the first time th
 local incidents = {} -- the raids on a base the game started this world, by address (the host's game only)
 local serial = 0 -- names of our widgets: never one that an earlier panel had (a name reused could replace a live widget)
 local failure -- the last error, said once
-local zoomBy = 0 -- presses of + and - not applied yet
+local zoomBy = 0
+local zoomKeys = require("minimap_keys").bind(function(dir)
+    if P and P.shown then zoomBy = zoomBy + dir end
+end, once)
 -- Session zooms outlive the panel. Changing a preset resets just that view.
 local range, air, deep
 local groundSetting, airSetting
@@ -206,9 +206,7 @@ end
 local function saturated(path, amount)
     local key = "saturated " .. path .. " " .. amount
     if valid(kept[key]) then return kept[key] end
-    local m = StaticFindObject(MATERIALS):CreateDynamicMaterialInstance(P.pc, game(SATURATION), FName("None"), 0)
-    m:SetTextureParameterValue(FName("Texture"), art(path))
-    m:SetScalarParameterValue(FName("Saturation"), amount)
+    local m = Palished.saturated(P.pc, art, path, amount)
     kept[key] = m
     return m
 end
@@ -1048,7 +1046,6 @@ local function relicPicture(kind, secret)
         or "Minimap: no picture for the effigies of kind " .. tostring(kind) .. "; a ? for them")
     return EFFIGY
 end
-markers = require("minimap_markers")(relicPicture, once)
 
 -- The raiders and the player's foes, by address (PK, 2026-12-18: "during a raid ... the raiders, the goons ... didn't
 -- have an icon"): the people of each raid on a base and their Pals (the raid's incident keeps their AI controllers: the
@@ -1327,7 +1324,7 @@ local function step(now)
             end
             if l.pals then showIcons(P.pals, palsNear(at, reach), dressPal) end
         end
-        if l.effigies then showIcons(P.effigies, P.dungeon and {} or markers.near(P, at, reach, false), dressEffigy) end
+        if l.effigies then showIcons(P.effigies, P.dungeon and {} or markers.near(P, at, reach, false, relicPicture), dressEffigy) end
         if l.notes and not P.noNotes then
             local ok, err = pcall(function() showIcons(P.notes, P.dungeon and {} or markers.near(P, at, reach, true), dressEffigy) end)
             if not ok then
@@ -1406,6 +1403,8 @@ local function draw(hud, wasFlying)
 end
 -- The settings changed (the Palished tab): drawn again, or taken away when turned off.
 local function apply()
+    zoomBy = 0
+    zoomKeys(settings)
     local wasFlying = P and P.flying
     local hud = P and P.hud
     if not live(hud) then
@@ -1428,14 +1427,8 @@ local function scan()
     for _, h in ipairs(FindAllOf("WBP_PlayerUI_C") or {}) do if live(h) then huds[h:GetAddress()] = h end end
 end
 
-local function zoomKeys()
-    local function press(dir) return function() if P and P.shown then zoomBy = zoomBy + dir end end end
-    for _, k in ipairs({{"OEM_PLUS", -1}, {"ADD", -1}, {"OEM_MINUS", 1}, {"SUBTRACT", 1}}) do
-        if Key[k[1]] then RegisterKeyBind(Key[k[1]], press(k[2])) end
-    end
-end
-
-return setmetatable(M, {__index = Layout, __call = function(_, timer, shared, supplies)
+return setmetatable(M, {__index = Layout, __call = function(_, timer, shared, supplies, tracker)
+    markers = tracker or require("minimap_markers")(once)
     settings, supply = shared, supplies
     players = require("minimap_players")(icon, hide, M.MEMBER, once)
     local afterHud, cancelHud = Palished.scopedTimer(timer)
@@ -1443,7 +1436,7 @@ return setmetatable(M, {__index = Layout, __call = function(_, timer, shared, su
         cancelHud()
         P, kept, huds, maps, points, pals, pushed = nil, {}, {}, {}, {}, nil, nil
         players.reset()
-        markers.reset()
+        if not tracker then markers.travel() end
         dungeons, lone, fieldBosses = {}, {}, nil
         incidents = {}
     end)
@@ -1474,9 +1467,10 @@ return setmetatable(M, {__index = Layout, __call = function(_, timer, shared, su
         scan()
         if not P then apply() end
     end)
-    zoomKeys()
+    zoomKeys(settings)
     LoopInGameThreadWithDelay(M.TICK, tick)
     local l = M.layout(settings)
-    log("Loaded: minimap" .. (l and " (" .. M.describe(l) .. "; + and - zoom)" or ", off"))
+    local keys = (settings.minimapZoomIn or "default") == "default" and (settings.minimapZoomOut or "default") == "default"
+    log("Loaded: minimap" .. (l and " (" .. M.describe(l) .. (keys and "; + and - zoom)" or "; custom zoom keys)") or ", off"))
     return {apply = apply, panelMetrics = panelMetrics}
 end})

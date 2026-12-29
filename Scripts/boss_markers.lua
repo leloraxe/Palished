@@ -16,8 +16,8 @@
 local Palished = require("palished")
 local valid, live, same, log, Visibility = Palished.valid, Palished.live, Palished.same, Palished.log, Palished.Visibility
 local Bosses = require("bosses")
-local COMPASS = "/Game/Pal/Blueprint/UI/UserInterface/InGame/Compass/WBP_Ingame_Compass.WBP_Ingame_Compass_C"
-local HOLDER = "/Game/Pal/Blueprint/UI/UserInterface/InGame/Compass/WBP_IngameCompass_BossTower.WBP_IngameCompass_BossTower_C"
+local Compass = require("compass_slot")
+local COMPASS, HOLDER = Compass.class, Compass.holder
 local ICON = "/Game/Pal/Blueprint/UI/UserInterface/Map/WBP_Map_IconBoss.WBP_Map_IconBoss_C"
 local SKULL = "/Game/Pal/Texture/UI/InGame/T_icon_compass_boss.T_icon_compass_boss"
 local WIDGETS = "/Script/UMG.Default__WidgetBlueprintLibrary"
@@ -87,8 +87,7 @@ end
 local function drop(i)
     local m = made[i]
     made[i] = nil
-    if valid(compass) then compass.CustomMarkerMap:Remove(bosses[i].id) end
-    if valid(m.holder) then m.holder:RemoveFromParent() end
+    Compass.remove(compass, m.holder, bosses[i].id)
 end
 
 -- Asks the map icon its state, then shows the badge on a found boss not yet defeated. Writes only on a change.
@@ -114,15 +113,7 @@ local function make(i)
     assert(valid(holder) and valid(icon), "Could not create the boss icon")
     local m = {holder=holder, icon=icon, map=b.map}
     made[i] = m
-    -- the holder, set up as the compass sets up a custom marker ("Add Custom Marker")
-    holder:SetTargetLocation(b.at, false)
-    holder:SetLocationID(b.id)
-    holder:SetVisibility(Visibility.Collapsed)
-    holder:SetDisplayDistance(RANGE)
-    compass.CustomMarkerMap:Add(b.id, holder)
-    local slot = compass.IconCanvas:AddChildToCanvas(holder)
-    slot:SetAnchors({Minimum={X=0.5, Y=0}, Maximum={X=0.5, Y=0}})
-    slot:SetPosition({X=0, Y=0})
+    Compass.attach(compass, holder, b.id, b.at, RANGE)
     -- the map icon, in the holder's picture box
     local picture = holder.Image_Icon
     local box = picture.Slot

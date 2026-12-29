@@ -104,7 +104,7 @@ function M.create(owner, holder, ui, say, later, changed)
     function picker.fill(values)
         original = values
         for i, r in ipairs(relics) do chosen[i] = selected(values, r) end
-        picker.show(values.minimapEffigies ~= "off")
+        picker.show(values.minimapEffigies ~= "off" or values.worldMapEffigies ~= "off" or values.compassEffigies ~= "off")
     end
     function picker.write(values)
         local edited = false

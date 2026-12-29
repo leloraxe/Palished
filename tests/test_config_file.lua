@@ -22,6 +22,21 @@ do
     assert(v.foodLayout==nil,'no food setting of its own any more')
 end
 
+do
+    local C=module()
+    for _,mode in ipairs({"off", "shown", "secret", "missing"}) do
+        put('return {\n    minimapEffigies = "'..mode..'",\n}\n')
+        local values=C.read()
+        assert(values.minimapEffigies==(mode=="missing" and "shown" or mode))
+        assert(values.minimapHidePicked==(mode=="missing"))
+        assert(values.worldMapEffigies=="off" and values.compassNotes=="off")
+        values.minimapZoomIn="PAGE_UP"
+        assert(C.save(values))
+        local saved=C.read()
+        assert(saved.minimapHidePicked==values.minimapHidePicked and saved.minimapZoomIn=="PAGE_UP")
+    end
+end
+
 -- 2. no file, a broken file, wrong values: defaults; true/false for the effigy display
 do
     local C=module()
@@ -110,7 +125,9 @@ do
     -- the effigies shown and their kind (20 Dec 2026): "shown" a third word; the kind "all" as shipped, one by its Pal, a
     -- wrong one (Mimog's, none in the world) "all" again, said; a row after the effigies', applied at once by the minimap
     put('return { minimapEffigies = "shown" }');mm=read();assert(mm.minimapEffigies=='shown' and #said==0,'shown: kept, nothing said')
-    assert(table.concat(C.CHOICES.minimapEffigies,',')=='off,secret,shown,missing','four words, off first')
+    assert(table.concat(C.CHOICES.minimapEffigies,',')=='off,secret,shown','three effigy modes')
+    put('return {}');mm=read();assert(mm.minimapEffigies=='secret' and mm.worldMapEffigies=='off' and mm.compassEffigies=='off')
+    put('return { minimapEffigies="missing" }');mm=read();assert(mm.minimapEffigies=='shown' and mm.minimapHidePicked, 'old missing filter migrates')
     put(nil);assert(C.read().minimapEffigyKind=='all','no file: every kind')
     put('return { minimapEffigyKind = "lunaris" }');mm=read();assert(mm.minimapEffigyKind=='lunaris' and #said==0,'a kind: kept, nothing said')
     put('return { minimapEffigyKind = "mimog" }');mm=read();assert(mm.minimapEffigyKind=='all' and #said==1 and said[1]:find('minimapEffigyKind must be',1,true),'Mimog: none in the world, all again, said')

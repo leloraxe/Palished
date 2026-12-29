@@ -217,6 +217,19 @@ end
 local function sized(side, word) return math.floor(side * (M.ICON_SCALES[word] or 1) + 0.5) end
 local HOLD = {h = "H", leftalt = "LeftAlt", rightalt = "RightAlt", mouse5 = "ThumbMouseButton2"}
 local FLIGHT = {["150"] = 15000, ["300"] = 30000, ["450"] = 45000, ["600"] = 60000}
+function M.collectibles(s, mode, notes)
+    local l = {effigies = (mode == "secret" or mode == "shown" or mode == "missing") and mode or nil,
+        notes = (notes == "shown" or notes == "missing") and notes or nil,
+        effigyIcon = sized(M.ICON, s.minimapEffigyIcons), effigyKind = M.EFFIGY_KINDS[s.minimapEffigyKind],
+        hidePicked = s.hideFoundEffigies}
+    for i, name in ipairs(Collections.names) do
+        if s["minimapShow" .. name] == false then
+            l.excluded = l.excluded or {}
+            l.excluded[i - 1] = true
+        end
+    end
+    return l
+end
 function M.layout(s)
     if s.minimap ~= "round" and s.minimap ~= "square" then return nil end
     local tint = M.TINTS[s.minimapTint] or M.TINTS.normal
@@ -231,30 +244,23 @@ function M.layout(s)
         range = M.ZOOMS[s.minimapZoom] or M.ZOOMS.medium, place = M.PLACES[s.minimapPlace] or M.PLACES.topleft,
         opacity = M.OPACITY[s.minimapOpacity] or 1, region = s.minimapInfo == "both" or s.minimapInfo == "region",
         coords = s.minimapInfo == "both" or s.minimapInfo == "coordinates",
-        effigies = (s.minimapEffigies == "secret" or s.minimapEffigies == "shown" or s.minimapEffigies == "missing") and s.minimapEffigies or nil,
         pickedGrey = grey > 0 and grey or nil,
         pickedTint = {R = shade, G = shade, B = shade, A = alpha},
         noteTint = {R = channel(blue.R), G = channel(blue.G), B = channel(blue.B), A = alpha},
-        notes = (s.minimapNotes == "shown" or s.minimapNotes == "missing") and s.minimapNotes or nil,
-        effigyKind = M.EFFIGY_KINDS[s.minimapEffigyKind],
         dungeons = (s.minimapDungeons == "all" or s.minimapDungeons == "open") and s.minimapDungeons or nil,
         bosses = (s.minimapBosses == "all" or s.minimapBosses == "unbeaten") and s.minimapBosses or nil,
         fly = FLIGHT[s.minimapFlyZoom], hold = HOLD[s.minimapEnlarge], markers = s.minimapMarkers,
         counts = capture, numbers = capture and capture ~= "ring", progress = capture and capture ~= "numbers",
         pals = s.minimapPals == "wild" or s.minimapPals == "counts", deep = s.minimapUnderground == "view",
         placeIcon = sized(PLACE_ICON, s.minimapPlaceIcons),
-        bigPlace = sized(PLACE_ICON * BIG_PLACE, s.minimapPlaceIcons), effigyIcon = sized(M.ICON, s.minimapEffigyIcons),
+        bigPlace = sized(PLACE_ICON * BIG_PLACE, s.minimapPlaceIcons),
         pal = sized(PAL, s.minimapPalIcons), alpha = sized(ALPHA, s.minimapPalIcons), ring = sized(ROUND, s.minimapPalIcons),
         frame = M.color(s.minimapFrameColor, "white"), tint = {R = tint[1], G = tint[1], B = tint[1], A = 1},
         saturation = tint[2], battle = s.minimapBattle == true, battleColor = s.minimapBattleColor and s.minimapBattleColor ~= "red"
             and M.color(s.minimapBattleColor, "red") or {R = 1, G = 0.012, B = 0.025, A = 1},
         every = M.SMOOTH[s.minimapSmooth] or 0}
-    for i, name in ipairs(Collections.names) do
-        if s["minimapShow" .. name] == false then
-            l.excluded = l.excluded or {}
-            l.excluded[i - 1] = true
-        end
-    end
+    for key, value in pairs(M.collectibles(s, s.minimapEffigies, s.minimapNotes)) do l[key] = value end
+    l.hidePicked = s.minimapHidePicked
     l.at = M.position(l.place, s.minimapOffsetX, s.minimapOffsetY)
     l.panels = s.minimapPanels == "below"
     if s.minimapPanels == "custom" then

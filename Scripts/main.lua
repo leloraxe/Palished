@@ -182,11 +182,24 @@ local function startEffigies(mode)
 end
 startEffigies(settings.collectionCount)
 start(true, "Inventory lifecycle", inventory.start)
-local minimap -- the minimap's module, started once: at load, or when the Palished tab turns it on; later changes apply at once
+-- All three displays share one pickup record and one pair of actor watches.
+local minimap, overlays, tracker
 local function startMinimap()
-    if minimap then minimap.apply(); return end
-    if settings.minimap == "off" then return end
-    start(true, "Minimap", function() minimap = require("minimap")(later, settings, supply) end)
+    local show = settings.minimap ~= "off"
+    local function on(key) return settings[key] and settings[key] ~= "off" end
+    local extra = on("worldMapEffigies") or on("worldMapNotes") or on("compassEffigies") or on("compassNotes")
+    if not tracker and (show or extra) then
+        local _, once = Palished.logger()
+        tracker = require("minimap_markers")(once)
+        RegisterLoadMapPreHook(tracker.travel)
+    end
+    if overlays then overlays.apply()
+    elseif extra then
+        start(true, "Collectible markers", function() overlays = require("collection_hud")(later, settings, tracker) end)
+    end
+    if minimap then minimap.apply()
+    elseif show then start(true, "Minimap", function() minimap = require("minimap")(later, settings, supply, tracker) end)
+    elseif tracker then tracker.reset() end
 end
 startMinimap()
 start(settings.settingsTab, "Mod Settings menu", function()
