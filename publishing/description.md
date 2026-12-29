@@ -32,7 +32,7 @@ You need **Palworld 1.1 on Steam** and a free mod loader, **UE4SS for Palworld 4
 
 ## Set up your minimap
 
-**Turn it on in game.** Go to Settings › Mod Settings › Palished › Minimap. Choose Round or Square and apply. The minimap is off by default. Use + and - to zoom while you play.
+**Choose your shape.** New installs start with a round minimap. In Settings › Mod Settings › Palished, choose Off, Round or Square and apply. Your saved choice carries over when you update. Use + and - to zoom while you play.
 
 ![Palished minimap at a base, near wild Pals and in a dungeon](https://raw.githubusercontent.com/leloraxe/Palished/6f930a948e203ad6504a64f78ccf9eb965dde9bc/assets/showcase/card-minimap.png)
 
@@ -42,10 +42,11 @@ You need **Palworld 1.1 on Steam** and a free mod loader, **UE4SS for Palworld 4
 - **Find journal notes.** Look for the blue page from the inventory counter. Shown with checks is the default. Under Collectibles, choose Missing only to hide collected notes or Off to hide all notes. Adjust greying and transparency independently for collected notes and effigies. The check stays visible.
 - **Hunt for effigies.** Choose Missing only to see pictures of the ones you still need. Open Effigy species to choose which icons appear. For just one species, choose Clear and select its icon. Select all brings them all back. You can also keep collected ones greyed with a check or hide each picture until pickup.
 - **Zoom in flight.** Choose a separate distance for flying mounts. Land to return to your ground zoom. Hold to enlarge lets you pick a key for a bigger view until you let go.
-- **Track catches.** Show wild Pals and raiders, with a red ring for alphas. Choose With capture progress to see the bonus count for each wild Pal. Green means complete.
+- **Track catches.** Under Tracking, set Pals to With capture progress. Choose Numbers, Progress ring or Ring and numbers under Capture style. The ring fills as you catch that species and turns green when you earn the full bonus. Alphas keep their red outline.
 - **Find a challenge.** Show nearby dungeons, sealed realms and bosses. Grey out cleared targets with a check or hide them. Dungeon entrances can reappear when their bosses return.
 - **Go underground.** Set Underground to View from above. The map eases in to 30 m in caves and dungeons. Use + and - to adjust the distance from 25 to 100 m for this session. Your surface zoom returns when you leave.
-- **Fine-tune the icons.** Set the sizes of effigies, Pals and places separately. Adjust colours, opacity and refresh rate under Appearance.
+- **Spot combat at a glance.** Under Appearance, enable Combat light for a red glow that travels around the frame during fights. The light starts off on new installs and replaces the old moving lines. You can also adjust the light colour, map opacity and refresh rate here.
+- **Fine-tune the icons.** Resize places and Pal portraits separately under Tracking. Effigies and journal notes share a size under Collectibles.
 
 The Palished tab supports English and Simplified Chinese (简体中文). Minimap and collection changes take effect when you apply. Restart for other settings. Keep your config.lua when updating.
 
@@ -83,7 +84,7 @@ A Pal Sphere that catches nothing is lost in the game. With Palished, one sphere
 
 ## A slot just for ammo
 
-Put ammo in the last inventory slot and matching pickups join the stack. The stack stays there when you sort your inventory. The slot appears under the Sphere Module. You get one extra slot once you own an inventory pouch.
+Keep all 42 starter slots and get a separate Ammo slot under the Sphere Module. No pouch needed. Allow about 30 seconds after the world loads. Right-click ammo in the grid to equip it. Matching pickups join the stack, and sorting keeps it there. A pouch upgrade moves the Ammo slot to the end of the larger bag. Your stack stays in the grid until you equip it again.
 
 To give the extra slot back, turn off “Ammo slot is one slot more” before removing Palished. Restart and load your world. On a server, set ammoExtraSlot = false there and restart. Leave room for the game to sort your items. A full inventory keeps the slot until a later load. This option is unavailable alongside Palatable.
 
@@ -121,7 +122,7 @@ The craft panel counts down the time left on the whole queue, at the game's own 
 
 ## Every setting in the game's menu
 
-Settings now has a **Mod Settings** menu (left column) with a **Palished** tab, in the game's own style. The minimap and collection display update right away. Restart Palworld for other settings. Prefer a file? Edit **config.lua** in the Palished folder.
+Go to Settings and select **Mod Settings** in the left column. Open the **Palished** tab. The minimap and collection display update right away. Restart Palworld for other settings. Prefer a file? Edit **config.lua** in the Palished folder.
 
 ![Every setting in the game's menu](https://raw.githubusercontent.com/leloraxe/Palished/e7d2cf122827b2387baec894d963087dd2134c7b/assets/showcase/card-settings.png)
 
@@ -129,7 +130,7 @@ Settings now has a **Mod Settings** menu (left column) with a **Palished** tab, 
 
 **Playing on a dedicated server?** Missed spheres and the ammo slot work where the world is hosted. In solo or as a co-op host, that is your game. On a dedicated server, put the same Palished folder in the server's **Pal/Binaries/Win64/ue4ss/Mods** too and restart it.
 
-**Updating?** Keep your **config.lua**. From 1.1.2 or earlier, delete the old mod folder and its mods-list line first (see **INSTALL.txt**).
+**Updating?** Keep your **config.lua**. The original 1.8.4 config keeps the minimap off and combat effects on. Select Round and turn off Combat light for the new defaults. From 1.1.2 or earlier, delete the old mod folder and its mods-list line first (see **INSTALL.txt**).
 
 Made for Palworld 1.1, tested with UE4SS Palworld 4.0.0 on Linux through Proton. Playing on Windows? A quick comment saying it works (or not) helps everyone. Palished does not edit save files directly.
 

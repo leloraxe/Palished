@@ -1,0 +1,24 @@
+Palished 1.8.5-beta — Keep all 42 slots and choose how to track catches
+
+New characters get a separate Ammo slot under the Sphere Module, even before their first inventory pouch. Existing characters get the same fix when the host loads the world with the extra slot enabled. Allow about 30 seconds. If you saved ammo in the last starter slot, that slot can now hold regular items again.
+
+When a pouch expands your inventory, the Ammo slot moves to the new end of the bag. Your stack stays in its old position. Right-click it in the grid to put it back in Ammo.
+
+New installs start with a round minimap. In Settings › Mod Settings › Palished, choose Off, Round or Square. The north marker now follows the square frame into the corners. Changing another setting preserves your saved shape.
+
+Under Tracking, set Pals to With capture progress. Choose Numbers, Progress ring or Ring and numbers. The ring fills as you catch that species and turns green when you earn the full bonus. The map also stops showing a second player marker when you mount up.
+
+Under Appearance, turn on Combat light for a red glow that travels around the frame during a fight. Choose a different colour there too. The light replaces the two moving lines and starts off on new installs.
+
+Updating from 1.8.4? Your saved choices take priority. With the original 1.8.4 config.lua, the minimap stays off and combat effects stay on. To use the new defaults, select Round and switch off Combat light.
+
+Close Palworld and stop any server you are updating. Move the old Palished folder outside Mods, install the new folder and copy your saved config.lua into it. Update the host and players together. Keep the backup to roll back. To return the extra slot before removing Palished, make room in your inventory, set ammoExtraSlot = false on the host and load the world once.
+
+Tested in solo play on Palworld 1.1.1 with UE4SS 4.0.0 under Proton. We checked one and two pouches, inventory sorting and the light during combat. Pouch upgrades with a remote player and native Windows remain unverified.
+
+Thanks for reporting the missing inventory slot and the minimap settings issue! Tell us how the update works in your world. If something goes wrong, include your game and loader versions, other mods, and what you did just before it happened so we can investigate.
+https://www.nexusmods.com/palworld/mods/6048?tab=posts
+https://www.curseforge.com/palworld/lua-code-mods/palished
+https://github.com/leloraxe/Palished/issues
+
+Made with OpenAI Codex and Claude under LeLorax's direction.

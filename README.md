@@ -26,7 +26,7 @@ You need **Palworld 1.1 on Steam** and a free mod loader, **UE4SS for Palworld 4
 
 **Server or co-op host?** Put the same Palished folder there too, for spheres and the ammo slot.
 
-**Before removal**  To restore the usual inventory size, leave a slot free. In Settings › Mod Settings › Palished, turn off **Ammo slot is one slot more**, restart Palworld and load your own world once (on a dedicated server: `ammoExtraSlot = false` in its `config.lua`, then restart it). A full inventory keeps the extra slot until a later load. Palished skips this step when Palatable is installed.
+**Before removal**  To restore the original inventory size, [return the extra ammo slot](#missed-spheres-and-the-ammo-slot) while Palished is still installed.
 
 **Stuck?** Tell us on [Nexus](https://www.nexusmods.com/palworld/mods/6048?tab=posts), [CurseForge](https://www.curseforge.com/palworld/lua-code-mods/palished) or [GitHub](https://github.com/leloraxe/Palished/issues): every report helps.
 
@@ -53,7 +53,9 @@ New installs start with a round minimap. In Settings › Mod Settings › Palish
 These features run where the world is hosted, either in your own game or on the dedicated server.
 
 - **A missed Pal Sphere stays on the ground.** A thrown sphere that catches nothing is lost in the game. With Palished, where it stops bouncing one sphere of the same kind lies on the ground, to pick up again. One sphere for one sphere; a capture still uses its sphere up. A sphere thrown into the void is lost as before.
-- **A dedicated ammo slot.** The last slot of each player's inventory takes only ammo: put a stack there once (click it, or right-click it in the grid) and the same ammo you pick up tops it up. The slot keeps its ammo when you sort the inventory. The equipment screen shows it as a sixth section under the Sphere Module, with the game's own word for ammo, and the right column spreads down to the bottom of the Food row. The inventory gets **one slot more** than the game gives, so the ammo slot takes none of yours (`ammoExtraSlot`). To give that slot back before you remove Palished, turn `ammoExtraSlot` off where the world is hosted and load the world once: each player who has it gets it back. If something sits in it, the game's own sort makes room first; a full inventory keeps it until a later load. Removed without that, Palished leaves one more ordinary slot at the end: nothing lost, nothing shifted. New players keep all **42 regular slots** and get a separate Ammo slot without needing a pouch. Allow about 30 seconds after loading a world.
+- **A dedicated ammo slot.** With `ammoExtraSlot` enabled, you keep all **42 starter slots** and every slot your pouches add. Ammo appears under the Sphere Module, even with no pouch. Allow about 30 seconds after loading your world. On older saves, slot 42 accepts regular items again even if you saved arrows there. When you add a pouch, Ammo moves to the end of the larger bag. Your stack stays in its original position. Right-click it in the grid to put it back in Ammo. Matching pickups top it up, and it stays there when you sort.
+
+**Returning the extra slot.** Before removing Palished, leave room in your inventory and turn off `ammoExtraSlot` on the host. Restart and load the world once. If needed, the game sorts your inventory to free the last slot. A full inventory keeps it until a later load. Removing the mod without this step leaves an extra ordinary slot. Palished skips this step when Palatable is installed.
 
 ## Responsiveness
 
@@ -103,19 +105,21 @@ Close the game and stop any server you are updating. Move your old `Palished` fo
 
 **Changing settings**
 
-The Palished tab supports English and Simplified Chinese (简体中文). Minimap and collection changes take effect when you apply. Restart for other settings. Keep your config.lua when updating. Missing lines use their defaults. An existing Off or Square choice stays as saved.
+The Palished tab supports English and Simplified Chinese (简体中文). Minimap and collection changes take effect when you apply. Restart for other settings. Keep your config.lua when updating. Missing lines use their defaults. The original 1.8.4 config keeps the minimap off and combat effects on. To use the new defaults, choose Round and turn off Combat light under Appearance.
 
 **Updating from 1.1.2 or earlier?** Delete the old mod folder and its line in the loader's mods list first, so that two copies never run together; see `INSTALL.txt`.
 
-Remove only the `Palished` folder and its loader-list entry while the game is closed. No direct save or item edits are performed.
+To remove Palished, follow the [extra slot instructions](#missed-spheres-and-the-ammo-slot) first if you want to restore the original inventory size. Close the game and remove the `Palished` folder and its loader-list entry. Palworld saves inventory capacity itself.
 
 ## Version and testing
 
-**1.8.4-beta** adds smooth cave zoom and fixes delayed map, menu and inventory actions that could run after you left a world or closed a window. [Read the release notes](publishing/release-1.8.4-beta.txt).
+**1.8.5-beta** keeps all 42 starter slots, adds capture rings and an optional combat light, and fixes Square selection and the north marker. [Read the release notes](publishing/release-1.8.5-beta.txt).
 
-The new minimap features were tested in solo play on Palworld **1.1.1** (build 27405241) with UE4SS Palworld **4.0.0** (Okaetsu/RE-UE4SS, 30afe5ff), running Windows executables through Wine/Proton. Use one loader only: the Workshop UE4SS and a manual install together crash the game. Automated checks cover menu/disabled-button guards, native repair routes, Ctrl priority, cooldown, localized button hints, the durability HUD, the unarmed icon, the equipment layout, the craft ring (also at a dedicated server's uneven pace), the craft time, the compass markers, boss and tower boss icons, the minimap, the collection count, the ammo slot, its extra slot and its way back, the missed spheres, the Palatable link, the Mod Settings menu and its Palished tab, and the feature switches of `config.lua`.
+We tested the minimap in solo play on Palworld **1.1.1** (build 27405241) with UE4SS Palworld **4.0.0** (Okaetsu/RE-UE4SS, 30afe5ff), running Windows executables through Wine/Proton. Use one loader only: the Workshop UE4SS and a manual install together crash the game. Automated checks cover menu/disabled-button guards, native repair routes, Ctrl priority, cooldown, localized button hints, the durability HUD, the unarmed icon, the equipment layout, the craft ring (also at a dedicated server's uneven pace), the craft time, the compass markers, boss and tower boss icons, the minimap, the collection count, the ammo slot, its extra slot and its way back, the missed spheres, the Palatable link, the Mod Settings menu and its Palished tab, and the feature switches of `config.lua`.
 
-We tested the minimap in a solo world, an open-world cave and a dungeon. With Growing Grounds 0.2.12-beta, both load orders passed the transition from Mod Settings at the title screen into a solo world. In the earlier 1.8.2-beta test, one client also joined a private dedicated server twice. We checked that the panel stayed together when it fit, split when the map grew too large, and regrouped after resizing. Live raids and multiple players connected at once still need testing.
+For 1.8.5-beta, we checked the combat light during a fight and sorted the inventory with one and two pouches in a solo save. A remote player upgrading a pouch, sorting and reconnecting still needs testing.
+
+Earlier checks for 1.8.4-beta covered a solo world, an open-world cave and a dungeon. With Growing Grounds 0.2.12-beta, both load orders passed the transition from Mod Settings at the title screen into a solo world. In the earlier 1.8.2-beta test, one client also joined a private dedicated server twice. We checked that the panel stayed together when it fit, split when the map grew too large, and regrouped after resizing. Live raids and multiple players connected at once still need testing.
 
 Not verified across other game/loader versions, native Windows OS installations, controller bindings, or other HUD mods. A meteorite far from you may keep the game's own icon on the world map, when the game has not loaded it yet. A randomizer world's bosses were checked in Completely Random (five bosses), not in Randomize by Region; a defeated moved boss's blue check is not seen yet. The effigy totals are the effigies and notes placed in the world in this game version; a game update that places more leaves them behind. UI names may change in future game updates. The durability HUD is for the equipped tool/weapon, not every inventory item.
 
