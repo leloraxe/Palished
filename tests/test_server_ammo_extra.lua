@@ -2,9 +2,9 @@
 -- that counts the pouches the way the game does (read in the 1.0.5 executable, function 0x1431af380): 42 plus the
 -- whole part of FloatValue1 of each kind of pouch (TypeB 66) among the player's key items, once per kind; when that
 -- is more than the Common container holds, slots are appended at the end, and never taken back.
--- The only things the mod may write: a slot's Permission (the ammo filter) and FloatValue1 of a pouch item object,
--- which must be back at its value when the game's count returns. Any other write is a failed check.
--- Run: lua tests/test_ammo_extra.lua ./
+-- On live objects only the filter and a pouch definition may change. The definition
+-- must recover its original value after the count. A detached counter owns its own key slots.
+-- Run: lua tests/test_server_ammo_extra.lua ./
 local root = arg[1] or "./"
 package.path = root .. "Scripts/?.lua;" .. root .. "tests/support/?.lua;" .. package.path
 local R = require("pal_rules")
@@ -21,6 +21,7 @@ local function object(name, members, writable)
         __index = function(_, k)
             if k == "IsValid" then return function(self) assert(self == proxy, "IsValid called with a dot"); return state.alive end end
             assert(state.alive, "a dead object was used: " .. name .. "." .. tostring(k))
+            if k == "GetClass" then return function() return name end end
             if k == "GetFullName" then return function(self) assert(self == proxy); return name end end
             if k == "GetAddress" then return function(self) assert(self == proxy, "GetAddress called with a dot"); return state.address end end
             local v = members[k]
@@ -94,6 +95,29 @@ local function newSlot(index, onRead)
     return s
 end
 
+-- Only the common container links the temporary counter to real slots.
+_G.StaticConstructObject = function(class, outer)
+    if class:match("^inventoryData") then
+        local p = outer
+        return {MyInventoryInfo = {}, OnUpdateEssentialContainer = function(self, keys)
+            local containers = self.InventoryMultiHelper.Containers
+            assert(containers[1] == p.common and containers[2] == keys and keys ~= p.essential)
+            assert(self.MyInventoryInfo.CommonContainerId.ID.A == p.common.ID.ID.A)
+            assert(self.MyInventoryInfo.EssentialContainerId == keys.ID)
+            local slot = keys.ItemSlotArray[1]
+            assert(#keys.ItemSlotArray == 1 and slot.StackCount == 1 and slot.ItemId.StaticId.fname == P1)
+            assert(p.containers[1] == p.essential and #p.keys == 230)
+            p.recounts = p.recounts + 1
+            if W.recountMode == "raises" then error("the count refused") end
+            p.gameCount(W.items[P1].value)
+        end}
+    end
+    if class:match("^helper") then return {Containers = {}} end
+    if class:match("^essential") then return {ID = {}, ItemSlotArray = {}} end
+    assert(class == "slot0")
+    return {ItemId = {}}
+end
+
 -- A player: a Common container of `size` slots, the key items he owns, and the game's own count behind
 -- OnUpdateEssentialContainer.
 local function newPlayer(n, size, keyItems)
@@ -107,6 +131,7 @@ local function newPlayer(n, size, keyItems)
     local function build()
         p.common = object("common" .. n, { ID = { ID = guid(2000 + n) }, ItemSlotArray = p.array })
         p.essential = object("essential" .. n, setmetatable({}, { __index = function(_, k)
+            if k == "Get" then return function(index) return p.keyArray[index + 1] end end
             if k == "ID" then return { ID = guid(1000 + n) } end
             if k == "ItemSlotArray" then p.scans = p.scans + 1; return p.keyArray end
             if k == "GetLastNotEmptyIndex" then return function()
@@ -119,6 +144,7 @@ local function newPlayer(n, size, keyItems)
         end }))
         p.containers = { p.essential, NULL, p.common }
         p.data = object("inventoryData" .. n, {
+            GetOuter = function() return p end,
             MyInventoryInfo = { CommonContainerId = { ID = guid(2000 + n) }, EssentialContainerId = { ID = guid(1000 + n) } },
             InventoryMultiHelper = object("helper" .. n, setmetatable({}, { __index = function(_, k)
                 if k == "Containers" then return p.containers end
@@ -137,8 +163,8 @@ local function newPlayer(n, size, keyItems)
         p.account = object("account" .. n, { PlayerUId = guid(n), InventoryData = p.data })
     end
     -- The game's count, as the executable does it. Also what the game runs by itself when the key items change.
-    function p.gameCount()
-        local total, seen = 42, {}
+    function p.gameCount(starter)
+        local total, seen = 42 + (starter or 0), {}
         for _, s in ipairs(p.keys) do
             if s.count > 0 and s.name and not seen[s.name] then
                 local it = W.items[s.name]
@@ -292,14 +318,9 @@ do
     eq(raised, 1, "during the count exactly one pouch was worth one slot more"); eq(valueWrites(), 2, "two writes: up, and back")
     eq(layout(p), before, "no stack moved: every item is in the slot it was in")
     eq(p.slots[67].index, 66, "the new slot is the last one"); eq(p.slots[67].count, 0, "and empty")
-    -- the ammo slot is the last one: at the next look the filter moves from slot 65 to the new last slot, 66, and is cleared on 65
-    eq(table.concat(p.slots[66].A, ","), "7", "until the next look the old last slot is still the ammo slot"); eq(#p.slots[67].writes, 0, "the new slot has no filter yet")
-    ticks(1)
-    eq(table.concat(p.slots[67].A, ","), "7", "the new last slot is the ammo slot"); eq(table.concat(p.slots[66].A, ","), "", "the old one is cleared")
-    eq(#p.slots[67].writes, 1, "one write on the new slot"); eq(#p.slots[66].writes, 2, "two on the old: the filter, then the clear")
-    for i = 1, 65 do eq(#p.slots[i].writes, 0, "no other slot is written") end
-    eq(layout(p), before, "still no stack moved: the Stone in slot 65 stays in the old ammo slot, which takes anything now")
-    eq(logged("^Ammo slot: player 1: the inventory grew to 67 slots; the ammo slot moves from slot 65 to slot 66 "), 1, "the move is said")
+    eq(table.concat(p.slots[67].A, ","), "7", "the new last slot is filtered immediately")
+    eq(#p.slots[67].writes, 1, "one write on the new slot")
+    for i = 1, 66 do eq(#p.slots[i].writes, 0, "every regular slot stays untouched") end
     eq(logged("^Ammo slot: player 1 went from 66 to 67 inventory slots: one more than the 66 the game gives him %(42 %+ 24 from 4 pouches%), so the ammo slot takes none of them$"), 1, "said, with the count")
     eq(F.extra.grown, 1, "counted")
     -- 3. Stable: an hour later nothing more was asked of the game and nothing more is said.
@@ -351,7 +372,7 @@ do
     ticks(3)
     eq(#p.array, 67, "served"); eq(p.keyReads, 12, "12 key item slots read, not 230")
     local none = newPlayer(2, 42, {}); W.players = { none }
-    ticks(3); eq(none.keyReads, 0, "no key item: no slot read"); eq(logged("player 2 owns no inventory pouch"), 1, "and the verdict is the same")
+    ticks(3); eq(none.keyReads, 0, "no key item: no slot read"); eq(#none.array, 43, "empty starter gains one slot")
     for _, mode in ipairs({ "raises", "odd" }) do
         newWorld({ lastIndexMode = mode })
         p = newPlayer(1, 66, ALL); W.players = { p }
@@ -360,19 +381,34 @@ do
     end
 end
 
--- 6. A player without a pouch: the count has nothing to raise. Nothing is called or written; said once. With his
--- first pouch the slot comes.
+-- 6. A full starter inventory stays intact across login and the first pouch.
 do
     newWorld({ perPouch = 3.0 })
     local p = newPlayer(1, 42, { "Lantern", "Saddle" }); W.players = { p }
+    for i = 0, 41 do put(p, i, "Stone", 1) end
+    local before = layout(p)
+    ticks(2)
+    eq(#p.slots[42].writes, 0, "no filter during startup")
     ticks(600)
-    eq(#p.array, 42, "42 stay 42"); eq(p.recounts, 0, "no call"); eq(valueWrites(), 0, "no write")
-    eq(logged("^Ammo slot: player 1 owns no inventory pouch, so the game's count %(42%) has nothing this mod can raise: the ammo slot stays one of his 42 slots until he owns one$"), 1, "said once")
+    eq(#p.array, 43, "a real extra slot"); eq(p.recounts, 1, "only one recount")
+    eq(layout(p), before, "all 42 stacks kept"); eq(#p.slots[42].writes, 0, "slot 42 remains ordinary")
+    eq(p.slots[43].A[1], 7, "only slot 43 takes ammo"); eq(valueWrites(), 2, "value changed and restored")
+    p.login(); ticks(5); eq(p.recounts, 1, "no second starter slot")
     p.gain(P3); ticks(1)
-    eq(#p.array, 46, "42 -> 45 by the game, 46 by the mod"); eq(p.recounts, 1, "one call")
+    eq(#p.array, 46, "43 -> 45 by the game, 46 by the mod"); eq(p.recounts, 2, "one call per expansion")
+    eq(#p.slots[43].A, 0, "old filter released"); eq(p.slots[46].A[1], 7, "new slot reserved")
     eq(W.items[P3].writes[1], 4.0, "the pouch he owns is the one raised"); eq(values(), "3.0,3.0,3.0,3.0", "and put back")
     -- a key item that is not a pouch is never written, whatever its FloatValue1
     eq(#W.items.Lantern.writes + #W.items.Saddle.writes, 0, "other key items are left alone")
+end
+
+do
+    newWorld({ recountMode = "raises" })
+    local p = newPlayer(1, 42, {}); W.players = { p }
+    ticks(200)
+    eq(p.recounts, 3, "bounded retries"); eq(#p.array, 42, "no invented capacity")
+    eq(#p.slots[42].writes, 0, "no regular slot reserved on failure")
+    eq(values(), "6.0,6.0,6.0,6.0", "failed detached recount restores the definition")
 end
 
 -- 7. An inventory already bigger than the game's count (grown at 6 per pouch, the values back at 3): nothing to add.
@@ -447,7 +483,7 @@ do
     local p, q = newPlayer(1, 66, ALL), newPlayer(2, 66, ALL); W.players = { p, q }
     ticks(3)
     eq(p.recounts, 1, "the call was made"); eq(q.recounts, 0, "the next player is not served")
-    eq(logged("^Ammo slot: ERROR AdditionalInventory_00%d did not take its value back %(7%.0 instead of 6%.0%): every owner of that pouch gets one slot more at the game's next count%. The extra slot is stopped for this run$"), 1, "said once, plainly")
+    eq(logged("^Ammo slot: ERROR AdditionalInventory_00%d could not restore 6%.0 %(now 7%.0%). The extra slot is stopped for this run$"), 1, "said once, plainly")
     W.valueMode = nil
     ticks(600); p.login(); q.login(); ticks(600)
     eq(p.recounts + q.recounts, 1, "nothing more in this run, logins included")
@@ -514,7 +550,7 @@ do
     eq(logged("^Ammo slot: player 1: the inventory shrank to 66 slots; the ammo slot moves from slot 66 to slot 65 %(the old slot is not there to clear%)$"), 1, "said")
 end
 
--- 16. The extra slot fails to load: the ammo slot still starts and works, and says so.
+-- 16. The extra slot fails to load: the inventory stays intact.
 do
     local real = package.searchers or package.loaders
     local saved = real[2]
@@ -523,8 +559,8 @@ do
         local F = newWorld()
         local p = newPlayer(1, 66, ALL); put(p, 0, "Arrow", 3); W.players = { p }
         check(F.start(), "the ammo slot starts without it"); ticks(10)
-        eq(table.concat(p.slots[66].A, ","), "7", "the filter is written on the last slot"); eq(#p.array, 66, "no slot added"); eq(p.recounts, 0, "no call")
-        eq(logged("^Ammo slot: the extra slot could not be loaded %(.*no ammo_extra in this build.*%); the ammo slot stays one of the slots the game gives$"), 1, "said")
+        eq(#p.slots[66].writes, 0, "no filter without the extra slot"); eq(#p.array, 66, "no slot added"); eq(p.recounts, 0, "no call")
+        eq(logged("^Ammo slot: the extra slot could not be loaded %(.*no ammo_extra in this build.*%); the inventory is left alone$"), 1, "said")
     end)
     real[2] = saved
     if not ok then error(err, 0) end

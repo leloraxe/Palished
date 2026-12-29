@@ -77,6 +77,7 @@ end
 
 -- The player's Common slot `index` (AMMO_LAST: the last one), from the game's own inventory data; nil when the container
 -- has no such slot yet.
+local AMMO = 7 -- EPalItemTypeA::Ammo
 local function commonSlot(window, index)
     local utility = StaticFindObject(UTILITY)
     local inventory = utility:GetLocalInventoryData(window)
@@ -89,9 +90,16 @@ local function commonSlot(window, index)
         once("Ammo slot: the Common container has " .. size .. " slots, none at index " .. named(index) .. "; nothing drawn")
         return
     end
-    index = at
-    local slot = common:Get(index)
-    if valid(slot) then return slot end
+    local slot = common:Get(at)
+    if valid(slot) then
+        -- The link is world-wide. A player's last slot is reserved only once
+        -- its replicated ammo filter arrives. Palatable supplies a fixed index.
+        if index == Palished.AMMO_LAST then
+            local types = slot.Permission.PermissionTypeA
+            if #types ~= 1 or types[1] ~= AMMO then return end
+        end
+        return slot
+    end
 end
 
 -- The title: the game's own word for ammo, asked of the game (GetLocalizedText, native: nothing is loaded, so it may run
@@ -387,7 +395,6 @@ end
 -- what the player's hands would do, through the same call as a click: pick the stack up (SelectItemSlot on its slot),
 -- put it down on the ammo slot (SelectItemSlot there; the same ammo merges), and when the game hands back what the ammo
 -- slot held (other ammo), put that down where the clicked stack was. Nothing is moved by any other call.
-local AMMO = 7 -- EPalItemTypeA::Ammo
 local function lifted(window)
     local hud = StaticFindObject(UTILITY):GetHUDService(window)
     local model = valid(hud) and hud:GetLiftSlotModel()

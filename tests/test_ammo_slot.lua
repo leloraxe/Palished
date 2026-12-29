@@ -132,7 +132,7 @@ Methods.AddChild = adder()
 local function item(slot) return slot end
 local function makeSlot(index, kind)
     nextAddress = nextAddress + 16
-    local s = {index = index, SlotIndex = index, address = nextAddress, alive = true, id = kind .. index, StackCount = 0}
+    local s = {Permission = {PermissionTypeA = {}}, index = index, SlotIndex = index, address = nextAddress, alive = true, id = kind .. index, StackCount = 0}
     function s:IsValid() return self.alive end
     function s:GetAddress() return self.address end
     function s:IsEmpty() return not self.item end
@@ -921,7 +921,11 @@ end
 --     (Palatable's 0) still names its own slot.
 do
     local LAST = {version = {0, 2, 0}, ammoSlot = 4094}
-    local M, link = load({record = LAST}); local w = screen(); common.slots[41].item = "Bullet_Rifle"; common.slots[41].StackCount = 60
+    local M, link = load({record = LAST}); local w = screen()
+    open(M, w)
+    check(boxesIn(w) == 0 and w.gridButtons[41].vis == 0, "42 regular slots while waiting, no ammo button")
+    common.slots[41].Permission.PermissionTypeA = {7} -- explicitly reserved by a legacy host
+    common.slots[41].item = "Bullet_Rifle"; common.slots[41].StackCount = 60
     open(M, w)
     local button = M.button(w)
     check(boxesIn(w) == 1 and button.MyItemSlotWidget.targetSlot == common.slots[41], "4094: the button is bound to the last slot (41 of 42)")
@@ -938,7 +942,7 @@ do
     check(chest.gridButtons[41].vis == 1 and chest.gridButtons[0].vis ~= 1, "a chest's list hides the last slot, not slot 0")
     check(logged("Ammo slot: Common slot last (41) in an inventory list of") == 1, "list line says last (41)")
     -- the container grew (the extra slot, a pouch): the button follows to the new last slot at the next bind
-    common.slots[42] = makeSlot(42, "common"); function common:Num() return 43 end
+    common.slots[42] = makeSlot(42, "common"); common.slots[42].Permission.PermissionTypeA = {7}; function common:Num() return 43 end
     check(M.build(w) == button and button.MyItemSlotWidget.targetSlot == common.slots[42], "the container grew: bound to the new last slot")
     check(logged("Ammo slot: button bound to Common slot last (42)") == 1, "said once, last (42)")
     hooks[CHANGED]({}); advance(200)
@@ -948,7 +952,7 @@ do
 end
 
 do -- right-click snap into the last slot
-    local M = load({record = {version = {0, 2, 0}, ammoSlot = 4094}}); local w = screen(); open(M, w)
+    local M = load({record = {version = {0, 2, 0}, ammoSlot = 4094}}); common.slots[41].Permission.PermissionTypeA = {7}; local w = screen(); open(M, w)
     lift.model, lift.held, lift.swapHands = true, nil, true
     for i = 0, common:Num() - 1 do common.slots[i].item, common.slots[i].StackCount = nil, 0 end
     local function rclick(b) hooks[EQUIP]({get = function() return b end}); advance(10) end

@@ -223,17 +223,17 @@ do
     eq(logged("^Ammo slot: player 1: his last slot holds something and the game's sort failed %(.*the sort refused.*%): his extra slot stays until a later load$"), 1, "said")
 end
 
--- 6. Not Palished's one slot: the game's own count, two or more slots more, or one more without any pouch: nothing touched
+-- 6. Only the starter with exactly one extra slot gives it back.
 do
     local B = newWorld()
     local exact, more, nopouch = newPlayer(1, 66, 66), newPlayer(2, 67, 54), newPlayer(3, 43, 42, 0)
     W.players = { exact, more, nopouch }
     B.start(); ticks(10)
-    check(firstSlots(exact, 66) and firstSlots(more, 67) and firstSlots(nopouch, 43), "all three untouched")
+    check(firstSlots(exact, 66) and firstSlots(more, 67) and firstSlots(nopouch, 42), "only the starter gives one back")
     eq(logged("^Ammo slot: player 2 has 67 inventory slots, 13 more than the 54 the game gives him %(4 pouches%): not the one extra slot Palished makes, so they stay$"), 1, "the 13 more said")
-    eq(logged("^Ammo slot: player 3 has 43 inventory slots, 1 more than the 42 the game gives him %(0 pouches%): not the one extra slot"), 1, "no pouch: said")
+    eq(logged("player 3 went from 43 to 42 inventory slots"), 1, "starter restored")
     eq(logged("player 1"), 0, "the game's own count: nothing to say")
-    eq(logged("0 got the extra slot back, 0 keep it until a later load$"), 1, "summed up")
+    eq(logged("1 got the extra slot back, 0 keep it until a later load$"), 1, "summed up")
 end
 
 -- 7. A pouch value this mod does not count with: left alone, said once

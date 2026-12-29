@@ -11,7 +11,7 @@
 -- Nothing is ever lost: only an EMPTY last slot goes. When it holds something, the game's own sort runs once
 -- (PalPlayerInventoryData:RequestSortInventory_ServerInternal: it packs the inventory from the first slot), and the
 -- slot goes if that freed it; a full inventory keeps the slot until a later load.
--- Only exactly one slot more, and only with a pouch: that is all Palished's extra slot ever makes. Another count is
+-- Only exactly one slot more, including 43 on a starter without pouches. Another count is
 -- left alone and said once. With Palatable beside, which gives pouches slots of its own, server.lua does not start this.
 local Palished = require("palished")
 return function(E)
@@ -98,7 +98,7 @@ return function(E)
         end
         local size = #common.ItemSlotArray
         if size <= total then return true end
-        if size ~= total + 1 or #owned == 0 then
+        if size ~= total + 1 then
             log(string.format("Ammo slot: player %d has %d inventory slots, %d more than %s: not the one extra slot Palished makes, so they stay",
                 P.n, size, size - total, count.given(total, owned)))
             return true

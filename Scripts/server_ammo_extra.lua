@@ -1,16 +1,6 @@
--- The ammo slot as one slot MORE: each player's Common inventory container gets one slot beyond what the game gives
--- him (42 plus his pouches), so that the ammo slot, his LAST slot, takes none of his own. Server side, called by server_ammo.lua.
--- Why this way: a slot the game saves and sends to the players is made by the game's own code only
--- (UPalContainerBase::RequestExtendSlotNum_ServerInternal, read in the 1.0.5 executable), and nothing a Lua mod can
--- call reaches it but the count of the pouches: PalPlayerInventoryData:OnUpdateEssentialContainer counts 42 plus
--- FloatValue1 of each kind of pouch among the player's key items, and makes his inventory that big when it is
--- smaller. So, for a player whose inventory is not yet one more than that count, one of the pouches he owns is worth
--- one slot more for the time of that one call, and has its value back before anything else runs (all of this is on
--- the game thread). The game makes the slot, at the end of the inventory; nothing is moved, and that new last slot becomes the
--- ammo slot (server_ammo.lua moves the filter to it at its next look, and clears the old one). The game never takes a slot
--- back by itself: turning ammoExtraSlot off does (server_slot_back.lua).
--- A player who owns no pouch has nothing the count can be raised with: his ammo slot stays one of his 42 slots
--- until he owns one. A new pouch makes the game count again without the extra slot; the next look adds it again.
+-- Ask Palworld to grow Common to its normal capacity plus one. Only the game's
+-- own recount appends a slot that it can replicate and save. It never shrinks
+-- the container. server_slot_back.lua handles the explicit opt-out.
 local Palished = require("palished")
 return function(E)
     local valid, log = E.valid, E.log
@@ -83,30 +73,50 @@ return function(E)
         return total, owned
     end
 
-    -- The game's own count, with one owned pouch worth one slot more while it runs. Returns whether the call was
-    -- made and went through, and the reason when not. The pouch has its value back in every case; if it does not
-    -- take it back, that is said and nothing more is asked of the game in this run.
-    local function countWithOneMore(data, essential, pouch)
+    -- A starter has no pouch to count. Supply a detached inventory for the
+    -- recount. Its only link to the player is the Common container to grow.
+    -- No key item, slot or helper is ever swapped into the player's inventory.
+    local function starter(data, essential, common)
+        local name = "AdditionalInventory_001"
+        local item = value(asset.StaticItemDataMap:Find(FName(name)))
+        assert(valid(item) and item.TypeB == POUCH_TYPE, "starter pouch unavailable")
+        local old = item.FloatValue1
+        assert(old >= 0 and old <= MAX_VALUE and old % 1 == 0, "unexpected starter pouch value")
+        local counter = StaticConstructObject(data:GetClass(), data:GetOuter())
+        local helper = StaticConstructObject(data.InventoryMultiHelper:GetClass(), counter)
+        local keys = StaticConstructObject(essential:GetClass(), helper)
+        local slot = StaticConstructObject(essential:Get(0):GetClass(), keys)
+        slot.ItemId.StaticId, slot.StackCount = FName(name), 1
+        keys.ItemSlotArray[1] = slot
+        counter.MyInventoryInfo.CommonContainerId = common.ID
+        counter.MyInventoryInfo.EssentialContainerId = keys.ID
+        helper.Containers[1] = common
+        helper.Containers[2] = keys
+        counter.InventoryMultiHelper = helper
+        return counter, keys, {name = name, item = item, value = old}
+    end
+
+    -- The item definition is shared. Keep the change synchronous on the game
+    -- thread and restore it even if the engine rejects the recount.
+    local function countWithOneMore(data, essential, common, pouch)
+        local amount = pouch and pouch.value + 1.0 or 1.0
+        if not pouch then data, essential, pouch = starter(data, essential, common) end
         local item, old = pouch.item, pouch.value
-        pcall(function() item.FloatValue1 = old + 1.0 end)
-        if item.FloatValue1 ~= old + 1 then
-            if item.FloatValue1 ~= old then pcall(function() item.FloatValue1 = old + 0.0 end) end
-            if item.FloatValue1 == old then
-                return false, pouch.name .. " did not take one slot more for the count"
-            end
-        end
-        local called, err = false, nil
-        if item.FloatValue1 == old + 1 then
-            local ok, why = pcall(function() data:OnUpdateEssentialContainer(essential) end)
-            called, err = true, (not ok) and ("the call failed: " .. tostring(why)) or nil
-            pcall(function() item.FloatValue1 = old + 0.0 end)
-        end
+        local called = false
+        local ok, err = pcall(function()
+            item.FloatValue1 = amount
+            if item.FloatValue1 ~= amount then return end
+            called = true
+            data:OnUpdateEssentialContainer(essential)
+        end)
+        if item.FloatValue1 ~= old then pcall(function() item.FloatValue1 = old + 0.0 end) end
         if item.FloatValue1 ~= old then
             X.broken = true
-            log(string.format("Ammo slot: ERROR %s did not take its value back (%s instead of %s): every owner of that pouch gets one slot more at the game's next count. The extra slot is stopped for this run",
-                pouch.name, tostring(item.FloatValue1), tostring(old)))
+            log(string.format("Ammo slot: ERROR %s could not restore %s (now %s). The extra slot is stopped for this run",
+                pouch.name, tostring(old), tostring(item.FloatValue1)))
         end
-        return called, err
+        if not called then return false, pouch.name .. " did not take one slot more for the count" end
+        return true, not ok and ("the call failed: " .. tostring(err)) or nil
     end
 
     local function given(total, owned)
@@ -120,18 +130,21 @@ return function(E)
         local e = P.extra
         if not e then e = { since = P.tick - 1, tries = 0 }; P.extra = e end -- this tick is the first he is seen in
         local size = #common.ItemSlotArray
+        if size < BASE then return end
         if not e.at then
             if P.tick - e.since < FIRST_TICKS then return end
+        elseif size ~= e.size then
+            e.failedAt, e.tries = nil, 0
         elseif e.failedAt then
             if e.tries >= MAX_TRIES or P.tick - e.failedAt < RETRY_TICKS then return end
-        elseif size == e.size and P.tick - e.at < RECHECK_TICKS then
-            return
+        elseif P.tick - e.at < RECHECK_TICKS then
+            return e.ready
         end
         local data, essential = keyItemsOf(account)
         if not data then return end
         local total, owned = gameCount(essential)
         if total == nil then return end
-        e.at, e.size = P.tick, size
+        e.at, e.size, e.ready = P.tick, size, false
         if total == false then
             if e.said ~= owned then
                 e.said = owned
@@ -148,33 +161,28 @@ return function(E)
                 log(string.format("Ammo slot: player %d has %d inventory slots, %s more than %s: the ammo slot takes none of them", P.n, size,
                     size == want and "one" or tostring(size - total), given(total, owned)))
             end
-            return
+            e.ready = true
+            return true
         end
-        if #owned == 0 then
-            if e.said ~= "no pouch" then
-                e.said = "no pouch"
-                log(string.format("Ammo slot: player %d owns no inventory pouch, so the game's count (%d) has nothing this mod can raise: the ammo slot stays one of his %d slots until he owns one", P.n, total, size))
-            end
-            return
-        end
-        local called, why = countWithOneMore(data, essential, owned[1])
+        local ok, called, why = pcall(countWithOneMore, data, essential, common, owned[1])
+        if not ok then called, why = false, tostring(called) end
         local after = #common.ItemSlotArray
         e.size = after
         if after >= want then
             e.failedAt, e.tries, e.said = nil, 0, after .. "/" .. total
+            e.ready = true
             X.grown = X.grown + 1
             log(string.format("Ammo slot: player %d went from %d to %d inventory slots: one more than %s, so the ammo slot takes none of them%s", P.n, size, after,
                 given(total, owned), after == want and "" or string.format(" (expected %d)", want)))
-        elseif not called then
-            e.tries, e.failedAt = e.tries + 1, P.tick
-            log(string.format("Ammo slot: player %d: %s; try %d of %d, %s", P.n, why or "the pouch value could not be written", e.tries, MAX_TRIES,
-                e.tries >= MAX_TRIES and "he is left alone until his next login" or "the next in " .. RETRY_TICKS .. " s"))
-        else
-            e.tries, e.failedAt = e.tries + 1, P.tick
-            log(string.format("Ammo slot: player %d: the game's count left %d inventory slots where %d were expected%s; try %d of %d, %s", P.n, after, want,
-                why and (" (" .. why .. ")") or "", e.tries, MAX_TRIES,
-                e.tries >= MAX_TRIES and "he is left alone until his next login" or "the next in " .. RETRY_TICKS .. " s"))
+            return true
         end
+        e.tries, e.failedAt = e.tries + 1, P.tick
+        if called then
+            why = string.format("the game's count left %d inventory slots where %d were expected%s", after, want,
+                why and (" (" .. why .. ")") or "")
+        end
+        log(string.format("Ammo slot: player %d: %s; try %d of %d, %s", P.n, why, e.tries, MAX_TRIES,
+            e.tries >= MAX_TRIES and "he is left alone until his next login" or "the next in " .. RETRY_TICKS .. " s"))
     end
 
     -- The count, for the way back (server_slot_back.lua): the same reading, so that both agree on what the game gives.

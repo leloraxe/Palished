@@ -37,12 +37,12 @@ return function(E)
     local authority, players, ordinal = nil, {}, 0
     local clock = E.clock or os.clock
     local cost = { start = nil, at = nil, worst = 0, total = 0, ticks = 0, players = 0, lines = 0 }
-    -- The extra slot is its own file: one that does not load leaves the ammo slot as it was.
+    -- In extra-slot mode the filter waits for confirmed capacity.
     local extra = nil
     if cfg.extraSlot then
         local ok, made = pcall(function() return require("server_ammo_extra")(E) end)
         if ok then extra = made
-        else log("Ammo slot: the extra slot could not be loaded (" .. tostring(made):gsub("%s+", " ") .. "); the ammo slot stays one of the slots the game gives") end
+        else log("Ammo slot: the extra slot could not be loaded (" .. tostring(made):gsub("%s+", " ") .. "); the inventory is left alone") end
     end
     F.extra = extra
 
@@ -388,14 +388,22 @@ return function(E)
                     P.tick = P.tick + 1
                     P.common = common   -- for the sort's way through the player's id (server_ammo_sort.lua)
                     served = served + 1
-                    ensureFilter(P, common)
-                    look(P, common)
+                    local ready = not cfg.extraSlot
                     if extra then
-                        local ok, err = pcall(extra.serve, P, account, common)
-                        if not ok then
+                        local ok, result = pcall(extra.serve, P, account, common)
+                        if ok then ready = result
+                        else
                             extra = nil
-                            log("Ammo slot: the extra slot stopped for this run: " .. tostring(err))
+                            log("Ammo slot: the extra slot stopped for this run: " .. tostring(result))
                         end
+                    end
+                    if ready then
+                        ensureFilter(P, common)
+                        look(P, common)
+                    elseif P.slot then
+                        local old = slotAt(common, P.slot)
+                        if old and holds(old) then clearFilter(old) end
+                        P.slot = nil
                     end
                 end
             end
