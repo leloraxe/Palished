@@ -46,7 +46,6 @@ local MATERIALS = "/Script/Engine.Default__KismetMaterialLibrary"
 local UMG = "/Script/UMG."
 local ARROW, MOST = Layout.ARROW_SIZE, 48 -- an icon's side (an effigy's, a player's), the arrow's, the most icons shown
 local SMALL_PLACE = 0.8 -- dungeon icon scale
-local PALS_MOST = 24
 local BADGE, BADGE_AT = 0.5, 0.3 -- a badge's side, and its centre from the icon's, right and down on the screen, in icon sides
 local SILHOUETTE = {R = 0.25, G = 0.25, B = 0.25, A = 1} -- an effigy not picked up: its shape all grey, darkened
 local WHITE, CLEARED = {R = 1, G = 1, B = 1, A = 1}, {R = 0.5, G = 0.5, B = 0.5, A = 0.92} -- a cleared dungeon: grey
@@ -75,13 +74,11 @@ local kept = {} -- assets for the current world, by path
 local P -- the panel drawn now: its widgets and what they show
 local huds, maps = {}, {} -- the live HUDs and world map screens the game announced
 local points = {} -- places by address
-local players, markers
-local pals -- nil until the first look with tracking enabled
+local players, markers, palTracker
 local dungeons = {} -- the dungeons the game made (their instance models), by address: {model, at}
 local lone = {} -- the places of the bosses that stand alone, by address: {point, at, texture, beaten}
 local loneHooked -- their announcement, asked for at the first look that wants them (never while the bosses are off)
 local fieldBosses -- the map's field bosses, read once a world the first time they are drawn: {list, byName}
-local incidents = {} -- the raids on a base the game started this world, by address (the host's game only)
 local serial = 0 -- names of our widgets: never one that an earlier panel had (a name reused could replace a live widget)
 local failure -- the last error, said once
 local zoomBy = 0
@@ -117,13 +114,15 @@ local function art(tex)
     if tex:sub(1, 1) == "/" then return game(tex) end
     return picture(P.pc, tex)
 end
--- A Pal's portrait, or nil when the game has none by that name (asked once a world).
+-- Cache missing portraits until the next world.
 local function portraitOf(id)
+    if not id then return pcall(game, HUMAN) and HUMAN or RING end
     local path = M.portrait(id)
-    if kept[path] == false then return nil end
+    if kept[path] == false then return RING end
     if pcall(game, path) then return path end
     kept[path] = false
     once("Minimap: no portrait for " .. id .. ", its ring alone")
+    return RING
 end
 local function make(tree, class, part)
     serial = serial + 1
@@ -146,7 +145,7 @@ local function drop(layout)
     if P and P.deep and valid(P.deep.cap) then pcall(function() P.deep.cap:K2_DestroyActor() end) end
     if P and valid(P.holder) then pcall(function() P.holder:RemoveFromParent() end) end
     P = nil
-    if settings.minimap == "off" or settings.minimapPals == "off" then pals, incidents = nil, {} end
+    if settings.minimap == "off" or settings.minimapPals == "off" then palTracker.reset() end
 end
 
 -- Each view keeps its own destination, even while the layer is between two zooms.
@@ -811,103 +810,6 @@ local function relicPicture(kind, secret)
     return EFFIGY
 end
 
--- Only the host has raid incidents. All clients can read their own battle list.
-local function foesNow(me)
-    local now = {}
-    local function add(pawn) if live(pawn) then now[pawn:GetAddress()] = pawn end end
-    for address, raid in pairs(incidents) do
-        if not valid(raid) then incidents[address] = nil
-        else
-            pcall(function()
-                for _, list in ipairs({raid.MemberController, raid.OtomoController}) do
-                    list:ForEach(function(_, c) local ai = c:get(); if valid(ai) then add(ai.Pawn) end end)
-                end
-            end)
-        end
-    end
-    pcall(function()
-        local s = me.PlayerBattleSituation
-        if not valid(s) then return end
-        s.BattleEnemyList:ForEach(function(_, v)
-            local actor = v:get().WeakActor
-            if actor and actor.Get then actor = actor:Get() end
-            add(actor)
-        end)
-    end)
-    return now
-end
--- Palworld 1.0 lowered the target from 12 to 5. Older records can still exceed the live target.
--- A failed read leaves the portraits alone. Zero is meaningful only after a successful read.
-local function captures(utility)
-    if P.nextCounts and P.now < P.nextCounts then return P.counts end
-    P.nextCounts = P.now + 2000
-    local counts = {}
-    local ok, err = pcall(function()
-        local target = utility:GetGameSetting(P.pc).CaptureExpBonusMaxCount
-        assert(type(target) == "number" and target > 0, "no capture bonus target")
-        P.target = target
-        utility:GetLocalRecordData(P.pc).PalCaptureBonusCount.Items:ForEach(function(_, entry)
-            local item = entry:get()
-            counts[item.Key:ToString()] = item.Value
-        end)
-    end)
-    if not ok then once("Minimap: capture progress unavailable (" .. tostring(err) .. ")") end
-    P.counts = ok and counts or nil
-    return P.counts
-end
--- The wild Pals near, and the raiders and other foes (not wild: a party or a base Pal is neither): a Pal with its
--- portrait, a person with the game's picture of one, on a red ring; an alpha larger, ringed red, with the strong-enemy
--- mark. A wild Pal that fights the player keeps its look.
-local function palsNear(at, reach)
-    if not pals then
-        pals = {}
-        for _, o in ipairs(FindAllOf("PalMonsterCharacter") or {}) do
-            if live(o) then pals[o:GetAddress()] = {pawn = o} end
-        end
-    end
-    local utility = StaticFindObject(UTILITY)
-    local found = {}
-    local counts = P.layout.counts and captures(utility)
-    local foes = foesNow(P.pc.Pawn)
-    for address, pawn in pairs(foes) do if not pals[address] then pals[address] = {pawn = pawn, person = true} end end
-    for address, p in pairs(pals) do
-        if not live(p.pawn) or p.person and not foes[address] then pals[address] = nil
-        else
-            local ok, err = pcall(function()
-                local w = p.pawn:K2_GetActorLocation()
-                local dx, dy = w.X - at.X, w.Y - at.Y
-                local d = dx * dx + dy * dy
-                if d > reach * reach then return end
-                local wild = not p.person and utility:IsWildNPC(p.pawn)
-                local foe = not wild and foes[address] ~= nil -- a wild Pal that fights you keeps its look
-                if not wild and not foe then return end
-                if p.person then
-                    if not p.texture then p.texture = pcall(game, HUMAN) and HUMAN or RING end
-                elseif not p.id then -- read once it is there (a Pal just made may not have it yet)
-                    local id = p.pawn.CharacterParameterComponent.IndividualParameter.SaveParameter.CharacterID:ToString()
-                    if id == "" or id == "None" then return end
-                    p.id, p.alpha = id, id:find("^BOSS_") ~= nil
-                    p.texture = portraitOf(id) or RING
-                end
-                local state = p.alpha and (foe and "alpha foe" or "alpha") or (foe and "foe" or false)
-                local count
-                if wild and counts then
-                    local n = counts[p.id] or counts[p.id:gsub("^%u+_", "")] or 0
-                    count = math.max(0, math.min(n, P.target))
-                end
-                found[#found + 1] = {key = address, x = w.X, y = w.Y, d = d, pawn = p.pawn, state = state, count = count, target = count and P.target,
-                    texture = p.texture, size = p.alpha and P.layout.alpha or P.layout.pal, z = 3}
-            end)
-            if not ok then -- a Pal just made may not have its parameters yet: asked again, left out after ten tries
-                p.fails = (p.fails or 0) + 1
-                if p.fails >= 10 then pals[address] = nil; once("Minimap: a Pal left out (" .. tostring(err) .. ")") end
-            end
-        end
-    end
-    table.sort(found, function(a, b) return a.d < b.d end)
-    while #found > PALS_MOST do found[#found] = nil end
-    return found
-end
 -- An icon's place on the layer, written when it changed (the check's also when the view turned).
 local function place(e, turn, at)
     -- Fixed markers travel with their layer. Zoom, icon reuse and badge changes invalidate cx.
@@ -936,65 +838,6 @@ local function place(e, turn, at)
     end
     e.cx, e.cy, e.t = cx, cy, t
 end
--- Keep the numbers upright on the fixed clip. Try below, above, then either side.
--- In a crowd omit a label before covering a portrait, the player or another count.
-local function room(e, x, y, radius)
-    local ax, ay = math.abs(x), math.abs(y)
-    if ax + 14 > radius or ay + 9 > radius then return false end
-    if P.layout.round and (ax + 14)^2 + (ay + 9)^2 > radius^2 then return false end
-    if ax < 25 and ay < 20 then return false end
-    if P.coords and ax < 57 and math.abs(y - radius + 27 + P.coordsLift) < 17 then return false end
-    for _, other in ipairs(P.pals) do
-        if other.key and other ~= e then
-            local r = other.ringSize / 2
-            if math.abs(x - other.px) < r + 13 and math.abs(y - other.py) < r + 8 then return false end
-            if other.lx and math.abs(x - other.lx) < 28 and math.abs(y - other.ly) < 17 then return false end
-        end
-    end
-    return true
-end
-local function labels(at, turn)
-    -- One rotation for the whole group. Keep the last layout until a portrait
-    -- moves half a HUD unit, appears or disappears (including pooled widgets).
-    local c, s = M.offset(0, 1, turn)
-    c, s = c * P.scale, s * P.scale
-    local changed = P.labelsDirty
-    for _, e in ipairs(P.pals) do
-        if e.key then
-            local dx, dy = e.x - at.X, e.y - at.Y
-            local x, y = dy * c + dx * s, dy * s - dx * c
-            if not e.px or math.abs(x - e.px) >= 0.5 or math.abs(y - e.py) >= 0.5 then
-                e.px, e.py, changed = x, y, true
-            end
-            e.lx = nil
-        end
-    end
-    if not changed then return end
-    P.labelsDirty = false
-    local half = P.size / 2
-    for _, e in ipairs(P.pals) do
-        if e.count then
-            local x, y, r = e.px, e.py, e.ringSize / 2
-            local vertical = math.max(20, r + 8)
-            local radius = half - 3
-            if math.max(math.abs(x), math.abs(y)) <= radius and (not P.layout.round or x*x + y*y <= radius^2) then
-                if room(e, x, y + vertical, radius) then e.lx, e.ly = x, y + vertical
-                elseif room(e, x, y - vertical, radius) then e.lx, e.ly = x, y - vertical
-                elseif room(e, x + r + 14, y, radius) then e.lx, e.ly = x + r + 14, y
-                elseif room(e, x - r - 14, y, radius) then e.lx, e.ly = x - r - 14, y end
-            end
-            if e.lx and (e.lx ~= e.lastX or e.ly ~= e.lastY) then
-                e.labelSlot:SetPosition({X = half + e.lx - 23, Y = half + e.ly - 9})
-                e.lastX, e.lastY = e.lx, e.ly
-            end
-            if (e.lx ~= nil) ~= e.labelOn then
-                e.labelOn = e.lx ~= nil
-                e.label:SetVisibility(e.labelOn and Visibility.HitTestInvisible or Visibility.Collapsed)
-            end
-        end
-    end
-end
-
 -- Whether the world map is open.
 local function mapOpen()
     for k, m in pairs(maps) do
@@ -1084,7 +927,7 @@ local function step(now)
                     fail(", the field bosses off until the next world or settings change: ", err)
                 end
             end
-            if l.pals then showIcons(P.pals, palsNear(at, reach), dressPal) end
+            if l.pals then showIcons(P.pals, palTracker.near(P, at, reach), dressPal) end
         end
         if l.effigies then showIcons(P.effigies, P.dungeon and {} or markers.near(P, at, reach, false, relicPicture), dressEffigy) end
         if l.notes and not P.noNotes then
@@ -1108,7 +951,7 @@ local function step(now)
     for _, pool in ipairs(P.pools) do
         for _, e in ipairs(pool) do if e.key then place(e, turn, at) end end
     end
-    if l.numbers then labels(at, turn) end
+    if l.numbers then palTracker.labels(P, at, turn) end
     -- the layer: placed again once the player moved a tenth of a unit
     local map = P.map
     if not P.at or math.abs(at.X - P.at.X) * P.scale > 0.1 or math.abs(at.Y - P.at.Y) * P.scale > 0.1 then
@@ -1155,13 +998,13 @@ local function tick()
         fail(", off until the next world or settings change: ", err)
         panels.restore()
         drop()
-        pals, incidents = nil, {}
+        palTracker.reset()
     end
 end
 
 local function draw(hud, wasFlying)
     local ok, err = pcall(build, hud, wasFlying)
-    if not ok then panels.restore(); pals, incidents = nil, {}; fail(": ", err) end
+    if not ok then panels.restore(); palTracker.reset(); fail(": ", err) end
 end
 local function apply(targets)
     if not targets or targets.keys then
@@ -1198,16 +1041,17 @@ end
 return setmetatable(M, {__index = Layout, __call = function(_, timer, shared, supplies, tracker)
     markers = tracker or require("minimap_markers")(once)
     settings, supply = shared, supplies
+    palTracker = require("minimap_pals")(settings, portraitOf, once)
     players = require("minimap_players")(icon, hide, M.MEMBER, once)
     local afterHud, cancelHud = Palished.scopedTimer(timer)
     RegisterLoadMapPreHook(function()
         cancelHud()
-        P, kept, huds, maps, points, pals = nil, {}, {}, {}, {}, nil
+        P, kept, huds, maps, points = nil, {}, {}, {}, {}
         panels.forget()
         players.reset()
         if not tracker then markers.travel() end
         dungeons, lone, fieldBosses = {}, {}, nil
-        incidents = {}
+        palTracker.reset()
     end)
     -- the HUD is made at each world: the panel goes in once it has run its Construct, from a timer
     NotifyOnNewObject(HUD, function(hud)
@@ -1224,12 +1068,6 @@ return setmetatable(M, {__index = Layout, __call = function(_, timer, shared, su
     for _, class in ipairs(DUNGEON_MODELS) do
         NotifyOnNewObject("/Script/Pal." .. class, addDungeon)
     end
-    NotifyOnNewObject("/Script/Pal.PalMonsterCharacter", function(o) if pals and live(o) then pals[o:GetAddress()] = {pawn = o} end end)
-    -- a raid on a base: its incident, whose members are read at each slow look (one started before the minimap is not
-    -- seen; its raiders still show once they fight the player)
-    NotifyOnNewObject("/Script/Pal.PalInvaderIncidentBase", function(o)
-        if settings.minimap ~= "off" and settings.minimapPals ~= "off" and valid(o) then incidents[o:GetAddress()] = o end
-    end)
     timer(1000, function()
         scan()
         if not P then apply() end
