@@ -3,57 +3,11 @@
 -- the closing brace and stage all writes beside the original file.
 local Palished = require("palished")
 local Map = require("minimap_layout")
-local Keys = require("minimap_keys")
-local M = {}
--- the rows of the Palished tab of the Mod Settings menu
-M.NAMES = {"responsiveness", "repairKeys", "durabilityBar", "unarmedTile", "equipmentLayout", "ammoSlot", "ammoExtraSlot", "missedSpheres",
-    "craftRing", "craftTime", "compassSupplyDrops", "compassBosses", "towerBosses", "collectionCount"}
--- These rows apply as soon as the player saves the tab.
-M.MINIMAP = {"minimap", "minimapTurn", "minimapSize", "minimapZoom", "minimapFlyZoom", "minimapEnlarge",
-    "minimapMarkers", "minimapPlace", "minimapOffsetX", "minimapOffsetY", "minimapPanels", "minimapOpacity", "minimapInfo",
-    "minimapEffigies", "minimapEffigyKind", "minimapNotes", "minimapDungeons", "minimapBosses", "minimapPals", "minimapCaptureStyle", "minimapUnderground",
-    "minimapPlaceIcons", "minimapEffigyIcons", "minimapCollectedGrey", "minimapCollectedFade", "minimapPalIcons", "minimapFrameColor", "minimapTint",
-    "minimapBattle", "minimapBattleColor", "minimapSmooth", "minimapPanelsX", "minimapPanelsY",
-    "minimapZoomIn", "minimapZoomOut", "minimapHidePicked", "worldMapEffigies", "worldMapNotes",
-    "compassEffigies", "compassNotes", "compassRange", "compassLimit", "hideFoundEffigies"}
-local Collections = require("collections")
-M.EFFIGY_NAMES = Collections.names
-for _, name in ipairs(M.EFFIGY_NAMES) do
-    M.MINIMAP[#M.MINIMAP + 1] = "minimapShow" .. name
-end
-M.live = {}
-for _, key in ipairs(M.MINIMAP) do
-    M.NAMES[#M.NAMES + 1] = key
-    M.live[key] = true
-end
--- Every row plus settingsTab, which the menu does not show (it would turn itself off).
-M.ALL = {table.unpack(M.NAMES)}
-M.ALL[#M.ALL + 1] = "settingsTab"
--- The menu order is independent of the overrides in M.default.
-local effigies, notes = {"off", "secret", "shown"}, {"off", "missing", "shown"}
-M.CHOICES = {minimapZoomIn = Keys.keys, minimapZoomOut = Keys.keys,
-    worldMapEffigies = effigies, compassEffigies = effigies, worldMapNotes = notes, compassNotes = notes,
-    compassRange = {"150", "300", "50", "100"}, compassLimit = {"5", "10", "1", "3"},
-    responsiveness = {"disabled", "snappier", "instant"}, collectionCount = {"all", "compact", "off"}, equipmentLayout = {"normal", "compact"},
-    towerBosses = {"leader", "duo", "off"}, minimap = {"off", "round", "square"}, minimapTurn = {"north", "turn"},
-    minimapSize = {"medium", "large", "xlarge", "xsmall", "small"}, minimapZoom = {"medium", "near", "far"},
-    minimapFlyZoom = {"off", "150", "300", "450", "600"}, minimapEnlarge = {"off", "h", "leftalt", "rightalt", "mouse5"},
-    minimapMarkers = {"nearby", "off", "edge"},
-    minimapPlace = {"topleft", "topright", "bottomleft", "bottomright", "left", "right"},
-    minimapOffsetX = {"0"}, minimapOffsetY = {"0"}, minimapPanelsX = {"1000"}, minimapPanelsY = {"0"},
-    minimapPanels = {"game", "below", "custom"}, minimapOpacity = {"100", "80", "60"},
-    minimapCollectedGrey = {"light", "medium", "strong", "off"},
-    minimapCollectedFade = {"light", "medium", "strong", "off"},
-    minimapNotes = {"off", "shown", "missing"},
-    minimapInfo = {"both", "coordinates", "region", "off"}, minimapEffigies = effigies,
-    minimapEffigyKind = Collections.choices, minimapDungeons = {"off", "all", "open"}, minimapBosses = {"off", "all", "unbeaten"},
-    minimapPals = {"off", "wild", "counts"}, minimapCaptureStyle = {"numbers", "ring", "both"},
-    minimapUnderground = {"off", "view"}, minimapPlaceIcons = {"medium", "large", "xlarge", "small"},
-    minimapEffigyIcons = {"medium", "large", "xlarge", "small"}, minimapPalIcons = {"medium", "large", "xlarge", "small"},
-    minimapFrameColor = {"white", "gold", "black", "red", "blue", "green", "purple"},
-    minimapTint = {"normal", "darker", "vivid", "grey"},
-    minimapBattleColor = {"red", "orange", "yellow", "purple", "blue", "white"}, minimapSmooth = {"frame", "30", "15"}}
-M.DISPLAYS = M.CHOICES.collectionCount
+local Schema = require("settings_schema")
+local M = {
+    ALL=Schema.ALL, NAMES=Schema.NAMES, CHOICES=Schema.CHOICES, MINIMAP=Schema.MINIMAP,
+    EFFIGY_NAMES=Schema.EFFIGY_NAMES, DISPLAYS=Schema.DISPLAYS, default=Schema.default, live=Schema.live,
+}
 -- The placement editor stores precise values, never rounded to a menu step.
 local limits = {minimapOffsetX=Map.MAX_X, minimapOffsetY=Map.MAX_Y, minimapPanelsX=1000, minimapPanelsY=1000}
 function M.whole(v, limit)
@@ -78,14 +32,6 @@ function M.path()
     return file
 end
 
-function M.default(name)
-    if name == "responsiveness" then return "snappier" end
-    if name == "minimap" then return "round" end
-    if name == "minimapBattle" or name == "minimapHidePicked" then return false end
-    if name == "minimapEffigies" then return "secret" end
-    if name == "minimapNotes" then return "shown" end
-    return M.CHOICES[name] and M.CHOICES[name][1] or true
-end
 local function among(words, v) for _, w in ipairs(words) do if w == v then return true end end end
 
 -- A missing primary can be an interrupted Windows replacement. Read the backup
