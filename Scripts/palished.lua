@@ -4,7 +4,7 @@ local UTILITY = "/Script/Pal.Default__PalUtility"
 local M = {}
 
 -- Shared by the package name and settings tab.
-M.VERSION = "1.8.6-preview.2"
+M.VERSION = "1.8.6-preview.3"
 
 -- Reserve the highest wire index for the last Common slot. Palatable sends a fixed index.
 M.AMMO_LAST = 4094

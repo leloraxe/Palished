@@ -114,7 +114,7 @@ To remove Palished, follow the [extra slot instructions](#missed-spheres-and-the
 
 ## Version and testing
 
-**1.8.6-preview.2** is a local test build. The discovery options, world map and compass collectibles, and configurable zoom keys described above are in this preview. The latest published version is 1.8.5-beta.
+**1.8.6-preview.3** is a local test build. The discovery options, world map and compass collectibles, and configurable zoom keys described above are in this preview. The latest published version is 1.8.5-beta.
 
 **1.8.5-beta** keeps all 42 starter slots, adds capture rings and an optional combat light, and fixes Square selection and the north marker. [Read the release notes](publishing/release-1.8.5-beta.txt).
 
@@ -148,6 +148,7 @@ Start in `Scripts/minimap.lua` for the HUD and refresh loop. For a specific chan
 | Nearby Pals, raiders and capture labels | [minimap_pals.lua](Scripts/minimap_pals.lua) |
 | Towers, standalone and field bosses | [minimap_bosses.lua](Scripts/minimap_bosses.lua) for tracking, [bosses.lua](Scripts/bosses.lua) for data shared with the compass |
 | Other players and flight | [minimap_players.lua](Scripts/minimap_players.lua) |
+| Landmarks, dungeons and custom pins | [minimap_places.lua](Scripts/minimap_places.lua) |
 | Which collectibles qualify | [minimap_markers.lua](Scripts/minimap_markers.lua) for all three displays, [effigy_discovery.lua](Scripts/effigy_discovery.lua) for saved visits |
 | World map and compass | [collection_view.lua](Scripts/collection_view.lua) for selection, [collection_hud.lua](Scripts/collection_hud.lua) for widgets, [compass_slot.lua](Scripts/compass_slot.lua) for native compass markers |
 
