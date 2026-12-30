@@ -1,0 +1,20 @@
+Palished 1.8.6-beta — Find effigies as you explore
+
+New minimaps start on Discovered (grey). Pass within 150 m of an effigy to see its grey silhouette. Your character remembers it across visits and restarts. Pick it up to see the species with a check. Choose Off to hide effigies or Full view to reveal species without visiting first.
+
+Prefer the compass? In Settings › Mod Settings › Palished › World map and compass, turn on effigies and journal notes separately for each display. Both displays start with these markers off and work even with the minimap off. The compass starts with the five nearest within 150 m. The open world map shows up to 96 markers in view. Zoom in to separate clusters.
+
+You can reassign or disable each zoom key. Zoom changes how far you see. Hold to enlarge panel makes the panel bigger at the same range.
+
+Updating from 1.8.5? Your saved choices win. If effigies were off, select Discovered (grey) to try them. The old Missing only setting becomes Full view with collected effigies hidden.
+
+Close Palworld and stop any server you are updating. Move the old Palished folder outside Mods as a backup. Install the new folder and copy over config.lua and any discovered-*.txt files. Update the host and players together. To roll back, replace the new folder with your backup while the game and server are stopped.
+
+We tested on Palworld 1.1.1 with UE4SS 4.0.0 under Proton. One player on a dedicated server kept all items through a pouch upgrade, sorting and reconnecting. After a pouch upgrade, right-click the stack in the bag to put it back in the new Ammo slot. Both load orders with Growing Grounds 0.3.11-beta passed. Native Windows and multiple simultaneous players remain untested.
+
+Thanks for suggesting compass markers and custom zoom keys! Tell us how the update works in your world. If you hit a problem, please include your game and loader versions, other mods and what you did just before it happened so we can investigate.
+https://www.nexusmods.com/palworld/mods/6048?tab=posts
+https://www.curseforge.com/palworld/lua-code-mods/palished
+https://github.com/leloraxe/Palished/issues
+
+Made with OpenAI Codex and Claude under LeLorax's direction.

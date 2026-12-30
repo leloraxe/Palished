@@ -6,7 +6,7 @@ Drag and resize your minimap in a preview of your screen. Spot wild Pals, follow
 
 **Upgrading from 1.6?** [Growing Grounds](https://www.nexusmods.com/palworld/mods/6047) 0.2.9-beta or later now handles the bed fix, bed count and stuck-Pal rescue. If you need those features without Growing Grounds, keep Palished 1.6.0-beta.
 
-Using Growing Grounds 0.2.7-beta or 0.2.10-beta? Load your world before opening Mod Settings to avoid a crash we saw on Proton. With 0.2.10-beta, the base panel stays together. We recommend Growing Grounds 0.2.12-beta for the title-screen fix and separate Base Info placement.
+Using Growing Grounds 0.2.7-beta or 0.2.10-beta? Load your world before opening Mod Settings to avoid a crash we saw on Proton. Growing Grounds 0.2.12-beta fixed that issue. We tested this release with Growing Grounds 0.3.11-beta.
 
 ## How to install
 
@@ -44,7 +44,7 @@ New installs start with a round minimap. In Settings › Mod Settings › Palish
 - **Use the world map or compass.** Enable effigies and journal notes separately under World map and compass. Both start off and work with the minimap disabled. The compass defaults to five nearby collectibles within 150 m. The open world map shows up to 96 markers in view. Zoom in to separate clusters. Full view can reveal effigies in unexplored areas. The Effigy species filter applies to all three displays.
 - **Track catches.** Under Tracking, Pals can show wild Pals and raiders, with a red ring for alphas. Choose **With capture progress**, then set **Capture style** to Numbers (default), Progress ring, or Ring and numbers. A blue segment fills with each catch toward the usual five. The ring turns green when complete. With a custom goal the ring shows approximate progress and the numbers stay exact. In a crowd, numbers give way to portraits. Adjust Place icons and Pal icons separately under Tracking.
 - **Find a challenge.** Show nearby dungeons, sealed realms, field bosses, bounties, towers, World Tree bosses and the whale. Grey out beaten targets with a check or hide them. Dungeon entrances can reappear when their bosses return.
-- **Go underground.** Set Underground to View from above. The map eases in to 30 m from centre to edge in caves and dungeons. Press + for 25 m or − to pull back as far as 100 m. The game remembers that distance for the session and restores your surface zoom when you leave.
+- **Go underground.** Set Underground to View from above. The map eases in to 30 m from centre to edge in caves and dungeons. Use the zoom keys to adjust the range from 25 to 100 m. The game remembers that distance for the session and restores your surface zoom when you leave.
 - **Place the minimap.** Open **Minimap › Place on the screen**. Drag the map in the preview or click one of six light squares to move it without changing its size. The preview follows your screen proportions. Drag the size slider from 160 to 540 HUD units or choose a preset. Leave room for the party list at the bottom left and weapons at the bottom right.
 - **Move quests and base info.** In the same preview, select **Quest and base panels** to place them together while the minimap is on. The list adjusts as workers come and go. Choose **Game's place** to reset it. For a top-right map, **Left and below** keeps the base panel under the map while it fits. If space runs out, Pal Work Mode and workers move left under the quest. The Pal and bed counts stay under the map when there’s room. Cards from other mods stay together unless they support separate placement of Base Info. The preview uses your current list in a world and a sample base at the title screen. Pal inspection stays at the bottom. Apply to save both placements.
 - **Adjust the picture.** In Appearance, change opacity, colours, brightness and refresh rate. Try Vivid or greyscale. Enable the optional combat light to see a red glow travel around the frame during fights. You can change its colour.
@@ -114,13 +114,11 @@ To remove Palished, follow the [extra slot instructions](#missed-spheres-and-the
 
 ## Version and testing
 
-**1.8.6-preview.3** is a local test build. The discovery options, world map and compass collectibles, and configurable zoom keys described above are in this preview. The latest published version is 1.8.5-beta.
-
-**1.8.5-beta** keeps all 42 starter slots, adds capture rings and an optional combat light, and fixes Square selection and the north marker. [Read the release notes](publishing/release-1.8.5-beta.txt).
+**1.8.6-beta** remembers the effigies you pass, adds optional collectibles to the world map and compass, and lets you reassign zoom keys. [Read the release notes](publishing/release-1.8.6-beta.txt).
 
 We tested the minimap in solo play on Palworld **1.1.1** (build 27405241) with UE4SS Palworld **4.0.0** (Okaetsu/RE-UE4SS, 30afe5ff), running Windows executables through Wine/Proton. Use one loader only: the Workshop UE4SS and a manual install together crash the game. Automated checks cover menu/disabled-button guards, native repair routes, Ctrl priority, cooldown, localized button hints, the durability HUD, the unarmed icon, the equipment layout, the craft ring (also at a dedicated server's uneven pace), the craft time, the compass markers, boss and tower boss icons, the minimap, the collection count, the ammo slot, its extra slot and its way back, the missed spheres, the Palatable link, the Mod Settings menu and its Palished tab, and the feature switches of `config.lua`.
 
-For 1.8.5-beta, we checked the combat light during a fight and sorted the inventory with one and two pouches in a solo save. A remote player upgrading a pouch, sorting and reconnecting still needs testing.
+With Growing Grounds 0.3.11-beta, we tested both client load orders on a dedicated server. One player had 45 regular slots plus Ammo with one pouch and 48 plus Ammo with two. After re-equipping the stack, sorting, restarting both sides and reconnecting, all item totals matched. We also checked the live crafting ring and timer, map markers, compass and reopening Mod Settings.
 
 Earlier checks for 1.8.4-beta covered a solo world, an open-world cave and a dungeon. With Growing Grounds 0.2.12-beta, both load orders passed the transition from Mod Settings at the title screen into a solo world. In the earlier 1.8.2-beta test, one client also joined a private dedicated server twice. We checked that the panel stayed together when it fit, split when the map grew too large, and regrouped after resizing. Live raids and multiple players connected at once still need testing.
 

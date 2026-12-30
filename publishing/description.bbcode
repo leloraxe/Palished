@@ -4,7 +4,7 @@
 
 [b]Upgrading from 1.6?[/b] Growing Grounds 0.2.9-beta or later now handles the bed fix, bed count and stuck-Pal rescue. If you need those features without Growing Grounds, keep Palished 1.6.0-beta.
 
-Using Growing Grounds 0.2.7-beta or 0.2.10-beta? Load your world before opening Mod Settings to avoid a crash we saw on Proton. We tested the fix with Growing Grounds 0.2.12-beta.
+Using Growing Grounds 0.2.7-beta or 0.2.10-beta? Load your world before opening Mod Settings to avoid a crash we saw on Proton. Growing Grounds 0.2.12-beta fixed that issue. We tested this release with Growing Grounds 0.3.11-beta.
 
 [size=4][color=#5cd5de][b]How to install[/b][/color][/size]
 
@@ -30,7 +30,7 @@ You need [b]Palworld 1.1 on Steam[/b] and a free mod loader, [b]UE4SS for Palwor
 
 [size=4][color=#5cd5de][b]Set up your minimap[/b][/color][/size]
 
-[b]Choose your shape. [/b]New installs start with a round minimap. In Settings › Mod Settings › Palished, choose Off, Round or Square and apply. Your saved choice carries over when you update. Use + and - to zoom while you play.
+[b]Choose your shape. [/b]New installs start with a round minimap. In Settings › Mod Settings › Palished, choose Off, Round or Square and apply. Your saved choice carries over when you update. Use + and - to zoom. Reassign or disable each zoom key in Mod Settings.
 
 [center][img]https://raw.githubusercontent.com/leloraxe/Palished/6f930a948e203ad6504a64f78ccf9eb965dde9bc/assets/showcase/card-minimap.png[/img][/center]
 
@@ -39,11 +39,12 @@ You need [b]Palworld 1.1 on Steam[/b] and a free mod loader, [b]UE4SS for Palwor
 [*][b]Make room for quests and workers.[/b] Select Quest and base panels to move them together. With a top-right map, choose Left and below. The base panel stays under the map while it fits. When space runs out, the worker list can move left while Base Info stays below.
 [*][b]Follow your route.[/b] Keep north at the top or let the map turn with you. Custom markers start on Nearby. Hide them or show directions to up to four distant pins at the edge. Unexplored land stays covered.
 [*][b]Find journal notes.[/b] Look for the blue page from the inventory counter. Shown with checks is the default. Under Collectibles, choose Missing only to hide collected notes or Off to hide all notes. Adjust greying and transparency independently for collected notes and effigies. The check stays visible.
-[*][b]Hunt for effigies.[/b] Choose Missing only to see pictures of the ones you still need. Open Effigy species to choose which icons appear. For just one species, choose Clear and select its icon. Select all brings them all back. You can also keep collected ones greyed with a check or hide each picture until pickup.
-[*][b]Zoom in flight.[/b] Choose a separate distance for flying mounts. Land to return to your ground zoom. Hold to enlarge lets you pick a key for a bigger view until you let go.
+[*][b]Hunt for effigies.[/b] Choose Off, Discovered (grey) or Full view. New minimaps start on Discovered. Pass within 150 m to remember a grey silhouette across sessions. Pick it up to see a checked species icon. Full view shows species even in unexplored areas. The old Missing only setting becomes Full view with collected effigies hidden.
+[*][b]Use the world map or compass.[/b] Under World map and compass, turn on effigies and journal notes separately for each display. Both start with these markers off and work even with the minimap off. The compass defaults to the five nearest within 150 m. The open map shows up to 96 in view. Zoom in to separate clusters. Effigy species filters apply to all three displays.
+[*][b]Zoom in flight.[/b] Choose a separate distance for flying mounts. Land to return to your ground zoom. Hold to enlarge panel makes the panel bigger at the same range.
 [*][b]Track catches.[/b] Under Tracking, set Pals to With capture progress. Choose Numbers, Progress ring or Ring and numbers under Capture style. The ring fills as you catch that species and turns green when you earn the full bonus. Alphas keep their red outline.
 [*][b]Find a challenge.[/b] Show nearby dungeons, sealed realms and bosses. Grey out cleared targets with a check or hide them. Dungeon entrances can reappear when their bosses return.
-[*][b]Go underground.[/b] Set Underground to View from above. The map eases in to 30 m in caves and dungeons. Use + and - to adjust the distance from 25 to 100 m for this session. Your surface zoom returns when you leave.
+[*][b]Go underground.[/b] Set Underground to View from above. The map eases in to 30 m in caves and dungeons. Use the zoom keys to adjust the distance from 25 to 100 m for this session. Your surface zoom returns when you leave.
 [*][b]Spot combat at a glance.[/b] Under Appearance, enable Combat light for a red glow that travels around the frame during fights. The light starts off on new installs and replaces the old moving lines. You can also adjust the light colour, map opacity and refresh rate here.
 [*][b]Fine-tune the icons.[/b] Resize places and Pal portraits separately under Tracking. Effigies and journal notes share a size under Collectibles.
 [/list]
@@ -132,9 +133,9 @@ Go to Settings and select [b]Mod Settings[/b] in the left column. Open the [b]Pa
 
 [b]Playing on a dedicated server?[/b] Missed spheres and the ammo slot work where the world is hosted. In solo or as a co-op host, that is your game. On a dedicated server, put the same Palished folder in the server's [b]Pal/Binaries/Win64/ue4ss/Mods[/b] too and restart it.
 
-[b]Updating?[/b] Keep your [b]config.lua[/b]. The original 1.8.4 config keeps the minimap off and combat effects on. Select Round and turn off Combat light for the new defaults. From 1.1.2 or earlier, delete the old mod folder and its mods-list line first (see [b]INSTALL.txt[/b]).
+[b]Updating?[/b] Keep your [b]config.lua[/b]. Copy any discovered-*.txt files too so your character remembers past visits. The original 1.8.4 config keeps the minimap off and combat effects on. Select Round and turn off Combat light for the new defaults. From 1.1.2 or earlier, delete the old mod folder and its mods-list line first (see [b]INSTALL.txt[/b]).
 
-Made for Palworld 1.1, tested with UE4SS Palworld 4.0.0 on Linux through Proton. Playing on Windows? A quick comment saying it works (or not) helps everyone. Palished does not edit save files directly.
+Tested on Palworld 1.1.1 with UE4SS Palworld 4.0.0 under Proton in solo play and with one player on a dedicated server. Playing on Windows? A quick comment saying it works (or not) helps everyone. Palished does not edit save files directly.
 
 [size=4][color=#5cd5de][b]More from LeLorax[/b][/color][/size]
 
