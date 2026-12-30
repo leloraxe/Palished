@@ -10,7 +10,7 @@ M.TICK, M.SLOW = 1, 1000 -- frame loop and nearby actor refresh, in ms
 function M.clock() return os.clock() * 1000 end
 local INGAME = "/Game/Pal/Texture/UI/InGame/"
 local function texture(name) return INGAME .. name .. "." .. name end
--- the places the world map shows, and the compass's picture for each kind (DT_LocationUIData)
+-- Match DT_LocationUIData so places use the same art as the compass.
 M.KINDS = {
     {class = "PalLocationPointFastTravel", texture = texture("T_icon_compass_FTtower")},
     {class = "PalLocationPointBaseCamp", texture = texture("T_icon_compass_camp"), big = true},
@@ -20,19 +20,17 @@ M.KINDS = {
 }
 M.ARROW, M.MEMBER = texture("T_icon_map_player"), texture("T_icon_map_member")
 local Collections = require("collections")
--- a Pal's portrait by its CharacterID, a prefix such as an alpha's BOSS_ left out
+-- Alpha IDs share the base species portrait.
 function M.portrait(id)
     id = id:gsub("^%u+_", "")
     local folder = id:find("^Yakushima") and "Normal/Yakushima/" or "Normal/" -- the island's Pals have their own folder
     return "/Game/Pal/Texture/PalIcon/" .. folder .. "T_" .. id .. "_icon_normal.T_" .. id .. "_icon_normal"
 end
--- the mod's own pictures (Icons/)
 local EFFIGY, CHECK, RING, ALPHA_RING = "minimap-effigy.png", "minimap-check.png", "minimap-pal.png", "minimap-alpha.png"
 
--- the game's own: the compass's "cleared" check (a defeated boss's), and the strong-enemy mark
 local CLEAR, STRONG = texture("T_icon_compass_ClearCheck"), texture("T_icon_enemy_strong")
-local HUMAN = texture("T_character_common_human_00") -- a person's picture, for a raider who is not a Pal
--- a custom marker's picture by its IconType: the compass's own list (WBP_IngameCompass_CustomMarker's Textures)
+local HUMAN = texture("T_character_common_human_00")
+-- Match the IconType order in WBP_IngameCompass_CustomMarker.Textures.
 function M.markerTexture(kind)
     if type(kind) ~= "number" or kind < 0 or kind > 15 then kind = 0 end
     return texture(string.format("T_icon_compass_%02d", math.floor(kind)))
@@ -44,19 +42,17 @@ local MAP = "/Game/Pal/Blueprint/UI/UserInterface/Map/WBP_Map_Base.WBP_Map_Base_
 local UTILITY = "/Script/Pal.Default__PalUtility"
 local MATERIALS = "/Script/Engine.Default__KismetMaterialLibrary"
 local UMG = "/Script/UMG."
-local ARROW, MOST = Layout.ARROW_SIZE, 48 -- an icon's side (an effigy's, a player's), the arrow's, the most icons shown
+local ARROW, MOST = Layout.ARROW_SIZE, 48
 local SMALL_PLACE = 0.8 -- dungeon icon scale
-local BADGE, BADGE_AT = 0.5, 0.3 -- a badge's side, and its centre from the icon's, right and down on the screen, in icon sides
-local SILHOUETTE = {R = 0.25, G = 0.25, B = 0.25, A = 1} -- an effigy not picked up: its shape all grey, darkened
-local WHITE, CLEARED = {R = 1, G = 1, B = 1, A = 1}, {R = 0.5, G = 0.5, B = 0.5, A = 0.92} -- a cleared dungeon: grey
+local BADGE, BADGE_AT = 0.5, 0.3 -- Badge size and offset are fractions of the icon size.
+local SILHOUETTE = {R = 0.25, G = 0.25, B = 0.25, A = 1}
+local WHITE, CLEARED = {R = 1, G = 1, B = 1, A = 1}, {R = 0.5, G = 0.5, B = 0.5, A = 0.92}
 -- Palworld 1.1 has no portal point for most entrances. Instance models
 -- cover ordinary dungeons and sealed realms, including boss state.
 local DUNGEON, DUNGEON_MODEL = texture("T_icon_compass_dungeon"), "PalDungeonInstanceModel"
 local DUNGEON_MODELS = {DUNGEON_MODEL, "PalDungeonInstanceModelFixedDungeon"} -- both are announced when the game makes one
 M.BOSS_DEAD = 1
-local STALE = 30000 -- ms without a look at the dungeons, or at the lone bosses, after which they are looked for afresh
--- Field bosses use map icons and spawner flags. Towers and standalone
--- bosses expose IsLocalBossDefeated on their own location points.
+local STALE = 30000 -- Refresh cached addresses after a long gap (ms).
 local BOSS_ICON = "/Game/Pal/Blueprint/UI/UserInterface/Map/WBP_Map_IconBoss.WBP_Map_IconBoss_C"
 local WIDGETS = "/Script/UMG.Default__WidgetBlueprintLibrary"
 -- Scale by the visible frame inside the larger native icon box.
@@ -68,7 +64,7 @@ local LAYOUTS = "/Script/UMG.Default__WidgetLayoutLibrary"
 local settings, supply
 local kept = {} -- assets for the current world, by path
 local P -- the panel drawn now: its widgets and what they show
-local huds, maps = {}, {} -- the live HUDs and world map screens the game announced
+local huds, maps = {}, {}
 local points = {} -- places by address
 local players, markers, palTracker
 local dungeons = {} -- the dungeons the game made (their instance models), by address: {model, at}
@@ -102,7 +98,6 @@ local function picture(context, name)
     kept[file] = tex
     return tex
 end
--- A picture: the game's by its path, or the mod's by its file name.
 local function art(tex)
     if tex:sub(1, 1) == "/" then return game(tex) end
     return picture(P.pc, tex)
@@ -143,7 +138,6 @@ end
 
 -- Each view keeps its own destination, even while the layer is between two zooms.
 local function targetRange() return P.under and deep or P.flying and air or range end
--- The layer's size for the zoom now: the whole map, at P.scale units a cm; its icons are placed again.
 local function scaleLayer()
     local side = (P.map.maxX - P.map.minX) * P.scale
     P.side = side
@@ -167,7 +161,6 @@ local function setFog()
     P.fog:SetVisibility(P.deep and P.deep.opacity == 1 and Visibility.Collapsed or Visibility.HitTestInvisible)
     once("Minimap: the fog of " .. P.mapName .. " shown")
 end
--- A game picture through the game's saturation material, kept by picture and amount (0 its colours, 1 grey).
 local function saturated(path, amount)
     local key = "saturated " .. path .. " " .. amount
     if valid(kept[key]) then return kept[key] end
@@ -175,7 +168,6 @@ local function saturated(path, amount)
     kept[key] = m
     return m
 end
--- The map the picture shows: its texture, its fog. P.map is nil where the game knows no map.
 local function setMap(name)
     local map = M.MAPS[name]
     P.mapName, P.map = name, map
@@ -207,7 +199,6 @@ local function readCanvas(hud)
     if ok and M.known(size) then return size end
     once("Minimap: the HUD canvas's size is not known, so the panel is not kept on screen")
 end
--- Where the panel is drawn for a canvas size.
 local function drawnAt(l, canvas, factor)
     factor = factor or 1
     return M.fit(l.place, l.size * factor, l.sideways, l.vertical, l.above * factor, canvas)
@@ -287,8 +278,8 @@ end
 
 local panels = require("minimap_panels")(canvasOf, CANVAS_EVERY, once)
 
--- The panel on a HUD: holder (place, opacity) > box (the mask) > clip > world (turns) > layer (moves) > picture, fog, icons;
--- the arrow in the clip; the frame, the N and the coordinates over the box, the region above it, in the holder.
+-- The holder stays fixed. The masked world rotates around the arrow, and
+-- the layer inside it pans the picture, fog and icons together.
 local function build(hud, wasFlying)
     local l = M.layout(settings)
     drop(l)
@@ -349,8 +340,7 @@ local function build(hud, wasFlying)
             local ok, light = pcall(require("minimap_light"), p, tree, make, put, picture)
             if ok then p.light = light else once("Minimap: no combat light (" .. tostring(light) .. ")") end
         end
-        -- the texts take the game's font from its place-name banner, in the plainer weights its HUD numbers use (the
-        -- banner's Black, thick outline, reads oddly small), with a thin outline to stay readable over the map
+        -- Use a lighter weight of the region font so digits stay legible at HUD size.
         for _, w in ipairs(FindAllOf("WBP_IngamePlaceName_C") or {}) do
             if live(w) and valid(w.Text_RegionName) then p.place = w end
         end
@@ -502,7 +492,7 @@ local function gather(at, reach, now)
         if not valid(e.point) then points[address] = nil
         else
             local w, kind = where(e), e.kind
-            -- a dungeon's place, if the game makes one: left to the dungeons drawn below, not to show it twice
+            -- Instance models already cover these portals.
             if w and not (mode and kind.portal) then
                 local f = add(address, w.X, w.Y, kind.texture, kind.big and P.layout.bigPlace or nil)
                 if f and kind.supply then f.texture = supplyPicture(w) or kind.texture end
@@ -533,7 +523,6 @@ local function gather(at, reach, now)
     for i = 1, reserved do found[#found + 1] = pins[i] end
     return found
 end
--- An icon of the layer, made the first time: its picture at its side (ICON unless said), shown.
 local function icon(e, tex, size, z)
     size = size or Layout.ICON
     if not e.img then
@@ -547,7 +536,6 @@ local function icon(e, tex, size, z)
     if e.texture ~= tex then e.img:SetBrushFromTexture(art(tex), false); e.texture = tex end
     if not e.shown then e.img:SetVisibility(Visibility.HitTestInvisible); e.shown = true end
 end
--- A second picture of an icon, "badge" (an effigy's check) or "ring" (under a Pal), made the first time it is shown.
 local function extra(e, field, file, size, z, on)
     local w = e[field]
     if on and not w then
@@ -576,8 +564,7 @@ local function hide(e)
     e.count, e.target = nil, nil
     e.key, e.x, e.y, e.pawn = nil, nil, nil, nil
 end
--- What is near on the layer, in a pool of icons: an icon already there stays as it is (a Pal's moves at each step); the
--- others take free images. `dress` adds what a kind of icon has more (a tint, a check, a ring).
+-- Reuse widgets by marker key first. New markers take spare widgets from the same pool.
 local function showIcons(pool, found, dress)
     local want, free = {}, {}
     for _, f in ipairs(found) do want[f.key] = f end
@@ -599,8 +586,7 @@ local function showIcons(pool, found, dress)
         end
     end
 end
--- The game's own pictures for a badge, asked once a world: the compass's "cleared" check (ours when the game has none),
--- the strong-enemy mark (none when the game has none).
+-- Use the bundled check when the game lacks one. The strong-enemy badge is optional.
 local function clearMark()
     if kept.clear == nil then kept.clear = pcall(game, CLEAR) and CLEAR or CHECK end
     return kept.clear
@@ -657,8 +643,7 @@ local function dressPal(e, f)
     local mark = f.state and f.state:find("alpha") and alphaMark() or nil
     extra(e, "badge", mark, math.floor(f.size * 0.55 + 0.5), 4, mark ~= nil)
 end
--- A field boss's icon: the map's own boss icon, made the first time, set to the boss (again when it showed another). Its
--- frame is drawn as large as a place; a person's poster keeps the size the map gives it beside the frame.
+-- Scale from the visible frame to preserve the native poster proportions.
 local function setBoss(e, b)
     if not e.img then
         local w = StaticFindObject(WIDGETS):Create(P.hud, game(BOSS_ICON), P.pc)
@@ -678,9 +663,7 @@ local function setBoss(e, b)
     if e.scale ~= scale then w:SetRenderScale({X = scale, Y = scale}); e.scale = scale end
     e.size, e.cx = side, nil
 end
--- A field boss at a look: its state, when asked of its icon (the game's: found or "?", beaten from the player's record;
--- once beaten, not asked again); one this player beat greyed with the game's check, as a cleared dungeon (its own check
--- taken out: it would be greyed too), or hidden where only the others are wanted.
+-- Use a separate check so dimming the native icon leaves its check legible.
 local function dressBoss(e, bosses, ask)
     local w = e.img
     if e.done == nil or ask and not e.done then
@@ -695,9 +678,8 @@ local function dressBoss(e, bosses, ask)
     if (e.dim or false) ~= grey then w:SetColorAndOpacity(grey and CLEARED or WHITE); e.dim = grey end
     extra(e, "badge", clearMark(), math.floor(e.size * BADGE + 0.5), 6, grey)
 end
--- The field bosses near, in their pool: an icon keeps its boss while it stays near; the others take free icons. A look asks
--- the state of a new one, of the nearest (the one fought) and of one more in turn among the others not known beaten: one
--- beaten farther off greys within as many looks as there are such bosses near.
+-- Refresh new bosses and the nearest opponent immediately. Rotate through
+-- one more undefeated boss per update to bound the work of checking the rest.
 local function showBosses(found, bosses)
     local want, free = {}, {}
     for _, f in ipairs(found) do want[f.key] = f end
@@ -729,7 +711,6 @@ local function relicPicture(kind, secret)
     return EFFIGY
 end
 
--- An icon's place on the layer, written when it changed (the check's also when the view turned).
 local function place(e, turn, at)
     -- Fixed markers travel with their layer. Zoom, icon reuse and badge changes invalidate cx.
     if e.cx and not e.pin and not e.player and not e.pawn and (not e.badgeOn or e.t == turn) then return end
@@ -757,7 +738,6 @@ local function place(e, turn, at)
     end
     e.cx, e.cy, e.t = cx, cy, t
 end
--- Whether the world map is open.
 local function mapOpen()
     for k, m in pairs(maps) do
         if not live(m) then maps[k] = nil elseif m:IsVisible() then return true end
@@ -770,8 +750,7 @@ local function show(on)
     P.holder:SetVisibility(on and Visibility.HitTestInvisible or Visibility.Collapsed)
 end
 
--- Underground or back: the view from above in place of the map's picture and its fog, at its own zoom; in a dungeon, no
--- coordinates, places nor effigies (theirs are of the land far above).
+-- Dungeons use a separate zoom and hide surface markers and coordinates.
 local function setUnder(on, dungeon)
     P.under, P.dungeon = on, on and dungeon
     deep = deep or M.DEEP
@@ -784,7 +763,6 @@ local function setUnder(on, dungeon)
         or "Minimap: above ground, the map")
 end
 
--- An error, said once while it stays the same.
 local function fail(what, err)
     if failure ~= tostring(err) then
         failure = tostring(err)
@@ -837,8 +815,8 @@ local function step(now)
         if slow then
             local greyed = l.dungeons == "all" or l.bosses == "all" -- a place may be cleared
             showIcons(P.icons, P.dungeon and {} or gather(at, reach, now), greyed and dressPlace or nil)
-            if l.bosses and not P.noBosses then -- in a dungeon, none (theirs are of the land far above)
-                -- an error of theirs (the map's list or icon missing from a later game) leaves the rest of the minimap
+            if l.bosses and not P.noBosses then
+                -- A missing boss table or widget should only disable field bosses.
                 local ok, err = pcall(function() showBosses(P.dungeon and {} or bossTracker.near(P, at, reach, l.bosses == "unbeaten"), l.bosses) end)
                 if not ok then
                     P.noBosses = true
@@ -865,13 +843,11 @@ local function step(now)
             if live(e.pawn) then local w = e.pawn:K2_GetActorLocation(); e.x, e.y = w.X, w.Y else hide(e) end
         end
     end
-    -- icons placed on the layer once, and again after a zoom; a player's and a Pal's as they move
     local turn = l.turn and P.pc.ControlRotation.Yaw or 0
     for _, pool in ipairs(P.pools) do
         for _, e in ipairs(pool) do if e.key then place(e, turn, at) end end
     end
     if l.numbers then palTracker.labels(P, at, turn) end
-    -- the layer: placed again once the player moved a tenth of a unit
     local map = P.map
     if not P.at or math.abs(at.X - P.at.X) * P.scale > 0.1 or math.abs(at.Y - P.at.Y) * P.scale > 0.1 then
         local u, v = M.uv(map, at.X, at.Y)
@@ -905,7 +881,6 @@ local function step(now)
         if P.text ~= c then P.coords:SetText(FText(c)); P.text = c end
     end
 end
--- Called every frame (the loop's least delay): a step when its time came, by the Smoothness setting.
 local function tick()
     if not P then return end
     local now = M.clock()
@@ -941,7 +916,7 @@ local function apply(targets)
         for k, h in pairs(huds) do if live(h) then hud = h else huds[k] = nil end end
     end
     if hud then draw(hud, wasFlying) else drop() end
-    -- the panels are at the game's place at once unless the new panel keeps them below it (its first step moves them)
+    -- Restore native panels unless the new layout will move them on its first frame.
     if not (P and (P.layout.stack or P.layout.panels and P.layout.place == M.PLACES.topright)) then panels.restore() end
 end
 
@@ -973,7 +948,7 @@ return setmetatable(M, {__index = Layout, __call = function(_, timer, shared, su
         bossTracker.reset()
         palTracker.reset()
     end)
-    -- the HUD is made at each world: the panel goes in once it has run its Construct, from a timer
+    -- Wait for Construct to finish before attaching the panel.
     NotifyOnNewObject(HUD, function(hud)
         if not live(hud) then return end
         huds[hud:GetAddress()] = hud

@@ -99,11 +99,8 @@ local function adopt(hud)
     if same(state.hud,hud) then return end
     remove();state.hud=hud;state.error=nil;guarded()
 end
--- The bar changes in the frame the game changes the tile (PK, 2026-12-10: Palished's parts "load up" where the vanilla
--- renders instantly). A hook on a Blueprint function runs after its body: the HUD's "Update Weapon" sets nowHasWeapon,
--- the icon and the name at each change of tool, or hides them all; its hook draws the bar (or the fist) at once. The
--- weapon menu's SelectWeapon, which picks the fist's row, does the same through unarmed.lua. The 250 ms tick stays for
--- what no call of the game announces: the tool wearing down, riding, the tile hidden.
+-- The weapon post-hook updates the tile immediately. The timer still handles
+-- wear, riding and visibility changes that have no corresponding event.
 local HOOK=PATH..":Update Weapon"
 local hooks=Palished.hooks()
 local function follow(context)
@@ -113,7 +110,7 @@ local function follow(context)
 end
 local function installHook() hooks.bind(HOOK,follow) end
 unarmed.changed=guarded
--- The HUD and its widgets belong to the world being left: forgotten, not touched (JEU.md); the next world's HUD is adopted.
+-- Drop cached HUD references without touching widgets from the previous world.
 local afterHud,cancelHud=Palished.scopedTimer(later)
 RegisterLoadMapPreHook(function()
     cancelHud()

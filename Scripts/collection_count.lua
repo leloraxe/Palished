@@ -1,23 +1,7 @@
--- Inventory: the effigies of each kind and the notes the player has picked up, out of all the world holds.
--- Picked up: the player's own record, read as the game's Statue of Power menu reads it (PalUtility:GetLocalRecordData).
--- It keeps one flag per effigy picked up, in one list per kind of effigy (RelicObtainForInstanceFlag_<kind>), and one
--- per note (NoteObtainForInstanceFlag). Spending effigies at the statue does not take a flag away.
--- Totals: the effigies and notes placed on the world map, counted in the game's files (see EFFIGIES and NOTES below).
--- Mimog effigies are not picked up in the world but given for the Pals caught, so they have no flag and no total:
--- their box shows how many were obtained, the ones kept plus the ones spent at the statue (see obtained below).
--- Boxes above the money, made from the game's own money row (WBP_MainMenu_Money) so they look the same: the effigy's
--- own item picture where the coin is, "picked/total" where the money is. Three displays, collectionCount in
--- config.lua (the Palished tab of Game Settings writes it), read at each opening of the inventory:
--- "all": top line the notes, then Lifmunk over two thirds (its "155/155" needs them); under it Mimog and the eleven
---        other kinds, three to a line.
--- "compact": the same top line, and under it one box that cross-fades from kind to kind by itself. Two lines fit
---        above the money without moving the stats.
--- "off": nothing; the inventory as the game makes it.
--- The notes have no picture in the game (they are terminals): theirs is Icons/collection-note.png, in the coin's blue.
--- To make room for "all", the stats box moves up into the space under the gauge and loses the empty bottom under its last row;
--- the stats' Confirm and Cancel buttons (shown while spending points) move up with it. The money is stretched to the
--- grid's width. The boxes hide and show with the money (Easy Bulk Storage hides it). Writes its boxes, those places,
--- the money's width, and the depth of the screen's two hover boxes (see above()); the money's own content is left as it is.
+-- Inventory counts come from local pickup flags. Spending effigies at the
+-- statue leaves those flags intact. Mimog has no world pickups, so count
+-- its unspent and spent rewards together. Clone the money row for styling
+-- and follow its visibility during bulk storage.
 local Palished = require("palished")
 local valid, live, child, Visibility = Palished.valid, Palished.live, Palished.child, Palished.Visibility
 local log, once = Palished.logger()
@@ -68,23 +52,18 @@ local settings = {} -- main.lua's settings (collectionCount: "all", "compact" or
 local current = {} -- the inventory window that has our boxes: its address, and each box with the count it shows
 local utility, widgets, failure
 local costs -- kind -> rank -> effigies that rank asks at the statue, read once from the game's rank table
--- Effigy pictures by path, kept between windows: finding one by its path (StaticFindObject) took about 27 ms in the
--- game, 350 ms for the thirteen at each opening (measured 2026-12-02). Forgotten when a map loads, since a handle from
--- another world can pass IsValid (JEU.md).
+-- Cache pictures per world to avoid repeating asset lookups on every inventory open.
 local pictures = {}
 local missing = {} -- effigy pictures the game would not give: path -> true, not asked again until a map loads
 local note -- the notes' picture: its texture, false when absent or refused, nil when not imported yet
 local operation
--- Nothing is loaded, imported or hooked while a hook of the game's own call runs (inHook): PK's game froze at the first
--- opening of the inventory on 10 Dec 2026, the game thread at 100 % in the inventory's Setup, the hook's drawing
--- stopped after its RegisterHook calls and before its first LoadAsset was done (UE4SS.log). The timer passes prepare
--- (prepare) what the hook then only uses; a picture the engine let go in between is put on the next tick (dress).
+-- Loading assets or registering hooks inside Setup can freeze the game thread.
+-- Prepare pictures on a timer and retry missing textures after the hook.
 local inHook = false
 local loads = 0 -- effigy pictures the engine had let go and that were loaded again, for the timing line
 local clock = os.clock -- wall time in seconds in the game's runtime, for the timing line
 local function ms(seconds) return math.floor(seconds * 1000 + 0.5) end
--- A handle kept from an earlier moment is asked whether it is still its object (same class) before it is used: a
--- destroyed screen's widgets can be given to other objects while IsValid still says yes (JEU.md; still of ammo_slot.lua).
+-- A recycled address can pass IsValid. Verify the widget class before use.
 local function still(object, class)
     if not (class and valid(object)) then return false end
     local ok, now = pcall(function() return object:GetClass():GetAddress() end)
@@ -134,9 +113,7 @@ local function obtained(context, record, kind)
     return kept + spent, kept, spent, rank
 end
 
--- Each world kind's effigies picked up (in EFFIGIES' order), the notes, and Mimog's count (nil when the game would
--- not give it, with a line for the log); nil while the record has not reached this client. A note's flag is named
--- after its row of the note list (the player's save, 2026-12-01), so a note counts once.
+-- Wait for the record to replicate. A missing Mimog count is distinct from zero.
 local function counts(context)
     local record = utility:GetLocalRecordData(context)
     if not valid(record) then return end
@@ -194,11 +171,8 @@ local function follow(context)
     end)
 end
 
--- An effigy's item picture: the one kept while it is still there, else loaded (LoadAsset gives the one in memory, or
--- reads it again once the engine let it go: the compass skull crashes of 2026-11-28 came from using it then, JEU.md).
--- The box's image holds it while it is shown.
--- A kept picture is asked its name and class too: once the engine let it go, its handle can pass IsValid while its memory
--- is another object's (PK's game, 2026-12-12: the notes and effigy pictures drawn as plain squares, no picture loaded again).
+-- The engine can reclaim an unused texture and reuse its address. Check
+-- name and class before handing a cached picture to a new widget.
 local function keep(tex)
     local ok, name, class = pcall(function() return tex:GetFName():ToString(), tex:GetClass():GetAddress() end)
     if ok then return {tex = tex, name = name, class = class} end
@@ -274,16 +248,8 @@ local function box(window, money, lines, column, line, span, tex, white, shown, 
     return r, coin
 end
 
--- The compact box: shows items[turn] (picture name and count) and cross-fades to the next one every HOLD seconds.
--- It sleeps through the hold (one timer) and looks every TICK ms only while it fades. Stops with its window: the
--- game destroys the inventory at each closing and gives the memory of its widgets to other objects, so the window
--- is asked whether it is still that screen (its class kept beside its handle) before anything else is touched; the
--- next opening starts a new cycle. Stops too when another window has the boxes. While the window is hidden it only
--- asks it every AWAY ms, touching none of its widgets, and starts the box again whole if that same screen is shown
--- again (nothing proves the game never keeps it). While the box is not on screen (Easy Bulk Storage open) it only
--- looks every AWAY ms whether it is back. It takes no click (PK,
--- 2026-12-05: a hook on the game's UserWidget:OnMouseButtonDown never reached it in game, and the box changing by
--- itself is enough).
+-- Only tick at animation speed while fading. Pause when bulk storage hides
+-- the row, and stop when another window takes over or the owner is recycled.
 local function cycle(window, r, coin, items)
     local token = {}
     current.cycle = token
@@ -360,10 +326,8 @@ local function room(window, money, mode)
     return true
 end
 
--- The screen's hover boxes (WBP_MainMenu_PalSkillInfo: a locked slot's requirement, a stat's text, the same-accessory
--- notice) are the last children of its root canvas, where the money is, at depth 0: the game draws them over all the
--- rest. Our boxes, added after them at the money's depth, were drawn over them (PK, 2026-12-10: a locked food slot's
--- text hidden under the effigy counts). They go one step above our boxes, as the game has them above the money.
+-- The native tooltip boxes share the money row's depth. Raise them above
+-- the new rows so the counts cannot obscure equipment requirements.
 local HOVERS = {"WBP_MainMenu_PalSkillInfo", "WBP_MainMenu_PalSkillInfo_SameAccessoryNotice"}
 local function above(window, money)
     local canvas, depth = money:GetParent(), money.Slot:GetZOrder()
@@ -514,10 +478,7 @@ return function(timer, shared, lifecycle)
             log("ERROR collection count, off until the game restarts: " .. failure)
         end
     end
-    -- The boxes are drawn in the frame the game fills the inventory (PK, 2026-12-10: Palished's parts "load up" where
-    -- the vanilla renders instantly; the game makes this screen anew at each opening). A hook on a Blueprint function
-    -- runs after its body: Construct runs once the screen's widgets are built, Setup at each opening. The first of the
-    -- two draws the boxes, the other finds them made. The passes 100 and 600 ms after the creation notice stay.
+    -- Draw in the Setup post-hook when possible. Later passes handle late records and pictures.
     local born = {} -- screen address -> when its creation notice came, for the timing line
     local function opened(window)
         if not valid(window) then return end

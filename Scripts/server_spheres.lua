@@ -1,52 +1,14 @@
--- A missed Pal Sphere stays on the ground: a thrown sphere that catches nothing ends as one sphere of the same
--- kind lying there as a dropped item, to pick up again.
--- The server decides (dedicated, or the host of a solo or co-op game); a player's own game needs nothing for that.
+-- Return a missed sphere on the host after the final OnBlock bounce. A
+-- dedicated server can see an empty item name on the projectile, so read its
+-- weapon before the last bounce destroys it. Drop just beyond the hit centre
+-- with minimal velocity to avoid embedding the item or making it bounce again.
 --
--- How the game does it (read in the 1.0.5 files, run on a copy of a server, then seen on PK's server, 2026-12-03):
--- the thrown sphere is a bullet (BP_PalSphere_ThrowObject_C) that every machine flies on its own, the server too.
--- Each time it touches the world without a Pal to catch, the game counts one more bounce (BoundCount), destroys
--- the sphere at CaptureBallBoundCountMax + 1 bounces (3), and then calls the bullet's native OnBlock with the
--- place of the hit. The sphere was taken from the inventory when it left the hand, so a miss loses it.
--- So this mod listens to OnBlock, and when the sphere ends asks the game to drop one sphere of that kind there,
--- with the call the game uses for its own drops (PalIncidentBase:DropItem). One sphere out, one sphere back.
--- The dropped sphere appears where the thrown one ended and stays there (PK, 2026-12-12: "more accurate where it
--- lands and doesn't change place another time"): at the place the hit gives for the sphere itself (its centre,
--- about 12 cm off the surface: not the point of the surface, where it would sit half in the ground), 2 cm further
--- off the surface, and let go with the least release, straight off that surface. It is not given the speed of the
--- thrown sphere any more: that made it hop up to 2.5 m further, a second landing after the one the player saw.
--- On a floor it settles on the spot. Off a wall or a ceiling it ends in the air, as the thrown one did, and falls
--- straight down by the game's own physics: the ground under it is not looked for (no trace of the world has been
--- run from this mod, and one that goes wrong takes the server down).
--- A dropped sphere exists one game tick after it is asked for (measured, 2026-12-03): what is seen between the
--- thrown sphere and the dropped one is the wait below, and the network.
---
--- The wait (`waitMs`, 100 ms; it was 300 until 2026-12-12, PK: "appear faster on the ground"). It is the only
--- time the mod adds: the timer runs its call on the game thread at the first tick after the wait, and nothing else
--- stands between the last bounce and the drop. It cannot be nothing: a drop must not be made in the middle of the
--- collision, and the capture rule below needs the capture to be known here first. That is reasoned, not measured:
--- the throw and the capture both come from the thrower's game with the same network delay, so the capture is
--- known here about when the server's own copy passes the Pal, and its last bounce comes later; 100 ms are left
--- for an uneven network and for a sphere that catches at its very last touch. If "not put down: a capture started
--- during its flight" stops showing at captures and spheres come back next to a caught Pal, the wait is too short.
---
--- Which sphere it was: on a dedicated server the thrown sphere does not carry its item name ('None'). The weapon
--- that threw it is its owner while it flies, and knows; so the kind is read at the bounces before the last,
--- while the sphere still exists, and kept.
---
--- A capture is decided by the game of the player who threw: his sphere can catch a Pal while the server's own copy
--- of the same throw misses and bounces out. Seen on PK's server over a week (2026-12-03 to 2026-12-10): that
--- happens at almost every capture, 24 times for 12 real misses. So a capture that started during the flight of a
--- sphere (the game makes a capture body on every machine when one starts) holds that sphere back.
--- One capture uses up one sphere, so it holds back one sphere only: a second sphere thrown at a Pal that is
--- already being caught is a miss like any other and comes back (PK, 2026-12-10, after two pairs of spheres held
--- back one and two seconds apart). Which of two spheres is the capture's own cannot be told from here, so the
--- first to end is held; the count stays right either way. A capture whose own sphere ended on the Pal, on the
--- server too, still holds back the next miss of that moment: one sphere may then stay lost that could have come
--- back; never the other way round.
---
--- Lost as before, or as a price of all this: a sphere that never touches anything (thrown into the void); a
--- sphere whose copy on the server touched a Pal that the thrower's own copy missed (the server's copy removes
--- itself there, and nothing says where the sphere would have ended).
+-- A throw can hit on the client while the server sees a miss. Delay the drop
+-- until collision handling finishes and capture notifications can arrive.
+-- One capture suppresses one overlapping throw. The server cannot identify
+-- the exact projectile, so suppress the first to finish. This can lose a miss
+-- during a simultaneous capture but avoids duplicating spheres.
+-- A throw with no final bounce has no safe drop location.
 local Palished = require("palished")
 return function(E)
     local valid, log = E.valid, E.log
@@ -208,7 +170,7 @@ return function(E)
         end
         local incident = StaticConstructObject(incidentClass, ctx)
         if not valid(incident) then error("the drop object could not be made") end
-        -- The game's DropItem works from OccuredObject: left empty, it crashed a copy of the server (2026-12-02).
+        -- DropItem dereferences OccuredObject. A missing world here can crash the server.
         incident.OccuredObject = ctx
         if not valid(incident.OccuredObject) then error("the drop object did not take the world") end
         incident:DropItem(FName(id), 1, { X = x + 0.0, Y = y + 0.0, Z = z + 0.0 }, { X = dx + 0.0, Y = dy + 0.0, Z = dz + 0.0 })

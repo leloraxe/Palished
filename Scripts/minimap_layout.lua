@@ -6,8 +6,7 @@ M.ICON_SCALES = {small = 0.75, medium = 1, large = 1.25, xlarge = 1.5}
 M.COLORS = {white = {1, 1, 1}, gold = {1, 0.78, 0.32}, black = {0.06, 0.06, 0.06}, red = {0.95, 0.16, 0.14},
     blue = {0.26, 0.56, 1}, green = {0.3, 0.86, 0.36}, purple = {0.66, 0.36, 0.96}, orange = {1, 0.55, 0.1},
     yellow = {1, 0.9, 0.2}}
--- the map picture's: its colour's factor (the screen shows 0.35 as about 0.6: the factor is linear; above 1 does nothing),
--- and the game's Saturation through its material, or nil (1 grey, -1 more vivid); seen in the sandbox, 18 Dec 2026
+-- Colour scales linearly. The material uses positive saturation for grey and negative for vivid.
 M.TINTS = {normal = {1}, darker = {0.35}, vivid = {1, -1}, grey = {1, 1}}
 -- Named sizes remain valid alongside precise widths from the placement editor.
 M.SIZES = {xsmall = 160, small = 210, medium = 260, large = 310, xlarge = 360}
@@ -18,16 +17,12 @@ function M.size(v)
     return M.SIZES[v] or M.SIZES.medium
 end
 M.ZOOMS = {near = 7500, medium = 15000, far = 30000} -- cm from the centre to the edge, at the start of a game
--- what + and - step through: the game's map picture is sharp down to 150 m and soft at 75 m (four times blurred at 50 m,
--- in the sandbox), so 75 m is the nearest
+-- Ground zoom stops at 75 m because the native map blurs at closer ranges.
 M.STEPS = {7500, 10000, 15000, 20000, 30000, 45000, 60000}
 M.OPACITY = {["100"] = 1, ["80"] = 0.8, ["60"] = 0.6}
 -- underground: what + and - step through there, and where it starts, cm from the centre to the edge
 M.DEEP_STEPS, M.DEEP = {2500, 3000, 4000, 6000, 7500, 10000}, 3000
--- where the panel goes on the HUD's canvas: anchor, alignment, offset (the game's HUD of 1.1: the party list at the bottom
--- left, the weapon and sphere boxes at the bottom right, the quest and base panels at the top right, the compass at the top
--- centre: "topright" sits over the quest panels, the bottom corners over the party list and the weapon boxes, offered on
--- request, 19 Dec 2026). The bottom corners are the top ones mirrored across the horizontal axis, same margins.
+-- Corners mirror the same margins. The top right also shares space with quest and base panels.
 M.PLACES = {
     topleft = {anchor = {X = 0, Y = 0}, align = {X = 0, Y = 0}, at = {X = 32, Y = 40}},
     topright = {anchor = {X = 1, Y = 0}, align = {X = 1, Y = 0}, at = {X = -32, Y = 40}}, -- topleft mirrored across the vertical axis
@@ -49,8 +44,7 @@ function M.position(place, sideways, vertical)
     return {X = place.at.X + (place.anchor.X == 1 and -1 or 1) * M.pixels(sideways, M.MAX_X),
         Y = place.at.Y + (place.anchor.Y == 1 and -1 or 1) * M.pixels(vertical)}
 end
--- The HUD canvas's size in its own units (the 1080p canvas scaled to the window), at least this to be believed: a smaller or
--- missing one is "unknown" and the panel is not kept on screen (19 Dec 2026)
+-- Skip clamping until the HUD reports a usable canvas size in logical units.
 M.CANVAS_MIN = {X = 640, Y = 360}
 function M.known(canvas)
     return type(canvas) == "table" and type(canvas.X) == "number" and type(canvas.Y) == "number"
@@ -163,7 +157,7 @@ function M.panelTransforms(drawn, size, canvas, block, width, quest, custom, hea
     local y, qx, qy, k, x, baseY = M.panels(drawn, size, canvas, block, width, quest, header)
     return x or 0, y, qx, qy, k, baseY
 end
--- DT_WorldMapUIData's rows (GetMapUIRowData is not called: a run that did crashed the test game twice, STUDY.md)
+-- Use DT_WorldMapUIData bounds directly. Calling GetMapUIRowData here can crash the client.
 M.MAPS = {
     MainMap = {texture = "/Game/Pal/Texture/UI/Map/T_WorldMap.T_WorldMap",
         mask = "/Game/Pal/Texture/UI/Map/T_MainWorld5_DefaultMask.T_MainWorld5_DefaultMask",
@@ -172,8 +166,8 @@ M.MAPS = {
         minX = 347351.5, minY = -818197, maxX = 689148.5, maxY = -476400},
 }
 M.EFFIGY_KINDS = Collections.kinds
-local PLACE_ICON = 30 -- a place's side: its picture as large as a Pal's portrait on its ring (PK, 2026-12-18)
-local BIG_PLACE = 1.25 -- a base's and a boss tower's, of that (PK, 2026-12-18: "a bit bigger the bases icons and the boss one")
+local PLACE_ICON = 30
+local BIG_PLACE = 1.25 -- Scale up bases and boss towers.
 local PAL, ALPHA, ROUND = 18, 22, 4 -- a Pal's portrait, an alpha's, and how much wider its ring is
 -- Collected notes and effigies fade together. The separate check stays opaque.
 -- The inventory tints the white page with the coin colour (#00C9FF in sRGB).

@@ -1,18 +1,7 @@
--- Compass: field bosses and bounties near the player, drawn with the world map's own boss icon.
--- The list is the map's own (DT_BossSpawnerLoactionData, read as WBP_Map_Base "Setup Boss Icon" does); each boss
--- in range gets the map's WBP_Map_IconBoss, so it shows exactly what the map shows: "?" while its place is hidden,
--- the boss's picture once found, the game's blue check once defeated. A horned-skull badge (the game's
--- T_icon_compass_boss) sits at the check's corner while the boss is found and not defeated. Palworld 1.1 removed that
--- picture from the game (in the 1.0.5 paks, not in 1.1's: read 2026-12-15; the game's own boss widgets never used it):
--- without it the icons show with no badge, the rest unchanged, said once per world.
--- The compass places it: the icon goes into its CustomMarkerMap, whose entries the compass shows within their own
--- distance (GetVisibleIcons, every second) and slides along the bar (Update Icon). The distance is the
--- fast-travel statue's: DT_LocationUIData gives PointFastTravel a displayLength of 300 m.
--- Holder: WBP_IngameCompass_BossTower (the compass arrow and the distance text; its tower picture is hidden).
--- In a randomizer world the icon shows the boss the world really has: PalRandomizerManager's GetBossRemap names the
--- spawner whose boss was moved to this spot (a player's report on Nexus, 2026-11-30: the compass showed the usual
--- Alpha in a random world).
--- Not handled: oil rigs (no boss picture on the map).
+-- Use the map's native boss widget for discovery and defeat state. Register
+-- it in CustomMarkerMap so the compass handles range and movement. Randomized
+-- worlds resolve the actual spawner through bosses.lua. Oil rigs lack portraits.
+-- The optional skull badge texture is missing in Palworld 1.1.
 local Palished = require("palished")
 local valid, live, same, log, Visibility = Palished.valid, Palished.live, Palished.same, Palished.log, Palished.Visibility
 local Bosses = require("bosses")
@@ -33,10 +22,7 @@ local bosses -- {name, character, level, at={X,Y,Z}, map, id} for each row, read
 local compass, made, failure = nil, {}, nil -- made: boss index -> {holder, icon, badge, done, mark}
 local doubt -- the randomizer's last error, said once
 local utility, widgets, image
--- Game assets (/Game/...) by path, kept: finding one by its path with StaticFindObject costs 17 to 27 ms in this game,
--- and each boss icon took 16 to 51 ms with its two class lookups (PK's logs, 2026-11-28 to 12-02; JEU.md). LoadAsset
--- gives the one in memory in about 0.2 ms, or reads it again once the engine let it go. Forgotten when a map loads:
--- a handle from another world can pass IsValid (JEU.md).
+-- Cache expensive asset lookups per world. A handle can survive its original object.
 local kept = {}
 local clock = os.clock -- wall time in seconds in the game's runtime, for the "made" line
 local function text(v) if type(v) == "string" then return v end return v:ToString() end
@@ -126,9 +112,7 @@ local function make(i)
         FName(b.character), FName(b.name), b.at, FName(b.map or "None"))
     icon:SetRenderScale({X=SCALE, Y=SCALE})
     icon:SetVisibility(Visibility.HitTestInvisible)
-    -- the badge, at the place and size of the map icon's own check, when the game has its picture
-    -- The texture is held only by our badges: the game collects it at the title screen and once every badge is given
-    -- back. A dead handle here would write into freed memory (client crashes of 2026-11-28), so it is taken again.
+    -- The game can collect the texture after the last badge is released. Recheck it before use.
     local texture = skull()
     if texture then
         local check = icon.Image_ClearMark
@@ -194,11 +178,8 @@ local function adopt(o)
     guarded()
 end
 
--- The icons are put as the compass sets itself up (PK, 2026-12-10: Palished's parts "load up" where the vanilla
--- renders instantly). The compass's Setup binds its own markers and starts the 1 s timer whose GetVisibleIcons shows
--- them (WBP_Ingame_Compass bytecode). Ours are made on the tick after that Setup, not inside it: making them loads
--- pictures (LoadAsset), and PK's game froze on 10 Dec 2026 with a load inside the inventory's Setup (collection_count.lua).
--- A tick later they are still in its CustomMarkerMap a second before that first showing, and come up with the game's own.
+-- Defer asset loading until Setup returns to avoid a game-thread freeze.
+-- The next tick still precedes the compass's first visibility update.
 local SETUP = COMPASS .. ":Setup"
 local hooks = Palished.hooks()
 local defer -- main.lua's game-thread timer
@@ -219,7 +200,7 @@ return function(later)
     defer = later
     RegisterLoadMapPreHook(function()
         generation = generation + 1
-        kept, image, noSkull = {}, nil, false -- handles of the world being left (JEU.md)
+        kept, image, noSkull = {}, nil, false
         compass, made, failure, bosses, view, doubt = nil, {}, nil, nil, nil, nil
     end)
     NotifyOnNewObject(COMPASS, function(o)

@@ -13,8 +13,7 @@ return function(E)
     local RETRY_TICKS, MAX_TRIES = 30, 3 -- a count that did not give the slot: tried again after this long, this often per login
     local X = { grown = 0, broken = false }
     local pouchName = {}              -- item name -> whether the item data calls it a pouch
-    local asset = nil                 -- the item data, kept between looks and forgotten at each new map: finding it
-                                      -- takes 3.5 ms of the server's game thread (measured on a copy of PK's server)
+    local asset = nil -- Cache item data per world. Repeated lookups stall the game thread.
 
     local find, value, key = Palished.find, Palished.value, Palished.guidKey
 
@@ -43,8 +42,7 @@ return function(E)
         local map = asset.StaticItemDataMap
         local total, owned, seen = BASE, {}, {}
         local slots = essential.ItemSlotArray
-        -- The key items sit at the front of their 230 slots: the game says where the last one is, and nothing is
-        -- read past it (measured on a copy of PK's server: 0.1 ms for his 25 key items, 0.5 ms for all 230 slots).
+        -- Key items occupy the front of the container. Stop at the last occupied index.
         local last = #slots
         local told, index = pcall(function() return essential:GetLastNotEmptyIndex() end)
         if told and type(index) == "number" and index >= -1 and index < last then last = math.floor(index) + 1 end

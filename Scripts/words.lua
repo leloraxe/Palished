@@ -1,13 +1,5 @@
--- Palished's own words in the game's language (PK, 2026-12-18: "Add Chinese"): English, and Simplified Chinese when the
--- game shows its text in it (the culture "zh-Hans", one of the game's 17 text languages: Pal/Content/L10N/ in its pak).
--- A Chinese word is the game's own where the game has one, read in its English and Chinese text tables (DT_UI_Common_Text,
--- DT_ItemNameText, DT_MapObjectNameText, 18 Dec 2026): 帕鲁球 Pal Sphere, 帕鲁球模块 Sphere Module, 雕像 effigy, 手记
--- journals, 金币 gold, 修理台 repair bench, 工作台 workbench, 耐久度 durability, 徒手 bare hands, 弹药 ammo, 物品栏 inventory,
--- 装备 equipment, 据点 base, 高塔 tower, 头目 boss, 补给物资 supplies, 区域 region, 不透明度 opacity, 颜色 colour, 关闭 off; the
--- effigies' Pals, their item names without 雕像 (DT_ItemNameText_Common, 20 Dec 2026).
--- What this file does not change: the shared "Mod Settings" button and tabs (mods_tab.lua, the same file in every mod), the
--- game's own words Palished shows (ON/OFF, the ammo slot's title, the region names), and the log. Traditional Chinese
--- (zh-Hant) and the other languages read English.
+-- Use the game's Simplified Chinese terms. Effigy labels omit the 雕像 suffix
+-- from DT_ItemNameText_Common. Shared tabs and native labels are handled separately.
 local M = {}
 local LIBRARY = "/Script/Engine.Default__KismetInternationalizationLibrary"
 
@@ -178,9 +170,7 @@ function M.language()
     return ok and type(lang) == "string" and lang ~= "" and lang or "en"
 end
 
--- Simplified Chinese as the game knows it: its program lists "zh-hans", "zh-hans-", "zh-cn" and "zh-sg" (Traditional:
--- "zh-hant", "zh-tw", "zh-hk", "zh-mo"), compared in lower case, and gives Steam's "schinese" as "zh-Hans" (strings of
--- Palworld-Win64-Shipping.exe, 18 Dec 2026; the sandbox reads "zh-Hans" back once it is set).
+-- Match Simplified Chinese culture variants explicitly. Traditional Chinese falls back to English.
 local function simplified(lang)
     lang = lang:lower()
     return lang == "zh-hans" or lang:find("^zh%-hans%-") ~= nil or lang == "zh-cn" or lang == "zh-sg"

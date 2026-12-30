@@ -1,118 +1,23 @@
--- The shared "Mod Settings" menu of the game's Settings window: contract version 3.
--- Written 2026-12-11 for PK's mods. PK's decision (his words): "just make a new here setting, and put the tabs of each mods on
--- top. We will have a second row, because i will have around 8 to 10 mods. And it will cleanly install itself underneath the
--- first row, at 4 tabs only." So: a new entry "Mod Settings" in the LEFT column of the Settings window (WBP_OptionSettings),
--- directly under Controls. Its page has one tab for each installed mod of his, named for the mod, sorted by name; the first 5
--- tabs make row 1, the next 4 row 2, each centred under a gap of row 1. A click on a tab (or Q/E) shows that mod's panel alone:
--- the mod's yellow note line ("<Name> <version>: <note>"), then its titles and rows. At most 9 mods have a tab (a 10th has
--- none and the log says so once). This replaces contract 1 (one "Mod Settings" tab inside Game Settings with every section
--- stacked in it), which never left PK's own game; PK rejected it as disorganised.
+-- Shared Mod Settings menu, contract 3. Distribute the file intact. Keep contract
+-- changes versioned and compatible with older copies.
 --
--- COPY THIS FILE UNCHANGED into each mod. Change it only by bumping the contract version above, with a change every copy
--- out there can live with; other mods can adopt it in their own releases. Self-contained on purpose: loader globals only (StaticFindObject,
--- StaticConstructObject, FName, FText, print), never require, no timer, no RegisterHook of its own: the mod registers the
--- hooks this file lists (M.hooks()) with its own bounded RegisterHook helper and gives the file the timing (below).
+-- Each mod has its own Lua state. Copies coordinate through the game's widgets
+-- on the game thread. Shared names, collision checks and the frame stamp must
+-- match v2 in either load order. Use make/title with a unique mod key for shared
+-- widgets and makePrivate/titlePrivate for mod-local widgets. Reparenting a row
+-- runs Construct again and resets its label.
 --
--- Why it works with several copies: the loader gives each mod its own Lua state, so two copies never call each other and
--- share nothing but the game's objects. Hook callbacks and game-thread timers run on the game thread one after another, never
--- together, so "find it, else make it" inside one callback is atomic between mods. All shared truth lives in the game's
--- widgets, found by name or by the game's own fixed lists; a copy keeps in its own memory only the Settings window it last
--- saw (for the hooks, which give an object of the window or of its parts). No mod owns anything: whichever copy comes first
--- makes the left button, the page, the rows of tabs; the others find them. A widget removed from the tree and added back runs
--- the game's Construct again (a row resets its label), so a page, a panel or a row is NEVER moved; tab buttons have no
--- Construct override and may be moved.
---   * the left button: a clone of the game's Controls button (class WBP_OptionSettings_MenuButton_C), last child of the
---     window's left column (the parent of WBP_OptionSettings_MenuButton_Key), with its slot padding. A Blueprint clone cannot
---     be given a name, so it is found as: of that class, in that column, none of the five the window holds as variables
---     (Graphic, Sound, Game, Other, Key). The game's official "Mod Management" button lives in another box and is not touched.
---   * the page: a plain VerticalBox named "ModSettingsPage", added with the window's WBP_PalCommonScrollList:AddWidget beside
---     the game's five pages (the window has no menu index: it finds the shown page by IsVisible on its five page variables,
---     so this file shows and hides its page itself, with visibility 4 / 1, as the game does).
---   * a mod's panel: a VerticalBox "ModPanel_<Key>" in the page (Key = the mod's name with letters and digits only, "Pak of Two"
---     is "PakofTwo"), added in order of arrival, never moved, collapsed unless its tab is the one shown. Its first child is a
---     collapsed text "ModPanel_<Key>_Name" that holds the mod's name (the tabs read the list of mods from it); then the yellow
---     tips box, copied from Game Settings' Common panel; the mod adds its titles and rows below.
---   * the tabs: ONE row of 5 inside the bar's HorizontalBox_0 (a HorizontalBox "ModSettingsTabRow1" between the game's tabs
---     and the E key icon, collapsed except on our page; so a tab button of a mod of the old kind in that bar can never be taken
---     for ours) and a second one, "ModSettingsTabRow2", in the bar's root canvas under it, shifted half a tab to the right.
---     Buttons are clones of the game's tab class, never moved. The window's SetupTabs knows only its 3 designer tabs, so our
---     page does not use ActiveTabs: the shown tab is the bar's own Current (an int, shared by all copies) and a tab button
---     is lit with SetTabActive. While our page shows, the game's 3 tabs and every tab-class button of an old-style mod in
---     that bar are collapsed (they show themselves again at the next SetupTabs), the Q/E icons stay.
---   * the bar's VerticalBoxSlot grows from 0.08 to 0.14 while row 2 has tabs (else the page covers row 2); 0.08 again when a
---     game page shows (SetupTabs) or our page is left.
---   * Restore to Default does nothing on our page (the game's SetDefaultAction acts only for its own pages): its guide
---     (BP_PalTextBlock_Default, WBP_PalKeyGuideIcon_Default) is hidden here, as the game's Other page does, and given back when
---     a game page shows.
+-- Call window after the settings screen is built. In one game-thread callback,
+-- call section, build rows only for a new panel, then call ready. Tabs sort by
+-- name and fit five on the first row and four on the second. A window address
+-- can be reused. Recheck the panel after ResetInnerSettingWidgets and call
+-- forget on map travel.
 --
--- What a mod calls. Each raises on a failure of the game's objects. Wire them so that an error here does not turn off the mod
--- and an error in the mod does not stop the shared menu: ModsTab.window and ModsTab.hooks() in a guard of their own (Palished:
--- its "shared" guard), section, title, ready and your rows in the mod's build guard (an error in section or ready is then the
--- mod's panel off until the game restarts: wrap them apart if that matters to you). Never call them from a hook callback that
--- loads or hooks (JEU.md: no LoadAsset, no RegisterHook inside a Blueprint hook); a timer is the place.
--- Three rules for a mod's own code in the page:
---   * Shared widgets need stable names beginning with the mod's key. Use ModsTab.make(owner, class, name)
---     for them. It checks collisions in the shared WidgetTree and adds "_g<number>" when necessary.
---     Use ModsTab.makePrivate(owner, class) for widgets held only by reference. Let Unreal choose those names.
---   * Never trust your own record of "I built this window" by the window's address: closed widgets' memory goes to new objects
---     (PALISHED.md). Keep the record only if your panel is valid and ModsTab.section(...) answers the same panel with created
---     false; a section made again (created true) means the window was built anew: build your rows again, drop the old record.
---     Reset your records when NotifyOnNewObject announces a new window, and on a map load.
---   * The ExecuteUbergraph hook of ListContentSwitch / ListContentLR fires on HOVER too, not only on a change (Pak of Two's
---     options.lua notes it): remember each row's shown value and call ModsTab.changed only when it really moved.
---   local ModsTab = require("mods_tab")            -- or dofile; the contract is ModsTab.CONTRACT == 3
---   ModsTab.window(owner)                    -- owner: the Settings window (WBP_OptionSettings_C). In a timer about 100 ms
---       after its creation is announced (NotifyOnNewObject on the class), and again 100 ms after any call of its
---       ResetInnerSettingWidgets if that hook fires (unproven). Finds or makes the left button, the page and the shared widgets;
---       true when they are there, nil when the window is not built yet (try again later; said once in the log).
---   ModsTab.section(owner, name, version, note)  -- the mod's panel. Returns the panel and true when new; the panel and false
---       when it is there already (a build of yours, or of a mod with the same key: leave it alone, do not add rows again); nil
---       when the window is not ready. Keys must differ between PK's mods ("Pak of Two" and "PakOfTwo" are one panel).
---   ModsTab.title(owner, panel, widgetName, text) -- a title in the style of Game Settings' Common titles, added to the panel.
---       widgetName must be unique in the window: begin it with your Key.
---   ModsTab.titlePrivate(owner, panel, text) -- the same title style, named by Unreal; held only by reference.
---   ModsTab.ready(owner, panel)              -- once your rows exist: the mod's tab appears (the list of mods is sorted again).
---       Call section, title, your rows and ready in ONE game-thread callback.
---   ModsTab.changed(owner)                   -- a row of yours changed: marks the window's GameSettings page changed, so the
---       game asks "apply?" when the window closes. Your own apply stays yours: save in your post-hook of
---       WBP_Control_Settings:ApplySettings (the game calls it on its pages when the player confirms), found through the window
---       (owner.GameSettings is that page); nothing is asked when the player declines.
---   ModsTab.shown(owner)                     -- true while our page is the one on screen.
---   ModsTab.hooks()                          -- the list {{path = ..., fn = function(context) end}, ...} the mod registers once
---       each, with its own bounded RegisterHook helper (a hook whose class is not loaded yet throws: try again later, a few
---       times; from a timer). The callbacks are made once, guard themselves and say an error once. They are: the left button's
---       click, hover and Construct (the label), the five game left buttons' clicks (the page is left), the tab bar's
---       SetupTabs, the tab button's click, the window's NextTab and PreTab (Q/E) and BackAction (gamepad B). All are
---       post-hooks (a RegisterHook with one callback is a post-hook on this loader, JEU.md). Q/E: every copy answers, the first
---       one in the frame steps (the game's frame counter is written in a hidden text of the page), the others find that done.
---       NOT in the list: the window's ResetInnerSettingWidgets (the game builds its pages again, after clearing the scroll
---       list): each mod registers it itself, and again 100 ms after a call runs window() and its build (check your panel's
---       parent, see the rules above), or the mod's panel is lost with the old page. Whether that hook fires is unproven.
---   ModsTab.forget()                         -- in your RegisterLoadMapPreHook: the window of the world left is forgotten.
---
--- Living beside others:
---   * Mods of the old kind (a tab of their own in Game Settings, as the published Pak of Two "Pak of Two" tab, or Palished
---     1.4.0-beta's) keep working there as today: this file never touches Game Settings' tabs or panels except to read the
---     Common panel's styles, and it hides their tab buttons only while our page shows (they put themselves back at each
---     SetupTabs). Both UIs exist until every mod has moved.
---   * Contracts 2 and 3 coexist in either load order: shared page, panel, name marker, tab rows and stamp keep
---     their names and collision checks. All named make/title calls keep v2 behavior. v3 only adds explicit
---     private constructors and uses them for tips and mod-local content, which no copy discovers by name.
---     A mod using the private APIs needs its own v3 copy; other mods may keep their unchanged v2 copy.
---   * Contract 1 (never shipped; in PK's own game only): its copies add a "Mod Settings" tab to Game Settings with their own
---     names ("VerticalBox_ModSettings", "ModSettings_<Key>"); this file's names differ ("ModSettingsPage", "ModPanel_<Key>"), so
---     the two do not meet. Replace every copy.
---   * At most 9 tabs: 5 in row 1, 4 in row 2. A 10th mod (sorted by name, case ignored) gets none.
--- Unproven in the game (each step is guarded and says once, with the numbers, what failed): that the clone of the left button
--- keeps its label after its Construct (the Construct hook sets it again); that RegisterHook fires on ResetInnerSettingWidgets;
--- that WBP_PalCommonScrollList:AddWidget takes a plain VerticalBox (else, or when it wraps the page, AddChild on the pages'
--- parent); that the clone is reached by Down from Controls; that 'Set Tab Action' is callable from Lua and Q/E then step once;
--- that GetFrameCount, GetCurrentInputType (CommonInputSubsystem) and IsAnimationPlaying are callable from Lua (each failing
--- one is said once, with what the game answered); whether a Settings window is ever reused (the log says so, once); that a HorizontalBox
--- in the bar's canvas shows and is clickable; the width of the tabs (computed from the viewport, 280 at most) and of the key
--- icon; that a Create'd widget is accepted in a box of the window; gamepad B on our left button (the game's BackAction ignores
--- it: our hook moves the focus to Controls, so a second B closes the window; one more press than the game's own pages; only
--- for a gamepad, and not when the focus reached our button in that very press: B from a row lands on Mod Settings).
+-- Install hooks once from a timer. Loading assets or registering more hooks
+-- inside a Blueprint callback can deadlock. Handle menu and mod errors separately.
+-- Row hooks also fire on hover. Call changed only for a new value, then save
+-- from the game's ApplySettings post-hook if the player confirms.
+-- Q/E reaches every copy, so only the first handler in a frame can step.
 local CONTRACT = 3
 local ROOT = "/Game/Pal/Blueprint/UI/UserInterface/MainMenu/Option/"
 local WINDOW = ROOT .. "WBP_OptionSettings.WBP_OptionSettings_C"
@@ -732,7 +637,6 @@ function M.hooks()
     return list
 end
 
--- A map loads: the handles of the world left (JEU.md) are forgotten.
 function M.forget() seen = nil; hoverAt = nil end
 
 return M

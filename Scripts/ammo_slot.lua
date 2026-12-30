@@ -1,16 +1,7 @@
--- The ammo slot in the equipment screen, when the server runs Palatable or Palished with its ammo slot on.
--- The server reserves one slot of the player's Common container for ammo (the slot index travels in the
--- handshake record, palatable_link.lua): Palatable's is a real index (0), Palished's is AMMO_LAST (palished.lua), "the
--- last slot of this player's Common container", which commonSlot turns into an index from the container's own size
--- (the server moves its slot when the container grows, and the button follows at the next bind). The game keeps and counts ammo in Common only, so that slot is an ordinary
--- slot of the inventory grid; this module shows it where the player expects it: a sixth section of the equipment
--- screen's right column under the Sphere Module, with a title and one slot button bound to that slot, and takes the
--- slot's button out of the grid so that it is not drawn twice. The screen binds its own slots the same way (see
--- the notes of Palatable's ammo-slot research): WBP_PalItemSlotButtonBase:Setup(<PalItemSlot>).
--- Without a record, or with no ammo slot in it, nothing is drawn and nothing is hidden.
--- Writes: the section's widgets, the grid button's visibility. Never an item, a slot or a container.
--- A click is a call of the game's own InventoryModel:SelectItemSlot, as the equipment screen's food slots make it
--- (OnClickedFoodSlot); that part, and the grid button's hiding, are only proved against a fake engine.
+-- The server advertises a Common slot through palatable_link. Palatable sends
+-- a fixed index. Palished sends AMMO_LAST, resolved at bind time because pouches
+-- change the container size. Without a record the native grid stays intact.
+-- Only the button moves to the equipment screen. Reloads still use Common.
 local Palished = require("palished")
 local valid, live, child, Visibility = Palished.valid, Palished.live, Palished.child, Palished.Visibility
 local copySlot = Palished.copySlot
@@ -38,11 +29,8 @@ local windows, byButton = {}, {} -- the screens we built: window address -> entr
 local hooks, failure = Palished.hooks(), nil
 local caption -- the title's text, given once by the game
 
--- A handle kept from an earlier moment is asked whether it is still its object before anything else is called on it.
--- The game destroys the widgets of a closed screen and gives their memory to other objects; IsValid then says yes
--- again for the old handle (JEU.md). PK's game, 9 Dec 2026: a kept list had become an object with no IsVisible, and
--- later another had become a piece of the landscape and was walked as a list. So the class of a screen or a list is
--- kept beside its handle, and an object of another class is no longer ours.
+-- A closed widget's address can be reused by another class. IsValid alone
+-- would then let us treat the new object as an inventory list.
 local function classOf(object) return object:GetClass():GetAddress() end
 local function still(object, class)
     if not (class and valid(object)) then return false end
@@ -102,9 +90,7 @@ local function commonSlot(window, index)
     end
 end
 
--- The title: the game's own word for ammo, asked of the game (GetLocalizedText, native: nothing is loaded, so it may run
--- inside the game's call; seen in PK's game on 11 Dec 2026). Kept once given. "Ammo" while the game gives no word, asked
--- again at the next screen.
+-- GetLocalizedText is safe inside the hook. Retry next screen if the translation is missing.
 local function title(window)
     if caption then return caption end
     local ok, word, given = pcall(function()
@@ -184,8 +170,7 @@ local function make(window, modifier)
     local utility = StaticFindObject(UTILITY)
     local button = StaticFindObject(WIDGETS):Create(window, modifier:GetClass(), utility:GetLocalPlayerController(window))
     assert(valid(button), "Could not make the ammo slot button")
-    -- Drag and drop: the screen's designer turns it on for its own slot buttons, the class default leaves it off; a
-    -- drop on a button without it does not finish (PK, 6 Dec 2026: "i have to click again to deposit it").
+    -- New buttons default to drag and drop off, which leaves drops waiting for another click.
     button.IsEnableDragDrop = modifier.IsEnableDragDrop == true
     local bs, o = holder:AddChild(button), modifier.Slot
     if valid(o) and bs then copySlot(o, bs) end
@@ -252,9 +237,7 @@ local function hideGrid(entry, slot)
     end
 end
 
--- Every other screen that lists the player's inventory (a chest, a workbench, a Pal's...) uses the same list widget:
--- the ammo slot is its own slot to the player (PK, 6 Dec 2026: "i shouldnt be seeing the munitions when they are in my
--- slot when i open any chest"), so it is taken out of each of them too.
+-- Chests and workbenches share this list. Hide the duplicate ammo button there too.
 local function hideList(list)
     if failure or not live(list) then return end
     local record = link.current(list)
@@ -389,12 +372,8 @@ local function choose(entry)
     log("Ammo slot: click on the ammo slot, SelectItemSlot(Common slot " .. named(entry.index, slot) .. ", 0) called")
 end
 
--- Right-click on an ammo stack of the grid (PK, 6 Dec 2026: "when i right click on a piece of armor, it snap to the
--- slot, could the same be done for the ammos?"). A right-click on a grid item asks the game to equip it
--- (WBP_PalItemSlotButtonBase:TryEquipSlot); ammo has no equipment slot, so the game does nothing with it. We then do
--- what the player's hands would do, through the same call as a click: pick the stack up (SelectItemSlot on its slot),
--- put it down on the ammo slot (SelectItemSlot there; the same ammo merges), and when the game hands back what the ammo
--- slot held (other ammo), put that down where the clicked stack was. Nothing is moved by any other call.
+-- TryEquipSlot ignores ammo. Use the native selection sequence to merge or
+-- swap stacks, returning any displaced stack to the original grid slot.
 local function lifted(window)
     local hud = StaticFindObject(UTILITY):GetHUDService(window)
     local model = valid(hud) and hud:GetLiftSlotModel()
@@ -466,11 +445,9 @@ local function snap(button)
     end) end)
 end
 
--- screen: whether an equipment screen exists, so that the game's widget classes are loaded; a function missing before
--- that is only not loaded yet, and is looked for again when a screen opens.
--- only: when given, the classes whose object was just made (their packages are loaded); a function of another class
--- may not be loaded yet, and each try costs a lookup of about 17 ms (JEU.md), here in the frame of a screen opening.
--- The callbacks are made once (a failed RegisterHook leaves the loader a reference to its callback), not at each try.
+-- Until the screen opens, its classes may be unloaded. Limit retries to the
+-- announced class to avoid expensive lookups during setup. Reuse callbacks
+-- because even a failed RegisterHook can retain them.
 local specs
 local pending = false
 local function makeSpecs()
@@ -486,9 +463,7 @@ local function makeSpecs()
         local button = context:get()
         later(0, function() guarded(snap, button) end)
     end)
-    -- Drawn in the frame the game fills the screen (PK, 2026-12-10: Palished's parts "load up" where the vanilla
-    -- renders instantly): a hook on a Blueprint function runs after its body, so the list's buttons and the screen's
-    -- slots are there. The later passes stay, for a list or a slot the game fills after its Setup.
+    -- Blueprint post-hooks see the finished screen. Later passes catch slots populated after Setup.
     spec(LIST .. ":Setup", function(context) -- any screen's inventory list is (re)built
         local list = context:get()
         guarded(hideList, list) -- the list's buttons are made inside its own Setup, so they are found here

@@ -1,14 +1,6 @@
--- Compass and world map: the two supply drops get pictures of what really fell, a bandit crate or a meteorite.
--- The game gives both one marker type (SupplyMarker, texture T_icon_compass_16, DT_LocationUIData), drawn by
--- WBP_IngameCompass_Supply on the compass and WBP_Map_IconSupply on the world map.
--- What lies at the marker tells them apart:
---   crate: BP_MapObject_SupplyDrop, whose model (PalMapObjectSupplyStorageModel) carries the marker's
---          LocationId; or BP_SupplyDropActor_Capsule still falling, aimed at the marker;
---   meteorite: BP_MapObject_MeteorDrop_Damagable at the marker; or BP_SupplyDropActor_Meteor still falling.
--- A marker that matches neither keeps the game's icon. Writes only into the supply markers' own icon.
--- Pictures: Icons/supply-crate.png and Icons/supply-meteorite.png, rendered from the game's own models
--- (SM_supplyBox_A, SM_Meteor), loaded with the engine's ImportFileAsTexture2D. Without them the crate
--- falls back to the game's box (T_icon_compass_02) and the meteorite keeps the game's meteor.
+-- Crates and meteorites share the same native marker. Match a landed object
+-- by location or a falling one by destination. Keep the game's icon for
+-- unresolved drops.
 local Palished = require("palished")
 local valid, liveClass, same, log = Palished.valid, Palished.liveClass, Palished.same, Palished.log
 local MARKERS = { -- path, short class name for the load pass, where the marker is shown
@@ -100,9 +92,7 @@ local function whereIs(entry)
     end
     return icon.LocationID, ok and at or nil
 end
--- What fell at a place of the world, "crate", "meteor" or nil: the minimap asks it for the supply points it shows, so that
--- they get the same pictures as the compass and the map (PK, 2026-12-18: "if the user has the custom icons, so is the
--- minimap"). A dead entry goes first: its address may be another object's now.
+-- The minimap uses the same classification as the map and compass.
 local function nearby(at)
     if not at or (at.X == 0 and at.Y == 0) then return nil end
     for _, t in ipairs(things) do
@@ -141,9 +131,7 @@ local function picture(kind, context)
     return tex
 end
 local box
--- Inside the game's own call (a marker's SetupTexture or Setup) no asset is loaded: PK's game froze on 10 Dec 2026 with
--- a load inside the inventory's Setup (collection_count.lua). The crate's own picture is a file the engine imports,
--- which a SetupTexture did in PK's game that day; the game's box, its stand-in, waits for the marker's next pass.
+-- LoadAsset inside Setup can stall the game thread. Defer fallback assets to the next pass.
 local inHook = false
 local function texture(kind, context)
     local tex = picture(kind, context)
@@ -182,11 +170,7 @@ local function refresh()
     end
 end
 
--- Painted in the frame the marker is set up (PK, 2026-12-10: Palished's parts "load up" where the vanilla renders
--- instantly), before the game ever shows it: the game's own icon is not seen first. The passes after the notices stay,
--- for a marker whose crate or rock is known only later.
--- map icons made and not yet set up: address -> class address (the map's hook sees every map icon; an entry left
--- behind matches only a supply icon at the same address)
+-- Paint during setup to avoid flashing the default icon. Retry after the drop lands.
 local fresh = {}
 local hooks = Palished.hooks()
 local function setUp(how)

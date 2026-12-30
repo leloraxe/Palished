@@ -152,9 +152,7 @@ function M.allLive(class)
     end
     return out
 end
--- The world's player manager: a function that keeps it while it is valid and searches at most every 30 s (`now` gives
--- seconds; a FindAllOf costs about 27 ms of the server's game thread, measured 2026-11-29), and one that forgets it at a
--- map load, the next search 30 s later at the earliest.
+-- FindAllOf stalls the server thread. Cache the manager and throttle searches across map loads.
 function M.playerManager(now)
     local manager, at = nil, nil
     return function()

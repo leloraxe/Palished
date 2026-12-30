@@ -1,22 +1,7 @@
--- Compass and world map: the tower bosses' own icons (PK, 2026-12-16: "the icons of the tower boss in the compass and
--- once beaten, their actual icons on the map").
--- The game marks a tower with a tower glyph: WBP_IngameCompass_BossTower on the compass (T_icon_compass_tower, shown
--- within 300 m: DT_LocationUIData, PointBossTower) and WBP_Map_IconTower on the map (grey until its boss is beaten,
--- white after: its UpdateIcon reads the record's TowerBossDefeatCount, Normal or Hard). Palished puts the map's boss
--- icon (WBP_Map_IconBoss, the frame of the field bosses) in the glyph's place: on the compass always, with the game's
--- blue check once that boss is beaten; on the map once it is beaten, with the check. Before that the map keeps the
--- game's grey tower.
--- The picture is the game's own character icon (DT_PalCharacterIconDataTable_Common), as the player chooses (PK,
--- 2026-12-16: "offer the player to choose"; towerBosses in config.lua): "leader", the tower leader's portrait (the row
--- named like the boss type: GrassBoss is Zoe); "duo", the Pal with its leader (GYM_<Pal>_Otomo, each Pal read from the
--- tower quests' asset names of game 1.1, e.g. BP_PalTalkableLevelObject_TowerBossAwaken_GrassBoss_ElecPanda); "off".
--- The whale tower has no leader: its Pal both ways. A boss type missing from the table (a later update's) keeps the
--- game's glyph, said once.
--- Which tower: a compass icon carries its location's id (MyLocationID); that location (PalLocationPoint_BossTower) holds
--- the tower actor, whose BossType names the boss (EPalBossType). A map icon holds the tower itself (BossTower).
--- An icon is made when the player comes within 350 m of the tower (the compass shows it within 300 m), or as soon as
--- the map's tower icon exists and its boss is beaten; it stays until the game lets its glyph go.
--- Not handled: the World Tree's bosses, which the map shows with their own key and gate icons (WBP_Map_StandAloneBossIcon).
+-- The compass identifies a tower by LocationID, the map by BossTower.
+-- Show the chosen portrait on the compass and reveal it on the map after
+-- either difficulty is beaten. Leader rows use BossType, duo portraits use
+-- GYM_<Pal>_Otomo. World Tree bosses have separate key and gate icons.
 local Palished = require("palished")
 local valid, liveClass, log, Visibility = Palished.valid, Palished.liveClass, Palished.log, Palished.Visibility
 local _, once = Palished.logger()
@@ -46,8 +31,7 @@ local CHARACTERS = {
 }
 
 local pick -- 1 leader, 2 duo
--- Game assets by path, kept (a lookup by path costs 17 to 27 ms in this game) and forgotten when a map loads: a handle
--- from another world can pass IsValid (JEU.md). As boss_markers.lua.
+-- Discard cached assets on world travel. Old handles may still pass IsValid.
 local kept = {}
 local towers = {} -- location id "A:B:C:D" -> boss type name
 local searched = -math.huge
@@ -74,8 +58,7 @@ local function typeName(tower)
     return n:match("::(.+)$") or n
 end
 
--- The towers' location ids, from the locations themselves. FindAllOf walks every object (about 27 ms on PK's world):
--- only when a compass icon's id is unknown, at most every SEARCH seconds.
+-- FindAllOf walks every object. Throttle searches for unknown tower IDs.
 local function locate()
     local now = os.clock()
     if now - searched < SEARCH then return end
@@ -91,8 +74,7 @@ local function locate()
     once("Tower bosses: towers found: " .. (#found > 0 and table.concat(found, ", ") or "none"))
 end
 
--- The boss types this player has beaten, Normal or Hard: the record the map's tower icon reads (TowerBossDefeatCount).
--- Its keys are "<boss type>_<difficulty>" (PK's game on his server, 2026-12-16: "GrassBoss_Normal=1", seven of eight).
+-- TowerBossDefeatCount uses <boss type>_<difficulty> keys for both Normal and Hard.
 local function beaten(context)
     local out = {}
     local record = asset(UTILITY):GetLocalRecordData(context)
@@ -231,7 +213,7 @@ return function(later, choice)
     pick = choice == "duo" and 2 or 1
     opening = Palished.batch(later, refreshMap)
     RegisterLoadMapPreHook(function()
-        kept, towers, searched, compass, map = {}, {}, -math.huge, {}, {} -- the world being left (JEU.md)
+        kept, towers, searched, compass, map = {}, {}, -math.huge, {}, {}
         opening.pending = nil
     end)
     -- Each new glyph is remembered; the tick dresses it once its id or tower is set (the game sets them in the same

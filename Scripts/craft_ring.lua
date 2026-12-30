@@ -1,9 +1,5 @@
--- The craft ring over a workbench (WBP_PalCraftInfo: item icon, orange ring, "3/10") follows the work by jumps:
--- the game hands it a new rate only when the work amount is reflected, on its work tick. On a dedicated server
--- the server does the work and the client is sent the amount, at a pace that is the server's and not even.
--- Each new rate is a sample. The ring glides from where it is to the sample, a little longer than the samples
--- were apart, and finishes its turn before it starts the next item. It is never ahead of the game's own value.
--- Only the ring's two display values are written; the work, the items and the count stay the game's.
+-- Replicated work samples arrive at uneven intervals. Interpolate only the
+-- display up to the latest sample, finishing a turn before starting the next.
 assert(type(CancelDelayedAction) == "function", "the craft ring needs a UE4SS loader with CancelDelayedAction")
 local Palished = require("palished")
 local CLASS = "WBP_PalCraftInfo_C"
@@ -134,7 +130,7 @@ local sample = guard(function(context, rate)
 end)
 
 return function(later)
-    RegisterLoadMapPreHook(forget) -- the gauges of the world being left (JEU.md)
+    RegisterLoadMapPreHook(forget)
     local hooks = Palished.hooks()
     Palished.watch(PATH, later, function() return hooks.bind(HOOK, sample) end)
     log("Loaded: smooth craft ring; follows the game's own progress and writes the ring only")

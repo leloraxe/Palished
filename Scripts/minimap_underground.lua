@@ -18,7 +18,7 @@ local DEEP_EYE = 200 -- its height over the player's centre (what is above is cu
 local RAY, TILT = 6000, math.rad(35) -- the rays that tell a cave
 local s, c = math.sin(TILT) * RAY, math.cos(TILT) * RAY
 local RAYS = {{0, 0, RAY}, {s, 0, c}, {0, s, c}, {-s, 0, c}, {0, -s, c}}
-local DUNGEONS_BELOW = -10000 -- every dungeon's volume lies below this height (164 of 164, sandbox)
+local DUNGEONS_BELOW = -10000 -- Dungeon volumes are below this world height.
 local STATIC = {0} -- ObjectTypeQuery1, WorldStatic: rock and ground, not a base's buildings nor characters
 local BLACK, WHITE = {R = 0, G = 0, B = 0, A = 1}, {R = 1, G = 1, B = 1, A = 1}
 local DOWN = {X = 0, Y = 0.7071068, Z = 0, W = 0.7071068} -- a pitch of -90 degrees: north up, east right in the picture
@@ -38,9 +38,8 @@ function M.place(P)
     d.slot:SetPosition({X = u * P.side - side / 2, Y = v * P.side - side / 2})
     d.slot:SetSize({X = side, Y = side})
 end
--- The view from above, made the first time the player is underground: a scene capture looking down into a render target;
--- that one's alpha is 0, so an image of it shows nothing (sandbox): each capture is added onto black in a second one, which
--- the image shows.
+-- The downward capture has zero alpha. Composite it onto black in a second
+-- render target so the image is visible in the HUD.
 function M.prepare(P, make, put)
     if P.deep then return P.deep end
     local rendering, statics = StaticFindObject(RENDERING), StaticFindObject(STATICS)

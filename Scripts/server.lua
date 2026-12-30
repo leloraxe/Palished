@@ -1,16 +1,6 @@
--- Palished's server part (brought over from Palatable, 2026-12-11): what acts where the world is hosted, the dedicated
--- server or the game of a solo or co-op host. A missed Pal Sphere stays on the ground (server_spheres.lua), the last slot of
--- each inventory takes only ammo (server_ammo.lua), one slot more so that it takes none of the player's
--- (server_ammo_extra.lua), and the link that tells the players' games the server runs the ammo slot (server_link.lua).
--- The base care that was here, a Pal laid on its bed and a stuck Pal put back on the ground, moved to Growing Grounds
--- 0.2.9-beta (PK, 2026-12-16: "the bed, unstuck and everything is migrated related to the base").
--- With ammoExtraSlot turned off, the extra slot is given back (server_slot_back.lua, 2026-12-15).
--- Each module asks the game whether this machine is the server and stays idle when it is not: in the game of a player
--- who joins a server, this part does nothing.
--- Palatable, the mod these come from, runs the same features. With Palatable enabled beside Palished, Palatable keeps
--- the ammo slot and the link (no two links write the record), and keeps the spheres unless its own config.lua turns
--- them off (spheres = { enabled = false }): no sphere comes back twice. Settings are Palished's config.lua: missedSpheres,
--- ammoSlot, ammoExtraSlot.
+-- Features run on the host or dedicated server. With Palatable installed,
+-- it owns the ammo slot and link. Only return missed spheres here if Palatable
+-- has that feature disabled, or one throw could produce two drops.
 local Palished = require("palished")
 local LINK_VERSION = { 0, 4, 0 } -- the record's version: major 0, the one the wire and Palished's reader accept
 local S = {}

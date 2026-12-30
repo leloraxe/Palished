@@ -1,9 +1,5 @@
--- mods_tab owns the shared page, navigation and tab bar. Palished owns these
--- rows and the hooks that apply them. Mark Game Settings changed to use the
--- native confirmation dialog. Restore to Default only handles vanilla pages.
--- Minimap changes apply immediately, collection counts on the next inventory
--- opening and other features at the next start. Preview images are JPEGs
--- because the game importer accepts PNG and JPEG but refuses WebP and GIF.
+-- mods_tab handles navigation. Palished owns the rows and uses the native
+-- confirmation dialog. Restore to Default only affects the game's own pages.
 local Config = require("config_file")
 local Picker = require("effigy_picker")
 local Buttons = require("settings_buttons")
@@ -28,9 +24,8 @@ local FILL, TOP = 1, 1 -- ESlateSizeRule Fill, EVerticalAlignment Top
 local NOTE = "changes apply the next time Palworld starts; the effigy display and the minimap change at once."
 local Schema = require("settings_schema")
 local LABELS, CHOICES = Schema.labels, Schema.words
--- picture: a file of Pictures/; follows: instead, the row whose choice the picture shows (Pictures/<prefix><word>.jpg, the
--- word config.lua writes); video: instead, Pictures/<video>.mp4 over its first frame, <video>.jpg; beside: the picture on the
--- right of the rows (PK: the small ones), else above them, centred (the wide compass)
+-- A preview can follow a row's config value using Pictures/<prefix><value>.jpg.
+-- Small previews sit beside the controls, wide ones above them.
 local SECTIONS = {
     {"General", {"responsiveness"}},
     {"Repair bench", {"repairKeys"}},
@@ -71,8 +66,7 @@ local function import(context, name)
     once(why == "absent" and "Palished section: picture not found: " .. tostring(file) or "Palished section: the engine refused " .. file)
 end
 
--- The pictures that follow a row: each shows the choice its row holds now; imported again if the engine let the texture
--- go (JEU.md).
+-- Reimport the selected preview if the engine released its texture.
 local function pictures(p, key)
     for _, e in pairs(key and (p.follows[key] and {p.follows[key]} or {}) or p.follows) do
         local row = p.byKey[e.key]
@@ -91,19 +85,9 @@ local function pictures(p, key)
     end
 end
 
--- The Pal Spheres picture plays the listing's clip (PK, 2026-12-13: he likes it moving, not a load on the game) as one
--- video, Pictures/settings-spheres.mp4 (H.264, 10 frames a second, 357 KB instead of 3.7 MB of frames), played by the
--- engine's own media player: in the game under Proton it plays MP4 and refuses WebM (tested 2026-12-15). Its first frame,
--- settings-spheres.jpg, shows at once; the video takes its place once it has drawn a frame (its texture has a width), so
--- a game that cannot play it (a Windows without its media codecs, say) keeps the still picture. It plays only while the
--- page is on screen (paused else; looked at every LOOK ms) and is closed, the looks ending, as soon as its window leaves the
--- screen (seen on it once, then not; or a parent it had, lost). At the title the window has no parent and outlives its
--- closing, its page hidden, until the engine frees it (a world loaded, a new window, or a garbage collection): the looks
--- touched it then and crashed the game (PK's game, 2026-12-18, the tab opened at the title then a world loaded; the
--- sandbox the same day, Apply and Yes at the title then a crash 7 s later). A new window or a world left clears pages,
--- and the window's memory can go to another object (its validity and class are asked first): then the looks end and the
--- player is left alone, gone with its window or soon (the engine closes it as it goes). The texture in the picture's brush
--- holds the player, the player its source. An error stops the video alone, never the panel.
+-- Keep the JPEG until the MP4 has a frame. It also covers missing codecs.
+-- A title-screen window can outlive its page. Stop polling when it closes
+-- or the world changes to avoid dereferencing a recycled player.
 local LOOK = 500
 local MEDIA = "/Script/MediaAssets."
 local function classOf(object)
@@ -207,11 +191,9 @@ end
 -- with the name and version); then each part of the game: its title in the Common titles' style, its picture, its rows. False
 -- while the window or the Game Settings page it copies from is not built yet.
 local function build(owner)
-    -- Not "the window's address is in pages, so done": a closed window's memory goes to a new one (PALISHED.md), and the game
-    -- can build its pages again, clearing the scroll list. The record counts only while its panel is the one the page holds.
+    -- A reused window address can refer to a different panel after ResetInnerSettingWidgets.
     local address = owner:GetAddress()
     local old = pages[address]
-    -- where the time goes, for the first opening of Settings (PK, 2026-12-12: "it takes time before I reach option")
     local t0, spent = os.clock(), {pictures = 0, rows = 0}
     local say = Words.say() -- read at each panel: the game's language can change between two openings of Settings
     local box, created = ModsTab.section(owner, NAME, Palished.VERSION, say(NOTE))
@@ -446,8 +428,7 @@ local function windowHooks()
     hook(WINDOW .. ":ClosePanel", closing)
     hook(WINDOW .. ":ResetInnerSettingWidgets", reset)
 end
--- The window is built (or built again: ResetInnerSettingWidgets): the shared menu's hooks, its left button and page, then our
--- panel. The hooks go in from a timer, never from inside a hook (JEU.md), once the window's classes are loaded.
+-- Install hooks from a timer after the classes load. Never register hooks inside another hook.
 function adopt(owner, again)
     if not live(owner) then return end
     local address = owner:GetAddress()
@@ -464,7 +445,6 @@ function adopt(owner, again)
         for _, h in ipairs(ModsTab.hooks()) do
             if not hooks[h.path] then hook(h.path, menuHook(h)) end
         end
-        -- the cost of each mod's copy of the shared hooks, measured on PK's first look (JEU.md guesses 17 ms for each lookup)
         if hooks.attempts > before then log(string.format("Palished section: %d hook tries in %.0f ms of CPU time", hooks.attempts - before, (os.clock() - started) * 1000)) end
         ModsTab.window(owner)
     end)

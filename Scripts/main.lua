@@ -64,11 +64,8 @@ local function labelWindow(window)
     -- BP_PalTextBlock_C_44: the label inside the Repair All button's own widget tree.
     suffix(findLabel(all.WidgetTree.RootWidget, "BP_PalTextBlock_C_44"), " [Ctrl+R]")
 end
--- The labels are written in the frame the game fills the window (PK, 2026-12-10: Palished's parts "load up" where the
--- vanilla renders instantly). A hook on a Blueprint function runs after its body. OnSetup runs Setup, which sets up
--- the panel and its buttons, at each opening; Construct runs once the window's widgets are built, after the buttons'
--- texts are synced. Whichever comes last writes the label before the first frame; both write only a missing suffix.
--- The passes 100 and 600 ms later stay, to put back a label the game wrote again after them.
+-- OnSetup and Construct can each overwrite button text. Restore missing
+-- suffixes after either callback and retry if the game rewrites them later.
 local function labelled(context)
     local window = context:get()
     seen = true

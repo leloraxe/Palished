@@ -1,11 +1,6 @@
--- The server's link to the players' games (brought over from Palatable, 2026-12-11): the server tells them which
--- server features it runs, so that Palished shows what belongs to them (the ammo slot) and nothing else. The format
--- is palatable_wire.lua, shared word for word with Palatable's link_wire.lua: a server that runs Palatable and a
--- server that runs Palished's server part write the same record. The record is carried by one bare SceneComponent that this module
--- adds to the game state actor and marks replicated (the technique Growing Grounds uses on the Palbox).
--- Server only: a client of a server, and a game that is not the authority, publish nothing. A feature is in the
--- record once its module offered it, which a module does only after it started without error. The game state is
--- found once (a FindAllOf walks every object, about 27 ms on the server) and kept until the next map.
+-- Replicate one palatable_wire record through a SceneComponent on the game
+-- state. Advertise features only after their modules start successfully.
+-- Cache game state per world to avoid repeated full object scans.
 local Palished = require("palished")
 return function(E)
     local valid, log = E.valid, E.log

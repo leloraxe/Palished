@@ -1,16 +1,5 @@
--- The equipment screen's two columns, in one of two layouts (PK, 2026-12-12: "two modes, normal and compact and that's
--- pretty much it"; equipmentLayout in config.lua; a third, the game's own screen, was dropped the same day):
---   * "normal", PK's aligned columns: Accessory and Food take Weapon's left margin and follow it with the game's own gap
---     between Accessory and Food; the right column spreads from Head's top down to the last accessory row (to the bottom
---     of Food with the ammo slot's sixth box). The food slots stay in the game's one row.
---   * "compact", the packed screen a Nexus player showed (2026-12-11; PK: "a compact mode, which really squeezes the
---     title, exactly similar to what the user on nexus sent"): the food slots fold two on top, three under them; each
---     title of the left column comes right under the box above it, one gap between two slots away (the food row's own
---     spacing). Both columns start one such gap under the bar above them (Edit and the player's name), and the right
---     column spreads from there down to the last food row (PK, 2026-12-12: "move all the UI slots and title higher and
---     spread slots on the right more, so munition reach the last row where the food is aligned").
--- Each section's title, cases, dimensions and item-slot behaviour stay the game's; only canvas slot places, the left
--- padding and the food boxes' drawing offsets are written.
+-- Normal aligns the equipment columns. Compact wraps the five food slots
+-- into two rows. Both layouts preserve native buttons and inventory bindings.
 local Palished = require("palished")
 local valid, live, log = Palished.valid, Palished.live, Palished.log
 local clock = os.clock
@@ -53,17 +42,10 @@ local function place(current, top, anchor, canvasHeight)
     return true
 end
 
--- The food slots. In the game they are one row: each button in a SizeBox, the boxes in a HorizontalBox (PK's game,
--- 2026-12-12: SizeBox < HorizontalBox < VerticalBox < CanvasPanel). A box row has no rows, and a widget taken out and
--- put back runs the game's Construct again, so "compact" moves nothing in the tree: two boxes stay on top, the width of
--- Weapon and Accessory, and the others are drawn under them, three to a row, as a player's screenshot showed it
--- (2026-12-11, PK, 2026-12-12: "2 slots up, and three down"). SetRenderTranslation draws them and takes their clicks
--- there, the row's own layout unchanged. The Food box keeps its size: the game's box gave the height added to it above
--- the row, not under it (PK's screenshot, 2026-12-12: the row one row down, the lower boxes off the panel), and
--- nothing is placed under Food, the last box of its column. The pitch
--- is the row's width less one box, over the gaps between boxes (the last box has no gap after it: PK's screenshot of the
--- first try, the lower row 6 px to the right); a row is as high as a box plus that gap. Only the compact layout folds
--- them; the normal one leaves the game's row.
+-- Reparenting would rerun Construct. Render translation moves both the drawing
+-- and the hit area without disturbing the native row. Keep Food at its original
+-- height because extra space is inserted above the row. The last box has no
+-- trailing gap, so measure spacing across the gaps between boxes.
 local HBOX, VSLOT, CANVAS = "/Script/UMG.HorizontalBox", "/Script/UMG.VerticalBoxSlot", "/Script/UMG.CanvasPanelSlot"
 local TOP, PER_ROW = 2, 3
 local _, once = Palished.logger()
@@ -132,9 +114,7 @@ local function arrangeFood(window)
         PER_ROW, pitch, high)
 end
 
--- compact: where the two top titles go, in the canvas's coordinates: one gap under the lowest widget of the screen that
--- ends above the canvas (the bar with Edit and the player's name: 32 above the canvas in the game's file, 2026-12-12);
--- nil when nothing is above it. Only widgets on the canvas's own anchor line are compared.
+-- Compare titles and the player bar only when they share the same canvas anchor.
 local function roofOf(canvas, tight)
     local panel = canvas:GetParent()
     if not valid(panel) or not panel:IsA("/Script/UMG.PanelWidget") then return end
@@ -262,14 +242,8 @@ local function align(window, extra, mode)
     return rightReady and folded ~= false
 end
 
--- The ammo subscriber runs first and supplies the sixth button, if ready.
--- The columns are placed in the frame the game fills the screen (PK, 2026-12-10: Palished's parts "load up" where the
--- vanilla renders instantly; the game makes this screen anew at each opening). A hook on a Blueprint function runs
--- after its body: Construct runs once the screen's widgets are built (they can be measured), Setup at each opening
--- binds the slots and builds the item list. Whichever comes first places what it can; one that comes before the
--- widgets are built cannot measure the right column, which then waits one frame. The passes 100 and 600 ms after the
--- creation notice stay, to settle anything the game changed after them.
--- mode: equipmentLayout, "normal" (the default) or "compact".
+-- Ammo binds first so the right column includes its button. Construct and
+-- Setup can arrive in either order. Deferred passes catch late measurements.
 return function(later, mode, lifecycle)
     mode = mode == "compact" and "compact" or "normal"
     local inventory = lifecycle or require("inventory")(later)

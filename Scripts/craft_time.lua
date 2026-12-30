@@ -1,8 +1,5 @@
--- Palished: the time left on a workbench's queue, written after the count of its craft panel ("48 /110  0:32").
--- Once a second the mod reads values the game already has on the client: how many crafts are left in the queue,
--- how far the current one is, and how much work a craft needs and gets a second. With the game's own pace the time
--- is a clock that counts down every second; without it, the pace is measured and the time is said in rounder
--- words ("~4 min"). Nothing is asked of the server, and nothing is written but that one text.
+-- Use the native work rate for a countdown. When only sampled progress is
+-- available, display a rounded estimate to avoid false precision.
 assert(type(CancelDelayedAction) == "function", "the craft time needs a UE4SS loader with CancelDelayedAction")
 assert(type(os) == "table" and type(os.time) == "function", "the craft time needs os.time from the loader's Lua")
 local helpers = require("UEHelpers")
@@ -317,7 +314,7 @@ local rewritten = guard(function(context)
 end)
 
 return function(later)
-    RegisterLoadMapPreHook(forget) -- the panels of the world being left (JEU.md)
+    RegisterLoadMapPreHook(forget)
     local hooks = Palished.hooks()
     local function hook()
         local progress = hooks.bind(PROGRESS, sample)

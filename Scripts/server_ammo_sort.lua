@@ -1,32 +1,10 @@
--- The ammo slot keeps its ammo when the player sorts the inventory. Server side, called by server_ammo.lua.
--- Why it is needed (Nexus report and a probe on Palworld 1.1, solo host, 19 Dec 2026): the game's sort packs the CONTENTS of the
--- slots in the Common container's list from the first slot, and the ammo slot is the last one, so Arrow x9 in slot 45 of 46 was in
--- slot 7 after one sort, and the last slot was empty (it kept its filter). A player's sort runs on the game thread as: pre-hook
--- of PalPlayerInventoryData:RequestSortInventory, pre-hook of PalNetworkPlayerComponent:RequestSortInventory_ToServer, the sort,
--- then both post-hooks. The sort is finished when the _ToServer post-hook runs. The sort moves contents between slot objects that
--- stay at their index; it never reads a slot that is not in the list.
--- How: in the _ToServer pre-hook the slot list of the sorter's Common container is rebuilt ONE SHORTER, the way
--- server_slot_back.lua's dropLast does it (Empty, then the same objects back, all but the last), so that the game sorts only the
--- other slots; in the post-hook the SAME slot object is appended again, so the list has its size and the ammo slot its stack.
--- Tried by hand in the probe: the game closed the gap in the grid, the list read 46 again with the same last address, Arrow x9,
--- SlotIndex 45 and the filter, and the inventory screen showed it all right. No item content is ever written (no ItemId, no
--- StackCount): only the list of slot objects changes, and the same object goes back.
--- Between the two hooks the slot object is in no list. That window must not outlive the call: the record of a slot taken out
--- keeps the WHOLE snapshot of the list (every slot object and address); the post-hook puts the slot back, and, if that never runs,
--- the next tick of server_ammo or a map load does (with an ERROR line), after which this module stops for the run. Whenever the
--- list is not exactly the snapshot's first slots, in order, the whole list is rebuilt from the snapshot, never one slot appended.
--- Why server_slot_back.lua's sort is untouched: this module hooks only RequestSortInventory_ToServer, and server_slot_back calls
--- RequestSortInventory_ServerInternal itself from Lua, which does not go through that hook. Separately, the probe saw that a hook
--- on _ServerInternal does not fire for a player's own sort, so it was not used.
--- Acts only where the ammo slot runs (server_ammo.lua starts it: ammoSlot on, the machine that hosts the world, never with
--- Palatable), and only when the last slot holds ammo and is the one server_ammo has filtered; else the game's sort runs as it does.
--- Seen with this module in game (solo host, a click on the inventory's Sort button, 19 Dec 2026): the slot kept Arrow x9, the
--- player was found by the owner chain, and the slot still held the stack a second later.
--- Not observed yet: a dedicated server with a joined client, a full grid, the slot kept outside the list across a garbage
--- collection. The success line says which way found the player; it is said for the first sorts of each player, then once that
--- the rest is not logged.
--- A = what server_ammo.lua lends: authority(), typeA(name), commonOfData(data), addressOf(object), playerOfCommon(address),
--- playerByUId(uid).
+-- The native sort packs Common from the first slot, leaving the filtered last
+-- slot empty. Temporarily remove that slot in RequestSortInventory_ToServer
+-- and return the same object in the post-hook. Its stack and permission stay
+-- intact. The internal sort used by server_slot_back bypasses these hooks.
+--
+-- Keep the full snapshot until restoration succeeds. If the post-hook is missed,
+-- recover on the next tick or map load and disable this hook for the session.
 local Palished = require("palished")
 return function(E, A)
     local valid, log = E.valid, E.log
@@ -101,11 +79,8 @@ return function(E, A)
         end
     end
 
-    -- The slot goes back at the end of its list. Called by the post-hook (`who` = "post"), by the pre-hook when its shorter list
-    -- did not read back ("pre"), by a hook that raised ("raise"), by the next tick and by a map load. The record always keeps the
-    -- whole snapshot: when the list is not exactly the snapshot's first slots, in order, the WHOLE list is rebuilt from the snapshot
-    -- (never one slot appended to a list in an unknown state), read back, and the module stops with an ERROR line.
-    -- Returns true only for the quiet, expected case.
+    -- Append only if the remaining slots still match the snapshot in order.
+    -- Otherwise restore the entire snapshot and verify it before stopping.
     local function finish(H, who)
         X.held[H] = nil
         local where = string.format("player %d, slot %d (%s x%d)", H.P.n, H.index, H.name, H.count)
@@ -133,9 +108,7 @@ return function(E, A)
             local good = back and valid(back) and addressOf(back) == H.addr
                 and read(function() return nameOf(back) end) == H.name and read(function() return back.StackCount end) == H.count
             if good then
-                -- The game counted the carried weight during the sort, without this slot (in game, 19 Dec 2026: NowItemWeight read
-                -- 855.58 after a kept sort of Arrow x9 and 855.80 again once the game's own OnUpdateSlotContent was called on the
-                -- slot): it is asked to count the slot again. A game call, not a write.
+                -- The sort recalculated weight without the ammo. Ask the game to count it again.
                 local told, why = pcall(function() H.common:OnUpdateSlotContent(H.slot) end)
                 if not told then
                     once("recount", "Ammo slot: the game's recount after a kept sort failed (" .. tostring(why):gsub("%s+", " ")

@@ -1,23 +1,9 @@
--- The ammo slot, server side: the LAST slot of each player's Common inventory container only accepts ammo.
--- Why Common: reloading, the gun's ammo count and the HUD count ammo in that one container (read in the 1.0.5
--- executable: CountItemNum and the consume call pick Common for every item that is not a key item), and a ground
--- pickup puts ammo there too. The ammo gets there by the player's hand (a click, a right-click on a stack) or by the game's own
--- placing; nothing here moves it. Why the last and not slot 0 (PK, 15 Dec 2026): on
--- Palworld 1.1, with every mod removed, an ammo stack in slot 0 is the first cell of the grid and every item looks pushed over
--- by one; with the ammo in the last slot, which is the one server_ammo_extra.lua makes the game add at the end, removing
--- Palished moves nothing. The last slot is read at each tick (#ItemSlotArray - 1): the inventory has 42 slots, a pouch adds
--- some at the end, the extra slot one more. When it changes within one login, the slot moves: the ammo filter is written on the
--- new last slot and cleared on the old one (ammo already in the old slot stays there until the player moves it). The slot is told "only ammo"
--- through its Permission filter (PalItemPermission: TypeA, TypeB and item id lists; the game's check, read at 0x142fb1750, lets an item through when each non-empty list holds
--- its value, and an empty list holds everything). Occupied slots can retain Permission across saves.
--- Recheck the last slot each login and repair a missing filter.
--- The exe has no reflected setter for it (only GetPermission and OnRep_Permission), so the write is a property
--- write; each way is read back and the log says which one held. Nothing is created, moved or removed here: a
--- non-ammo item already in the ammo slot stays where it is until the player moves it. Palished (on the players' games)
--- draws the slot under the Sphere Module; this module tells it so through the link once it started, with the index
--- AMMO_LAST ("the last slot of each player's Common container", palished.lua; Palatable's own server sends a real index).
--- With ammoSlot.extraSlot on, server_ammo_extra.lua has the game add one slot at the end of each inventory, so that the
--- ammo slot (the last) takes none of the slots the game gives; turning ammoExtraSlot off gives it back (server_slot_back.lua).
+-- Reloads and the HUD count ammo in Common. Using its last slot preserves the
+-- native grid order if the mod is removed. Clients resolve AMMO_LAST at bind time.
+-- Pouches can change the last index mid-session. Move the permission filter,
+-- leaving any existing stack in place. Check it again on login because occupied
+-- slots can persist permissions. The game exposes no setter, so verify writes
+-- by reading them back. Empty permission lists are unrestricted.
 local Palished = require("palished")
 return function(E)
     local valid, log = E.valid, E.log
@@ -85,9 +71,8 @@ return function(E)
         return nil
     end
 
-    -- Slot `index`: the array is in slot order, and a slot says its own index, so one look is enough. Never a place past the
-    -- end: the loader answers that read by adding an empty place to the game's list (seen on the 1.1 server copy, 15 Dec 2026,
-    -- when the old ammo slot was looked up after the extra slot was given back).
+    -- Never read past the array end. The loader can append an empty slot on read.
+    -- Check the reported index before changing permissions.
     local function slotAt(common, index)
         local slots = common.ItemSlotArray
         local size = #slots
@@ -334,9 +319,7 @@ return function(E)
         return authority
     end
 
-    -- The sort is its own file, as the extra slot is: one that does not load leaves the ammo slot as it was, and says so.
-    -- Where the game's sort moves the ammo out of the last slot, it is put back (server_ammo_sort.lua, 19 Dec 2026). It is
-    -- told what this file knows: the authority, the item kinds, the players by the address of their Common container.
+    -- A missing sort hook must leave the ammo filter working.
     local sort = nil
     if cfg.enabled then
         local lend = {

@@ -1,10 +1,6 @@
--- The Palatable link: whether the server of this world runs Palatable, and what it offers.
--- Palatable's server part publishes a record on the game state (palatable_wire.lua, the format shared word for word
--- by both mods); this module reads it on the local game state. The same code serves a solo game, a host and a
--- dedicated server's client: whatever the game state carries is what it answers.
--- current() gives the record (version, features, ammoSlot) or nil, read afresh at most once a second; nil means
--- "no Palatable here": the callers stay vanilla. The game state is found once per world and kept until a map loads
--- (JEU.md: a handle kept from another world can pass IsValid).
+-- Both hosts publish the same palatable_wire record. Missing records leave
+-- native controls intact. Check at most once per second and invalidate the
+-- game state on travel even if its address still appears valid.
 local Wire = require("palatable_wire")
 local Palished = require("palished")
 local ENGINE = "/Script/Engine.Default__GameplayStatics"

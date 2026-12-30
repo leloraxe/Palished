@@ -1,18 +1,8 @@
--- The way back from the extra slot (PK, 15 Dec 2026: turning ammoExtraSlot off gives the slot back). With
--- ammoExtraSlot = false in config.lua, each player whose Common inventory holds exactly one slot more than the game gives
--- him (42 plus his pouches, counted as server_ammo_extra.lua counts) gets that last slot taken off, so that he is back at
--- the game's own count and can leave Palished. Server side, once per player and per world load: at a dedicated server's
--- start every player is looked at while nobody is connected; a player who joins later is looked at as he joins.
--- How: the game has no call that makes a container smaller (it only extends it), so the slot list itself is rebuilt
--- one shorter from Lua: a check that the list can grow first (nothing is emptied before that holds), then the list is
--- emptied and the same slot objects put back in the same order, all but the last, in one call on the game thread; the
--- result is read back, and on any mismatch the whole list is put back as it was and the way back stops for the run.
--- Proven on the Palworld 1.1 server copy (15 Dec 2026): the shorter list is saved, and loads again at its new size.
--- Nothing is ever lost: only an EMPTY last slot goes. When it holds something, the game's own sort runs once
--- (PalPlayerInventoryData:RequestSortInventory_ServerInternal: it packs the inventory from the first slot), and the
--- slot goes if that freed it; a full inventory keeps the slot until a later load.
--- Only exactly one slot more, including 43 on a starter without pouches. Another count is
--- left alone and said once. With Palatable beside, which gives pouches slots of its own, server.lua does not start this.
+-- The game can grow a container but has no shrink operation. On opt-out,
+-- remove only an empty last slot when capacity is exactly one above the
+-- pouch-adjusted count. Sort once to free it, leaving a full inventory intact.
+-- Verify the shorter list and roll back the full snapshot on any mismatch.
+-- Palatable manages its own pouch capacity and must skip this path.
 local Palished = require("palished")
 return function(E)
     local valid, log = E.valid, E.log
