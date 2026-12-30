@@ -1,3 +1,4 @@
+local Layout = require("minimap_layout")
 -- One actor registry, pickup record and discovery history per local world.
 -- Only the displays decide how many widgets to draw and which textures to load.
 local P = require("palished")
@@ -155,10 +156,7 @@ return function(once)
     M.kind = kind
     function M.near(panel, at, reach, note, picture)
         local found = M.query(panel, at, note, function(_, d) return d <= reach * reach end)
-        if not note and #found > 32 then
-            table.sort(found, function(a, b) return a.d < b.d end)
-            while #found > 32 do found[#found] = nil end
-        end
+        if not note and #found > 32 then Layout.nearest(found, 32) end
         for _, f in ipairs(found) do
             if note then f.texture = Collections.noteIcon
             else f.texture, f.secret = picture(kind(f.source), f.secret) end

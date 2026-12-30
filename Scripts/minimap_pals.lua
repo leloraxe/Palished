@@ -117,9 +117,7 @@ return function(settings, portraitOf, once)
                 end
             end
         end
-        table.sort(found, function(a, b) return a.d < b.d end)
-        while #found > PALS_MOST do found[#found] = nil end
-        return found
+        return Layout.nearest(found, PALS_MOST)
     end
 
     -- Keep the numbers upright on the fixed clip. Try below, above, then either side.

@@ -271,4 +271,14 @@ function M.describe(l, range)
         .. (l.pals and ", wild Pals" or "") .. (l.deep and ", underground view" or "")
 end
 
+local function nearer(a, b) return a.d < b.d end
+
+function M.nearest(markers, limit, compare)
+    table.sort(markers, compare or nearer)
+    if limit then
+        for i = #markers, limit + 1, -1 do markers[i] = nil end
+    end
+    return markers
+end
+
 return M

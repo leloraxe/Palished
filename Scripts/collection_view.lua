@@ -10,9 +10,7 @@ end
 function M.select(tracker, panel, at, inside, limit)
     local out = tracker.query(panel, at, false, inside)
     for _, f in ipairs(tracker.query(panel, at, true, inside)) do out[#out+1] = f end
-    table.sort(out, nearer)
-    if limit then for i = #out,limit+1,-1 do out[i] = nil end end
-    return out
+    return Layout.nearest(out, limit, nearer)
 end
 -- Native compass positions clamp to both edges. Reserve space in distance order.
 function M.reserve(used, x)

@@ -1,3 +1,4 @@
+local Layout = require("minimap_layout")
 local Palished = require("palished")
 local valid, live = Palished.valid, Palished.live
 local LONE = "PalLocationPoint_StandaloneBoss"
@@ -99,9 +100,7 @@ return function(where, texture, stale, log, once)
                 if d <= reach * reach then found[#found + 1] = {key = b.key, x = b.at.X, y = b.at.Y, d = d, boss = b} end
             end
         end
-        table.sort(found, function(a, b) return a.d < b.d end)
-        while #found > BOSSES_MOST do found[#found] = nil end
-        return found
+        return Layout.nearest(found, BOSSES_MOST)
     end
 
     return M

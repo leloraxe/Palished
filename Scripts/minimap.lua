@@ -5,19 +5,11 @@ local Layout = require("minimap_layout")
 local valid, live, Visibility = Palished.valid, Palished.live, Palished.Visibility
 local log, once = Palished.logger()
 
-local M = {}
+local Places = require("minimap_places")
+local texture = Places.texture
+local M = {KINDS = Places.KINDS, BOSS_DEAD = Places.BOSS_DEAD, markerTexture = Places.markerTexture}
 M.TICK, M.SLOW = 1, 1000 -- frame loop and nearby actor refresh, in ms
 function M.clock() return os.clock() * 1000 end
-local INGAME = "/Game/Pal/Texture/UI/InGame/"
-local function texture(name) return INGAME .. name .. "." .. name end
--- Match DT_LocationUIData so places use the same art as the compass.
-M.KINDS = {
-    {class = "PalLocationPointFastTravel", texture = texture("T_icon_compass_FTtower")},
-    {class = "PalLocationPointBaseCamp", texture = texture("T_icon_compass_camp"), big = true},
-    {class = "PalLocationPointDungeonPortal", texture = texture("T_icon_compass_dungeon"), portal = true},
-    {class = "PalLocationPoint_BossTower", texture = texture("T_icon_compass_tower"), big = true, tower = true},
-    {class = "PalLocationPoint_Supply", texture = texture("T_icon_compass_16"), supply = true},
-}
 M.ARROW, M.MEMBER = texture("T_icon_map_player"), texture("T_icon_map_member")
 local Collections = require("collections")
 -- Alpha IDs share the base species portrait.
@@ -30,11 +22,6 @@ local EFFIGY, CHECK, RING, ALPHA_RING = "minimap-effigy.png", "minimap-check.png
 
 local CLEAR, STRONG = texture("T_icon_compass_ClearCheck"), texture("T_icon_enemy_strong")
 local HUMAN = texture("T_character_common_human_00")
--- Match the IconType order in WBP_IngameCompass_CustomMarker.Textures.
-function M.markerTexture(kind)
-    if type(kind) ~= "number" or kind < 0 or kind > 15 then kind = 0 end
-    return texture(string.format("T_icon_compass_%02d", math.floor(kind)))
-end
 local MASK = "/Game/Pal/Material/UI/Common/MI_UI_RetainerMask_00.MI_UI_RetainerMask_00"
 local CLOUD = "/Game/Pal/Material/UI/Menu/MI_UI_Menu_MapCloud.MI_UI_Menu_MapCloud"
 local HUD = "/Game/Pal/Blueprint/UI/WBP_PlayerUI.WBP_PlayerUI_C"
@@ -42,17 +29,10 @@ local MAP = "/Game/Pal/Blueprint/UI/UserInterface/Map/WBP_Map_Base.WBP_Map_Base_
 local UTILITY = "/Script/Pal.Default__PalUtility"
 local MATERIALS = "/Script/Engine.Default__KismetMaterialLibrary"
 local UMG = "/Script/UMG."
-local ARROW, MOST = Layout.ARROW_SIZE, 48
-local SMALL_PLACE = 0.8 -- dungeon icon scale
+local ARROW = Layout.ARROW_SIZE
 local BADGE, BADGE_AT = 0.5, 0.3 -- Badge size and offset are fractions of the icon size.
 local SILHOUETTE = {R = 0.25, G = 0.25, B = 0.25, A = 1}
 local WHITE, CLEARED = {R = 1, G = 1, B = 1, A = 1}, {R = 0.5, G = 0.5, B = 0.5, A = 0.92}
--- Palworld 1.1 has no portal point for most entrances. Instance models
--- cover ordinary dungeons and sealed realms, including boss state.
-local DUNGEON, DUNGEON_MODEL = texture("T_icon_compass_dungeon"), "PalDungeonInstanceModel"
-local DUNGEON_MODELS = {DUNGEON_MODEL, "PalDungeonInstanceModelFixedDungeon"} -- both are announced when the game makes one
-M.BOSS_DEAD = 1
-local STALE = 30000 -- Refresh cached addresses after a long gap (ms).
 local BOSS_ICON = "/Game/Pal/Blueprint/UI/UserInterface/Map/WBP_Map_IconBoss.WBP_Map_IconBoss_C"
 local WIDGETS = "/Script/UMG.Default__WidgetBlueprintLibrary"
 -- Scale by the visible frame inside the larger native icon box.
@@ -61,13 +41,11 @@ local MAP_EVERY = 100 -- ms between world map visibility checks
 local TITLE = Layout.TITLE
 local CANVAS_EVERY = 3000 -- ms between viewport checks
 local LAYOUTS = "/Script/UMG.Default__WidgetLayoutLibrary"
-local settings, supply
+local settings, places
 local kept = {} -- assets for the current world, by path
 local P -- the panel drawn now: its widgets and what they show
 local huds, maps = {}, {}
-local points = {} -- places by address
 local players, markers, palTracker
-local dungeons = {} -- the dungeons the game made (their instance models), by address: {model, at}
 local serial = 0 -- names of our widgets: never one that an earlier panel had (a name reused could replace a live widget)
 local failure -- the last error, said once
 local zoomBy = 0
@@ -389,140 +367,6 @@ local function build(hud, wasFlying)
     log(string.format("Minimap: drawn on the HUD (%s) in %.0f ms", M.describe(l, P.visibleRange), (os.clock() - started) * 1000))
 end
 
--- Cache fixed world positions only after the game places the point.
-local function where(e)
-    if e.at == nil then
-        local ok, at = pcall(function()
-            if e.point.bShowInMap == false then return false end
-            local w = e.point:GetLocation()
-            if w.X == 0 and w.Y == 0 then return nil end
-            return {X = w.X, Y = w.Y}
-        end)
-        if ok then e.at = at end
-    end
-    return e.at or nil
-end
-local function supplyPicture(at)
-    local kind = supply and supply.kindAt(at)
-    local file = kind and supply.files[kind]
-    if file and pcall(art, file) then return file end
-end
-local function entrance(d)
-    if not d.at then
-        pcall(function()
-            local w = d.model.RepFieldWarpPointLocation
-            if w.X == 0 and w.Y == 0 then w = d.model.FieldWarpPointTransform.Translation end
-            if w.X ~= 0 or w.Y ~= 0 then d.at = {X = w.X, Y = w.Y} end
-        end)
-    end
-    return d.at
-end
-local function addDungeon(o)
-    if live(o) then dungeons[o:GetAddress()] = {model = o} end
-end
-
--- Dungeon addresses can be recycled while the layer is hidden. Rescan after a long gap.
-local function dungeonsNear(add, found, mode, now)
-    local side = math.floor(P.layout.placeIcon * SMALL_PLACE + 0.5)
-    if not P.dungeonsAt or now - P.dungeonsAt > STALE then
-        dungeons = {}
-        for _, o in ipairs(FindAllOf(DUNGEON_MODEL) or {}) do addDungeon(o) end
-    end
-    P.dungeonsAt = now
-    for address, d in pairs(dungeons) do
-        if not valid(d.model) then dungeons[address] = nil
-        else
-            local w = d.at or entrance(d) -- no entrance yet: asked again
-            local f = w and add(address, w.X, w.Y, DUNGEON, side)
-            if f then
-                local ok, state = pcall(function() return d.model.BossState end)
-                if not ok or type(state) ~= "number" then
-                    found[#found] = nil
-                    dungeons[address] = nil
-                elseif state == M.BOSS_DEAD then
-                    if mode == "open" then found[#found] = nil else f.state = "cleared" end
-                end
-            end
-        end
-    end
-end
-local bossTracker = require("minimap_bosses")(where, texture, STALE, log, once)
-
--- A marker can disappear while the game updates the list. Skip only the bad
--- entry and try it again on the next slow look. No marker reads in Off mode.
-local function customMarkers(at, reach, found)
-    local mode = P.layout.markers
-    if mode == "off" then return end
-    local function read(value)
-        local v = value:get()
-        local w = v.IconLocation
-        local x, y = w.X, w.Y
-        local d = (x - at.X)^2 + (y - at.Y)^2
-        local edge = mode == "edge"
-        if edge then
-            if P.data:GetMapNameByWorldLocation(w):ToString() ~= P.mapName then return end
-        elseif d > reach * reach then return end
-        found[#found + 1] = {key = "marker " .. x .. " " .. y, x = x, y = y, size = P.layout.placeIcon,
-            texture = M.markerTexture(v.IconType), pin = edge, d = d}
-    end
-    local ok, err = pcall(function()
-        local manager = P.utility:GetLocationManager(P.pc)
-        if not valid(manager) then return end
-        manager.CustomMarkers:ForEach(function(_, value)
-            local good, why = pcall(read, value)
-            if not good then once("Minimap: skipped a custom marker (" .. tostring(why) .. ")") end
-        end)
-    end)
-    if not ok then once("Minimap: custom markers unavailable (" .. tostring(err) .. ")") end
-end
--- The icons near enough to show: {key, x, y, texture, size, state}, nearest first, MOST at most.
-local function gather(at, reach, now)
-    local found = {}
-    local side = P.layout.placeIcon
-    local function add(key, x, y, tex, size)
-        local dx, dy = x - at.X, y - at.Y
-        local d = dx * dx + dy * dy
-        if d > reach * reach then return end
-        local f = {key = key, x = x, y = y, texture = tex, d = d, size = size or side}
-        found[#found + 1] = f
-        return f
-    end
-    local mode, bosses = P.layout.dungeons, P.layout.bosses
-    for address, e in pairs(points) do
-        if not valid(e.point) then points[address] = nil
-        else
-            local w, kind = where(e), e.kind
-            -- Instance models already cover these portals.
-            if w and not (mode and kind.portal) then
-                local f = add(address, w.X, w.Y, kind.texture, kind.big and P.layout.bigPlace or nil)
-                if f and kind.supply then f.texture = supplyPicture(w) or kind.texture end
-                if f and bosses and kind.tower and not bossTracker.tower(e, f, bosses) then found[#found] = nil end
-            end
-        end
-    end
-    if mode then dungeonsNear(add, found, mode, now) end
-    if bosses then bossTracker.standalone(P, add, found, bosses, now) end
-    -- Reserve up to four of the existing place slots for the nearest distant
-    -- edge pins. A full set of ordinary places must not evict the player's route.
-    local pins, reserved = {}, 0
-    customMarkers(at, reach, pins)
-    if #pins > 0 then
-        table.sort(pins, function(a, b) return a.d < b.d end)
-        for _, f in ipairs(pins) do
-            if not pcall(game, f.texture) then once("Minimap: missing custom marker picture " .. f.texture)
-            elseif f.d <= reach * reach then found[#found + 1] = f
-            else
-                reserved = reserved + 1
-                pins[reserved] = f
-                if reserved == 4 then break end
-            end
-        end
-    end
-    table.sort(found, function(a, b) return a.d < b.d end)
-    while #found > MOST - reserved do found[#found] = nil end
-    for i = 1, reserved do found[#found + 1] = pins[i] end
-    return found
-end
 local function icon(e, tex, size, z)
     size = size or Layout.ICON
     if not e.img then
@@ -654,7 +498,7 @@ local function setBoss(e, b)
         w:SetVisibility(Visibility.HitTestInvisible)
         if P.turn and P.turn ~= 0 then w:SetRenderTransformAngle(P.turn) end
     end
-    local w, r = e.img, bossTracker.remap(P, b) or {}
+    local w, r = e.img, places.bosses.remap(P, b) or {}
     w:SetBoss(FName(r.character or b.character), b.level, FName(r.spawner or b.name), FName(b.character), FName(b.name), b.at,
         FName(b.map))
     e.done, e.row = nil, b -- its state not asked yet
@@ -814,10 +658,10 @@ local function step(now)
         local reach = math.max(P.visibleRange, P.zoom and P.zoom.to or 0) * 1.5
         if slow then
             local greyed = l.dungeons == "all" or l.bosses == "all" -- a place may be cleared
-            showIcons(P.icons, P.dungeon and {} or gather(at, reach, now), greyed and dressPlace or nil)
+            showIcons(P.icons, P.dungeon and {} or places.near(P, at, reach, now), greyed and dressPlace or nil)
             if l.bosses and not P.noBosses then
                 -- A missing boss table or widget should only disable field bosses.
-                local ok, err = pcall(function() showBosses(P.dungeon and {} or bossTracker.near(P, at, reach, l.bosses == "unbeaten"), l.bosses) end)
+                local ok, err = pcall(function() showBosses(P.dungeon and {} or places.bosses.near(P, at, reach, l.bosses == "unbeaten"), l.bosses) end)
                 if not ok then
                     P.noBosses = true
                     for _, e in ipairs(P.bosses) do pcall(hide, e) end
@@ -920,32 +764,26 @@ local function apply(targets)
     if not (P and (P.layout.stack or P.layout.panels and P.layout.place == M.PLACES.topright)) then panels.restore() end
 end
 
-local function addPoint(kind, o)
-    if live(o) then points[o:GetAddress()] = {point = o, kind = kind} end
-end
-
 local function scan()
-    for _, k in ipairs(M.KINDS) do
-        for _, o in ipairs(FindAllOf(k.class) or {}) do addPoint(k, o) end
-    end
+    places.scan()
     for _, m in ipairs(FindAllOf("WBP_Map_Base_C") or {}) do if live(m) then maps[m:GetAddress()] = m end end
     for _, h in ipairs(FindAllOf("WBP_PlayerUI_C") or {}) do if live(h) then huds[h:GetAddress()] = h end end
 end
 
 return setmetatable(M, {__index = Layout, __call = function(_, timer, shared, supplies, tracker)
     markers = tracker or require("minimap_markers")(once)
-    settings, supply = shared, supplies
+    settings = shared
+    places = Places.track(supplies, art, log, once)
     palTracker = require("minimap_pals")(settings, portraitOf, once)
     players = require("minimap_players")(icon, hide, M.MEMBER, once)
     local afterHud, cancelHud = Palished.scopedTimer(timer)
     RegisterLoadMapPreHook(function()
         cancelHud()
-        P, kept, huds, maps, points = nil, {}, {}, {}, {}
+        P, kept, huds, maps = nil, {}, {}, {}
         panels.forget()
         players.reset()
         if not tracker then markers.travel() end
-        dungeons = {}
-        bossTracker.reset()
+        places.reset()
         palTracker.reset()
     end)
     -- Wait for Construct to finish before attaching the panel.
@@ -957,12 +795,6 @@ return setmetatable(M, {__index = Layout, __call = function(_, timer, shared, su
         end)
     end)
     NotifyOnNewObject(MAP, function(map) if live(map) then maps[map:GetAddress()] = map end end)
-    for _, k in ipairs(M.KINDS) do
-        NotifyOnNewObject("/Script/Pal." .. k.class, function(o) addPoint(k, o) end)
-    end
-    for _, class in ipairs(DUNGEON_MODELS) do
-        NotifyOnNewObject("/Script/Pal." .. class, addDungeon)
-    end
     timer(1000, function()
         scan()
         if not P then apply() end
