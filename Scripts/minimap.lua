@@ -435,12 +435,16 @@ local function entrance(d)
     end
     return d.at
 end
+local function addDungeon(o)
+    if live(o) then dungeons[o:GetAddress()] = {model = o} end
+end
+
 -- Dungeon addresses can be recycled while the layer is hidden. Rescan after a long gap.
 local function dungeonsNear(add, found, mode, now)
     local side = math.floor(P.layout.placeIcon * SMALL_PLACE + 0.5)
     if not P.dungeonsAt or now - P.dungeonsAt > STALE then
         dungeons = {}
-        for _, o in ipairs(FindAllOf(DUNGEON_MODEL) or {}) do if live(o) then dungeons[o:GetAddress()] = {model = o} end end
+        for _, o in ipairs(FindAllOf(DUNGEON_MODEL) or {}) do addDungeon(o) end
     end
     P.dungeonsAt = now
     for address, d in pairs(dungeons) do
@@ -546,14 +550,14 @@ local function gather(at, reach, now)
     for address, e in pairs(points) do
         if not valid(e.point) then points[address] = nil
         else
-            local w = where(e)
+            local w, kind = where(e), e.kind
             -- a dungeon's place, if the game makes one: left to the dungeons drawn below, not to show it twice
-            if w and not (mode and e.portal) then
-                local f = add(address, w.X, w.Y, e.texture, e.big and P.layout.bigPlace or nil)
-                if f and e.supply then f.texture = supplyPicture(w) or e.texture end
+            if w and not (mode and kind.portal) then
+                local f = add(address, w.X, w.Y, kind.texture, kind.big and P.layout.bigPlace or nil)
+                if f and kind.supply then f.texture = supplyPicture(w) or kind.texture end
                 -- a tower whose boss this player beat, when the bosses are drawn (one that cannot be asked: as before); a
                 -- boss beaten stays beaten: not asked again
-                if f and bosses and e.tower and (e.beaten or towerBeaten(e.point)) then e.beaten = true; beaten(f, found, bosses) end
+                if f and bosses and kind.tower and (e.beaten or towerBeaten(e.point)) then e.beaten = true; beaten(f, found, bosses) end
             end
         end
     end
@@ -1179,11 +1183,13 @@ local function apply(targets)
     if not (P and (P.layout.stack or P.layout.panels and P.layout.place == M.PLACES.topright)) then panels.restore() end
 end
 
+local function addPoint(kind, o)
+    if live(o) then points[o:GetAddress()] = {point = o, kind = kind} end
+end
+
 local function scan()
     for _, k in ipairs(M.KINDS) do
-        for _, o in ipairs(FindAllOf(k.class) or {}) do
-            if live(o) then points[o:GetAddress()] = {point = o, texture = k.texture, supply = k.supply, big = k.big, portal = k.portal, tower = k.tower} end
-        end
+        for _, o in ipairs(FindAllOf(k.class) or {}) do addPoint(k, o) end
     end
     for _, m in ipairs(FindAllOf("WBP_Map_Base_C") or {}) do if live(m) then maps[m:GetAddress()] = m end end
     for _, h in ipairs(FindAllOf("WBP_PlayerUI_C") or {}) do if live(h) then huds[h:GetAddress()] = h end end
@@ -1213,12 +1219,10 @@ return setmetatable(M, {__index = Layout, __call = function(_, timer, shared, su
     end)
     NotifyOnNewObject(MAP, function(map) if live(map) then maps[map:GetAddress()] = map end end)
     for _, k in ipairs(M.KINDS) do
-        NotifyOnNewObject("/Script/Pal." .. k.class, function(o)
-            if live(o) then points[o:GetAddress()] = {point = o, texture = k.texture, supply = k.supply, big = k.big, portal = k.portal, tower = k.tower} end
-        end)
+        NotifyOnNewObject("/Script/Pal." .. k.class, function(o) addPoint(k, o) end)
     end
     for _, class in ipairs(DUNGEON_MODELS) do
-        NotifyOnNewObject("/Script/Pal." .. class, function(o) if live(o) then dungeons[o:GetAddress()] = {model = o} end end)
+        NotifyOnNewObject("/Script/Pal." .. class, addDungeon)
     end
     NotifyOnNewObject("/Script/Pal.PalMonsterCharacter", function(o) if pals and live(o) then pals[o:GetAddress()] = {pawn = o} end end)
     -- a raid on a base: its incident, whose members are read at each slow look (one started before the minimap is not
