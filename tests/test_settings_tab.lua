@@ -4,6 +4,9 @@
 -- the menu is tests/test_mods_tab.lua's. Values come from config.lua and go back to it when the game applies.
 local root=arg[1] or './'
 package.path=root..'Scripts/?.lua;'..package.path -- palished.lua, which config_file.lua and settings_tab.lua share
+local install=assert(io.open(root..'INSTALL.txt'))
+local RELEASE=assert(install:read('l'):match('^(Palished %S+) '))
+install:close()
 local SRC=assert(io.open(root..'Scripts/settings_tab.lua')):read('a')
 local CONFIG=assert(io.open(root..'Scripts/config_file.lua')):read('a')
 local MODS=assert(io.open(root..'Scripts/mods_tab.lua')):read('a')
@@ -385,7 +388,7 @@ do
     local box=ours(w);assert(box and box.parent==page(w) and box.visibility==1 and page(w).visibility==1 and button(w) and #w.column.children==6,'our panel in the shared page, the button under Controls')
     local tips=box.children[2];assert(tips.Slot.Padding.Left==30 and #tips.children==3,'the tips box')
     assert(tips.children[1].brush.id=='Image_52' and tips.children[3].brush.id=='Image_105' and tips.children[3].Slot.HorizontalAlignment==1,'its background and icon')
-    local note=tips.children[2];assert(note.text=='Palished 1.8.6-preview: changes apply the next time Palworld starts; the effigy display and the minimap change at once.' and note.font==14 and note.color.yellow and note.Slot.Padding.Left==40,'its text')
+    local note=tips.children[2];assert(note.text==RELEASE..': changes apply the next time Palworld starts; the effigy display and the minimap change at once.' and note.font==14 and note.color.yellow and note.Slot.Padding.Left==40,'its text')
     assert(titles(box)=='General,Repair bench,HUD,Workbenches,Equipment,Inventory,Compass and map,Pal Spheres,Minimap,Appearance,Tracking,Collectibles,World map and compass','sections in order')
     local hud=section(box,'HUD');assert(hud.font==18 and hud.Slot.Padding.Top==6,'titles in the Common titles\' style')
     local pic=picture(box,'HUD');assert(pic.texture.name=='settings-hud','HUD picture')
@@ -611,7 +614,7 @@ do
     assert(ours(w).children[2].children[2].font==18,'note raised to the minimum')
     load({minFont=12,tipsSize=16});w=appear();assert(ours(w).children[2].children[2].font==16,'already larger: kept')
     load();w=appear({noTips=true})
-    assert(ours(w).children[2].text:find('Palished 1.8.6-preview: changes apply the next time',1,true),'plain note')
+    assert(ours(w).children[2].text:find(RELEASE..': changes apply the next time',1,true),'plain note')
     os.remove(dir..'/Pictures/settings-compass.jpg')
     load();w=appear()
     assert(picture(ours(w),'Compass and map').visibility==1 and logged('Palished section: picture not found')==1,'missing picture collapsed, said')
@@ -804,7 +807,7 @@ end
 do
     put(SHIPPED);load();E.language='zh-Hans'
     local w=appear();local box=ours(w)
-    assert(box.children[2].children[2].text=='Palished 1.8.6-preview: 更改将在下次启动幻兽帕鲁时生效；雕像显示和小地图会立即更改。','the note in Chinese')
+    assert(box.children[2].children[2].text==RELEASE..': 更改将在下次启动幻兽帕鲁时生效；雕像显示和小地图会立即更改。','the note in Chinese')
     assert(titles(box)=='常规,修理台,界面,工作台,装备,物品栏,指南针和地图,帕鲁球,小地图,外观,追踪,收藏品,世界地图和指南针','the titles in Chinese: '..titles(box))
     local cjk='[\228-\233][\128-\191][\128-\191]' -- a character of U+4E00 to U+9FFF in UTF-8
     local rows=rowsOf(box);assert(#rows==48,'all the rows')
