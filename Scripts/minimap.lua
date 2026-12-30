@@ -59,12 +59,8 @@ local STALE = 30000 -- ms without a look at the dungeons, or at the lone bosses,
 -- bosses expose IsLocalBossDefeated on their own location points.
 local BOSS_ICON = "/Game/Pal/Blueprint/UI/UserInterface/Map/WBP_Map_IconBoss.WBP_Map_IconBoss_C"
 local WIDGETS = "/Script/UMG.Default__WidgetBlueprintLibrary"
-local LONE = "PalLocationPoint_StandaloneBoss"
--- The final World Tree boss uses the gate icon. Other standalone bosses use a key.
-local KEY_BOSS, GATE_BOSS, LAST_BOSS = texture("T_icon_compass_KeyBoss"), texture("T_icon_compass_BossGate"), 13
 -- Scale by the visible frame inside the larger native icon box.
 local BOSS_BOX, BOSS_FRAME = 64, 42
-local BOSSES_MOST = 16 -- the most field bosses shown
 local MAP_EVERY = 100 -- ms between world map visibility checks
 local TITLE = Layout.TITLE
 local CANVAS_EVERY = 3000 -- ms between viewport checks
@@ -76,9 +72,6 @@ local huds, maps = {}, {} -- the live HUDs and world map screens the game announ
 local points = {} -- places by address
 local players, markers, palTracker
 local dungeons = {} -- the dungeons the game made (their instance models), by address: {model, at}
-local lone = {} -- the places of the bosses that stand alone, by address: {point, at, texture, beaten}
-local loneHooked -- their announcement, asked for at the first look that wants them (never while the bosses are off)
-local fieldBosses -- the map's field bosses, read once a world the first time they are drawn: {list, byName}
 local serial = 0 -- names of our widgets: never one that an earlier panel had (a name reused could replace a live widget)
 local failure -- the last error, said once
 local zoomBy = 0
@@ -463,49 +456,8 @@ local function dungeonsNear(add, found, mode, now)
         end
     end
 end
-local function towerBeaten(point)
-    local ok, done, kind = pcall(function()
-        local t = point.BossTower
-        return t:IsLocalBossDefeated(), t.BossType
-    end)
-    if ok and type(done) == "boolean" then return done, kind end
-end
-local function beaten(f, found, bosses)
-    if bosses == "unbeaten" then found[#found] = nil else f.state = "cleared" end
-end
--- As with dungeons, expire cached addresses after long gaps.
-local function loneNear(add, found, bosses, now)
-    if not loneHooked then
-        loneHooked = true
-        NotifyOnNewObject("/Script/Pal." .. LONE, function(o) if live(o) then lone[o:GetAddress()] = {point = o} end end)
-    end
-    if not P.loneAt or now - P.loneAt > STALE then
-        lone = {}
-        for _, o in ipairs(FindAllOf(LONE) or {}) do if live(o) then lone[o:GetAddress()] = {point = o} end end
-    end
-    P.loneAt = now
-    for address, b in pairs(lone) do
-        if not valid(b.point) then lone[address] = nil
-        else
-            local w = where(b)
-            local f = w and add(address, w.X, w.Y, b.texture or KEY_BOSS)
-            if f then
-                local done, kind = b.beaten, nil
-                if not done then done, kind = towerBeaten(b.point) end
-                if done == nil then
-                    if not pcall(function() assert(b.point:IsA("/Script/Pal." .. LONE)) end) then
-                        found[#found] = nil
-                        lone[address] = nil
-                    end
-                else
-                    b.texture = b.texture or (kind == LAST_BOSS and GATE_BOSS or KEY_BOSS)
-                    f.texture = b.texture
-                    if done then b.beaten = true; beaten(f, found, bosses) end
-                end
-            end
-        end
-    end
-end
+local bossTracker = require("minimap_bosses")(where, texture, STALE, log, once)
+
 -- A marker can disappear while the game updates the list. Skip only the bad
 -- entry and try it again on the next slow look. No marker reads in Off mode.
 local function customMarkers(at, reach, found)
@@ -524,7 +476,7 @@ local function customMarkers(at, reach, found)
             texture = M.markerTexture(v.IconType), pin = edge, d = d}
     end
     local ok, err = pcall(function()
-        local manager = StaticFindObject(UTILITY):GetLocationManager(P.pc)
+        local manager = P.utility:GetLocationManager(P.pc)
         if not valid(manager) then return end
         manager.CustomMarkers:ForEach(function(_, value)
             local good, why = pcall(read, value)
@@ -554,14 +506,12 @@ local function gather(at, reach, now)
             if w and not (mode and kind.portal) then
                 local f = add(address, w.X, w.Y, kind.texture, kind.big and P.layout.bigPlace or nil)
                 if f and kind.supply then f.texture = supplyPicture(w) or kind.texture end
-                -- a tower whose boss this player beat, when the bosses are drawn (one that cannot be asked: as before); a
-                -- boss beaten stays beaten: not asked again
-                if f and bosses and kind.tower and (e.beaten or towerBeaten(e.point)) then e.beaten = true; beaten(f, found, bosses) end
+                if f and bosses and kind.tower and not bossTracker.tower(e, f, bosses) then found[#found] = nil end
             end
         end
     end
     if mode then dungeonsNear(add, found, mode, now) end
-    if bosses then loneNear(add, found, bosses, now) end
+    if bosses then bossTracker.standalone(P, add, found, bosses, now) end
     -- Reserve up to four of the existing place slots for the nearest distant
     -- edge pins. A full set of ordinary places must not evict the player's route.
     local pins, reserved = {}, 0
@@ -707,37 +657,6 @@ local function dressPal(e, f)
     local mark = f.state and f.state:find("alpha") and alphaMark() or nil
     extra(e, "badge", mark, math.floor(f.size * 0.55 + 0.5), 4, mark ~= nil)
 end
--- The native table and randomizer are shared; these deduplicated rows and their
--- defeat state belong only to this minimap.
-local Bosses = require("bosses")
-local function bossList()
-    if not fieldBosses then
-        fieldBosses = Bosses.view(true)
-        log("Minimap: " .. #fieldBosses.list .. " field bosses read from the map's list")
-    end
-    Bosses.maps(fieldBosses, P.data)
-    return fieldBosses
-end
-local function remap(b)
-    return Bosses.remap(b.name, P.pc, StaticFindObject(UTILITY), fieldBosses.byName, function(err)
-        once("Minimap: the randomizer cannot be read, the usual bosses are shown (" .. err .. ")")
-    end)
-end
--- The field bosses near, on the map the player is on: {key, x, y, d, boss}, nearest first, BOSSES_MOST at most; where only
--- the others are wanted, without those known beaten (they would take the place of farther ones).
-local function bossesNear(at, reach, unbeaten)
-    local found = {}
-    for _, b in ipairs(bossList().list) do
-        if b.map == P.mapName and not (unbeaten and b.done) then
-            local dx, dy = b.at.X - at.X, b.at.Y - at.Y
-            local d = dx * dx + dy * dy
-            if d <= reach * reach then found[#found + 1] = {key = b.key, x = b.at.X, y = b.at.Y, d = d, boss = b} end
-        end
-    end
-    table.sort(found, function(a, b) return a.d < b.d end)
-    while #found > BOSSES_MOST do found[#found] = nil end
-    return found
-end
 -- A field boss's icon: the map's own boss icon, made the first time, set to the boss (again when it showed another). Its
 -- frame is drawn as large as a place; a person's poster keeps the size the map gives it beside the frame.
 local function setBoss(e, b)
@@ -750,7 +669,7 @@ local function setBoss(e, b)
         w:SetVisibility(Visibility.HitTestInvisible)
         if P.turn and P.turn ~= 0 then w:SetRenderTransformAngle(P.turn) end
     end
-    local w, r = e.img, remap(b) or {}
+    local w, r = e.img, bossTracker.remap(P, b) or {}
     w:SetBoss(FName(r.character or b.character), b.level, FName(r.spawner or b.name), FName(b.character), FName(b.name), b.at,
         FName(b.map))
     e.done, e.row = nil, b -- its state not asked yet
@@ -920,7 +839,7 @@ local function step(now)
             showIcons(P.icons, P.dungeon and {} or gather(at, reach, now), greyed and dressPlace or nil)
             if l.bosses and not P.noBosses then -- in a dungeon, none (theirs are of the land far above)
                 -- an error of theirs (the map's list or icon missing from a later game) leaves the rest of the minimap
-                local ok, err = pcall(function() showBosses(P.dungeon and {} or bossesNear(at, reach, l.bosses == "unbeaten"), l.bosses) end)
+                local ok, err = pcall(function() showBosses(P.dungeon and {} or bossTracker.near(P, at, reach, l.bosses == "unbeaten"), l.bosses) end)
                 if not ok then
                     P.noBosses = true
                     for _, e in ipairs(P.bosses) do pcall(hide, e) end
@@ -1050,7 +969,8 @@ return setmetatable(M, {__index = Layout, __call = function(_, timer, shared, su
         panels.forget()
         players.reset()
         if not tracker then markers.travel() end
-        dungeons, lone, fieldBosses = {}, {}, nil
+        dungeons = {}
+        bossTracker.reset()
         palTracker.reset()
     end)
     -- the HUD is made at each world: the panel goes in once it has run its Construct, from a timer

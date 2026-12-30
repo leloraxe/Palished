@@ -21,7 +21,8 @@ files = [
     'Scripts/server_slot_back.lua', 'Scripts/compass_slot.lua', 'Scripts/effigy_discovery.lua',
     'Scripts/collection_hud.lua', 'Scripts/collection_view.lua', 'Scripts/minimap_keys.lua',
     'Scripts/minimap_markers.lua', 'Scripts/minimap_layout.lua', 'Scripts/minimap_panels.lua',
-    'Scripts/minimap_light.lua', 'Scripts/minimap_players.lua', 'Scripts/minimap_pals.lua', 'Scripts/minimap_underground.lua', 'Scripts/minimap.lua',
+    'Scripts/minimap_light.lua', 'Scripts/minimap_players.lua', 'Scripts/minimap_pals.lua',
+    'Scripts/minimap_bosses.lua', 'Scripts/minimap_underground.lua', 'Scripts/minimap.lua',
 
     'Icons/supply-crate.png', 'Icons/supply-meteorite.png', 'Icons/collection-note.png',
     'Icons/minimap-round.png', 'Icons/minimap-square.png', 'Icons/minimap-round-frame.png',
