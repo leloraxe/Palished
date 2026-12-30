@@ -1,6 +1,4 @@
--- Replicate one palatable_wire record through a SceneComponent on the game
--- state. Advertise features only after their modules start successfully.
--- Cache game state per world to avoid repeated full object scans.
+-- Replicate one palatable_wire record on the game state. Advertise only working features.
 local Palished = require("palished")
 return function(E)
     local valid, log = E.valid, E.log
@@ -21,8 +19,7 @@ return function(E)
         log(text)
     end
 
-    -- A module offers a feature once it started without error. The ammo slot travels with its slot index; the other
-    -- features (hardwood) are a bare bit.
+    -- Offer a feature after its module starts.
     function F.offer(name, slot)
         if W.FEATURES[name] == nil then error("link: unknown feature " .. tostring(name), 2) end
         if name == "ammoSlot" and not (math.type(slot) == "integer" and slot >= 0 and slot < W.NO_SLOT) then
@@ -42,7 +39,7 @@ return function(E)
     end
 
     local function gameState()
-        -- With no map hook to tell us about a new world a kept object could be a freed one: search each time then.
+        -- Never retain game objects without a world reset hook.
         if state ~= nil and E.mapLoadKnown ~= false and valid(state) then return state end
         state = nil
         local t = now()
@@ -63,7 +60,6 @@ return function(E)
         return nil
     end
 
-    -- The wanted record content: the link version (E.version, major 0 as the wire asks), the features offered, the ammo slot index.
     local function wanted()
         local features, slot = {}, nil
         for name, value in pairs(F.offers) do
@@ -85,7 +81,7 @@ return function(E)
 
     local function create(class, loc, scale)
         assert(state.bReplicates, "the game state is not replicated")
-        -- Wake the existing channel before a replicated subobject is created or changed; the dormancy policy stays.
+        -- Wake the channel before changing a replicated subobject.
         state:FlushNetDormancy()
         local c = state:AddComponentByClass(class, true, {
             Rotation = { X = 0, Y = 0, Z = 0, W = 1 }, Translation = { X = 0, Y = 0, Z = 0 }, Scale3D = { X = 1, Y = 1, Z = 1 },
@@ -115,7 +111,7 @@ return function(E)
         state:ForceNetUpdate()
     end
 
-    -- A failure is said once per kind; after MAX_FAILURES in a row nothing more is tried in this world.
+    -- Limit consecutive failures to avoid repeated writes.
     local function fail(kind, text)
         failures = failures + 1
         sayOnce(kind, text)
@@ -148,7 +144,7 @@ return function(E)
             end
             return
         end
-        -- A record that is not read back after a write must not make a second component: rewrite our own.
+        -- A failed readback must never create a second component.
         local reused = component ~= nil
         if not component and ours ~= nil and oursOwner == gs and valid(ours) then component, reused = ours, true end
         local revision = record and (record.revision + 1) % 4096 or 0
@@ -182,8 +178,7 @@ return function(E)
         end
     end
 
-    -- A new map: the game state and our component belong to the old world. Searched again 10 s later at the earliest
-    -- (the old actor can still answer for a moment), and "is this the server" is asked again.
+    -- Discard the old world’s state and component on travel.
     function F.forget()
         state, authority, ours, oursOwner, adopted = nil, nil, nil, nil, nil
         searches, failures, said = 0, 0, {}

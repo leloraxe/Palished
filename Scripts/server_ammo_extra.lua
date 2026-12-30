@@ -1,6 +1,4 @@
--- Ask Palworld to grow Common to its normal capacity plus one. Only the game's
--- own recount appends a slot that it can replicate and save. It never shrinks
--- the container. server_slot_back.lua handles the explicit opt-out.
+-- Use native recount so added slots replicate and save. Removal lives in server_slot_back.
 local Palished = require("palished")
 return function(E)
     local valid, log = E.valid, E.log
@@ -17,7 +15,6 @@ return function(E)
 
     local find, value, key = Palished.find, Palished.value, Palished.guidKey
 
-    -- The player's inventory data and his key item container, or nil while they are not there yet.
     local function keyItemsOf(account)
         local data = account.InventoryData
         if not valid(data) then return nil end
@@ -32,10 +29,8 @@ return function(E)
         return nil
     end
 
-    -- What the game gives this player, counted as the game counts: 42 plus FloatValue1 of each kind of pouch among
-    -- his key items, once per kind whatever the stack. Returns the count and the pouches he owns (name, item object,
-    -- value); nil while the item data is not loaded; false and the reason when a pouch carries a value this mod does
-    -- not count with.
+    -- Start at 42. Add FloatValue1 once per pouch type, regardless of stack size.
+    -- Nil means data is pending. False means the pouch value is unsupported.
     local function gameCount(essential)
         if not (asset ~= nil and valid(asset)) then asset = find(ASSET) end
         if not asset then return nil end
@@ -71,9 +66,8 @@ return function(E)
         return total, owned
     end
 
-    -- A starter has no pouch to count. Supply a detached inventory for the
-    -- recount. Its only link to the player is the Common container to grow.
-    -- No key item, slot or helper is ever swapped into the player's inventory.
+    -- Starters have no pouch. Recount on a detached inventory sharing only Common.
+    -- Keep helper items out of the player inventory.
     local function starter(data, essential, common)
         local name = "AdditionalInventory_001"
         local item = value(asset.StaticItemDataMap:Find(FName(name)))
@@ -94,8 +88,7 @@ return function(E)
         return counter, keys, {name = name, item = item, value = old}
     end
 
-    -- The item definition is shared. Keep the change synchronous on the game
-    -- thread and restore it even if the engine rejects the recount.
+    -- Restore the shared item definition synchronously, even on failure.
     local function countWithOneMore(data, essential, common, pouch)
         local amount = pouch and pouch.value + 1.0 or 1.0
         if not pouch then data, essential, pouch = starter(data, essential, common) end
@@ -121,16 +114,13 @@ return function(E)
         return string.format("the %d the game gives him (%d + %d from %d pouch%s)", total, BASE, total - BASE, #owned, #owned == 1 and "" or "es")
     end
 
-    -- One player, at each tick of the ammo slot. P is the ammo slot's own record of him (n, tick); what this
-    -- module remembers of him is P.extra, which the ammo slot forgets at each login and each new map.
     function X.serve(P, account, common, releaseFilter)
         if X.broken then return end
         local size = #common.ItemSlotArray
         if size < BASE then return end
         local e = P.extra
         if not e then
-            -- 1.8.4 could save an ammo-only restriction in the last regular
-            -- starter slot. A preview may already have added the extra slot.
+            -- Repair the legacy 1.8.4 starter filter even if the extra slot already exists.
             releaseFilter(P, common, BASE - 1)
             e = { since = P.tick - 1, tries = 0 }
             P.extra = e
@@ -189,10 +179,9 @@ return function(E)
             e.tries >= MAX_TRIES and "he is left alone until his next login" or "the next in " .. RETRY_TICKS .. " s"))
     end
 
-    -- The count, for the way back (server_slot_back.lua): the same reading, so that both agree on what the game gives.
+    -- Use the same pouch count for opt-out.
     X.keyItemsOf, X.gameCount, X.given = keyItemsOf, gameCount, given
 
-    -- A new map: the kept item data is of the old world's run of the game, and is found again.
     function X.forget() asset = nil end
 
     return X

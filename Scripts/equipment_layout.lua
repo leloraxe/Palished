@@ -1,5 +1,4 @@
--- Normal aligns the equipment columns. Compact wraps the five food slots
--- into two rows. Both layouts preserve native buttons and inventory bindings.
+-- Compact wraps food slots into two rows while preserving native bindings.
 local Palished = require("palished")
 local valid, live, log = Palished.valid, Palished.live, Palished.log
 local clock = os.clock
@@ -42,10 +41,8 @@ local function place(current, top, anchor, canvasHeight)
     return true
 end
 
--- Reparenting would rerun Construct. Render translation moves both the drawing
--- and the hit area without disturbing the native row. Keep Food at its original
--- height because extra space is inserted above the row. The last box has no
--- trailing gap, so measure spacing across the gaps between boxes.
+-- Translate the boxes and hit areas together. Reparenting reruns Construct.
+-- Measure only the gaps between boxes. Extra Food height appears above the row.
 local HBOX, VSLOT, CANVAS = "/Script/UMG.HorizontalBox", "/Script/UMG.VerticalBoxSlot", "/Script/UMG.CanvasPanelSlot"
 local TOP, PER_ROW = 2, 3
 local _, once = Palished.logger()
@@ -78,8 +75,7 @@ local function foodDrop(window)
     for _, c in ipairs(cells) do most = math.max(most, c.RenderTransform.Translation.Y) end
     return most
 end
--- The space between two food boxes, the one gap the compact layout puts between a box and the next title; false while
--- the row is not measured yet (before the screen's Construct), nil when the row is not the game's.
+-- Use the native food gap between sections.
 local function boxGap(window)
     local row, cells = foodRow(window)
     if not row then return end
@@ -88,8 +84,6 @@ local function boxGap(window)
     local gap = (whole.X - #cells * box.X) / (#cells - 1)
     if gap >= 0 then return gap end
 end
--- Returns a line to log when it folded the row; nil when there was nothing to do (or it said why once); false when
--- the row cannot be measured yet (before the screen's Construct), to be tried again.
 local function arrangeFood(window)
     local row, cells = foodRow(window)
     if not row then once("Food slots: left in the game's row, " .. cells .. "."); return end
@@ -136,15 +130,12 @@ local function roofOf(canvas, tight)
     if lowest then return lowest + tight - top end
 end
 
--- compact: the left column one food gap under the box above (its content's bottom), both columns from one gap under
--- the bar above them, the right column spread down to the last food row.
--- Returns whether a place changed, whether the right column was placed, the prepass time, the gap compact used, the
--- right column's spacing and the tops' place (nil when kept).
+-- In compact mode, stack sections using their visible content height.
 local function stack(window, slots, ammo, compact)
     local canvas = window.Canvas_EquipmentSlots
     if not valid(canvas) or not valid(canvas.Slot) then return false, false end
     local height, frames = canvas.Slot:GetSize().Y, {}
-    -- Only this canvas is measured below, so only it is prepared (the whole screen's prepass costs more).
+    -- Limit the layout pass to the canvas being measured.
     local started = clock()
     canvas:ForceLayoutPrepass()
     local prepass = clock() - started
@@ -170,9 +161,7 @@ local function stack(window, slots, ammo, compact)
         changed = place(current, below, anchor, height) or changed
     end
 
-    -- Normal: distribute the right column between Head's top and the last Accessory case's bottom (Modifier is the Sphere
-    -- Module slot); with the ammo section as a sixth box it runs down to the bottom of Food instead. Compact: from the
-    -- left column's top down to the last food row (the folded row drawn under Food), never closer than the left column.
+    -- Align the right column with the last visible row on the left.
     local right, occupied = {}, 0
     for i, name in ipairs({"Head", "Body", "Shield", "Glider", "Modifier"}) do
         local slot = groupSlot(window, "WBP_ItemSlotButton_" .. name)
@@ -205,12 +194,10 @@ local function stack(window, slots, ammo, compact)
     return changed, true, prepass, tight, spacing, roof
 end
 
--- Returns true once both columns are placed; false while the right column (or the food row) cannot be measured yet.
--- mode: "normal" or "compact".
+-- Retry until both columns can be measured.
 local function align(window, extra, mode)
     if not live(window) then return true end
     local compact = mode == "compact"
-    -- the food slots first: their gap is the one compact puts between a box and the next title
     local folded = compact and arrangeFood(window)
     if folded then log(folded) end
     local weapon = groupSlot(window, "WBP_ItemSlotButton_Weapon_00")
@@ -242,8 +229,7 @@ local function align(window, extra, mode)
     return rightReady and folded ~= false
 end
 
--- Ammo binds first so the right column includes its button. Construct and
--- Setup can arrive in either order. Deferred passes catch late measurements.
+-- Ammo binds first. Retry measurements if Setup precedes Construct.
 return function(later, mode, lifecycle)
     mode = mode == "compact" and "compact" or "normal"
     local inventory = lifecycle or require("inventory")(later)

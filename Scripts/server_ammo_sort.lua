@@ -1,10 +1,7 @@
--- The native sort packs Common from the first slot, leaving the filtered last
--- slot empty. Temporarily remove that slot in RequestSortInventory_ToServer
--- and return the same object in the post-hook. Its stack and permission stay
--- intact. The internal sort used by server_slot_back bypasses these hooks.
---
--- Keep the full snapshot until restoration succeeds. If the post-hook is missed,
--- recover on the next tick or map load and disable this hook for the session.
+-- Native sort packs Common from the first slot. Detach the filtered last slot
+-- only during RequestSortInventory_ToServer, then restore the same object.
+-- The opt-out sort bypasses these hooks. Keep the snapshot until verified.
+-- If the post-hook never runs, recover on the next tick or map load and stop.
 local Palished = require("palished")
 return function(E, A)
     local valid, log = E.valid, E.log
@@ -27,7 +24,7 @@ return function(E, A)
         X.said[tag] = true
         log(text)
     end
-    -- Said once per player and per login: a new login makes a new container, hence another address.
+    -- Reset diagnostics for each new container.
     local function oncePlayer(P, tag, text)
         local mark = tag .. P.n
         if X.said[mark] == P.commonAt then return end
@@ -52,8 +49,7 @@ return function(E, A)
         for i = 1, #arr do if addressOf(arr[i]) == address then return true end end
         return false
     end
-    -- The whole list as it was before the rebuild (dropLast's putBack): true when it reads back, all `size` slot objects at their
-    -- addresses. Sound after a sort too: the game's sort moves contents and leaves the slot objects at their index.
+    -- Verify every restored slot against its original address.
     local function putBack(H)
         if not valid(H.common) then return false end
         for i = 1, H.size do if not valid(H.keep[i]) then return false end end
@@ -65,7 +61,7 @@ return function(E, A)
         return sameList(arr, H.at, H.size)
     end
 
-    -- The first kept sorts of a player (per login) are said, then one line says the rest is not.
+    -- Limit routine sort logs per login.
     local function saidKept(H, n)
         local at = H.P.commonAt
         local rec = X.keptBy[H.P.n]
@@ -79,8 +75,7 @@ return function(E, A)
         end
     end
 
-    -- Append only if the remaining slots still match the snapshot in order.
-    -- Otherwise restore the entire snapshot and verify it before stopping.
+    -- Append only to an unchanged prefix. Otherwise restore and verify the full snapshot.
     local function finish(H, who)
         X.held[H] = nil
         local where = string.format("player %d, slot %d (%s x%d)", H.P.n, H.index, H.name, H.count)
@@ -132,7 +127,7 @@ return function(E, A)
         end
         stop("a slot taken out did not come back as expected")
         local whole = putBack(H)
-        -- A rebuild that failed stays on record while a later call of the same sort (its post-hook) can still try again.
+        -- Keep the snapshot so the post-hook can retry.
         if not whole and (who == "pre" or who == "raise") then X.held[H] = true end
         log(string.format("Ammo slot: ERROR %s; the whole list was rebuilt from its record (%d slots; %s); the ammo slot keeps nothing more through a sort in this run",
             reason, H.size, whole and "it reads back whole, same objects in the same order" or "it does NOT read back whole: check the inventory"))
@@ -152,9 +147,7 @@ return function(E, A)
         end
     end
 
-    -- The player who asked, from the hook's component: the owner of its transmitter, else the controller holding that transmitter
-    -- (as Growing Grounds' smart_chests.lua does). A controller counts only when ITS transmitter is the component's owner, by
-    -- address, on both ways. Returns the controller and how, or nil and why.
+    -- Verify the transmitter address on both controller lookup paths.
     local function controllerOf(component)
         local transmitter = read(function() return component:GetOwner() end)
         if not valid(transmitter) then return nil, "the component has no owner" end
@@ -174,7 +167,6 @@ return function(E, A)
         end
         return nil, "no player controller holds its transmitter"
     end
-    -- server_ammo's record of the sorting player, his Common container and how he was found; or nil and why.
     local function resolve(component)
         local pc, how = controllerOf(component)
         if not pc then return nil, how end
@@ -183,7 +175,7 @@ return function(E, A)
         local data = read(function() return state:GetInventoryData() end)
         local common = valid(data) and read(function() return A.commonOfData(data) end) or nil
         if not common then
-            -- the inventory data is not read from the state: the player's id leads to the container server_ammo saw at its last tick
+            -- Resolve the container by player ID.
             local P = read(function() return A.playerByUId(state.PlayerUId) end)
             common = P and valid(P.common) and P.common or nil
             if common then how = how .. " and his player id" end
@@ -229,11 +221,11 @@ return function(E, A)
         end
         local H = { common = common, slot = slot, addr = at[size], at = at, keep = keep, size = size, name = name, count = count, P = P, how = how, index = size - 1 }
         X.held[H] = true
-        -- No pcall: a raise goes to guard(), which rebuilds the whole list from the record (finish "raise").
+        -- Let the outer guard restore the complete list on failure.
         arr:Empty()
         for i = 1, size - 1 do arr[i] = keep[i] end
         if sameList(arr, at, size - 1) then return end
-        finish(H, "pre")   -- the shorter list did not read back: the whole list goes back, and the game sorts it as it does
+        finish(H, "pre") -- Roll back before native sort can use a partial list.
     end
     local function onPost()
         finishAll("post")
@@ -249,8 +241,7 @@ return function(E, A)
     local function pre(ctx) guard("pre", onPre, ctx) end
     local function post() guard("post", onPost) end
 
-    -- Called at the start of each tick of server_ammo, once the authority is known to be this machine: the net under the window,
-    -- then the registration of the hooks (never at load: a dedicated server may refuse the hook there).
+    -- Recover missed post-hooks before registering. Dedicated servers can reject early hooks.
     function X.tick()
         guard("tick", function() finishAll("tick") end)
         if X.stopped or X.registered or X.gaveUp then return end

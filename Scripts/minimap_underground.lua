@@ -10,11 +10,10 @@ local CAPTURE = "/Script/Engine.SceneCapture2D"
 local VOLUMES = "PalDungeonAreaVolume"
 -- Leave room for the panel's diagonal and for walking between captures.
 local DEEP_WIDE = 3.2
--- Start replacing the illustrated surface by 100 m, before its pixels are
--- conspicuous. A player who zoomed out underground still gets room to fade.
+-- Blend away the surface before its texture blurs.
 local function previewRange(deep) return math.max(10000, 2 * deep) end
 local DEEP_AGAIN, DEEP_FLOOR, DEEP_EVERY = 0.25, 300, 200 -- taken again a quarter zoom away or 3 m up or down, 200 ms apart at least
-local DEEP_EYE = 200 -- its height over the player's centre (what is above is cut away); 30 cm under a lower roof
+local DEEP_EYE = 200 -- Capture height above the player.
 local RAY, TILT = 6000, math.rad(35) -- the rays that tell a cave
 local s, c = math.sin(TILT) * RAY, math.cos(TILT) * RAY
 local RAYS = {{0, 0, RAY}, {s, 0, c}, {0, s, c}, {-s, 0, c}, {0, -s, c}}
@@ -38,13 +37,11 @@ function M.place(P)
     d.slot:SetPosition({X = u * P.side - side / 2, Y = v * P.side - side / 2})
     d.slot:SetSize({X = side, Y = side})
 end
--- The downward capture has zero alpha. Composite it onto black in a second
--- render target so the image is visible in the HUD.
+-- Composite onto black because the raw capture has zero alpha.
 function M.prepare(P, make, put)
     if P.deep then return P.deep end
     local rendering, statics = StaticFindObject(RENDERING), StaticFindObject(STATICS)
-    -- Only 2 / DEEP_WIDE of the texture is visible. Large panels used to
-    -- stretch the middle 320 pixels. Allocate once, only when going underground.
+    -- Size the capture for the visible fraction of the texture.
     local visiblePixels = P.size * DEEP_WIDE / 2
     local px = math.max(512, math.ceil(visiblePixels / 256) * 256)
     local d = {px = px, opacity = 0}
@@ -69,8 +66,7 @@ function M.prepare(P, make, put)
     d.img:SetVisibility(Visibility.Collapsed)
     return d
 end
--- Fade the floor over the still-moving map. At very wide surface ranges
--- the map alone fills the mask until a local capture can cover every corner.
+-- Keep the surface moving while the floor fades in.
 function M.blend(P, deep)
     local d = P.deep
     local coverage = 1 - P.visibleRange / previewRange(deep)
@@ -133,8 +129,7 @@ function M.detect(P, at)
     end
     local system, me = StaticFindObject(SYSTEM), P.pc.Pawn
     local from = {X = at.X, Y = at.Y, Z = at.Z + 100}
-    -- Enter on five hits, stay on four. Stop as soon as no remaining ray
-    -- can change the answer, including the first miss under open sky.
+    -- Enter on five hits and stay on four. Stop when further rays cannot change the result.
     local needed = P.under and 4 or 5
     for i, d in ipairs(RAYS) do
         if system:LineTraceSingleForObjects(me, from, {X = from.X + d[1], Y = from.Y + d[2], Z = from.Z + d[3]}, STATIC, false,
@@ -143,8 +138,7 @@ function M.detect(P, at)
         if needed > #RAYS - i then return false, false end
     end
 end
--- Resize the cached image on each frame. Only capture at the wider
--- endpoint and at the final zoom, never at every intermediate distance.
+-- Resize cached frames during zoom to avoid capturing every frame.
 function M.refresh(P, at, deep)
     local d, z = P.deep, P.zoom
     local radius = deep

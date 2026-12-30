@@ -1,9 +1,6 @@
--- Reloads and the HUD count ammo in Common. Using its last slot preserves the
--- native grid order if the mod is removed. Clients resolve AMMO_LAST at bind time.
--- Pouches can change the last index mid-session. Move the permission filter,
--- leaving any existing stack in place. Check it again on login because occupied
--- slots can persist permissions. The game exposes no setter, so verify writes
--- by reading them back. Empty permission lists are unrestricted.
+-- Reloads count ammo in Common. Reserve the last slot to preserve grid order.
+-- Pouches move the filter, never its contents. Check saved permissions on login.
+-- The game exposes no setter, so read every change back.
 local Palished = require("palished")
 return function(E)
     local valid, log = E.valid, E.log
@@ -35,8 +32,7 @@ return function(E)
     local find, value, key = Palished.find, Palished.value, Palished.guidKey
     local playerManager, forgetManager = Palished.playerManager(function() return (E.now or os.time)() end)
 
-    -- The item kinds, from the game's static item data: name -> EPalItemTypeA, or false for a name the data does
-    -- not know (said once, and counted as "not ammo"). nil: the data is not loaded yet, try again.
+    -- Cache item types by name.
     local kinds = {}
     local function typeA(name)
         local known = kinds[name]
@@ -71,8 +67,7 @@ return function(E)
         return nil
     end
 
-    -- Never read past the array end. The loader can append an empty slot on read.
-    -- Check the reported index before changing permissions.
+    -- Reading past the array can append a slot. Verify the index first.
     local function slotAt(common, index)
         local slots = common.ItemSlotArray
         local size = #slots
@@ -109,8 +104,7 @@ return function(E)
         if not ok then return "unreadable (" .. tostring(a) .. ")" end
         return string.format("TypeA {%s}, %d TypeB, %d item ids", table.concat(a, ","), b, c)
     end
-    -- The ways to write it, tried in this order; the one that held goes first next time.
-    -- `types` is the TypeA list to write: { AMMO } for the ammo filter, {} to clear it (the other two lists are empty).
+    -- Try the last successful write first. An empty TypeA list clears the filter.
     local WAYS = {
         { name = "whole struct", write = function(slot, types)
             slot.Permission = { PermissionTypeA = types, PermissionTypeB = {}, PermissionItemStaticIds = {} }
@@ -120,7 +114,6 @@ return function(E)
             p.PermissionTypeA = types
         end },
     }
-    -- True and the way's name when the filter reads back (`done(slot)`), else false and why, one reason per way.
     local function writeWith(slot, types, done)
         local why = {}
         for _, way in ipairs(WAYS) do
@@ -139,8 +132,7 @@ return function(E)
     local function writeFilter(slot) return writeWith(slot, { AMMO }, holds) end
     local function clearFilter(slot) return writeWith(slot, {}, isClear) end
 
-    -- Only remove the exact restriction Palished writes. Leave item-specific
-    -- rules or combined filters from other mods alone.
+    -- Clear only our exact ammo restriction. Preserve unrelated item filters.
     local function releaseFilter(P, common, index)
         local slot = slotAt(common, index)
         if not slot then return end
@@ -161,17 +153,16 @@ return function(E)
         P.rewrites, P.failedAt, P.seen, P.foreign = 0, nil, nil, nil
         P.saidGiveUp, P.saidFail, P.saidStart, P.saidNoSlot = nil, nil, nil, nil
         P.extra, P.slot = nil, nil
-        P.common = nil   -- the container the sort keeper may read through the player's id: a new login has another
+        P.common = nil -- Discard stale login references.
     end
-    -- UE4SS proxies of one object are not equal under ==, so the container is told by its address.
+    -- Compare addresses because UE4SS can wrap one container twice.
     local function addressOf(common)
         local ok, a = pcall(function() return common:GetAddress() end)
         if ok and a ~= nil then return a end
         return nil
     end
 
-    -- The ammo slot moves from `old` to `new` (the container has `size` slots): the filter is cleared on the old one,
-    -- read back; the new one starts its own rewrite count and its own sayings. Nothing is moved: ammo in `old` stays.
+    -- Clear and verify the old filter before tracking the new index. Leave stacks in place.
     local function moveSlot(P, common, old, new, size)
         local cleared
         local was = slotAt(common, old)
@@ -185,7 +176,6 @@ return function(E)
         P.rewrites, P.failedAt, P.foreign = 0, nil, nil
         P.saidGiveUp, P.saidFail, P.saidNoSlot = nil, nil, nil
         P.saidStart = true
-        -- A slot that is gone keeps nothing (the extra slot is given back only empty, server_slot_back.lua).
         local kept = was and string.format("ammo already in slot %d stays there until the player moves it; ", old) or ""
         log(string.format("Ammo slot: player %d: the inventory %s to %d slots; the ammo slot moves from slot %d to slot %d (%s%s)",
             P.n, new > old and "grew" or "shrank", size, old, new, kept, cleared))
@@ -253,8 +243,7 @@ return function(E)
         return entry and string.format("%s x%d", entry.name, entry.count) or "nothing"
     end
 
-    -- Diagnostics only. Preserve the first snapshot per login, then stop
-    -- reading stacks once this session can no longer log their changes.
+    -- Capture one diagnostic snapshot per login.
     local function look(P, common)
         local SLOT = P.slot
         if SLOT == nil or (P.seen and F.lines >= MAX_LINES) then return end
@@ -337,9 +326,7 @@ return function(E)
     end
     F.sort = sort
 
-    -- The cost of the tick, said so that the first try in game can tell whether the one-second scan is cheap enough:
-    -- the worst and the mean tick of each minute, every minute for the first ten minutes of a run, later only a
-    -- minute that held a tick of COST_SLOW_MS or more, and at most COST_MAX_LINES lines in all.
+    -- After startup, report only minutes containing a slow tick.
     local function noteCost(seconds, count)
         local t = (E.now or os.time)()
         cost.start = cost.start or t
@@ -359,8 +346,7 @@ return function(E)
     function F.tick()
         if not isServer() then return end
         if sort then sort.tick() end
-        -- P.common (set below, for the sort keeper's way through the player's id) lives one tick: a player the tick no longer finds
-        -- a Common container for, or not at all, keeps no container from a previous login or world.
+        -- Keep Common references for one tick to avoid following stale logins.
         for _, P in pairs(players) do P.common = nil end
         local mgr = playerManager()
         if not mgr then return end
@@ -405,8 +391,7 @@ return function(E)
         noteCost(clock() - began, served)
     end
 
-    -- A new map: the player manager of the old world is forgotten and searched again 30 s later at the earliest;
-    -- "is this the server" is asked again; every container is new, so what was seen is seen again from a clean slate.
+    -- Invalidate the player manager across map loads.
     function F.forget()
         forgetManager(); authority = nil
         if sort then sort.forget() end
@@ -419,7 +404,7 @@ return function(E)
         if E.onMapLoad then E.onMapLoad(F.forget) end
         E.every(1000, F.tick)
         if extra then log("Ammo slot: the extra slot is on: each player's inventory gets one slot more than the game gives (turn ammoExtraSlot off to give it back)") end
-        -- Offered only now that everything above went well: Palished draws the slot when it reads this.
+        -- Advertise the slot only after setup succeeds.
         if E.link then
             local ok, err = pcall(E.link.offer, "ammoSlot", AMMO_LAST)
             if not ok then log("Ammo slot: the link refused the offer, so Palished is not told: " .. tostring(err)) end

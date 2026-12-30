@@ -1,12 +1,9 @@
--- Features run on the host or dedicated server. With Palatable installed,
--- it owns the ammo slot and link. Only return missed spheres here if Palatable
--- has that feature disabled, or one throw could produce two drops.
+-- Let Palatable own ammo and the link when installed. Avoid returning a missed sphere twice.
 local Palished = require("palished")
 local LINK_VERSION = { 0, 4, 0 } -- the record's version: major 0, the one the wire and Palished's reader accept
 local S = {}
 
--- Whether the loader runs Palatable from the same Mods folder: its enabled.txt, or a "Palatable : 1" line in mods.txt.
--- mods: the Mods folder, with its trailing separator.
+-- Check both loader activation paths.
 function S.palatableBeside(mods, open)
     open = open or io.open
     local f = open(mods .. "Palatable" .. mods:sub(-1) .. "enabled.txt", "rb")
@@ -22,9 +19,7 @@ function S.palatableBeside(mods, open)
     return false
 end
 
--- Whether Palatable, beside, runs one of its features itself ("spheres"): true unless its config.lua says
--- <feature> = { enabled = false }. A file that cannot be read counts as on, as Palatable's default is: two mods never
--- both give a sphere back.
+-- Check whether Palatable handles missed spheres before enabling our hook.
 function S.palatableRuns(mods, feature, load)
     load = load or loadfile
     local chunk = load(mods .. "Palatable" .. mods:sub(-1) .. "config.lua", "t", {})
@@ -34,8 +29,6 @@ function S.palatableRuns(mods, feature, load)
     return config[feature].enabled ~= false
 end
 
--- Whether this is a dedicated server: the server's executable sits a few folders above the mod (Pal/Binaries/Win64,
--- with the mod in ue4ss/Mods/Palished or deeper). The client's executable has another name.
 function S.dedicated(root, open)
     open = open or io.open
     if not root then return false end
@@ -60,7 +53,6 @@ function S.settings(settings)
     }
 end
 
--- Starts the part: returns false and why when it stays off, else true (its modules start a second later, on the game thread).
 function S.start(settings, root)
     local cfg = S.settings(settings)
     if not cfg.spheres.enabled and not cfg.ammoSlot.enabled and not cfg.ammoSlot.giveBack then
@@ -69,7 +61,7 @@ function S.start(settings, root)
     local mods = root and root:match("^(.*[/\\])[^/\\]+[/\\]?$")
     local log, safe = Palished.log, Palished.safe
     if mods and S.palatableBeside(mods) then
-        -- Palatable's pouches give slots of their own: a count cannot tell Palished's extra slot from theirs, so nothing is given back.
+        -- Palatable also changes pouch capacity. Slot counts alone cannot identify our extra slot.
         if cfg.ammoSlot.giveBack then
             log("Server part: ammoExtraSlot is off, but with Palatable beside Palished the extra slot is not given back (Palatable's pouches give slots of their own)")
         end
@@ -103,7 +95,7 @@ function S.start(settings, root)
     local hasAmmo, ammo = make("server_ammo", { link = hasLink and link or nil })
     local hasBack, back = nil, nil
     if cfg.ammoSlot.giveBack then hasBack, back = make("server_slot_back") end
-    -- The loops start from the game thread; the ammo slot offers its feature to the link before the link's first look.
+    -- Start feature loops on the game thread before advertising them.
     E.later(1000, function()
         local parts = {}
         local function run(label, has, module)

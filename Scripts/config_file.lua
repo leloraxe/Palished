@@ -1,6 +1,4 @@
--- Read legacy switches and current choices for both startup and Mod Settings.
--- Preserve comments and unrelated settings on save. Add missing keys before
--- the closing brace and stage all writes beside the original file.
+-- Preserve user comments. Stage writes beside the original config.
 local Palished = require("palished")
 local Map = require("minimap_layout")
 local Schema = require("settings_schema")
@@ -19,8 +17,7 @@ function M.whole(v, limit)
     if type(v) == "number" and v >= 0 and v <= limit and v == math.floor(v) then return string.format("%d", v) end
     return nil
 end
--- the choices that were ON/OFF switches in 1.5.0-beta, and the word each value reads as: the aligned columns turned off
--- have no layout of their own any more, so they read as Normal
+-- Legacy boolean layouts both map to Normal.
 M.SWITCHED = {collectionCount = {[true] = "all", [false] = "off"}, equipmentLayout = {[true] = "normal", [false] = "normal"}}
 -- Preserve retired keys, including the base options read by Growing Grounds.
 local RETIRED = {foodLayout = true, hardwoodForWood = true, researchColors = true, researchParallax = true, holdRepair = true,
@@ -34,8 +31,7 @@ end
 
 local function among(words, v) for _, w in ipairs(words) do if w == v then return true end end end
 
--- A missing primary can be an interrupted Windows replacement. Read the backup
--- without modifying it; saving restores it first. Never overwrite a leftover backup.
+-- A missing primary can mean interrupted replacement. Preserve the backup until recovery.
 local function exists(file)
     local f, err, code = io.open(file, "rb")
     if f then f:close(); return true end
@@ -199,8 +195,7 @@ function M.save(values)
         return nil, tostring(installError) .. (restored and "; previous settings restored" or
             "; previous settings retained in " .. backup .. ": " .. tostring(restoreError))
     end
-    -- The new primary is complete before the backup is removed. If cleanup fails,
-    -- keep both; the next save will report the leftover backup instead of losing it.
+    -- Leave both files on cleanup failure. The next save must preserve the backup.
     os.remove(backup)
     return true
 end

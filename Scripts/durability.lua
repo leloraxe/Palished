@@ -1,4 +1,4 @@
--- Read-only equipped-tool durability, inside the existing weapon HUD tile; its timer also drives unarmed.update.
+-- Display durability in the existing weapon tile.
 local helpers = require("UEHelpers")
 local unarmed = require("unarmed")
 local Palished = require("palished")
@@ -8,13 +8,10 @@ local settings = require("settings") -- durabilityBar, unarmedTile
 local CLASS = "WBP_Ingame_PlayerGauge_Separated_C"
 local PATH = "/Game/Pal/Blueprint/UI/UserInterface/InGame/PlayerGauge/WBP_Ingame_PlayerGauge_Separated.WBP_Ingame_PlayerGauge_Separated_C"
 local RED, BLUE = {R=1,G=0.12,B=0.08,A=1}, {R=0.35,G=0.85,B=1,A=1}
--- The bar sits GAP from the icon's right and bottom edges, and the percentage GAP above the bar.
 local GAP, BAR_HEIGHT = 2, 3
--- ratio, color and last are what the widgets show, nil when that is not known (after a hide, a remove or an error);
--- shown is false while hidden, nil before the first write.
+-- Invalidate the cached display whenever the tile is hidden.
 local state = {hud=nil, bar=nil, text=nil, last=nil, ratio=nil, color=nil, shown=nil, error=nil}
-local system -- the Kismet system library lives as long as the game: UEHelpers is asked once, the first time it is needed
--- Every way of hiding forgets what was written, so the next good tick writes it all again.
+local system
 local function hide()
     if state.shown~=false then
         if valid(state.bar) then state.bar:SetVisibility(Visibility.Collapsed) end
@@ -28,8 +25,7 @@ local function remove()
     if valid(state.text) then state.text:RemoveFromParent() end
     state.bar=nil;state.text=nil;state.last=nil;state.ratio=nil;state.color=nil;state.shown=nil
 end
--- The game's minimum font size (Settings, Common: 0, 12, 16 or 18) raises the percentage, up to 12 in this small tile
--- (as the game's own texts stop at a size of their own); read when the widgets are made, at each HUD.
+-- Cap the percentage font so it fits above the bar.
 local function create(hud)
     remove()
     assert(valid(hud.WidgetTree) and valid(hud.Canvas_WeaponInfo),"HUD tree unavailable")
@@ -99,8 +95,7 @@ local function adopt(hud)
     if same(state.hud,hud) then return end
     remove();state.hud=hud;state.error=nil;guarded()
 end
--- The weapon post-hook updates the tile immediately. The timer still handles
--- wear, riding and visibility changes that have no corresponding event.
+-- Weapon changes trigger the hook. Poll for wear, riding and visibility.
 local HOOK=PATH..":Update Weapon"
 local hooks=Palished.hooks()
 local function follow(context)
@@ -117,11 +112,11 @@ RegisterLoadMapPreHook(function()
     state.hud,state.bar,state.text,state.last,state.ratio,state.color,state.shown=nil,nil,nil,nil,nil,nil,nil
 end)
 NotifyOnNewObject(PATH,function(hud)
-    -- The class exists once its first HUD does: the hook goes in now, before that HUD's first call.
+    -- Bind before the new HUD initializes.
     pcall(installHook)
     afterHud(500,function()installHook();adopt(hud)end)
 end)
--- A mod loaded in the middle of a game finds the HUD that already exists (one second after load: see main.lua).
+-- Handle a HUD created before this mod loaded.
 later(1000,function()
     installHook()
     for _,hud in ipairs(FindAllOf(CLASS) or {}) do adopt(hud) end

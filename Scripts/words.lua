@@ -1,5 +1,4 @@
--- Use the game's Simplified Chinese terms. Effigy labels omit the 雕像 suffix
--- from DT_ItemNameText_Common. Shared tabs and native labels are handled separately.
+-- Use native Simplified Chinese terms. Omit 雕像 from effigy names.
 local M = {}
 local LIBRARY = "/Script/Engine.Default__KismetInternationalizationLibrary"
 
@@ -160,7 +159,7 @@ M.ZH_HANS = {
     ["15 a second"] = "每秒 15 次",
 }
 
--- The game's text language now, as its culture name ("en", "zh-Hans"...); "en" when it cannot be read.
+-- Fall back to English if the game culture is unavailable.
 function M.language()
     local ok, lang = pcall(function()
         local v = StaticFindObject(LIBRARY):GetCurrentLanguage()
@@ -170,12 +169,11 @@ function M.language()
     return ok and type(lang) == "string" and lang ~= "" and lang or "en"
 end
 
--- Match Simplified Chinese culture variants explicitly. Traditional Chinese falls back to English.
+-- Traditional Chinese uses the English fallback.
 local function simplified(lang)
     lang = lang:lower()
     return lang == "zh-hans" or lang:find("^zh%-hans%-") ~= nil or lang == "zh-cn" or lang == "zh-sg"
 end
--- The words of a language: a function from an English text to its own, the English kept where it has none.
 function M.say(lang)
     lang = lang or M.language()
     local words = simplified(lang) and M.ZH_HANS

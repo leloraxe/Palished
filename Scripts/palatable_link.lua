@@ -1,6 +1,4 @@
--- Both hosts publish the same palatable_wire record. Missing records leave
--- native controls intact. Check at most once per second and invalidate the
--- game state on travel even if its address still appears valid.
+-- Read the shared host record at most once per second. Missing records leave the UI unchanged.
 local Wire = require("palatable_wire")
 local Palished = require("palished")
 local ENGINE = "/Script/Engine.Default__GameplayStatics"
@@ -25,8 +23,7 @@ local function context(given)
     if found and valid(controller) then return controller end
 end
 
--- The game state, the cheap routes first. Each route that answers is named in the log: the first try in the game
--- tells which of them works. The walk over every object is made once per world at most.
+-- Try cheap lookups before scanning for the game state.
 local function find(given)
     local ctx = context(given)
     if not ctx then return end -- no player yet: try again at the next read
@@ -54,8 +51,6 @@ local function announce(record)
         record.ammoSlot and ("Common slot " .. (record.ammoSlot == Palished.AMMO_LAST and "last" or record.ammoSlot)) or "off"))
 end
 
--- The record the server publishes, or nil. `given` is any valid game object (the equipment screen, say) to start the
--- engine calls from; without one the first player controller is used.
 function M.current(given)
     local now = clock()
     if world.at and now - world.at < REFRESH then return world.record end
@@ -72,7 +67,7 @@ function M.current(given)
     return record
 end
 
--- Same as current(), for the opening of the inventory: the first one of a world says so when there is no record.
+-- Refresh on inventory open so a new server record can take effect.
 function M.opening(given)
     local record = M.current(given)
     if not world.opened then
@@ -85,7 +80,7 @@ function M.opening(given)
     return record
 end
 
--- Registers the map hook once; the module works without it only as long as the world does not change.
+-- Discard cached handles on world travel.
 function M.start()
     if started then return M end
     started = true

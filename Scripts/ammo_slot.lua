@@ -1,7 +1,5 @@
--- The server advertises a Common slot through palatable_link. Palatable sends
--- a fixed index. Palished sends AMMO_LAST, resolved at bind time because pouches
--- change the container size. Without a record the native grid stays intact.
--- Only the button moves to the equipment screen. Reloads still use Common.
+-- Resolve AMMO_LAST at bind time because pouches change capacity.
+-- Only the button moves. Reloads still use the Common container.
 local Palished = require("palished")
 local valid, live, child, Visibility = Palished.valid, Palished.live, Palished.child, Palished.Visibility
 local copySlot = Palished.copySlot
@@ -30,7 +28,7 @@ local hooks, failure = Palished.hooks(), nil
 local caption -- the title's text, given once by the game
 
 local classOf, still = Palished.classOf, Palished.hasClass
--- The widget of `item`'s ancestors that sits in a canvas (the section of the screen it belongs to).
+-- Find the parent section positioned by the equipment canvas.
 local function section(item)
     local node = item
     for _ = 1, 4 do
@@ -48,16 +46,13 @@ local function guarded(fn, ...)
     if ok then return result end
 end
 
--- How a record's slot index reads in the log: "last" for AMMO_LAST, with the slot's own index when a slot is given
--- ("last (41)"), else the number.
 local function named(index, slot)
     if index ~= Palished.AMMO_LAST then return tostring(index) end
     local ok, at = pcall(function() return slot.SlotIndex end)
     return ok and type(at) == "number" and ("last (" .. at .. ")") or "last"
 end
 
--- The player's Common slot `index` (AMMO_LAST: the last one), from the game's own inventory data; nil when the container
--- has no such slot yet.
+-- Resolve the index only after the Common container replicates.
 local AMMO = 7 -- EPalItemTypeA::Ammo
 local function commonSlot(window, index)
     local utility = StaticFindObject(UTILITY)
@@ -73,8 +68,7 @@ local function commonSlot(window, index)
     end
     local slot = common:Get(at)
     if valid(slot) then
-        -- The link is world-wide. A player's last slot is reserved only once
-        -- its replicated ammo filter arrives. Palatable supplies a fixed index.
+        -- Wait for the local ammo filter. The server advertises AMMO_LAST before it arrives.
         if index == Palished.AMMO_LAST then
             local types = slot.Permission.PermissionTypeA
             if #types ~= 1 or types[1] ~= AMMO then return end
@@ -83,7 +77,7 @@ local function commonSlot(window, index)
     end
 end
 
--- GetLocalizedText is safe inside the hook. Retry next screen if the translation is missing.
+-- Retry missing translations on the next screen.
 local function title(window)
     if caption then return caption end
     local ok, word, given = pcall(function()
@@ -99,7 +93,7 @@ local function title(window)
     return FText("Ammo")
 end
 
--- A copy of the title row of the Sphere Module's section (a picture, the text, a spacer), with its own text.
+-- Reuse the Sphere Module title style.
 local function titleRow(window, tree, from)
     local row = StaticConstructObject(StaticFindObject(HORIZONTAL), tree, FName(ROW))
     assert(valid(row), "Could not make the ammo title row")
@@ -127,8 +121,7 @@ local function titleRow(window, tree, from)
     return row
 end
 
--- The section: a vertical box in the canvas, like the Sphere Module's, one step below it; its title row, and a size
--- box holding one slot button of the class the screen uses. Returns the button.
+-- Place the ammo section one row below the Sphere Module.
 local function make(window, modifier)
     local tree, canvas = window.WidgetTree, window.Canvas_EquipmentSlots
     assert(valid(tree), "No widget tree on the equipment screen")
@@ -163,15 +156,14 @@ local function make(window, modifier)
     local utility = StaticFindObject(UTILITY)
     local button = StaticFindObject(WIDGETS):Create(window, modifier:GetClass(), utility:GetLocalPlayerController(window))
     assert(valid(button), "Could not make the ammo slot button")
-    -- New buttons default to drag and drop off, which leaves drops waiting for another click.
+    -- Enable drops or the player must click twice.
     button.IsEnableDragDrop = modifier.IsEnableDragDrop == true
     local bs, o = holder:AddChild(button), modifier.Slot
     if valid(o) and bs then copySlot(o, bs) end
     return box, button
 end
 
--- The slot buttons of the inventory list: panels walked down, user widgets through their own tree, a slot button
--- (the one with a MyItemSlotWidget) not entered.
+-- Stop at slot buttons, including those nested inside user widgets.
 local function buttons(node, found, budget, depth)
     if budget.n >= WALK or depth > 24 or not valid(node) then return end
     budget.n = budget.n + 1
@@ -183,10 +175,7 @@ local function buttons(node, found, budget, depth)
     end
 end
 
--- Collapse the grid's button of the ammo slot: the list's child of the wrap box that holds it, so that the grid closes
--- ranks without a hole. Says what it did when that changes.
--- Collapses, in `list`, the button of the slot at `address`: the list's child of the wrap box that holds it, so that
--- the grid closes ranks without a hole. Returns how many were hidden, how many buttons were seen, widgets looked at.
+-- Collapse the wrap-box child so the remaining slots close the gap.
 local function collapse(list, address)
     local found, budget, hidden = {}, {n = 0}, 0
     buttons(list, found, budget, 0)
@@ -208,15 +197,14 @@ local function collapse(list, address)
     return hidden, #found, budget.n
 end
 
--- Lists seen in this world, by address: the container update's pass hides the button again in each of them.
+-- Container updates can recreate the button in any open list.
 local lists = {}
 
 local function hideGrid(entry, slot)
     local list = entry.window.WBP_PalPlayerInventoryScrollList
     local state = "no inventory list"
     if valid(list) then
-        -- A list set up before the section existed was not entered by its own Setup; it is from now on, so that a
-        -- container update hides its button again.
+        -- Setup can run before the ammo section exists.
         local key = list:GetAddress()
         local seen = lists[key]
         if not seen or not still(list, seen.class) then lists[key] = {list = list, class = classOf(list)} end
@@ -240,7 +228,6 @@ local function hideList(list)
     if not slot then return end
     local key = list:GetAddress()
     local seen = lists[key]
-    -- The same address and class is the same list, whatever handle the call brought: the entry (and what it said) stays.
     if not seen or not still(list, seen.class) then seen = {class = classOf(list)}; lists[key] = seen end
     seen.list = list
     local hidden, found = collapse(list, slot:GetAddress())
@@ -253,9 +240,7 @@ local function hideList(list)
     end
 end
 
--- Bind again when the slot object changed. The grid's button is walked for only when the slot is another one or the
--- section is new (`walk`): the list's own Setup hook and its passes hide the button at each opening (hideList), a walk
--- of the whole list at every build was most of the opening's cost.
+-- Walking the grid is expensive. Repeat it only for a new section or a changed slot.
 local function refresh(entry, walk)
     local window = entry.window
     if not valid(window) or not valid(entry.button) then return end
@@ -286,8 +271,7 @@ local function existing(window)
     if valid(button) then return box, button end
 end
 
--- Records `entry` for its window and its button; the button of the entry it replaces is forgotten, so that an address
--- the game hands out again can never find an old entry.
+-- Remove the old button mapping before its address can be reused.
 local function register(key, entry)
     local old = windows[key]
     if old and old.at and byButton[old.at] == old then byButton[old.at] = nil end
@@ -297,8 +281,7 @@ local function register(key, entry)
     byButton[entry.at] = entry
 end
 
--- Draws the section on this equipment screen when the record says so; the screen's tree decides whether it exists
--- already, so that it is made once whoever asks. Returns the section's slot button, or nil.
+-- Check the live tree before creating another section.
 local function build(window)
     if failure or not live(window) then return end
     local canvas, modifier = window.Canvas_EquipmentSlots, window.WBP_ItemSlotButton_Modifier
@@ -324,7 +307,7 @@ local function build(window)
         register(key, entry)
     end
     entry.index = index
-    -- A new section hides the button once, for a list set up before it existed (its own Setup found no record then).
+    -- Handle a grid built before the server record arrived.
     refresh(entry, fresh)
     return button
 end
@@ -335,15 +318,13 @@ function M.build(window, pass)
     return button
 end
 
--- The section's slot button on this screen, built or not yet; used by the layout, which spreads the column.
 function M.button(window)
     if failure or not valid(window) then return end
     local _, button = existing(window)
     return button
 end
 
--- Whether `button` is the ammo button of a screen we built: the entry found by its address must still own it on its
--- screen (a screen made anew may get a game button at an address we saw before), and it must sit in our size box.
+-- A recycled button address can belong to another screen.
 local function ours(button)
     local entry = valid(button) and byButton[button:GetAddress()]
     if not entry or not valid(entry.window) or not valid(entry.button) then return end
@@ -365,8 +346,7 @@ local function choose(entry)
     log("Ammo slot: click on the ammo slot, SelectItemSlot(Common slot " .. named(entry.index, slot) .. ", 0) called")
 end
 
--- TryEquipSlot ignores ammo. Use the native selection sequence to merge or
--- swap stacks, returning any displaced stack to the original grid slot.
+-- TryEquipSlot skips ammo. Replay the native merge or swap, returning displaced ammo.
 local function lifted(window)
     local hud = StaticFindObject(UTILITY):GetHUDService(window)
     local model = valid(hud) and hud:GetLiftSlotModel()
@@ -404,9 +384,7 @@ local function snap(button)
     local what, held = describe(from), describe(target)
     local model = inventoryModel(window)
     if not valid(model) then return end
-    -- The two later clicks belong to this screen and this pair of slots.
-    -- Closing the bag or rebuilding it need not invalidate the old handles.
-    -- Keep addresses and ask the current inventory for each object again.
+    -- Resolve both slots again before delayed clicks. Rebuilds can leave stale handles valid.
     local key, modelKey = window:GetAddress(), model:GetAddress()
     local fromKey, targetKey = from:GetAddress(), target:GetAddress()
     local function current()
@@ -438,9 +416,7 @@ local function snap(button)
     end) end)
 end
 
--- Until the screen opens, its classes may be unloaded. Limit retries to the
--- announced class to avoid expensive lookups during setup. Reuse callbacks
--- because even a failed RegisterHook can retain them.
+-- Retry only the announced class. UE4SS retains callbacks even after a failed bind.
 local specs
 local pending = false
 local function makeSpecs()
@@ -448,15 +424,14 @@ local function makeSpecs()
     local function spec(path, fn) list[#list + 1] = {path = path, fn = fn} end
     spec(CLICKED, function(context)
         local entry = ours(context:get())
-        -- At once, not a tick later: a drag from our slot to the grid "clicks" the two buttons in one go (OnDrop of
-        -- WBP_PalItemSlotButtonBase), and the pick-up must come before the put-down.
+        -- OnDrop sends both clicks synchronously. Pick up the stack before the second click.
         if entry then guarded(choose, entry) end
     end)
     spec(EQUIP, function(context) -- a right-click on a grid item: the game tried to equip it
         local button = context:get()
         later(0, function() guarded(snap, button) end)
     end)
-    -- Blueprint post-hooks see the finished screen. Later passes catch slots populated after Setup.
+    -- Retry late slots after Setup.
     spec(LIST .. ":Setup", function(context) -- any screen's inventory list is (re)built
         local list = context:get()
         guarded(hideList, list) -- the list's buttons are made inside its own Setup, so they are found here
@@ -520,11 +495,10 @@ return function(timer, shared, lifecycle)
         initial = function(screens) guarded(installHooks, #screens > 0) end,
         scan = M.build,
     })
-    -- A chest opened before the inventory: its list is made before any equipment screen, so it puts the hooks in too.
+    -- A chest can create the first inventory list.
     NotifyOnNewObject(LIST, function(list)
         pcall(installHooks, true, {LIST, BUTTON}) -- the list and its slot buttons; the equipment screen's 100 ms later
-        -- With the hook in, the list's own Setup (still to come) hides the button and has its late pass; only a list whose
-        -- hook could not go in yet is hidden here.
+        -- Leave the first pass to Setup when its hook is ready.
         local covered = hooks[LIST .. ":Setup"]
         later(100, function()
             guarded(installHooks, true, {LIST, BUTTON})

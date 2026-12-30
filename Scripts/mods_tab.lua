@@ -1,23 +1,13 @@
--- Shared Mod Settings menu, contract 3. Distribute the file intact. Keep contract
--- changes versioned and compatible with older copies.
+-- Shared Mod Settings, contract 3. Distribute intact and version contract changes.
+-- Separate Lua states coordinate through named widgets on the game thread.
+-- Preserve v2 names, collision checks and the frame stamp in either load order.
+-- Use make/title for shared widgets and makePrivate/titlePrivate for local ones.
+-- Reparenting a row reruns Construct and resets its label.
 --
--- Each mod has its own Lua state. Copies coordinate through the game's widgets
--- on the game thread. Shared names, collision checks and the frame stamp must
--- match v2 in either load order. Use make/title with a unique mod key for shared
--- widgets and makePrivate/titlePrivate for mod-local widgets. Reparenting a row
--- runs Construct again and resets its label.
---
--- Call window after the settings screen is built. In one game-thread callback,
--- call section, build rows only for a new panel, then call ready. Tabs sort by
--- name and fit five on the first row and four on the second. A window address
--- can be reused. Recheck the panel after ResetInnerSettingWidgets and call
--- forget on map travel.
---
--- Install hooks once from a timer. Loading assets or registering more hooks
--- inside a Blueprint callback can deadlock. Handle menu and mod errors separately.
--- Row hooks also fire on hover. Call changed only for a new value, then save
--- from the game's ApplySettings post-hook if the player confirms.
--- Q/E reaches every copy, so only the first handler in a frame can step.
+-- Call window after setup. Build new sections and call ready in one callback.
+-- Recheck the panel after ResetInnerSettingWidgets and call forget on travel.
+-- Install hooks from a timer. Report changed values only, since hover also fires.
+-- Save in the ApplySettings post-hook after confirmation.
 local CONTRACT = 3
 local ROOT = "/Game/Pal/Blueprint/UI/UserInterface/MainMenu/Option/"
 local WINDOW = ROOT .. "WBP_OptionSettings.WBP_OptionSettings_C"
@@ -58,17 +48,15 @@ local MENU_CLICK = "BndEvt__WBP_OptionSettings_MenuButton_WBP_PalInvisibleButton
 local TAB_CLICK = "BndEvt__WBP_OptionSettings_TabButton_WBP_PalCommonButton_K2Node_ComponentBoundEvent_0_CommonButtonBaseClicked__DelegateSignature"
 
 local M = {CONTRACT = CONTRACT, LABEL = LABEL, MAX = MAX}
-local seen -- the Settings window of the last window() this copy ran (the hooks give a part of it, not the window)
+local seen -- Last window seen by this copy.
 local said = {}
 local function once(s) if not said[s] then said[s] = true; print("[Mod Settings] " .. s .. "\n") end end
 
 local function valid(o) return o and o:IsValid() or false end
 local function same(a, b) return valid(a) and valid(b) and a:GetAddress() == b:GetAddress() end
--- A widget's name without the "_g<number>" that make() adds when an older widget of the name is still in the tree.
+-- Strip the generation suffix before comparing widget names.
 local function nameOf(w) return (w:GetFName():ToString():gsub("_g%d+$", "")) end
--- A widget made in the window's tree. A widget of the same name left there by an earlier build of the window (the window
--- reused: unproven) would be destroyed and rebuilt in place by the engine, which asserts when it is mid-GC; so a name that is
--- taken gets a "_g<number>" (nameOf reads it off again). The lookup is by path in the tree; if it fails, the plain name is used.
+-- Use a fresh suffix if a detached widget still owns the requested name.
 local function make(owner, class, name)
     local made = name
     for i = 1, 50 do
@@ -83,7 +71,7 @@ local function make(owner, class, name)
     return StaticConstructObject(class, owner.WidgetTree, FName(made))
 end
 M.make = function(owner, class, name) return make(owner, class, name) end
--- No name lookup: Unreal allocates a unique name in this tree. Only for widgets held by reference.
+-- Only shared widgets need stable names.
 local function makePrivate(owner, class)
     return StaticConstructObject(class, owner.WidgetTree)
 end
@@ -94,13 +82,13 @@ local function child(panel, name)
         if valid(c) and nameOf(c) == name then return c end
     end
 end
--- A step that may fail without the rest going down: said once, with its name and what the game answered.
+-- Isolate each menu action and log its first error.
 local function step(name, fn)
     local ok, err = pcall(fn)
     if not ok then once("step '" .. name .. "' failed: " .. tostring(err)) end
     return ok
 end
--- A box slot's look as plain values: the widget's slot is gone once it is removed from its box.
+-- Save layout values before removing the widget destroys its slot.
 local function look(w)
     local s = w.Slot
     local p, z = s.Padding, s.Size
@@ -116,8 +104,7 @@ local function dress(slot, from, withSize)
 end
 local function pc(context) return StaticFindObject(UTILITY):GetLocalPlayerController(context) end
 
--- The window's parts this file works with, found through the game's own variables (a widget of a Blueprint that is not a
--- variable has no name on the window). nil and the reason when something is not there yet.
+-- Find native parts through the current window.
 local function parts(owner)
     if not valid(owner) then return nil, "no window" end
     local key, game, tab, list, canvas = owner.WBP_OptionSettings_MenuButton_Key, owner.GameSettings, owner.WBP_OptionSettings_Tab,
@@ -137,7 +124,7 @@ local function parts(owner)
     end
     return h
 end
--- Our left button: of the Controls button's class, in its column, none of the window's five.
+-- Identify the cloned Controls button by excluding native entries.
 local function buttonOf(h)
     local class = h.key:GetClass()
     for i = 0, h.menu:GetChildrenCount() - 1 do
@@ -154,8 +141,7 @@ local function label(button)
 end
 local function shown(h) return valid(h.page) and h.page:IsVisible() end
 
--- A title in the style of Game Settings' Common titles (its font, colour and slot padding), or in the game's text class when
--- that panel has none to copy.
+-- Match the Common panel title style.
 local textClass -- the game's text class, loaded once, only when the Common panel has no title to copy
 local function title(owner, box, name, s, construct)
     local common = owner.GameSettings.VerticalBox_Common
@@ -178,8 +164,7 @@ end
 function M.title(owner, box, name, s) return title(owner, box, name, s, make) end
 function M.titlePrivate(owner, box, s) return title(owner, box, nil, s, makePrivate) end
 
--- The yellow tips box of the Common panel, copied into the panel with the heading as its text: its background, icon and text,
--- with their slots; the font is raised to the game's minimum font size. Returns false when it cannot be copied.
+-- Clone the native tips style for the version and note.
 local function tipsBox(owner, box, heading)
     local tips = child(owner.GameSettings.VerticalBox_Common, "Overlay_Language_Tips")
     if not valid(tips) then return false end
@@ -211,7 +196,6 @@ local function tipsBox(owner, box, heading)
     end)
 end
 
--- The mods with a panel in the page: {panel, key, name}, sorted by name (case ignored), the key breaking a tie.
 local function mods(h)
     local list = {}
     for i = 0, h.page:GetChildrenCount() - 1 do
@@ -230,9 +214,7 @@ local function mods(h)
     return list
 end
 
--- The two rows of tab buttons, made when missing. Row 1 sits in the bar's HorizontalBox_0 before the E key icon (the icon
--- is the last child there: it is taken out and put back, as contract 1 did for its button; a key icon's Construct runs
--- again); row 2 in the bar's root canvas.
+-- Keep five tabs on the first row and four on the second. Centre the gaps.
 local function rowOne(h)
     local have = child(h.row, ROW1)
     if have then return have end
@@ -278,8 +260,7 @@ local function buttons(h, n)
     return out
 end
 
--- The width of one tab: what fits 5 in the width of the settings area, 280 at most (the game's own). The numbers behind it
--- go to the log once, so a first look in the game settles the guesses.
+-- Fit five tabs between the key guides.
 local function icon(h)
     local ok, w = pcall(function() return h.row:GetChildAt(0):GetDesiredSize().X end)
     return ok and type(w) == "number" and w > 0 and w or 36
@@ -310,7 +291,7 @@ local function fit(h, list)
     if valid(two) then
         two.Slot:SetPosition({X = LEFT + ic + ICON_PAD + (w + GAP) / 2, Y = TOP + TAB_H + 8})
     end
-    -- area and key icon are rarely whole numbers on a real screen: %d would raise on them in Lua 5.4
+    -- Widths can be fractional.
     once(string.format("tabs: viewport %s, scale %s, area %.1f, key icon %.1f, tab width %d, %d tabs%s", ok and tostring(x) or "?",
         ok and tostring(scale) or "?", avail, ic, w, #list, failed and "; the width of a button could not be set" or ""))
 end
@@ -320,7 +301,6 @@ local function barSize(h, tall)
     h.tab.Slot:SetSize({Value = tall and BAR_TALL or BAR, SizeRule = FILL})
 end
 
--- The tabs and the panels in step with the list of mods; a tab shown is lit, its panel the only one visible.
 local function choose(h, list, at)
     h.tab.Current = at
     local buttons_ = buttons(h, 0)
@@ -345,7 +325,6 @@ local function focus(list, at)
     if b then pcall(function() b:SetFocus() end) end
 end
 
--- Brings the tabs up to date with the mods: made, named, sized; and when the page is on screen, shown.
 local function sync(h)
     local list = mods(h)
     local n = math.min(#list, MAX)
@@ -387,8 +366,7 @@ function M.window(owner)
         assert(valid(page), "Could not make the Mod Settings page")
         if had then once("the Settings window is reused: our left button was there, the page was not; the page is made again") end
         pcall(function() h.list:AddWidget(page) end)
-        -- parts() looks for the page in the game's pages' parent or its parent: if AddWidget put the page elsewhere (a wrapper
-        -- of its own), take it out again (it is still empty: no Construct runs for rows) and add it where the others will look
+        -- The native scroll list may insert a wrapper around the page.
         local where = valid(page) and page:GetParent()
         if valid(where) and not (same(where, h.scroll) or same(where, h.scroll:GetParent())) then
             if pcall(function() page:RemoveFromParent() end) and not valid(page:GetParent()) then where = nil end
@@ -404,7 +382,6 @@ function M.window(owner)
     return true
 end
 
--- A mod's panel of the page: made when missing, with its name, then its yellow note line. See the head of the file.
 function M.section(owner, name, version, note)
     local key = name:gsub("[^%w]", "")
     assert(key ~= "", "A mod's name needs a letter or a digit")
@@ -450,7 +427,6 @@ local function tabAction(owner, on)
     step("Set Tab Action", function() owner["Set Tab Action"](owner, on) end)
 end
 
--- Our left button was clicked: what the game does for its own, done by hand (the window knows no menu index).
 local function show(h)
     local owner = h.owner
     step("ResetScroll", function() owner:ResetScroll() end)
@@ -481,15 +457,13 @@ local function show(h)
         owner.LastFocus = b.WBP_PalInvisibleButton
         focus(list, 0)
     end)
-    tabAction(owner, false) -- the game's own Finished events call true twice in places too; false first keeps one registration
+    tabAction(owner, false)
     tabAction(owner, true)
 end
 
--- A game left button was clicked (or the game set up its tabs for a page of its own): our page goes, and what it changed.
 local function leave(h)
     if valid(h.page) then h.page:SetVisibility(COLLAPSED) end
-    -- the bar's Current goes back inside the game's tabs: on Controls without SetupTabs (Steam Deck) the game's SwitchTabTo(0)
-    -- reads ActiveTabs[Current] with no bounds check, and ours can be 8
+    -- Clamp Current before Steam Deck calls SwitchTabTo without checking ActiveTabs bounds.
     step("tab index", function()
         h.tab.Current = 0
         for _, b in ipairs(buttons(h, 0)) do b:SetTabActive(false) end
@@ -505,9 +479,7 @@ local function leave(h)
     end)
 end
 
--- A stamp of the frame: the same for every copy's hook inside one frame, different from one key press to the next. The game's
--- frame counter first (it needs no world), then the real time; both failing, nil (said once) and the copies cannot tell a
--- press already taken. Never the CPU clock: it differs between two copies of one frame.
+-- Use a shared frame stamp for Q/E. CPU time differs between mod callbacks.
 local function frame(owner)
     local ok, t = pcall(function() return StaticFindObject(KISMET):GetFrameCount() end)
     if ok and type(t) == "number" then return "f" .. tostring(t) end
@@ -522,9 +494,7 @@ local function current()
     return h
 end
 
--- Hook callbacks, one for each place the game calls. Each copy answers, the first one in does the work, the others find it
--- done (visibility, Current and the stamp are the shared truth).
--- The window plays a 0.33 s fade when it shows its first page, with Switching still false: no click of ours inside it.
+-- Multiple copies receive each hook. Keep their actions idempotent.
 local function fading(owner)
     local ok, playing = pcall(function() return owner:IsAnimationPlaying(owner.Anm_List_OutToIn) end)
     return ok and playing == true
@@ -533,14 +503,14 @@ local function onMenuClick(button)
     local h = current()
     if not (h and h.page and valid(button)) then return end
     if not same(buttonOf(h), button) then return end
-    if shown(h) then -- the game's pages give their first row the focus again on a click of their button: so do we
+    if shown(h) then
         step("focus", function() focus(mods(h), h.tab.Current) end)
         return
     end
     if h.owner.Switching == true or fading(h.owner) then return end
     show(h)
 end
-local hoverAt -- the frame in which our left button was last hovered or focused (this copy's memory only)
+local hoverAt -- Remember when focus arrived.
 local function onHover(button)
     local h = current()
     if h and same(buttonOf(h), button) then hoverAt = frame(h.owner) end
@@ -589,10 +559,8 @@ local function onKey(owner, forward)
     local at = math.max(0, math.min(n - 1, h.tab.Current + (forward and 1 or -1)))
     if at ~= h.tab.Current then choose(h, list, at); focus(list, at) end
 end
--- Gamepad B: the game's BackAction names only its five buttons for "focus is on the left column: close"; with focus on ours
--- it does nothing. So after it, if our button had the focus before this press, Controls takes it (a second B closes the
--- window: one more press than on the game's own pages). Not when the focus came to our button in this very press (the game
--- runs LastFocus.SetFocus() from a row: it must stay on Mod Settings), and only for a gamepad, as the game tests it.
+-- BackAction only knows native buttons. Return gamepad focus to Controls
+-- unless this press just moved focus to Mod Settings.
 local function gamepad(owner)
     local ok, kind = pcall(function()
         local subsystem = StaticFindObject(SUBSYSTEMS):GetLocalPlayerSubsystem(owner, StaticFindObject(COMMON_INPUT))
@@ -612,8 +580,7 @@ local function onBack(owner)
     step("back", function() h.key.WBP_PalInvisibleButton:SetFocus() end)
 end
 
--- The hooks to register, once each (the list and its callbacks are made once: a RegisterHook that fails leaves the loader a
--- reference to its callback).
+-- Reuse hook callbacks when a class loads late.
 local list
 local function guarded(name, fn)
     return function(context)

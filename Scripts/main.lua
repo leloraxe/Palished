@@ -1,13 +1,11 @@
--- Palished: quality-of-life details for Palworld. The interface part calls the game's own button handlers and never writes
--- inventory, durability, costs or saves; the server part (server.lua) acts where the world is hosted, through the game's own calls.
+-- UI actions call native handlers. The host owns inventory changes.
 assert(type(ExecuteInGameThreadWithDelay) == "function" and type(LoopInGameThreadWithDelay) == "function",
     "Palished needs a UE4SS loader with ExecuteInGameThreadWithDelay and LoopInGameThreadWithDelay")
 local settings = require("settings")
 local Palished = require("palished")
 local valid, live, log, Visibility = Palished.valid, Palished.live, Palished.log, Palished.Visibility
 local safe, later = Palished.safe, Palished.later
--- The server part runs where the world is hosted (server.lua). On a dedicated server nothing else of Palished runs:
--- the rest is the player's screen.
+-- Dedicated servers skip all UI modules.
 local Server = require("server")
 local root = Palished.modFile()
 local dedicated = Server.dedicated(root)
@@ -20,7 +18,7 @@ if dedicated then
     log("Dedicated server: only the server part runs here")
     return
 end
--- Only the player's part needs the loader's shared helpers: a server's loader often has no shared folder.
+-- Dedicated loaders may lack UEHelpers.
 local UEHelpers = require("UEHelpers")
 local CLASS = "WBP_RepairEquipment_C"
 local PATH = "/Game/Pal/Blueprint/UI/Repair/WBP_RepairEquipment.WBP_RepairEquipment_C"
@@ -31,8 +29,7 @@ local pending, cooldown = nil, false
 local repairLater, cancelRepairs = Palished.scopedTimer(later)
 local seen = false -- a repair window was announced, and no search since has found them all gone
 
--- The repair-all label is not a reflected variable in this game build.
--- Walk only that button's small widget tree, never all text objects in the game.
+-- The Repair All label is unreflected. Search only its button tree.
 local function findLabel(node, target)
     if not valid(node) then return nil end
     if node:GetFName():ToString() == target then return node end
@@ -64,8 +61,7 @@ local function labelWindow(window)
     -- BP_PalTextBlock_C_44: the label inside the Repair All button's own widget tree.
     suffix(findLabel(all.WidgetTree.RootWidget, "BP_PalTextBlock_C_44"), " [Ctrl+R]")
 end
--- OnSetup and Construct can each overwrite button text. Restore missing
--- suffixes after either callback and retry if the game rewrites them later.
+-- Both OnSetup and Construct can overwrite button text.
 local function labelled(context)
     local window = context:get()
     seen = true
@@ -84,13 +80,12 @@ if settings.repairKeys then
     end)
     NotifyOnNewObject(PATH, function(window)
         seen = true
-        -- The class exists once its first window does: the hooks go in now, before that window's first call.
+        -- Bind before the first Setup.
         safe(installHooks)
         repairLater(100, function() installHooks(); labelWindow(window) end)
         repairLater(600, function() labelWindow(window) end)
     end)
-    -- A mod loaded in the middle of a game finds the windows that already exist.
-    -- One second after load, so that nothing of ours runs on the game thread while the scripts are still loading.
+    -- Catch windows already open when the mod loads.
     later(1000, function()
         installHooks()
         for _, window in ipairs(FindAllOf(CLASS) or {}) do seen = true labelWindow(window) end
@@ -118,7 +113,7 @@ local function dispatch(mode)
     local button = mode == "all" and panel.WBP_IngameMenu_RepairAllButton or panel.WBP_IngameMenu_RepairButton
     if not valid(button) or not button:IsVisible() then return end
     local hit = button.WBP_PalInvisibleButton
-    -- Enabled: Visible, or SelfHitTestInvisible for Repair All; HitTestInvisible means disabled.
+    -- Repair All can be SelfHitTestInvisible while enabled.
     if not valid(hit) or not hit:GetIsEnabled() then return end
     local visibility = hit:GetVisibility()
     if visibility ~= Visibility.Visible
@@ -171,7 +166,7 @@ local supply -- the supply pictures' module, when on: the minimap asks it what f
 start(settings.compassSupplyDrops, "Supply drop pictures", function() supply = require("supply_markers")(later) end)
 start(settings.compassBosses, "Compass boss icons", function() require("boss_markers")(later) end)
 start(settings.towerBosses ~= "off", "Tower boss icons", function() require("tower_markers")(later, settings.towerBosses) end)
-local effigies = false -- the effigy display's module, started once: at load, or when the Palished tab of the Mod Settings menu turns it on
+local effigies = false -- Start once, including when enabled from settings.
 local function startEffigies(mode)
     if effigies or mode == "off" then return end
     effigies = true

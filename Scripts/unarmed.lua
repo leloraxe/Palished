@@ -1,6 +1,4 @@
--- Reuse the native unarmed selection's texture and localized name.
--- An absent weapon alone is not evidence of being unarmed (spheres, riding,
--- loading and special actions can also leave the weapon tile empty).
+-- Require the native fist selection. Riding and sphere use also clear the weapon tile.
 local Palished=require("palished")
 local valid,live,same,Visibility=Palished.valid,Palished.live,Palished.same,Palished.Visibility
 local later=Palished.later
@@ -57,23 +55,21 @@ RegisterLoadMapPreHook(function()
     cancelMenu()
     menu,painted=nil,nil
 end)
--- U.changed: set by durability.lua, which draws the tile; called after the game's SelectWeapon, which has just picked
--- the row (the fist's or a weapon's), so the tile follows in the same frame.
+-- Notify the durability tile after selection changes.
 local function selected(context)
     adopt(context:get())
     if U.changed then U.changed() end
 end
 local function installHook() hooks.bind(path..':SelectWeapon',selected) end
 NotifyOnNewObject(path,function(candidate)
-    -- The class exists once its first menu does: the hook goes in now, before that menu's first call.
+    -- Bind before the new menu initializes.
     pcall(installHook)
-    -- Creation notifications can precede widget initialization. Read its flags
-    -- after construction, on the game thread, as the other HUD modules do.
+    -- Creation can precede initialization. Read flags on a later tick.
     afterMenu(100,function()
         adopt(candidate);installHook()
     end)
 end)
--- A mod loaded in the middle of a game finds the menu that already exists (one second after load: see main.lua).
+-- Handle menus created before this mod loaded.
 later(1000,function()
     installHook()
     for _,candidate in ipairs(FindAllOf('WBP_Ingame_WeaponChange_C') or {}) do adopt(candidate) end

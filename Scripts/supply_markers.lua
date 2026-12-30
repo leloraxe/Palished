@@ -1,6 +1,5 @@
--- Crates and meteorites share the same native marker. Match a landed object
--- by location or a falling one by destination. Keep the game's icon for
--- unresolved drops.
+-- Crates and meteorites share a marker. Match the landing site or falling
+-- object before replacing its native icon.
 local Palished = require("palished")
 local valid, liveClass, same, log = Palished.valid, Palished.liveClass, Palished.same, Palished.log
 local MARKERS = { -- path, short class name for the load pass, where the marker is shown
@@ -15,10 +14,7 @@ local WATCH = { -- path, short class name for the load pass, kind, how to read i
 }
 local MODEL = "/Script/Pal.PalMapObjectSupplyStorageModel"
 local UTILITY = "/Script/Pal.Default__PalUtility"
--- Where each marker is set up (bytecode of build 25246127): the compass makes the icon (WBP_Ingame_Compass "Setup
--- Created Icon Widget"), gives it its location id, collapses it and calls SetupTexture; its 1 s GetVisibleIcons shows
--- it later. The map makes the icon ("Setup Location Point Icon") and calls the base class's Setup(point, id), then
--- shows it. A hook on a Blueprint function runs after its body.
+-- The compass assigns its ID before SetupTexture. The map passes it to Setup.
 local COMPASS_SETUP = "/Game/Pal/Blueprint/UI/UserInterface/InGame/Compass/WBP_IngameCompass_Supply.WBP_IngameCompass_Supply_C:SetupTexture"
 local MAP_SETUP = "/Game/Pal/Blueprint/UI/WorldMap/IconWidgets/WBP_WorldMap_IconBase_NoDesign.WBP_WorldMap_IconBase_NoDesign_C:Setup"
 local BOX = "/Game/Pal/Texture/UI/InGame/T_icon_compass_02.T_icon_compass_02"
@@ -31,7 +27,7 @@ local pictures = {} -- kind -> {tex=texture, file=path} or {file=false} once abs
 local unreadable = false -- a map icon's place could not be read: said once
 local unplaced = false -- a compass marker's place could not be read at its setup: said once
 local utility
--- A dead entry goes before anything is added: an address freed by the engine can come back as a new object.
+-- Purge dead entries before accepting a reused address.
 local function prune(list)
     for i = #list, 1, -1 do
         if liveClass(list[i].o) ~= list[i].class then
@@ -57,9 +53,7 @@ local function near(a, b)
     return dx * dx + dy * dy <= RADIUS * RADIUS
 end
 
--- The marker's location id and place. The compass copies the place into "Target Location" on its first
--- GetVisibleIcons, from the location manager's point for that id; before it, the place is read the same way. A map
--- icon asks its location point (the map gives it the id and the point when it makes it).
+-- Until GetVisibleIcons fills Target Location, resolve the compass ID manually.
 local function placed(icon, id)
     local ok, at = pcall(function()
         utility = valid(utility) and utility or StaticFindObject(UTILITY)
@@ -131,7 +125,7 @@ local function picture(kind, context)
     return tex
 end
 local box
--- LoadAsset inside Setup can stall the game thread. Defer fallback assets to the next pass.
+-- Defer fallback assets until Setup returns.
 local inHook = false
 local function texture(kind, context)
     local tex = picture(kind, context)
@@ -196,12 +190,9 @@ local function setUp(how)
     end
 end
 return function(later)
-    -- An old icon can still pass IsValid during travel. Forget the world before loading the next
-    -- one and cancel its pending work before it can put any of those objects back in the lists.
-    -- The registered Blueprint hooks belong to the session and stay installed.
+    -- Cancel callbacks before stale icons can reenter the new world. Hooks persist.
     local inWorld, cancel = Palished.scopedTimer(later)
-    -- Each frame of new icons gets its own full delay. Setup still paints
-    -- immediately, even when several icons share the same retry.
+    -- Give each new batch its full delay after Setup.
     local queue = Palished.batch(inWorld, function(batch)
         if #batch > 0 then
             inWorld(200, function()
@@ -223,7 +214,7 @@ return function(later)
         local how = m[3]
         local path, setup = how == "compass" and COMPASS_SETUP or MAP_SETUP, setUp(how)
         NotifyOnNewObject(m[1], function(icon)
-            -- The class exists once its first marker does: the hook goes in before that marker is set up.
+            -- Bind before the first Setup.
             hooks.bind(path, setup)
             local class = liveClass(icon)
             if not class then return end
@@ -232,8 +223,7 @@ return function(later)
             batch[#batch+1] = {o=icon, how=how, class=class}
         end)
     end
-    -- Remembered at once, so that a marker set up in the same frame finds them; a model's LocationId and an actor's
-    -- place are set after construction, read only when a marker is judged.
+    -- Register the drop before markers in the same frame need it.
     NotifyOnNewObject(MODEL, function(o)
         if remember(models, o) then queue.collect().models = true end
     end)
@@ -242,7 +232,7 @@ return function(later)
             if remember(things, o, w[3], w[4]) then queue.collect().models = true end
         end)
     end
-    -- A mod loaded in the middle of a game finds what already exists (one second after load: see main.lua).
+    -- Scan once for objects created before this mod loaded.
     inWorld(1000, function()
         for _, m in ipairs(MARKERS) do
             for _, o in ipairs(FindAllOf(m[2]) or {}) do remember(icons, o, nil, m[3]) end

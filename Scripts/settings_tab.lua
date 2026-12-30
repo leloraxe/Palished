@@ -1,5 +1,4 @@
--- mods_tab handles navigation. Palished owns the rows and uses the native
--- confirmation dialog. Restore to Default only affects the game's own pages.
+-- Use native confirmation. Restore to Default covers only native pages.
 local Config = require("config_file")
 local Picker = require("effigy_picker")
 local Buttons = require("settings_buttons")
@@ -24,8 +23,7 @@ local FILL, TOP = 1, 1 -- ESlateSizeRule Fill, EVerticalAlignment Top
 local NOTE = "changes apply the next time Palworld starts; the effigy display and the minimap change at once."
 local Schema = require("settings_schema")
 local LABELS, CHOICES = Schema.labels, Schema.words
--- A preview can follow a row's config value using Pictures/<prefix><value>.jpg.
--- Small previews sit beside the controls, wide ones above them.
+-- Rows can select Pictures/<prefix><value>.jpg from the current option.
 local SECTIONS = {
     {"General", {"responsiveness"}},
     {"Repair bench", {"repairKeys"}},
@@ -58,7 +56,6 @@ local function guard(fn)
         log("ERROR Palished section, off until the game restarts: " .. failure)
     end
 end
--- A picture of Pictures/, imported for this page; nil (said once) when absent or refused.
 local function import(context, name)
     local file = Palished.modFile("Pictures", name .. ".jpg")
     local tex, why = Palished.importPicture(context, file)
@@ -85,9 +82,8 @@ local function pictures(p, key)
     end
 end
 
--- Keep the JPEG until the MP4 has a frame. It also covers missing codecs.
--- A title-screen window can outlive its page. Stop polling when it closes
--- or the world changes to avoid dereferencing a recycled player.
+-- Keep the JPEG until the first video frame. Stop polling when the page closes
+-- because the title screen can outlive its media player.
 local LOOK = 500
 local MEDIA = "/Script/MediaAssets."
 local function play(p, v)
@@ -184,9 +180,7 @@ local function fill(p, values, reopened)
     pictures(p)
 end
 
--- Our panel in the Mod Settings page of the Settings window: the note in the Common panel's tips box (mods_tab.lua makes it,
--- with the name and version); then each part of the game: its title in the Common titles' style, its picture, its rows. False
--- while the window or the Game Settings page it copies from is not built yet.
+-- Build rows only for a newly created Palished panel.
 local function build(owner)
     -- A reused window address can refer to a different panel after ResetInnerSettingWidgets.
     local address = owner:GetAddress()
@@ -282,7 +276,7 @@ local function build(owner)
     assert(ModsTab.ready(owner, box), "could not add the Palished tab to the Mod Settings page")
     pages[owner:GetAddress()] = p
     startVideo(p)
-    -- once the rows have been built on screen, the values again (as Beryl settles its own rows)
+    -- Reapply values after native widgets finish setup.
     later(300, function() guard(function()
         if pages[p.address] ~= p or closingAddress == p.address or not live(owner) or not owner:IsVisible() then return end
         local game = owner.GameSettings
@@ -295,15 +289,12 @@ local function build(owner)
     return true
 end
 
--- The shared menu belongs to every mod that has the file, not to Palished's panel: an error in Palished's own hooks
--- (`failure`) must not stop it, and an error in it must not turn the panel off. So it has a guard of its own, which logs and
--- sets nothing.
+-- Isolate failures so one mod cannot disable the shared menu.
 local function shared(fn)
     local ok, err = pcall(fn)
     if not ok then once("ERROR Mod Settings menu: " .. tostring(err)) end
 end
 
--- One of our rows changed: the window has something to apply, as the game's own rows say (its Game Settings page, marked).
 local function changed(context)
     guard(function()
         local control = context:get()
@@ -327,8 +318,7 @@ local function changed(context)
     end)
 end
 
--- Only read the file once a control differs from the last confirmed draft.
--- Manual edits to untouched fields survive, including both pickers.
+-- Merge only changed controls so manual edits to untouched fields survive.
 local function saveDraft(p)
     local draft = {}
     for _, row in ipairs(p.rows) do draft[row.key] = choice(row) end
@@ -381,8 +371,7 @@ end
 
 local hook = hooks.bind
 
--- The shared menu already listens to this Blueprint class. A picker button
--- lives outside its tab bar, so dispatch it locally from the same hook.
+-- Reuse the shared hook to dispatch picker buttons outside the tab bar.
 local function menuHook(h)
     if not h.path:find("WBP_OptionSettings_TabButton_C:", 1, true) then return h.fn end
     return function(context)
@@ -397,9 +386,7 @@ local function menuHook(h)
 end
 
 local adopt
--- IsVisible stays true during the fade. Cancel builds, picker work and video
--- ticks now, even if Reset runs before the next frame. Only close the player
--- outside the hook, while its page still belongs to this window.
+-- IsVisible stays true while fading. Cancel timers immediately and close media outside the hook.
 local function closing(context)
     local owner = context:get()
     if not live(owner) then return end
@@ -425,7 +412,7 @@ local function windowHooks()
     hook(WINDOW .. ":ClosePanel", closing)
     hook(WINDOW .. ":ResetInnerSettingWidgets", reset)
 end
--- Install hooks from a timer after the classes load. Never register hooks inside another hook.
+-- Install hooks from a timer after the classes load.
 function adopt(owner, again)
     if not live(owner) then return end
     local address = owner:GetAddress()

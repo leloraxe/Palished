@@ -6,7 +6,7 @@ M.ICON_SCALES = {small = 0.75, medium = 1, large = 1.25, xlarge = 1.5}
 M.COLORS = {white = {1, 1, 1}, gold = {1, 0.78, 0.32}, black = {0.06, 0.06, 0.06}, red = {0.95, 0.16, 0.14},
     blue = {0.26, 0.56, 1}, green = {0.3, 0.86, 0.36}, purple = {0.66, 0.36, 0.96}, orange = {1, 0.55, 0.1},
     yellow = {1, 0.9, 0.2}}
--- Colour scales linearly. The material uses positive saturation for grey and negative for vivid.
+-- Positive saturation greys the material. Negative values intensify colour.
 M.TINTS = {normal = {1}, darker = {0.35}, vivid = {1, -1}, grey = {1, 1}}
 -- Named sizes remain valid alongside precise widths from the placement editor.
 M.SIZES = {xsmall = 160, small = 210, medium = 260, large = 310, xlarge = 360}
@@ -20,9 +20,9 @@ M.ZOOMS = {near = 7500, medium = 15000, far = 30000} -- cm from the centre to th
 -- Ground zoom stops at 75 m because the native map blurs at closer ranges.
 M.STEPS = {7500, 10000, 15000, 20000, 30000, 45000, 60000}
 M.OPACITY = {["100"] = 1, ["80"] = 0.8, ["60"] = 0.6}
--- underground: what + and - step through there, and where it starts, cm from the centre to the edge
+-- Underground ranges in cm from centre to edge.
 M.DEEP_STEPS, M.DEEP = {2500, 3000, 4000, 6000, 7500, 10000}, 3000
--- Corners mirror the same margins. The top right also shares space with quest and base panels.
+-- The top right shares space with quest and base panels.
 M.PLACES = {
     topleft = {anchor = {X = 0, Y = 0}, align = {X = 0, Y = 0}, at = {X = 32, Y = 40}},
     topright = {anchor = {X = 1, Y = 0}, align = {X = 1, Y = 0}, at = {X = -32, Y = 40}}, -- topleft mirrored across the vertical axis
@@ -38,8 +38,7 @@ function M.pixels(v, limit)
     if v and v >= 0 and v <= (limit or M.MAX_Y) and v == math.floor(v) then return math.floor(v) end
     return 0
 end
--- A place's offset on the canvas with the player's: sideways moves it away from its side edge, toward the middle of the
--- screen; vertically away from the top or bottom edge toward the middle, and down for the middle places.
+-- Horizontal offsets point inward from the chosen edge.
 function M.position(place, sideways, vertical)
     return {X = place.at.X + (place.anchor.X == 1 and -1 or 1) * M.pixels(sideways, M.MAX_X),
         Y = place.at.Y + (place.anchor.Y == 1 and -1 or 1) * M.pixels(vertical)}
@@ -50,9 +49,7 @@ function M.known(canvas)
     return type(canvas) == "table" and type(canvas.X) == "number" and type(canvas.Y) == "number"
         and canvas.X >= M.CANVAS_MIN.X and canvas.Y >= M.CANVAS_MIN.Y
 end
--- Where the panel is drawn: the player's position (M.position) limited so that the whole panel, with `above` units over it
--- for the region's title, lies inside the canvas. Only the drawn position is limited: the numbers are the player's. An
--- unknown canvas limits nothing. A canvas too small for the panel keeps its top left corner in.
+-- Clamp the whole panel, including the title, once the viewport is known.
 function M.fit(place, size, sideways, vertical, above, canvas)
     local at = M.position(place, sideways, vertical)
     if not M.known(canvas) then return at end
@@ -63,8 +60,7 @@ function M.fit(place, size, sideways, vertical, above, canvas)
     return {X = limit(at.X, place.anchor.X, place.align.X, size, 0, canvas.X),
         Y = limit(at.Y, place.anchor.Y, place.align.Y, size, above or 0, canvas.Y)}
 end
--- Map a preview drag (panel centre in HUD units) back to the existing
--- edge-relative placement. A small snap zone restores the side presets.
+-- Convert a preview drag to offsets from the nearest anchor.
 function M.placeAt(x, y, size, canvas)
     local right, bottom = x >= canvas.X / 2, y >= canvas.Y / 2
     local side = right and "right" or "left"
@@ -75,22 +71,18 @@ function M.placeAt(x, y, size, canvas)
     return key, pixels((right and canvas.X - x or x) - size / 2 - math.abs(at.X), M.MAX_X),
         middle and 0 or pixels((bottom and canvas.Y - y or y) - size / 2 - math.abs(at.Y), M.MAX_Y)
 end
--- Inside the full-screen quest canvas, the top-right column starts 28 units
--- from the top and 60 from the right. Leave the other children in place.
+-- Native quest offsets in logical HUD units.
 M.PANEL_GAP, M.QUEST_TOP, M.QUEST = 12, 28, "WBP_QuestAndBaseCampInfoCanvas_C"
 function M.below(top, size) return math.max(0, top + size + M.PANEL_GAP - M.QUEST_TOP) end
--- The native column is 486 wide. The Pal commands occupy the bottom 290
--- units and the compass labels reach about 120 from the top on a 1080 HUD.
+-- Reserve space for the compass and Pal commands.
 M.QUEST_RIGHT, M.QUEST_WIDE, M.CANVAS_HIGH, M.PROMPTS = 60, 486, 1080, 290
--- Measured on the 1080-unit HUD. The quest and base have different
--- visible widths, both aligned to the right of the layout column.
+-- Quest and base panels share a right edge but have different visible widths.
 M.BASE_WIDE = 388
 local COMPASS_BOTTOM, MIN_BASE_SCALE = 128, 0.75
 local function canvasHeight(canvas)
     return M.known(canvas) and canvas.Y or M.CANVAS_HIGH
 end
--- Fractions of the space left after measuring the native stack. Keep the
--- same edge as the list grows or the viewport changes. Its pivot is top right.
+-- Store fractions of free space so resizing preserves the chosen edge.
 function M.panelRoom(canvas, width, height)
     return math.max(0, canvas.X - (width or M.QUEST_WIDE)), math.max(0, canvas.Y - (height or 0))
 end
@@ -103,9 +95,7 @@ end
 function M.inColumn(drawn, canvas)
     return -drawn.X < M.QUEST_RIGHT + M.QUEST_WIDE and drawn.Y < canvasHeight(canvas) - M.PROMPTS
 end
--- The quest still occupies its slot after moving. Subtract that height from
--- the column so the base begins just below the map. Only the base and its
--- decorations shrink, and only when the Pal commands need the space.
+-- Moving the quest leaves its slot occupied. Subtract its height before placing the base.
 function M.panels(drawn, size, canvas, block, width, quest, header)
     local below = M.below(drawn.Y, size)
     local height = canvasHeight(canvas)
@@ -123,9 +113,7 @@ function M.panels(drawn, size, canvas, block, width, quest, header)
     local top = math.max(0, math.min(room - quest, math.max(COMPASS_BOTTOM, drawn.Y) - M.QUEST_TOP))
     if base > 0 and room - below < base * MIN_BASE_SCALE and
             canvas.X + right >= math.max(M.QUEST_WIDE, width or 0) then
-        -- Only split when the full list would otherwise move left. Keep
-        -- Base Info under the map if its header fits there. The header
-        -- still occupies a slot above work mode in the native column.
+        -- Keep Base Info below the map when its header still fits.
         if header and header > 0 and base > header and below + header + M.PANEL_GAP <= room then
             local edge = math.min(right, -M.QUEST_RIGHT - M.BASE_WIDE - M.PANEL_GAP)
             local questTop = COMPASS_BOTTOM - M.QUEST_TOP
@@ -134,9 +122,7 @@ function M.panels(drawn, size, canvas, block, width, quest, header)
                 return y, 0, questTop - y, 1, edge + M.QUEST_RIGHT, below - y - quest
             end
         end
-        -- A larger map leaves too little vertical room for the workers.
-        -- Move their parent once, including any decorations added by other
-        -- mods. Keep the quest at native size, aligned above the worker list.
+        -- Move workers with their decorations. Keep the quest at native size.
         top = math.min(top, math.max(0, room - quest - base * MIN_BASE_SCALE))
         local scale = math.max(MIN_BASE_SCALE, math.min(1, (room - top - quest) / base))
         local y = top + quest * (1 - scale)
@@ -157,7 +143,7 @@ function M.panelTransforms(drawn, size, canvas, block, width, quest, custom, hea
     local y, qx, qy, k, x, baseY = M.panels(drawn, size, canvas, block, width, quest, header)
     return x or 0, y, qx, qy, k, baseY
 end
--- Use DT_WorldMapUIData bounds directly. Calling GetMapUIRowData here can crash the client.
+-- Read DT_WorldMapUIData directly. GetMapUIRowData can crash the client.
 M.MAPS = {
     MainMap = {texture = "/Game/Pal/Texture/UI/Map/T_WorldMap.T_WorldMap",
         mask = "/Game/Pal/Texture/UI/Map/T_MainWorld5_DefaultMask.T_MainWorld5_DefaultMask",
@@ -169,8 +155,7 @@ M.EFFIGY_KINDS = Collections.kinds
 local PLACE_ICON = 30
 local BIG_PLACE = 1.25 -- Scale up bases and boss towers.
 local PAL, ALPHA, ROUND = 18, 22, 4 -- a Pal's portrait, an alpha's, and how much wider its ring is
--- Collected notes and effigies fade together. The separate check stays opaque.
--- The inventory tints the white page with the coin colour (#00C9FF in sRGB).
+-- Fade collected icons independently of their checks.
 M.NOTE_BLUE = {R = 0, G = 0.584, B = 1, A = 1}
 local PICKED_GREY = {off = 0, light = 0.45, medium = 0.7, strong = 1}
 local PICKED_ALPHA = {off = 1, light = 0.78, medium = 0.6, strong = 0.4}
@@ -183,8 +168,7 @@ function M.coords(x, y)
     local function round(v) return math.floor(v + 0.5) end
     return round((y - 158000) / 459) .. ", " .. round((x + 123888) / 459)
 end
--- A world direction (north dx, east dy) in the panel: east right, north up; when the minimap turns with the player, `turn`
--- (the camera's yaw, degrees) is up.
+-- Rotate world north and east into panel coordinates.
 function M.offset(dx, dy, turn)
     local x, y = dy, -dx
     if not turn or turn == 0 then return x, y end
@@ -192,8 +176,7 @@ function M.offset(dx, dy, turn)
     local c, s = math.cos(a), math.sin(a)
     return x * c + y * s, -x * s + y * c
 end
--- The range after one press of + (dir -1, nearer) or - (dir 1, farther): the step nearest to the range, then the next.
--- `steps`: M.STEPS unless said (M.DEEP_STEPS underground).
+-- Snap to the closest range before taking a zoom step.
 function M.zoom(range, dir, steps)
     steps = steps or M.STEPS
     local best, at = math.huge, 1

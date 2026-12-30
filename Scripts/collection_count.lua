@@ -1,14 +1,11 @@
--- Inventory counts come from local pickup flags. Spending effigies at the
--- statue leaves those flags intact. Mimog has no world pickups, so count
--- its unspent and spent rewards together. Clone the money row for styling
--- and follow its visibility during bulk storage.
+-- Pickup flags survive statue spending. Mimog has no world flags, so add spent
+-- rewards to the current balance. The counters follow the native money row.
 local Palished = require("palished")
 local valid, live, child, Visibility = Palished.valid, Palished.live, Palished.child, Palished.Visibility
 local log, once = Palished.logger()
 local INVENTORY = "/Game/Pal/Blueprint/UI/UserInterface/MainMenu/InventoryEquipment/WBP_InventoryEquipment.WBP_InventoryEquipment_C"
 local MONEY = "/Game/Pal/Blueprint/UI/UserInterface/MainMenu/WBP_MainMenu_Money.WBP_MainMenu_Money_C"
--- The money row writes the money in its text by two ways: UpdateMoney (when built), and its own auto-generated function
--- bound to the money data's UpdatedMoneyDelegate (each change of money, as when Easy Bulk Storage stows).
+-- Both UpdateMoney and its delegate overwrite cloned labels.
 local WRITES = {MONEY .. ":UpdateMoney", MONEY .. ":WBP_MainMenu_Money_AutoGenFunc"}
 -- Easy Bulk Storage: this hides the money and the stats one by one, and shows them back.
 local TOGGLE = INVENTORY .. ":ToggleQuickStackPanel"
@@ -21,44 +18,35 @@ local EFFIGIES, MIMOG, NOTES = Collections.relics, Collections.mimog, Collection
 local ORDER = {MIMOG.texture}
 for i = 2, #EFFIGIES do ORDER[i] = EFFIGIES[i].texture end
 
--- In the inventory's units. The grid and the money run from the stats rows' left edge to the money's right edge
--- (490 to 780).
+-- Align the grid between the stats and money edges.
 local WIDTH, COLUMNS = 290, 3
 local LINES = {all = 5, compact = 2}
 local ROW, GAP = 27, 6 -- GAP between boxes and between the grid and the money
 local CELL = (WIDTH - (COLUMNS - 1) * GAP) / COLUMNS
 local ICON, FONT = 25, 14 -- the money's are 30 and 16: "30/30" then fits beside its picture in a third
--- The game's minimum font size (Settings, Common: 0, 12, 16 or 18) raises the counts up to FONT_MOST, past which
--- "30/30" no longer fits beside its picture (as the game's own texts stop at a size of their own: the money at 17);
--- above FONT the count's X is COUNT_X, 4 from the box's right edge, 6 nearer than the money row's -10. Read at each
--- opening of the inventory.
+-- Cap the font so 30/30 fits beside the icon.
 local FONT_MOST, COUNT_X = 16, -4
--- The stats box (Canvas_StatusPoint) as the game places it, and how far it moves up. Its last row ends
--- about 296 down; the Enhance Stats button hangs under its bottom edge, its "Use points" hint up to 32 above it. Up 40,
--- the box's edge is 4 above the bottom of the buff timers under the gauge (36 above its place in the game), and its
--- title, which starts 8 down, stays clear of them.
+-- Raise stats just enough to clear the counters without obscuring buff timers.
 local STATS_TOP, STATS_HEIGHT, RAISE = 288, 380, 40
--- The Confirm and Cancel buttons sit under the last stat row, PANEL below it (CanvasPanel_62 in the stats' list). The
--- box loses exactly that padding (the padding goes to 0), so Cancel keeps the place of Enhance Stats, as in the game.
+-- Remove the button padding to keep Cancel aligned with Enhance Stats.
 local PANEL = 40
 local WHITE = {R=1, G=1, B=1, A=1}
--- The compact box: each kind HOLD seconds, then FADE out and FADE in; the fade is looked at every TICK ms.
+-- Only animate the compact row during fades.
 local HOLD, FADE, TICK, AWAY = 3.0, 0.25, 50, 500
 local turn = 1 -- the kind the compact box shows, kept from one opening to the next
 local later -- inventory work scoped to the current world
 local font = FONT -- the counts' size for the window being made
 local settings = {} -- main.lua's settings (collectionCount: "all", "compact" or "off")
 
-local current = {} -- the inventory window that has our boxes: its address, and each box with the count it shows
+local current = {} -- Current window and its counter widgets.
 local utility, widgets, failure
-local costs -- kind -> rank -> effigies that rank asks at the statue, read once from the game's rank table
+local costs -- Statue costs by kind and rank.
 -- Cache pictures per world to avoid repeating asset lookups on every inventory open.
 local pictures = {}
-local missing = {} -- effigy pictures the game would not give: path -> true, not asked again until a map loads
-local note -- the notes' picture: its texture, false when absent or refused, nil when not imported yet
+local missing = {} -- Missing textures stay skipped until world travel.
+local note -- False means unavailable. Nil means the picture has yet to load.
 local operation
--- Loading assets or registering hooks inside Setup can freeze the game thread.
--- Prepare pictures on a timer and retry missing textures after the hook.
+-- Prepare assets and hooks outside Setup to avoid freezing the game thread.
 local inHook = false
 local loads = 0 -- effigy pictures the engine had let go and that were loaded again, for the timing line
 local clock = os.clock -- wall time in seconds in the game's runtime, for the timing line
@@ -77,10 +65,7 @@ local function picked(flags)
     return n
 end
 
--- Effigies of one kind obtained, as the game's own stats menu reads them (WBP_Buildup_Player_StatusContent): the
--- ones kept (PalPlayerRecordData:GetRelicPossessNumByType) plus the ones spent at the statue, which are what the
--- kind's current rank cost (PalCharacterStatusOperation:GetCurrentStatusRankByRelicTypeForLocalPlayer, and each
--- rank's RequiredRelicNum in DT_PlayerStatusRankMasterDataTable). Also the parts, for the log.
+-- Spent effigies come from the cost of each completed statue rank.
 local unread -- why the rank table could not be read, when it could not
 local function readCosts()
     local ranks = asset(RANKS)
@@ -126,7 +111,7 @@ local function counts(context)
     return effigies, picked(record.NoteObtainForInstanceFlag), mimog, detail
 end
 
--- One of our boxes, never the game's own money row: same address as one we made, and not the window's own name.
+-- Exclude the native money row even if an address was reused.
 local function ours(widget)
     if not valid(widget) or widget:GetFName():ToString() == "WBP_MainMenu_Money" then return end
     local address = widget:GetAddress()
@@ -143,7 +128,7 @@ local function guard(fn)
     end
 end
 
--- After the game's money row wrote the money in its text (see WRITES): ours get their count back.
+-- Restore counts after a native money update.
 local function after(context)
     guard(function()
         local r = ours(context:get())
@@ -151,7 +136,7 @@ local function after(context)
     end)
 end
 
--- After Easy Bulk Storage opened or closed: our boxes hidden or shown as the window's money.
+-- Follow the money row during bulk storage.
 local function follow(context)
     guard(function()
         local window = context:get()
@@ -165,8 +150,7 @@ local function follow(context)
     end)
 end
 
--- The engine can reclaim an unused texture and reuse its address. Check
--- name and class before handing a cached picture to a new widget.
+-- A reclaimed texture may pass IsValid. Check its name and class.
 local function keep(tex)
     local ok, name, class = pcall(function() return tex:GetFName():ToString(), tex:GetClass():GetAddress() end)
     if ok then return {tex = tex, name = name, class = class} end
@@ -188,8 +172,7 @@ local function effigyPicture(path)
     once("Collection: picture not found, its box shows the count alone: " .. path)
 end
 
--- The notes' picture, from the mod's folder (.../Palished/Icons), found from this script's own path; imported again
--- once the engine let it go. nil when absent or refused.
+-- Reimport the note icon if the engine released it.
 local function notePicture(context)
     if note then
         local tex = kept(note)
@@ -204,8 +187,7 @@ local function notePicture(context)
         or "Collection: the engine refused " .. file)
 end
 
--- One box: column and line counted from the grid's top left, `span` columns wide. `white` shows the picture in its
--- own colours instead of the coin's blue.
+-- Column and line start at the top left. Span is measured in columns.
 local NOTE = {} -- a box's picture is the notes' one
 local function box(window, money, lines, column, line, span, tex, white, shown, picture)
     local copy = widgets:Create(window, money:GetClass(), utility:GetLocalPlayerController(window))
@@ -242,8 +224,7 @@ local function box(window, money, lines, column, line, span, tex, white, shown, 
     return r, coin
 end
 
--- Only tick at animation speed while fading. Pause when bulk storage hides
--- the row, and stop when another window takes over or the owner is recycled.
+-- Pause hidden rows. Stop if another inventory replaces this window.
 local function cycle(window, r, coin, items)
     local token = {}
     current.cycle = token
@@ -265,7 +246,7 @@ local function cycle(window, r, coin, items)
     local since, swapped, away = clock(), false, false
     local tick
     local function after(delay) later(delay, function() guard(tick) end) end
-    -- Until the fade starts, the time left in the hold (rounded up, so the first look lands at HOLD, not before).
+    -- Round up so the hold lasts its full duration.
     local function sleep(t) return t < HOLD and math.max(TICK, math.ceil((HOLD - t) * 1000 - 0.001)) or TICK end
     tick = function()
         if current.cycle ~= token then return end
@@ -293,8 +274,7 @@ local function cycle(window, r, coin, items)
     after(sleep(0))
 end
 
--- Makes the room, once per window: the stats box up and shorter, its Confirm/Cancel panel up as much, the money as
--- wide as the grid. False, touching nothing, when the stats are not where this build of the game puts them.
+-- Move the stats and their buttons together.
 local function room(window, money, mode)
     local wide = money.Slot:GetSize()
     if mode == "compact" then
@@ -320,8 +300,7 @@ local function room(window, money, mode)
     return true
 end
 
--- The native tooltip boxes share the money row's depth. Raise them above
--- the new rows so the counts cannot obscure equipment requirements.
+-- Keep native tooltips above the new rows.
 local HOVERS = {"WBP_MainMenu_PalSkillInfo", "WBP_MainMenu_PalSkillInfo_SameAccessoryNotice"}
 local function above(window, money)
     local canvas, depth = money:GetParent(), money.Slot:GetZOrder()
@@ -334,7 +313,7 @@ local function above(window, money)
     end
 end
 
--- The pictures a box drawn in the game's own call could not have (the engine had let them go): put on the next tick.
+-- Restore missing pictures on the next tick, outside the hook.
 local function dress(window)
     for _, r in ipairs(current) do
         if not r.dressed and valid(r.coin) then
@@ -354,8 +333,7 @@ local function undressed()
     return false
 end
 
--- What the boxes need beyond the screen itself, made ready from the timer passes only (see inHook): the money row's
--- and Easy Bulk Storage's hooks (the money class is loaded with the inventory's), the rank table, the pictures.
+-- Prepare dependencies on a timer before Setup needs them.
 local hooks = Palished.hooks()
 local spent = 0 -- the last preparing's time, for the timing line
 local function prepare(window)
@@ -372,7 +350,6 @@ local function prepare(window)
         for _, e in ipairs(EFFIGIES) do effigyPicture(e.texture) end
         effigyPicture(MIMOG.texture)
     else -- compact shows Lifmunk and one kind at a time: the cycle's step loads each next one
-        -- (after a switch to "all" in the settings, the first opening dresses the other boxes on the next tick, as after a free)
         effigyPicture(EFFIGIES[1].texture)
         effigyPicture(ORDER[turn] or ORDER[1])
     end
@@ -383,7 +360,7 @@ local function timedPrepare(window)
     prepare(window)
     spent = clock() - t
 end
--- Whether a hook can draw now: the hooks and the rank table are there (a picture can follow on the next tick).
+-- Pictures can arrive one tick later.
 local function prepared()
     return hooks[WRITES[1]] and hooks[WRITES[2]] and hooks[TOGGLE] and (costs ~= nil or unread ~= nil)
 end
@@ -472,7 +449,7 @@ return function(timer, shared, lifecycle)
             log("ERROR collection count, off until the game restarts: " .. failure)
         end
     end
-    -- Draw in the Setup post-hook when possible. Later passes handle late records and pictures.
+    -- Retry late records and pictures after Setup.
     local born = {} -- screen address -> when its creation notice came, for the timing line
     local function opened(window)
         if not valid(window) then return end

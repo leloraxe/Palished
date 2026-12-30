@@ -1,5 +1,4 @@
--- Attach only to the live HUD. Its retainer clips one shared layer, so
--- panning moves the map, fog and icons with a single position write.
+-- Pan the map, fog and icons together with one layer transform.
 local Palished = require("palished")
 local Layout = require("minimap_layout")
 local valid, live, Visibility = Palished.valid, Palished.live, Palished.Visibility
@@ -46,7 +45,7 @@ local kept = {} -- assets for the current world, by path
 local P -- the panel drawn now: its widgets and what they show
 local huds, maps = {}, {}
 local players, markers, palTracker
-local serial = 0 -- names of our widgets: never one that an earlier panel had (a name reused could replace a live widget)
+local serial = 0 -- Reusing a name can replace a live widget.
 local failure -- the last error, said once
 local zoomBy = 0
 local zoomKeys = require("minimap_keys").bind(function(dir)
@@ -200,8 +199,7 @@ local function hold(now)
     end
     if held ~= P.held then resize(held) end
 end
--- Retarget from the last displayed frame. A cave can interrupt a takeoff,
--- and a second key press can arrive before the first zoom has finished.
+-- Interrupted zooms start at the last displayed range.
 local function zoom(now)
     local manual = zoomBy ~= 0
     if not manual and not P.zoom and not air and not P.layout.deep then return false end
@@ -249,8 +247,7 @@ end
 
 local panels = require("minimap_panels")(canvasOf, CANVAS_EVERY, once)
 
--- The holder stays fixed. The masked world rotates around the arrow, and
--- the layer inside it pans the picture, fog and icons together.
+-- The holder stays fixed while the clipped world rotates around the arrow.
 local function build(hud, wasFlying)
     local l = M.layout(settings)
     drop(l)
@@ -324,7 +321,7 @@ local function build(hud, wasFlying)
                 if part == "Count" then t.Font.OutlineSettings.OutlineColor = {R = 0, G = 0, B = 0, A = 1} end
                 t:SetFont(t.Font)
             end
-            t:SetJustification(1) -- ETextJustify Center (no drop shadow: over the outline, the game drew it off to the left)
+            t:SetJustification(1) -- Centre the text without a second shadow.
             t:SetColorAndOpacity({SpecifiedColor = l.frame, ColorUseRule = 0})
             return t
         end
@@ -333,8 +330,7 @@ local function build(hud, wasFlying)
         p.north = text("North", 12, "Bold")
         p.north:SetText(FText("N"))
         p.northSlot = put(p.holder, p.north, S / 2 - 10, -4, 20, 20, 3)
-        -- The square frame scales with the panel. Centre the visible glyph
-        -- (7 units below the slot centre in the HUD font) on its inner rim.
+        -- Offset the HUD glyph by seven units to centre it on the frame.
         local border = l.turn and not l.round and S * 0.02 or 0
         p.northRadius = S / 2 - 10 - border
         if border > 0 then p.north:SetRenderTranslation({X = 0, Y = -7}) end
@@ -447,8 +443,7 @@ local function dressPal(e, f)
     end
     local ring, width = f.state and ALPHA_RING or RING, P.layout.ring
     if f.count and P.layout.progress then
-        -- Five segments for the normal goal. Custom goals keep zero and
-        -- completion distinct even when intermediate counts need rounding.
+        -- Reserve the first and last segments for zero and completion.
         local step = math.floor(5 * f.count / f.target + 0.5)
         if f.count > 0 and not complete then step = math.max(1, math.min(4, step)) end
         ring = (f.state and "minimap-alpha-" or "minimap-catch-") .. step .. ".png"
@@ -553,7 +548,7 @@ local function relicPicture(kind, secret)
 end
 
 local function place(e, turn, at)
-    -- Fixed markers travel with their layer. Zoom, icon reuse and badge changes invalidate cx.
+    -- Only zoom, reuse and badge changes invalidate a fixed position.
     if e.cx and not e.pin and not e.player and not e.pawn and (not e.badgeOn or e.t == turn) then return end
     local x, y = e.x, e.y
     if e.pin then

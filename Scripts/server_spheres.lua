@@ -1,13 +1,8 @@
--- Return a missed sphere on the host after the final OnBlock bounce. A
--- dedicated server can see an empty item name on the projectile, so read its
--- weapon before the last bounce destroys it. Drop just beyond the hit centre
--- with minimal velocity to avoid embedding the item or making it bounce again.
+-- Return one sphere after its final bounce. Read the weapon before the projectile
+-- is destroyed because dedicated servers can lack its item name.
 --
--- A throw can hit on the client while the server sees a miss. Delay the drop
--- until collision handling finishes and capture notifications can arrive.
--- One capture suppresses one overlapping throw. The server cannot identify
--- the exact projectile, so suppress the first to finish. This can lose a miss
--- during a simultaneous capture but avoids duplicating spheres.
+-- The client can capture while the server sees a miss. Wait for replication,
+-- then suppress one overlapping return per capture. Matching is approximate.
 -- A throw with no final bounce has no safe drop location.
 local Palished = require("palished")
 return function(E)
@@ -43,9 +38,7 @@ return function(E)
         log(line)
     end
 
-    -- The incident system of the world: the object the game's drop call works from. Kept, checked before each
-    -- use, searched for at most every 15 s (a search costs about 27 ms of the server's game thread), and less and
-    -- less often while there is no world at all.
+    -- Back off searches until the world has an incident system.
     local function world()
         if system ~= nil and valid(system) then return system end
         system = nil
@@ -84,7 +77,7 @@ return function(E)
         return limit
     end
 
-    -- The item must be a sphere the game knows: a launcher, a grenade or an unknown name is never dropped.
+    -- Reject unknown items, launchers and grenades.
     local function sphere(id)
         if type(id) ~= "string" or id:sub(1, #PREFIX) ~= PREFIX then return false end
         local rest = id:sub(#PREFIX + 1)
@@ -99,8 +92,7 @@ return function(E)
         local ok, name = pcall(function() return o:GetClass():GetFName():ToString() end)
         return ok and type(name) == "string" and name or nil
     end
-    -- "BP_PalSphere_ThrowObject_Mega_C" and "BP_PalSphere_Mega_C" name the Mega sphere; "..._Ancient1_C" the item
-    -- PalSphere_Ancient_1. Only a name the item list knows is taken.
+    -- Thrown and inventory classes use different prefixes for the same sphere.
     local function fromClass(name)
         if not name then return nil end
         local rest = name:match("^BP_PalSphere_ThrowObject(.-)_C$") or name:match("^BP_PalSphere(.-)_C$")
@@ -112,7 +104,6 @@ return function(E)
         if spaced ~= as and sphere(spaced) then return spaced end
         return nil
     end
-    -- The item name of a thrown sphere and where it was read, or nil and everything that was tried.
     local function kind(ball)
         local tried = {}
         local function try(source, read)
@@ -147,8 +138,7 @@ return function(E)
         return nil, table.concat(tried, ", ")
     end
 
-    -- One sphere on the ground, through the game's own drop, with the release it is given. The incident object
-    -- is made for this one call and left to the game: nothing of ours holds an object the engine may free.
+    -- Use minimal release speed to avoid a second bounce.
     local function drop(id, x, y, z, dx, dy, dz, note, tell)
         local ctx = world()
         if not ctx then
@@ -181,8 +171,7 @@ return function(E)
         return true
     end
 
-    -- The captures of the last minute, oldest first: when each started and whether it already holds a sphere
-    -- back. Never an object.
+    -- Keep recent captures in arrival order.
     local function recentCaptures(t)
         if #captures == 0 then return captures end
         local keep = {}
@@ -193,15 +182,12 @@ return function(E)
         return captures
     end
 
-    -- Put the sphere down, unless a capture that started since it was thrown has no sphere to its name yet:
-    -- one capture, one sphere held back.
+    -- Suppress at most one overlapping return per capture.
     local function settle(id, x, y, z, since, born, dx, dy, dz, note)
-        -- the world changed, or the change went off, while the sphere waited: its place means nothing any more
+        -- The pending hit belongs to the previous world.
         if born ~= epoch or not F.server or F.off then return false end
         local taken = false
-        -- Oldest first, and it has to stay so: a sphere that flew long takes the oldest free capture and leaves
-        -- the newer ones to the spheres whose flight only reaches those. Newest first, two captures by two players
-        -- could give one of them the Pal and the sphere.
+        -- Match oldest first so later throws can still use more recent captures.
         for _, c in ipairs(recentCaptures(now())) do
             if c.at >= since then
                 if not c.held then
@@ -216,9 +202,7 @@ return function(E)
             end
         end
         if taken then
-            -- Thrown at a Pal that was already being caught: the capture has its sphere, this one is a miss.
-            -- Told with its own count, the first five times and then every 25th: the ordinary lines thin out
-            -- after ten, and this is the line that shows the rule at work.
+            -- A second throw at a Pal already being captured is a separate miss.
             local nth = F.beside + 1
             note = (note or "") .. string.format(" (a capture of that moment already holds another sphere back; %d such so far)", nth)
             local put = drop(id, x, y, z, dx, dy, dz, note, nth <= 5 or nth % 25 == 0)
@@ -237,7 +221,6 @@ return function(E)
         end
     end
 
-    -- The sphere of this throw has ended at a place: which kind it was, once per sphere, and the answer.
     local function answer(ball, key, t, x, y, z, dx, dy, dz, note)
         local known = kinds[key]
         kinds[key] = nil
@@ -252,9 +235,7 @@ return function(E)
         once("source " .. source, "Spheres: the kind of a thrown sphere is read from " .. source .. " (first: " .. id .. ")")
         local life = ball.LifeTimer -- seconds since it was thrown
         if type(life) ~= "number" or life ~= life or life < 0 or life > LIFE_MAX then life = LIFE_MAX end
-        -- The same sphere is answered once. A sphere the game has destroyed keeps the life timer it
-        -- died with, so a second call for it carries the same number, while another sphere that the engine put at
-        -- the same address a moment later carries its own: the two are told apart, and the second one is not lost.
+        -- Compare lifetime too. A new sphere can reuse a destroyed projectile’s address.
         local same = key .. " " .. tostring(life)
         for k, at in pairs(recent) do
             if t - at > SAME_BALL or t < at then recent[k] = nil end
@@ -269,7 +250,7 @@ return function(E)
         E.later(cfg.waitMs, go)
     end
 
-    -- Every bullet that hits the world passes here: the first lines must stay cheap, and nothing is searched here.
+    -- This hook runs for every bullet. Reject non-spheres first.
     local function onBlock(context, _, _, _, _, hit)
         if not F.server or F.off then return end
         local ok, err = pcall(function()
@@ -284,9 +265,7 @@ return function(E)
             local key, t = tostring(ball:GetAddress()), now()
             local count = ball.BoundCount
             if count < max then
-                -- still flying: its weapon is still its owner. On the server, what it is called is read now and kept.
-                -- A sphere that slides touches the ground many times a second: its kind is read at its first bounce,
-                -- and again only as long as it is not known.
+                -- Resolve the item before the final bounce destroys the weapon link.
                 local known = kinds[key]
                 if count <= 1 or not known or not known.id or t - known.at > LIFE_MAX + 2 or t < known.at then
                     for k, old in pairs(kinds) do
@@ -295,7 +274,6 @@ return function(E)
                     local id, source = kind(ball)
                     kinds[key] = { id = id, source = source, at = t }
                     if not told["first"] then
-                        -- once per start: proof that this machine sees the bounces of a thrown sphere, and what it reads of it
                         once("first", string.format("Spheres: first thrown sphere seen: bounce %s of %s, %s", tostring(count),
                             tostring(max),
                             id and ("a " .. id .. ", read from " .. source) or ("kind not found (" .. tostring(source) .. ")")))
@@ -303,10 +281,8 @@ return function(E)
                 end
                 return
             end
-            -- The sphere is destroyed by now: its own position reads (0, 0, 0). The hit still has the place where
-            -- the sphere was (Location: its centre, not the point of the surface) and the surface. The dropped
-            -- sphere is put there and let go with the least release, off the surface: it stays where the thrown one
-            -- ended, whatever speed that one arrived with.
+            -- A destroyed projectile reports the origin. Use the hit centre and offset it
+            -- along the surface normal to keep the drop above ground.
             local h = hit:get()
             local where = h.Location
             local nx, ny, nz = 0, 0, 1 -- away from the surface; a floor when the hit does not say
@@ -316,16 +292,14 @@ return function(E)
                 if size == size and size > 0.5 and size < 1.5 then nx, ny, nz = n.X / size, n.Y / size, n.Z / size end
             end
             local dx, dy, dz = nx * NUDGE, ny * NUDGE, nz * NUDGE
-            -- Nothing is made in the middle of a collision, and a capture decided in the thrower's game needs a
-            -- moment to reach this machine: the answer waits, as little as that takes (the header says why).
+            -- Defer until collision handling finishes and client captures can replicate.
             answer(ball, key, t, where.X + nx * LIFT, where.Y + ny * LIFT, where.Z + nz * LIFT, dx, dy, dz,
                 string.format(" (where it ended, on a surface facing %.1f, %.1f, %.1f)", nx, ny, nz))
         end)
         if not ok then failed(err) end
     end
 
-    -- A capture started somewhere: the game made a capture body on this machine. Only the time is kept, and
-    -- nothing of the object is read.
+    -- A new capture body signals a capture on this machine.
     local function onBody()
         if not F.server then return end
         captures[#captures + 1] = { at = now(), held = false }
@@ -362,7 +336,7 @@ return function(E)
                 end
             end
         end
-        -- The class of a thrown sphere, looked up here and never in the hook: a search by path is slow.
+        -- Keep class lookup outside the collision hook.
         if not valid(ballClass) then
             ballClass = find(BALL)
             if not ballClass then once("no ball class", "Spheres: the game has not loaded the thrown sphere yet; a sphere missed before it has is not given back") end
@@ -372,11 +346,9 @@ return function(E)
         if F.captures > 0 then once("capture", "Spheres: first capture seen on this machine: captures decided in a player's game do reach it") end
     end
 
-    -- A new map: every object of the old world is forgotten, and the question "does this machine decide" is asked again.
-    -- The world is not searched again before 15 s: the old one may still be found while the game takes it down.
+    -- Discard old world references and pending drops.
     function F.forget()
         system, searchedAt, wait, empty, authority, limit = nil, now(), SEARCH_EVERY, 0, nil, nil
-        -- a class or the item list may be unloaded with the old map: they are looked up again in the next one
         ballClass, items, incidentClass = nil, nil, nil
         F.server = false
         epoch = epoch + 1

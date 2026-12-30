@@ -1,7 +1,5 @@
--- Use the map's native boss widget for discovery and defeat state. Register
--- it in CustomMarkerMap so the compass handles range and movement. Randomized
--- worlds resolve the actual spawner through bosses.lua. Oil rigs lack portraits.
--- The optional skull badge texture is missing in Palworld 1.1.
+-- Let CustomMarkerMap position native boss widgets. Resolve randomized spawners
+-- via bosses.lua. Oil rigs lack portraits and the skull is optional in 1.1.
 local Palished = require("palished")
 local valid, live, same, log, Visibility = Palished.valid, Palished.live, Palished.same, Palished.log, Palished.Visibility
 local Bosses = require("bosses")
@@ -27,7 +25,6 @@ local kept = {}
 local clock = os.clock -- wall time in seconds in the game's runtime, for the "made" line
 local function text(v) if type(v) == "string" then return v end return v:ToString() end
 local function game(path) return Palished.asset(path, kept) end
--- The badge's picture, or nil when this game version has none (Palworld 1.1): an icon is then made without a badge.
 local noSkull = false
 local function skull()
     if noSkull then return nil end
@@ -63,7 +60,7 @@ local function drop(i)
     Compass.remove(compass, m.holder, bosses[i].id)
 end
 
--- Asks the map icon its state, then shows the badge on a found boss not yet defeated. Writes only on a change.
+-- Show the badge only for discovered, undefeated bosses.
 local function refresh(m)
     if m.done then return end
     m.icon:UpdateBossIconState()
@@ -99,7 +96,7 @@ local function make(i)
         FName(b.character), FName(b.name), b.at, FName(b.map or "None"))
     icon:SetRenderScale({X=SCALE, Y=SCALE})
     icon:SetVisibility(Visibility.HitTestInvisible)
-    -- The game can collect the texture after the last badge is released. Recheck it before use.
+    -- Recheck the texture after the last badge releases it.
     local texture = skull()
     if texture then
         local check = icon.Image_ClearMark
@@ -165,8 +162,7 @@ local function adopt(o)
     guarded()
 end
 
--- Defer asset loading until Setup returns to avoid a game-thread freeze.
--- The next tick still precedes the compass's first visibility update.
+-- Load assets one tick after Setup to avoid blocking the game thread.
 local SETUP = COMPASS .. ":Setup"
 local hooks = Palished.hooks()
 local defer -- main.lua's game-thread timer
@@ -195,7 +191,7 @@ return function(later)
         local world = generation
         later(1000, function() if world == generation then installHook(); adopt(o) end end) -- after its Setup has bound its own markers
     end)
-    -- A mod loaded in the middle of a game finds the compass that already exists (one second after load: see main.lua).
+    -- Adopt an existing compass on hot load.
     later(1000, function()
         installHook()
         for _, o in ipairs(FindAllOf("WBP_Ingame_Compass_C") or {}) do adopt(o) end

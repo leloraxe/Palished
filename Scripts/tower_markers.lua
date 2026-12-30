@@ -1,7 +1,6 @@
--- The compass identifies a tower by LocationID, the map by BossTower.
--- Show the chosen portrait on the compass and reveal it on the map after
--- either difficulty is beaten. Leader rows use BossType, duo portraits use
--- GYM_<Pal>_Otomo. World Tree bosses have separate key and gate icons.
+-- Compass towers provide LocationID. Map towers provide BossTower.
+-- Reveal the map portrait after either difficulty is cleared.
+-- Leader rows use BossType, pairs use GYM_<Pal>_Otomo.
 local Palished = require("palished")
 local valid, liveClass, log, Visibility = Palished.valid, Palished.liveClass, Palished.log, Palished.Visibility
 local _, once = Palished.logger()
@@ -12,7 +11,7 @@ local WIDGETS = "/Script/UMG.Default__WidgetBlueprintLibrary"
 local UTILITY = "/Script/Pal.Default__PalUtility"
 local BOSS_TYPE = "/Script/Pal.EPalBossType"
 local NEAR = 35000 -- cm: an icon is made inside it, a second before the compass shows the tower at 300 m
-local SCALE = 0.75 -- the map icon's 64-unit frame in the compass's 48-unit picture box (as boss_markers.lua)
+local SCALE = 0.75 -- Fit a 64-unit frame into the 48-unit compass box.
 local EVERY = 1000 -- ms
 local SEARCH = 10 -- s between two searches of the towers' locations
 local MINE = 0x50616C69 -- boss_markers.lua's own compass holders, same class: their location id starts "Pali"
@@ -43,7 +42,7 @@ local opening -- next-frame pass for towers created together
 local function asset(path) return Palished.asset(path, kept) end
 local function key(g) return string.format("%d:%d:%d:%d", g.A, g.B, g.C, g.D) end
 
--- The boss type's name ("GrassBoss"): from the enum, whose values may move between game versions.
+-- Resolve names from the enum because numeric values can shift between versions.
 local function typeName(tower)
     if not valid(tower) then return nil end
     local n = asset(BOSS_TYPE):GetNameByValue(tower.BossType):ToString()
@@ -85,7 +84,7 @@ local function beaten(context)
     return out
 end
 
--- The map's boss icon showing this boss, without the "?" of an unfound field boss; the check is set by the caller.
+-- Towers skip the field boss discovery question mark.
 local function boss(context, name, at)
     local icon = asset(WIDGETS):Create(context, asset(ICON), asset(UTILITY):GetLocalPlayerController(context))
     assert(valid(icon), "Could not create a tower boss icon")
@@ -104,7 +103,7 @@ local function known(name, entry)
     entry.skip = true
 end
 
--- A compass tower: the boss icon in the glyph's box, scaled as the field bosses' (boss_markers.lua).
+-- Replace the compass glyph at the same scale as field bosses.
 local function dressCompass(c)
     local holder = c.holder
     local id = key(holder.MyLocationID)
@@ -123,11 +122,10 @@ local function dressCompass(c)
     log("Tower bosses: compass icon made for " .. name)
 end
 
--- A map tower whose boss is beaten: the boss icon over the glyph, at its place; the game's button stays under it.
+-- Only reveal defeated bosses on the map.
 local function dressMap(m, batch)
     local widget = m.widget
-    -- Closing the map hides its widgets before the engine collects them. A reused widget
-    -- can become visible again, so leave it eligible for the next tick.
+    -- Hidden map widgets may still be valid while the map closes.
     if not widget:IsVisible() then return end
     local name = typeName(widget.BossTower)
     if not name then return end
@@ -208,13 +206,12 @@ return function(later, choice)
         kept, towers, searched, compass, map = {}, {}, -math.huge, {}, {}
         opening.pending = nil
     end)
-    -- Each new glyph is remembered; the tick dresses it once its id or tower is set (the game sets them in the same
-    -- frame). A map icon is looked at on the next frame too, so a beaten boss shows as the map opens.
+    -- Defer until the new glyph has a location ID or tower.
     NotifyOnNewObject(COMPASS_ICON, function(o) remember(compass, o, {holder=o}) end)
     NotifyOnNewObject(MAP_ICON, function(o)
         if remember(map, o, {widget=o}) then opening.collect() end
     end)
-    -- A mod loaded in the middle of a game finds the glyphs that already exist (one second after load: see main.lua).
+    -- Adopt existing glyphs on hot load.
     local initial = map
     later(1000, function()
         if map ~= initial then return end

@@ -5,8 +5,7 @@ local valid, live, Visibility = Palished.valid, Palished.live, Palished.Visibili
 local UMG = "/Script/UMG."
 local BLOCK_EVERY = 100
 
--- Keep the bottom-anchored worker card outside both transforms. Each target
--- keeps its own native values so a resize or a settings change cannot compound.
+-- Keep the bottom worker card outside both transforms.
 local function part(widget, parent)
     local t, pivot = widget.RenderTransform, widget.RenderTransformPivot
     return {widget = widget, parent = parent, x = t.Translation.X, y = t.Translation.Y,
@@ -64,9 +63,8 @@ local function baseParts(stack)
         work = work}
 end
 
--- A replacement card can opt in by naming one collapsed VerticalBox
--- OPK_BaseSplit_v1_<hex>. Only a direct child on this live card counts.
--- The provider owns every row. We only offset the native CampName and line.
+-- Accept OPK_BaseSplit_v1_<hex> only on a direct, collapsed VerticalBox.
+-- The provider owns its rows. Move only CampName and the native line.
 local function canSplit(work)
     local order, workers, marker
     for i = 0, work:GetChildrenCount() - 1 do
@@ -95,8 +93,7 @@ local function placeBase(b, dx, dy)
     local factor = dy and 1 - b.header / r.cardHeight or 1
     local blur = r.blur
     if attached(blur) and blur.scale ~= factor then
-        -- Anchor the shared blur at the bottom so the vacated header
-        -- doesn't leave a translucent strip in front of the quest.
+        -- Anchor blur at the bottom to avoid leaving a gap above the list.
         if factor == 1 then blur.widget:SetRenderTransformPivot({X=blur.px, Y=blur.py})
         elseif blur.scale == 1 then blur.widget:SetRenderTransformPivot({X=1, Y=1}) end
         blur.widget:SetRenderScale({X=blur.sx, Y=blur.sy * factor})
@@ -160,8 +157,7 @@ return function(canvasOf, retryDelay, once)
         end
     end
 
-    -- The editor gets dimensions, never HUD objects. When the automatic
-    -- split is active, reuse its last measurement even if Settings hides the HUD.
+    -- Reuse the last measured dimensions when settings hide the HUD.
     local function panelMetrics(panel)
         if not panel or not live(panel.hud) then return end
         local b = pushed
@@ -173,8 +169,7 @@ return function(canvasOf, retryDelay, once)
         return b.wide, b.high, b.qh, b.header
     end
 
-    -- The list grows in steps. Recheck its size at most every 100 ms while
-    -- stationary, and immediately when the minimap moves or changes size.
+    -- Throttle measurements while the list grows.
     local function settle(panel, now)
         local l = panel.layout
         if not l.stack and (not l.panels or l.place ~= Layout.PLACES.topright or not Layout.inColumn(panel.drawn, panel.canvas)) then

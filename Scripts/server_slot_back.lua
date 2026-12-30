@@ -1,8 +1,7 @@
--- The game can grow a container but has no shrink operation. On opt-out,
--- remove only an empty last slot when capacity is exactly one above the
--- pouch-adjusted count. Sort once to free it, leaving a full inventory intact.
--- Verify the shorter list and roll back the full snapshot on any mismatch.
--- Palatable manages its own pouch capacity and must skip this path.
+-- The engine cannot shrink Common. Remove only one extra, empty last slot.
+-- Count pouches first. Sort once if occupied and defer if still full.
+-- Verify the shorter list and restore the snapshot on mismatch.
+-- Skip this path when Palatable controls capacity.
 local Palished = require("palished")
 return function(E)
     local valid, log = E.valid, E.log
@@ -40,7 +39,7 @@ return function(E)
     end
     local function empty(slot) return valid(slot) and slot.StackCount == 0 end
 
-    -- The list of `common` one shorter: true, or false and why. The last slot must be empty when this runs.
+    -- Require an empty final slot before rebuilding.
     local function dropLast(common, size)
         local arr = common.ItemSlotArray
         local keep, at = {}, {}
@@ -155,7 +154,7 @@ return function(E)
         end
     end
 
-    -- A new map: another world, or the same one loaded again; every player is looked at again.
+    -- Recheck each player after reload.
     function B.forget()
         forgetManager(); authority, players, summarized = nil, {}, false
         if count.forget then count.forget() end

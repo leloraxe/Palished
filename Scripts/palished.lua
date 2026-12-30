@@ -1,27 +1,19 @@
--- What every Palished module would otherwise copy: validity, the log, object flags, the numbers of ESlateVisibility,
--- a canvas slot's edges, the copy of a box slot's look, the game's minimum font size, the mod's folder, the import of a picture, the guarded
--- game-thread timer and the creation watch of a hooked class. Plain helpers only: no hook of its own, and nothing kept from a world. Each
--- module keeps its own failure guard, its caches and what it forgets at a map load.
+-- Stateless engine helpers. Callers own caches and reset them on map travel.
 local RENDERING = "/Script/Engine.Default__KismetRenderingLibrary"
 local UTILITY = "/Script/Pal.Default__PalUtility"
 local M = {}
 
--- The version of the mod: the one place it is written. tools/package.py reads it for the name of the zip, and the Mod
--- Settings tab shows it above Palished's section.
+-- Shared by the package name and settings tab.
 M.VERSION = "1.8.6-preview.2"
 
--- In the link's ammo slot index (palatable_wire.lua, 0..4094): "the last slot of each player's Common container". Sent by
--- Palished's own server part (server_ammo.lua), which reserves each player's last slot; Palatable sends a real index (0).
--- The wire is not changed: 4094 is the highest index it carries, and no container has that many slots.
+-- Reserve the highest wire index for the last Common slot. Palatable sends a fixed index.
 M.AMMO_LAST = 4094
 
--- ESlateVisibility, as the engine takes it in SetVisibility and gives it from GetVisibility.
 M.Visibility = {Visible = 0, Collapsed = 1, Hidden = 2, HitTestInvisible = 3, SelfHitTestInvisible = 4}
 
 local function valid(o) return o and o:IsValid() end
 M.valid = valid
--- A real object of the game: not a class default object (0x10) nor an archetype (0x20), which the game's screens are
--- also announced for.
+-- Skip class defaults (0x10) and archetypes (0x20).
 function M.live(o) return valid(o) and not o:HasAnyFlags(0x30) end
 function M.classOf(o) return o:GetClass():GetAddress() end
 function M.liveClass(o)
@@ -55,9 +47,7 @@ function M.later(ms, fn)
     ExecuteInGameThreadWithDelay(ms, function() M.safe(fn) end)
 end
 
--- Only for work that belongs to a particular window or world. The engine can still
--- run its timer after reset, but the captured objects are released immediately.
--- Keep startup and hook registration on the original timer.
+-- Reset releases captured widgets even when Unreal fires the timer later.
 function M.scopedTimer(schedule)
     local pending = {}
     local function later(ms, fn)
@@ -74,8 +64,7 @@ function M.scopedTimer(schedule)
     return later, function() pending = {} end
 end
 
--- Group notices from one frame. Clearing pending on travel detaches the
--- old callback without blocking a new batch in the next world.
+-- Coalesce same-frame notices. World travel detaches pending callbacks.
 function M.batch(later, run)
     local q = {}
     function q.collect()
@@ -92,8 +81,7 @@ function M.batch(later, run)
     return q
 end
 
--- Each module owns its registrations. UE4SS retains callbacks even when
--- a Blueprint isn't loaded, so reuse the first callback and bound retries.
+-- Reuse callbacks across attempts because UE4SS retains failed registrations.
 local HOOK_TRIES = 6
 function M.hooks()
     local h, pending = {attempts = 0}, {}
@@ -113,8 +101,7 @@ function M.hooks()
     return h
 end
 
--- Install before the first widget draws. Coalesce retries for a burst of
--- objects and retire the watcher after success or repeated failure.
+-- Try on construction, then bound retries when a class loads late.
 function M.watch(path, later, install)
     local remaining, queued = HOOK_TRIES, false
     local function attempt()
@@ -159,7 +146,6 @@ function M.guidKey(id)
     local g = id.ID
     return string.format("%d:%d:%d:%d", g.A, g.B, g.C, g.D)
 end
--- The real objects of a class (valid, never its class default object): a list, empty when there are none.
 function M.allLive(class)
     local out = {}
     local ok, list = pcall(FindAllOf, class)
@@ -169,7 +155,7 @@ function M.allLive(class)
     end
     return out
 end
--- FindAllOf stalls the server thread. Cache the manager and throttle searches across map loads.
+-- Throttle full object scans across map loads.
 function M.playerManager(now)
     local manager, at = nil, nil
     return function()
@@ -190,16 +176,13 @@ function M.child(panel, name)
     end
 end
 
--- A canvas slot's edges: left, top, right, bottom, measured from its anchor point. The slot's position is the point of
--- its box that its alignment names ((0,0) the top left, (1,1) the bottom right), so the edges are not position and size
--- alone. Add the anchor point times the canvas size for canvas coordinates.
+-- Return left, top, right and bottom relative to the anchor.
 function M.edges(slot)
     local at, size, align = slot:GetPosition(), slot:GetSize(), slot:GetAlignment()
     return at.X - align.X * size.X, at.Y - align.Y * size.Y, at.X + (1 - align.X) * size.X, at.Y + (1 - align.Y) * size.Y
 end
 
--- The look of a box or overlay slot given to another: padding and alignment, and the size rule when `withSize` (an
--- overlay slot has no Size, so the caller says). `from` is a slot, or a table that holds those four fields.
+-- Copy layout properties, optionally including the size rule.
 function M.copySlot(from, to, withSize)
     to:SetPadding(from.Padding)
     to:SetHorizontalAlignment(from.HorizontalAlignment)
@@ -207,8 +190,7 @@ function M.copySlot(from, to, withSize)
     if withSize then to:SetSize(from.Size) end
 end
 
--- The game's minimum font size (Settings, Common: 0, 12, 16 or 18); 0 when it cannot be read. `context` is any
--- widget; the caller keeps its own clamp.
+-- Return zero when the minimum font size is unavailable.
 function M.minFontSize(context)
     local ok, size = pcall(function()
         return StaticFindObject(UTILITY):GetOptionSubsystem(context):GetUISettings().MinFontSize
@@ -216,17 +198,14 @@ function M.minFontSize(context)
     return ok and type(size) == "number" and size or 0
 end
 
--- A file of the mod's folder, found from the path of the script that asks (.../Palished/Scripts/<script>.lua): the
--- parts are joined to the folder with its own separator, as in modFile("Icons", "x.png"). nil when that path is
--- unknown. Not to be called as a tail call, which would hide the asking script from debug.getinfo.
+-- Resolve paths from the calling script. Tail calls hide it from debug.getinfo.
 function M.modFile(...)
     local source = debug.getinfo(2, "S").source:gsub("^@", "")
     local root, sep = source:match("^(.*)([/\\])[Ss]cripts[/\\][^/\\]+$")
     return root and table.concat({root, ...}, sep)
 end
 
--- A picture file as a texture of the engine. nil, "absent" when the file cannot be opened (or is nil), nil,
--- "refused" when the engine gives no texture. The caller keeps the texture and says what it wants of either.
+-- Distinguish missing files from textures rejected by the importer.
 function M.importPicture(context, file)
     local f = file and io.open(file, "rb")
     if not f then return nil, "absent" end
