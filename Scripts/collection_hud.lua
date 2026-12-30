@@ -179,24 +179,29 @@ return function(later, settings, tracker)
         end)
     end
     local function show(panel)
-        if not panel.enabled or panel.failed then return false end
-        if panel.pending then adopt(panel,panel.pending);panel.pending=nil end
-        -- MainMap and Tree both say IsVisible, even on the inactive tab.
-        if panel == map and P.liveClass(panel.body) == panel.class and panel.class then
-            local switch = panel.body:GetParent()
-            if not valid(switch) then return false end
-            local selected = switch:GetActiveWidget()
-            if not valid(selected) then return false end
-            if not P.same(selected, panel.body) then adopt(panel,selected) end
+        if not panel.enabled then return false end
+        if panel.pending then
+            adopt(panel, panel.pending)
+            panel.pending = nil
         end
         if not panel.body or P.liveClass(panel.body) ~= panel.class then
             panel.body, panel.pool, panel.view = nil, {}, nil
             return false
         end
-        return panel.body:IsVisible()
+        -- MainMap and Tree both report visible, even on the inactive tab.
+        if panel == map then
+            local switch = panel.body:GetParent()
+            local selected = valid(switch) and switch:GetActiveWidget()
+            if not P.live(selected) then return false end
+            adopt(panel, selected)
+        end
+        if panel.body:IsVisible() then return true end
+        panel.failed, panel.next = nil, 0
+        return false
     end
     local function update(panel, draw, at, now)
-        if now < panel.next and panel.revision == tracker.revision then return end
+        -- Pause drawing only. Keep watching for a new or reopened widget.
+        if panel.failed or (now < panel.next and panel.revision == tracker.revision) then return end
         panel.now, panel.pc, panel.revision = now, pc, tracker.revision
         panel.next = now + (panel==map and 65 or 500)
         local ok,err = pcall(draw, panel, tracker, at, art)
@@ -227,7 +232,7 @@ return function(later, settings, tracker)
             end
             if map.layout.effigies or map.layout.notes then update(map, drawMap, at, now) end
         elseif onCompass then update(compass, drawCompass, at, now) end
-        if not onMap and not (onCompass and compass.layout.effigies)
+        if tracker.discover and not onMap and not (onCompass and not compass.failed and compass.layout.effigies)
             and (settings.minimap == "off" or settings.minimapEffigies == "off") then
             tracker.visit(pc, now, at)
         end
