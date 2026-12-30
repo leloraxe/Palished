@@ -117,5 +117,17 @@ M.DISPLAYS = M.CHOICES.collectionCount
 M.ALL = {table.unpack(M.NAMES)}
 M.ALL[#M.ALL+1] = "settingsTab"
 
+function M.applyLive(settings, values)
+    local changed = {}
+    for _, name in ipairs(M.MINIMAP) do
+        if settings[name] ~= values[name] then
+            settings[name] = values[name]
+            changed[M.live[name]] = true
+        end
+    end
+    if changed.shared then changed.hud, changed.overlay = true, true end
+    if next(changed) then return changed end
+end
+
 function M.default(name) return defaults[name] end
 return M

@@ -12,6 +12,23 @@ local function put(text) os.remove(dir..'/config.lua');if text then local f=asse
 local function get() local f=io.open(dir..'/config.lua');if not f then return nil end local t=f:read('a');f:close();return t end
 local shipped=assert(io.open(root..'config.lua')):read('a')
 
+do
+    local schema=require('settings_schema')
+    local values={minimap='round',minimapZoomIn='default',compassLimit='1',minimapShowLamball=true}
+    local draft={}
+    for k,v in pairs(values) do draft[k]=v end
+    assert(not schema.applyLive(values,draft))
+    draft.minimapZoomIn='PAGE_UP'
+    local updates=schema.applyLive(values,draft)
+    assert(updates.keys and not updates.hud and not updates.overlay)
+    draft.compassLimit='5'
+    updates=schema.applyLive(values,draft)
+    assert(updates.overlay and not updates.hud and not updates.keys)
+    draft.minimapShowLamball=false
+    updates=schema.applyLive(values,draft)
+    assert(updates.hud and updates.overlay and values.minimapShowLamball==false)
+end
+
 -- 1. the shipped file: every value as shipped, and its path found from the script's place
 do
     put(shipped);local C=module()

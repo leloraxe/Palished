@@ -1159,9 +1159,15 @@ local function draw(hud, wasFlying)
     local ok, err = pcall(build, hud, wasFlying)
     if not ok then panels.restore(); pals, incidents = nil, {}; fail(": ", err) end
 end
-local function apply()
-    zoomBy = 0
-    zoomKeys(settings)
+local function apply(targets)
+    if not targets or targets.keys then
+        zoomBy = 0
+        zoomKeys(settings)
+    end
+    if targets and not targets.hud then
+        if targets.overlay then markers.reset(P and P.layout) end
+        return
+    end
     local wasFlying = P and P.flying
     local hud = P and P.hud
     if not live(hud) then

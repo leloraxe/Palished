@@ -267,6 +267,34 @@ do
     local fresh=world();assert(#fresh.root.children>0,'no minimap on the new HUD')
 end
 
+-- Rebinding and changing other displays must leave the live HUD intact.
+do
+    local schema=require('settings_schema')
+    local s=settings()
+    load(s)
+    local hud=world();step()
+    local original,n=hud.root.children[1],E.names
+    local function apply(key, value)
+        local draft={}
+        for k,v in pairs(s) do draft[k]=v end
+        draft[key]=value
+        E.api.apply(assert(schema.applyLive(s,draft)))
+        step()
+    end
+    Key.PAGE_UP=5
+    apply('minimapZoomIn','PAGE_UP')
+    check(E.keys[5] and E.names==n and hud.root.children[1]==original,'rebind without rebuilding')
+    local layer=find(original,'Layer')
+    local width=layer.Slot.size.X
+    E.keys[5]();step(12)
+    check(layer.Slot.size.X>width,'new binding zooms the original layer')
+    apply('compassRange','300')
+    apply('worldMapNotes','shown')
+    check(E.names==n and hud.root.children[1]==original,'overlay settings preserve the minimap')
+    apply('minimapEffigyIcons','large')
+    check(hud.root.children[1]~=original,'shared icon size refreshes the minimap')
+end
+
 -- Ground, air and held size are separate. A mid-flight turn-around starts at the visible range.
 do
     load(settings());world();step(10)

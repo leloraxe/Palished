@@ -388,11 +388,8 @@ local function apply(context)
         local before = settings.collectionCount
         settings.collectionCount = values.collectionCount
         if before ~= values.collectionCount and onEffigies then onEffigies(values.collectionCount) end
-        local moved = false
-        for _, name in ipairs(Config.MINIMAP) do
-            if settings[name] ~= values[name] then settings[name] = values[name]; moved = true end
-        end
-        if moved and onMinimap then onMinimap() end
+        local targets = Schema.applyLive(settings, values)
+        if targets and onMinimap then onMinimap(targets) end
         if not changed then return end
         local off = {}
         for _, name in ipairs(Config.NAMES) do
