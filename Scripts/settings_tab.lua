@@ -90,12 +90,9 @@ end
 -- or the world changes to avoid dereferencing a recycled player.
 local LOOK = 500
 local MEDIA = "/Script/MediaAssets."
-local function classOf(object)
-    local ok, class = pcall(function() return object:GetClass():GetAddress() end)
-    return ok and class or nil
-end
 local function play(p, v)
-    local class = classOf(p.owner)
+    local ok, class = pcall(Palished.classOf, p.owner)
+    if not ok then return end
     local f = class and io.open(v.file, "rb")
     if not f then
         if class then once("Palished section: video not found: " .. tostring(v.file) .. "; its picture stays") end
@@ -117,8 +114,8 @@ local function play(p, v)
         return
     end
     local parented, playing, drawn, seen = valid(p.owner:GetParent()), true, false, false
-    local function there() return pages[p.address] == p and valid(p.owner) and classOf(p.owner) == class end
-    local function ours() return valid(player) and classOf(player) == playerClass end
+    local function there() return pages[p.address] == p and Palished.hasClass(p.owner, class) end
+    local function ours() return Palished.hasClass(player, playerClass) end
     local function stop() -- closed only while its window is surely there: its page kept, valid, its class the same
         if p.stopVideo ~= stop then return end
         p.stopVideo = nil

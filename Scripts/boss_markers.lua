@@ -26,14 +26,7 @@ local utility, widgets, image
 local kept = {}
 local clock = os.clock -- wall time in seconds in the game's runtime, for the "made" line
 local function text(v) if type(v) == "string" then return v end return v:ToString() end
-local function game(path)
-    local o = kept[path]
-    if valid(o) then return o end
-    o = LoadAsset(path)
-    assert(valid(o), "Unavailable: " .. path)
-    kept[path] = o
-    return o
-end
+local function game(path) return Palished.asset(path, kept) end
 -- The badge's picture, or nil when this game version has none (Palworld 1.1): an icon is then made without a badge.
 local noSkull = false
 local function skull()
@@ -44,12 +37,6 @@ local function skull()
     if valid(o) then kept[SKULL] = o; return o end
     noSkull = true
     log("Compass: the boss badge's picture (T_icon_compass_boss) is not in this game version; boss icons show without it")
-end
-local function asset(path) -- /Script objects: found by path without that cost
-    local o = StaticFindObject(path)
-    if not valid(o) then o = LoadAsset(path) end
-    assert(valid(o), "Unavailable: " .. path)
-    return o
 end
 
 -- The compass keeps every native row and its own stable marker IDs.
@@ -171,8 +158,8 @@ local function adopt(o)
     if not live(o) or same(compass, o) then return end
     for i in pairs(made) do pcall(drop, i) end
     compass, made, failure = o, {}, nil
-    utility = utility or asset(UTILITY)
-    widgets = widgets or asset(WIDGETS)
+    utility = utility or Palished.asset(UTILITY)
+    widgets = widgets or Palished.asset(WIDGETS)
     skull() -- loaded here, out of the game's call; nil on Palworld 1.1
     bosses = bosses or read(o)
     guarded()

@@ -59,14 +59,7 @@ local Underground -- loaded only on demand
 local last -- when the last step ran, ms
 
 local function vec(v) return {X = v.X, Y = v.Y, Z = v.Z} end
-local function game(path)
-    local o = kept[path]
-    if valid(o) then return o end
-    o = LoadAsset(path)
-    assert(valid(o), "Unavailable: " .. path)
-    kept[path] = o
-    return o
-end
+local function game(path) return Palished.asset(path, kept) end
 local function picture(context, name)
     local file = Palished.modFile("Icons", name)
     local o = file and kept[file]

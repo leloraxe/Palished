@@ -32,6 +32,17 @@ check(not P.live(dead), "a destroyed object is not live")
 check(P.same(flagged(0, 7), flagged(0, 7)) and not P.same(flagged(0, 7), flagged(0, 8)), "same, by address")
 check(not P.same(flagged(0, 7), nil) and not P.same(dead, flagged(0, 1)), "same asks both to be valid")
 
+do
+    local widget = flagged(0, 42)
+    local class = flagged(0, 7)
+    function widget:GetClass() return class end
+    check(P.hasClass(widget, 7), "live widget still belongs to its class")
+    class.address = 9
+    check(not P.hasClass(widget, 7), "another class reused the same address")
+    function widget:GetClass() error("unloaded") end
+    check(not P.hasClass(widget, 7), "failed class lookup is stale")
+end
+
 -- the log and the once-only log of a module
 P.log("one"); P.log(2)
 check(printed[1] == "[Palished] one\n" and printed[2] == "[Palished] 2\n", "the log line: prefix, text, newline")

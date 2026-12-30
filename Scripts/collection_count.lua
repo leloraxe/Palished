@@ -63,12 +63,6 @@ local inHook = false
 local loads = 0 -- effigy pictures the engine had let go and that were loaded again, for the timing line
 local clock = os.clock -- wall time in seconds in the game's runtime, for the timing line
 local function ms(seconds) return math.floor(seconds * 1000 + 0.5) end
--- A recycled address can pass IsValid. Verify the widget class before use.
-local function still(object, class)
-    if not (class and valid(object)) then return false end
-    local ok, now = pcall(function() return object:GetClass():GetAddress() end)
-    return ok and now == class
-end
 local function asset(path)
     local o = StaticFindObject(path)
     if not valid(o) then o = LoadAsset(path) end
@@ -253,7 +247,7 @@ end
 local function cycle(window, r, coin, items)
     local token = {}
     current.cycle = token
-    local class = window:GetClass():GetAddress()
+    local class = Palished.classOf(window)
     local text = r.widget.Text_Money
     local function paint(alpha) coin:SetRenderOpacity(alpha); text:SetRenderOpacity(alpha) end
     local function put()
@@ -275,7 +269,7 @@ local function cycle(window, r, coin, items)
     local function sleep(t) return t < HOLD and math.max(TICK, math.ceil((HOLD - t) * 1000 - 0.001)) or TICK end
     tick = function()
         if current.cycle ~= token then return end
-        if not still(window, class) then current.cycle = nil; return end -- destroyed, its memory another object's
+        if not Palished.hasClass(window, class) then current.cycle = nil; return end -- destroyed, its memory another object's
         if not window:IsVisible() then away = true; after(AWAY); return end -- closed or put aside: no widget touched
         if not valid(r.widget) or not valid(coin) then return end
         if away then away = false; since, swapped = clock(), false; paint(1) end -- the same screen shown again

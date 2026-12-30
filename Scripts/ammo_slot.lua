@@ -29,14 +29,7 @@ local windows, byButton = {}, {} -- the screens we built: window address -> entr
 local hooks, failure = Palished.hooks(), nil
 local caption -- the title's text, given once by the game
 
--- A closed widget's address can be reused by another class. IsValid alone
--- would then let us treat the new object as an inventory list.
-local function classOf(object) return object:GetClass():GetAddress() end
-local function still(object, class)
-    if not (class and valid(object)) then return false end
-    local ok, now = pcall(classOf, object)
-    return ok and now == class
-end
+local classOf, still = Palished.classOf, Palished.hasClass
 -- The widget of `item`'s ancestors that sits in a canvas (the section of the screen it belongs to).
 local function section(item)
     local node = item

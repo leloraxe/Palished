@@ -23,11 +23,18 @@ M.valid = valid
 -- A real object of the game: not a class default object (0x10) nor an archetype (0x20), which the game's screens are
 -- also announced for.
 function M.live(o) return valid(o) and not o:HasAnyFlags(0x30) end
--- IsValid can be true again after the game reuses an address. Keep the class
--- address with a marker so a later pass can reject an unrelated object.
+function M.classOf(o) return o:GetClass():GetAddress() end
 function M.liveClass(o)
-    if M.live(o) then return o:GetClass():GetAddress() end
+    if M.live(o) then return M.classOf(o) end
 end
+
+-- IsValid can pass after Unreal reuses a widget's address.
+function M.hasClass(o, expected)
+    if not expected or not valid(o) then return false end
+    local ok, class = pcall(M.classOf, o)
+    return ok and class == expected
+end
+
 -- The same object, by address: two handles can name one object.
 function M.same(a, b) return valid(a) and valid(b) and a:GetAddress() == b:GetAddress() end
 
@@ -126,7 +133,17 @@ function M.watch(path, later, install)
     later(1000, attempt) -- the class may already exist at startup
 end
 
--- An engine object by path, or nil: absent, or StaticFindObject raised.
+-- Pass a world-local cache. Script objects can already exist before LoadAsset.
+function M.asset(path, cache)
+    local o = cache and cache[path]
+    if valid(o) then return o end
+    if path:sub(1, 8) == "/Script/" then o = StaticFindObject(path) end
+    if not valid(o) then o = LoadAsset(path) end
+    assert(valid(o), "Unavailable: " .. path)
+    if cache then cache[path] = o end
+    return o
+end
+
 function M.find(path)
     local ok, o = pcall(StaticFindObject, path)
     return ok and valid(o) and o or nil

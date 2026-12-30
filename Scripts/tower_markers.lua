@@ -40,15 +40,7 @@ local map = {} -- map icon address -> {widget, icon, skip}
 local opening -- next-frame pass for towers created together
 
 -- Resolve only when a live glyph needs it. LoadAsset requires the first engine tick.
-local function asset(path)
-    local o = kept[path]
-    if valid(o) then return o end
-    if path:sub(1, 8) == "/Script/" then o = StaticFindObject(path) end
-    if not valid(o) then o = LoadAsset(path) end
-    assert(valid(o), "Unavailable: " .. path)
-    kept[path] = o
-    return o
-end
+local function asset(path) return Palished.asset(path, kept) end
 local function key(g) return string.format("%d:%d:%d:%d", g.A, g.B, g.C, g.D) end
 
 -- The boss type's name ("GrassBoss"): from the enum, whose values may move between game versions.
