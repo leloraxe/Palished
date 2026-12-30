@@ -408,28 +408,6 @@ local function hide(e)
     e.count, e.target = nil, nil
     e.key, e.x, e.y, e.pawn = nil, nil, nil, nil
 end
--- Reuse widgets by marker key first. New markers take spare widgets from the same pool.
-local function showIcons(pool, found, dress)
-    local want, free = {}, {}
-    for _, f in ipairs(found) do want[f.key] = f end
-    for _, e in ipairs(pool) do
-        local f = e.key and want[e.key]
-        if f and (f.pawn or e.x == f.x and e.y == f.y) and e.texture == f.texture and e.state == f.state
-            and e.count == f.count and e.target == f.target then
-            want[e.key] = nil
-        else hide(e); free[#free + 1] = e end
-    end
-    for _, f in ipairs(found) do
-        if want[f.key] then
-            local e = table.remove(free)
-            if not e then e = {}; pool[#pool + 1] = e end
-            icon(e, f.texture, f.size, f.z)
-            if dress then dress(e, f) end
-            e.pin, e.count, e.target = f.pin, f.count, f.target
-            e.key, e.x, e.y, e.cx, e.state, e.pawn = f.key, f.x, f.y, nil, f.state, f.pawn
-        end
-    end
-end
 -- Use the bundled check when the game lacks one. The strong-enemy badge is optional.
 local function clearMark()
     if kept.clear == nil then kept.clear = pcall(game, CLEAR) and CLEAR or CHECK end
@@ -522,28 +500,54 @@ local function dressBoss(e, bosses, ask)
     if (e.dim or false) ~= grey then w:SetColorAndOpacity(grey and CLEARED or WHITE); e.dim = grey end
     extra(e, "badge", clearMark(), math.floor(e.size * BADGE + 0.5), 6, grey)
 end
--- Refresh new bosses and the nearest opponent immediately. Rotate through
--- one more undefeated boss per update to bound the work of checking the rest.
-local function showBosses(found, bosses)
+local function matches(e, f)
+    if f.boss then return true end
+    return (f.pawn or e.x == f.x and e.y == f.y)
+        and e.texture == f.texture and e.state == f.state
+        and e.count == f.count and e.target == f.target
+end
+
+-- Match by key before recycling widgets so unchanged icons keep their brushes.
+local function showIcons(pool, found, dress)
     local want, free = {}, {}
     for _, f in ipairs(found) do want[f.key] = f end
-    for _, e in ipairs(P.bosses) do
+    for _, e in ipairs(pool) do
         local f = e.key and want[e.key]
-        if f then f.e = e else hide(e); free[#free + 1] = e end
-    end
-    for _, f in ipairs(found) do
-        local e = f.e
-        if not e then
-            e = table.remove(free)
-            if not e then e = {}; P.bosses[#P.bosses + 1] = e end
-            setBoss(e, f.boss)
-            e.key, e.x, e.y, f.e = f.key, f.x, f.y, e
+        if f and matches(e, f) then
+            f.widget = e
+            if f.pawn then e.x, e.y, e.pawn = f.x, f.y, f.pawn end
+        else
+            if e.key then hide(e) end
+            free[#free + 1] = e
         end
     end
+    for _, f in ipairs(found) do
+        if not f.widget then
+            local e = table.remove(free)
+            if not e then e = {}; pool[#pool + 1] = e end
+            if f.boss then
+                setBoss(e, f.boss)
+            else
+                icon(e, f.texture, f.size, f.z)
+                if dress then dress(e, f) end
+                e.pin, e.count, e.target = f.pin, f.count, f.target
+                e.state, e.pawn = f.state, f.pawn
+            end
+            e.key, e.x, e.y, e.cx = f.key, f.x, f.y, nil
+            f.widget = e
+        end
+    end
+end
+
+-- Check new bosses, the nearest boss and one more undefeated boss per refresh.
+local function showBosses(at, reach)
+    local bosses = P.layout.bosses
+    local found = P.dungeon and {} or places.bosses.near(P, at, reach, bosses == "unbeaten")
+    showIcons(P.bosses, found)
     local open = {}
-    for i, f in ipairs(found) do if i > 1 and f.e.done == false then open[#open + 1] = f end end -- a new one is asked anyway
+    for i, f in ipairs(found) do if i > 1 and f.widget.done == false then open[#open + 1] = f end end
     P.bossTurn = #open > 0 and (P.bossTurn or 0) % #open + 1 or nil
-    for i, f in ipairs(found) do dressBoss(f.e, bosses, i == 1 or f == open[P.bossTurn]) end
+    for i, f in ipairs(found) do dressBoss(f.widget, bosses, i == 1 or f == open[P.bossTurn]) end
 end
 local function relicPicture(kind, secret)
     local relic = Collections.relics[secret and 1 or (kind or 0) + 1] or Collections.relics[1]
@@ -613,6 +617,34 @@ local function fail(what, err)
         log("ERROR Minimap" .. what .. failure)
     end
 end
+local function showNotes(at, reach)
+    showIcons(P.notes, P.dungeon and {} or markers.near(P, at, reach, true), dressEffigy)
+end
+
+-- A missing game asset disables only its own layer.
+local function refreshLayer(draw, pool, name, at, reach)
+    if pool.failed then return end
+    local ok, err = pcall(draw, at, reach)
+    if ok then return end
+    pool.failed = true
+    for _, e in ipairs(pool) do pcall(hide, e) end
+    fail(", " .. name .. " off until the next world or settings change: ", err)
+end
+
+local function refreshMarkers(at, now, slow)
+    local l = P.layout
+    markers.dirty = false
+    local reach = math.max(P.visibleRange, P.zoom and P.zoom.to or 0) * 1.5
+    if slow then
+        local greyed = l.dungeons == "all" or l.bosses == "all"
+        showIcons(P.icons, P.dungeon and {} or places.near(P, at, reach, now), greyed and dressPlace or nil)
+        if l.bosses then refreshLayer(showBosses, P.bosses, "the field bosses", at, reach) end
+        if l.pals then showIcons(P.pals, palTracker.near(P, at, reach), dressPal) end
+    end
+    if l.effigies then showIcons(P.effigies, P.dungeon and {} or markers.near(P, at, reach, false, relicPicture), dressEffigy) end
+    if l.notes then refreshLayer(showNotes, P.notes, "journal notes", at, reach) end
+end
+
 local function step(now)
     if not P then return end
     if not live(P.hud) or not valid(P.pc) then panels.restore(); drop(); return end
@@ -653,40 +685,11 @@ local function step(now)
     end
     if air then players.flight(P, me, now) end
     if zoom(now) then slow = true end
-    if slow or markers.dirty then
-        markers.dirty = false
-        local reach = math.max(P.visibleRange, P.zoom and P.zoom.to or 0) * 1.5
-        if slow then
-            local greyed = l.dungeons == "all" or l.bosses == "all" -- a place may be cleared
-            showIcons(P.icons, P.dungeon and {} or places.near(P, at, reach, now), greyed and dressPlace or nil)
-            if l.bosses and not P.noBosses then
-                -- A missing boss table or widget should only disable field bosses.
-                local ok, err = pcall(function() showBosses(P.dungeon and {} or places.bosses.near(P, at, reach, l.bosses == "unbeaten"), l.bosses) end)
-                if not ok then
-                    P.noBosses = true
-                    for _, e in ipairs(P.bosses) do pcall(hide, e) end
-                    fail(", the field bosses off until the next world or settings change: ", err)
-                end
-            end
-            if l.pals then showIcons(P.pals, palTracker.near(P, at, reach), dressPal) end
-        end
-        if l.effigies then showIcons(P.effigies, P.dungeon and {} or markers.near(P, at, reach, false, relicPicture), dressEffigy) end
-        if l.notes and not P.noNotes then
-            local ok, err = pcall(function() showIcons(P.notes, P.dungeon and {} or markers.near(P, at, reach, true), dressEffigy) end)
-            if not ok then
-                P.noNotes = true
-                for _, e in ipairs(P.notes) do pcall(hide, e) end
-                fail(", journal notes off until the next world or settings change: ", err)
-            end
-        end
-    end
+    if slow or markers.dirty then refreshMarkers(at, now, slow) end
     if P.deep and P.deep.opacity > 0 then Underground.refresh(P, at, deep) end
     players.show(P, me)
-    for _, e in ipairs(P.pals) do -- a Pal's icon follows it
-        if e.pawn then
-            if live(e.pawn) then local w = e.pawn:K2_GetActorLocation(); e.x, e.y = w.X, w.Y else hide(e) end
-        end
-    end
+    -- A full scan already sampled each Pal this frame.
+    if l.pals and not slow then palTracker.move(P.pals, hide) end
     local turn = l.turn and P.pc.ControlRotation.Yaw or 0
     for _, pool in ipairs(P.pools) do
         for _, e in ipairs(pool) do if e.key then place(e, turn, at) end end

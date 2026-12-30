@@ -1738,8 +1738,14 @@ end
 do
     load(settings({minimapPals='wild'}))
     local lamb,alpha,mine,ghost=pal(20,0,'SheepBall'),pal(-20,0,'BOSS_Anubis'),pal(5,5,'Anubis',false),pal(0,-20,'Ghost')
+    local reads, locate = 0, lamb.K2_GetActorLocation
+    function lamb:K2_GetActorLocation()
+        reads = reads + 1
+        return locate(self)
+    end
     E.all.PalMonsterCharacter={lamb,alpha,mine,ghost,pal(900,0,'SheepBall')}
     local hud=world();step()
+    check(reads == 1, 'drawing reuses the Pal position read by the scan')
     local holder=hud.root.children[1]
     local by={};for _,i in ipairs(all(holder,'Icon')) do if i.visibility==3 then by[i.texture.file or i.texture.path:match('T_[%w_]+_icon_normal')]=i end end
     check(by.T_SheepBall_icon_normal and by.T_Anubis_icon_normal and by['minimap-pal.png'],'the wild ones: their portraits, the alpha\'s without BOSS_, a ring for one with none')
@@ -1754,7 +1760,7 @@ do
     check(math.abs(marks[1].Slot.position.X-(a.Slot.position.X+11+6.6-6))<1e-6 and math.abs(marks[1].Slot.position.Y-(a.Slot.position.Y+11+6.6-6))<1e-6,'at its bottom right')
     local icon=by.T_SheepBall_icon_normal;local x=icon.Slot.position.X
     lamb.at.Y=lamb.at.Y+1000;step()
-    check(icon.Slot.position.X>x,'it follows the Pal at the next step')
+    check(icon.Slot.position.X>x and reads==2,'one position read on a movement frame')
     local ring;for _,r in ipairs(all(holder,'Ring')) do if r.visibility==3 and math.abs(r.Slot.position.X-(icon.Slot.position.X-2))<1e-6 then ring=r end end
     check(ring,'its ring too')
     lamb.alive=false;step();check(icon.visibility==1,'gone: hidden')

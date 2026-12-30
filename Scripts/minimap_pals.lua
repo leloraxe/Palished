@@ -120,6 +120,17 @@ return function(settings, portraitOf, once)
         return Layout.nearest(found, PALS_MOST)
     end
 
+    function M.move(pool, hide)
+        for _, e in ipairs(pool) do
+            if e.pawn then
+                if live(e.pawn) then
+                    local w = e.pawn:K2_GetActorLocation()
+                    e.x, e.y = w.X, w.Y
+                else hide(e) end
+            end
+        end
+    end
+
     -- Keep the numbers upright on the fixed clip. Try below, above, then either side.
     -- In a crowd omit a label before covering a portrait, the player or another count.
     local function room(panel, e, x, y, radius)
