@@ -88,6 +88,8 @@ local function newBench(address,o)
         fields.RequiredWorkAmount=100;fields.ReplicatedWorkAmountBySec=100/b.turn
         -- the game's own prediction for the craft in progress: `more` seconds apart from the plain sum, or o.says
         fields.GetRemainWorkPredicateTime=function()
+            if b.predictedAt == W.now then b.duplicatePrediction = true end
+            b.predictedAt = W.now
             b.asked.predict=(b.asked.predict or 0)+1
             if o.says then return o.says end
             return b.working and math.ceil((1-b.rate)*b.turn+(o.more or 0)) or -1
@@ -584,6 +586,7 @@ do
     assert(ticking(b,t0-16,done)>=68,'it ticks every second')
     near(b,t0-16,done,0,1.5)
     assert(b.trace[#b.trace].text=='/90' and b.queue==0)
+    assert(not b.duplicatePrediction, 'countdown and diagnostic must share one prediction per sample')
     assert(b.asked.queue<=2*70+12 and b.asked.rate<=72,'still one reading a second: '..b.asked.queue..' '..b.asked.rate)
     assert(b.writes<=72+7+2,'one write a second and one for each count the game wrote again, not '..b.writes)
     assert(count('per craft (the game\'s own fields say 10.0 s; for the craft in progress the game predicts ')==1 and count('ERROR')==0,'the pace line carries the game\'s own numbers')

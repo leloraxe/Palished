@@ -9,7 +9,7 @@ files = [
     'Scripts/response_buffer.lua', 'Scripts/response_quick_equip.lua', 'Scripts/response_effigies.lua',
     'Scripts/responsiveness.lua', 'Scripts/response_playback.lua', 'Scripts/response_equipment.lua', 'Scripts/response_movement.lua', 'Scripts/response_menus.lua',
     'Scripts/main.lua', 'Scripts/settings.lua', 'Scripts/durability.lua',
-    'Scripts/equipment_layout.lua', 'Scripts/unarmed.lua', 'Scripts/craft_ring.lua',
+    'Scripts/equipment_layout.lua', 'Scripts/unarmed.lua', 'Scripts/craft_loop.lua', 'Scripts/craft_ring.lua',
     'Scripts/craft_time.lua', 'Scripts/supply_markers.lua', 'Scripts/bosses.lua',
     'Scripts/boss_markers.lua', 'Scripts/tower_markers.lua', 'Scripts/collections.lua',
     'Scripts/collection_count.lua', 'Scripts/config_file.lua', 'Scripts/settings_schema.lua',

@@ -9,30 +9,24 @@ local INDICATOR = UI .. "CovertItemMenu/StatusIndicator/WBP_ConvertItemStatusInd
 local INFO = UI .. "UserInterface/InGame/CampInfo/WBP_PalCraftInfo.WBP_PalCraftInfo_C"
 local PROGRESS = INDICATOR .. ":OnReflectWorkProgress"
 local COUNT = INFO .. ":SetProductNum"
-local EVERY = 250   -- ms between two looks at the panels that are followed: a clock must not miss a second
-local MIN = 6       -- seconds of progress before a pace is believed
-local WINDOW = 45   -- seconds of progress a pace is measured over
-local STALL = 10    -- seconds without a word from the game: the time is taken off the panel
-local STILL = 6     -- seconds the game says the same thing: nothing moves, the time is taken off too
-local DOUBT = 3     -- seconds a jump of the queue must last before it is believed
-local COAST = 4     -- seconds a clock runs on without news from the game; then it waits
-local SLIP = 1.5    -- seconds: a clock keeps its own count until a reading puts it this far off (a reading is known to a second)
-local TRUST = 0.2   -- the game's pace is dropped when what it promised is this share off what was measured...
-local WAIT = 10     -- ...for this many seconds in a row
-local JUMP = 0.5    -- crafts: a reading this far from where the pace puts it is a jump
-local LOOSE = 3     -- seconds of progress a reading may be off its line: the clock counts whole seconds, Pals work in strokes
-local MOST = 8      -- panels followed at once
-local LONGEST = 360000 -- seconds: nothing is shown from a hundred hours up
+local EVERY = 250   -- Poll in ms to catch whole-second transitions.
+local MIN = 6       -- Minimum sample span in seconds.
+local WINDOW = 45   -- Rolling history in seconds.
+local STALL = 10    -- Expire silent panels.
+local STILL = 6     -- Hide stalled progress.
+local DOUBT = 3     -- Ignore brief queue mismatches.
+local COAST = 4     -- Allow a short gap in samples.
+local SLIP = 1.5    -- Ignore small clock corrections.
+local TRUST = 0.2   -- Relative error allowed for the native rate.
+local WAIT = 10     -- Seconds of disagreement before switching rates.
+local JUMP = 0.5    -- Queue change in crafts.
+local LOOSE = 3     -- Timing tolerance for uneven work strokes.
+local LONGEST = 360000 -- Hide estimates over 100 hours.
 local GAP = "  "
-
-local panels, count = {}, 0
-local running, handle, failure, told = false, nil, nil, false
-
+local told = false
 local valid, log = Palished.valid, Palished.log
 
--- Seconds left, as a few words: steps of 5 s under a minute, then 1, 5, 15 and 30 minutes, then the hour, each
--- step a twelfth of the time or more. `unsure` is the share the measure may be wrong by: the words change only
--- when the time has passed the middle between two steps by more than that, so that they never hop back and forth.
+-- Require a margin before switching estimates to avoid flicker.
 local STEPS = {{57.5, 5}, {570, 60}, {3450, 300}, {10350, 900}, {35100, 1800}, {LONGEST, 3600}}
 local function tell(seconds, shown, unsure)
     if seconds >= LONGEST then return nil end
@@ -58,7 +52,6 @@ local function tell(seconds, shown, unsure)
     return {value = value, text = text}
 end
 
--- A clock, like the game's own for eggs and buildings: 0:32, 4:05, 1:05:32.
 local function clock(seconds)
     seconds = math.max(0, math.floor(seconds + 0.5))
     if seconds >= LONGEST then return nil end
@@ -67,8 +60,7 @@ local function clock(seconds)
     return ("%d:%02d:%02d"):format(seconds // 3600, minutes, seconds % 60)
 end
 
--- The game's own text stays as it is, in its language; ours comes after it. What is ours is known by its shape,
--- not by memory: a time left behind by a failure or by a reload of the scripts is taken off like any other.
+-- Strip only the time suffix, including leftovers from a previous run.
 local SHAPES = {"~%d+ s", "~%d+ min", "~%d+ h", "~%d+ h %d%d", "%d+:%d%d", "%d+:%d%d:%d%d"}
 local function own(text)
     while true do
@@ -82,7 +74,7 @@ local function own(text)
     end
 end
 local function paint(panel)
-    local label = panel.info.Text_MaxItemNum
+    local label = panel.widget.Text_MaxItemNum
     if not valid(label) then return end
     local now = label:GetText():ToString()
     local game = own(now)
@@ -90,14 +82,12 @@ local function paint(panel)
     if wanted ~= now then label:SetText(helpers.GetKismetTextLibrary():Conv_StringToText(wanted)) end
 end
 
--- What a panel says at second t: its clock, which runs on a few seconds without news and then waits, or its words.
 local function words(panel, t)
     if panel.till then return clock(panel.till - math.min(t, panel.moved + COAST)) end
     return panel.shown and panel.shown.text
 end
 
--- Seconds a craft takes at the pace of the moment, from the game's own fields: the work a craft needs over the work
--- it gets a second. nil when the fields are not there; false when they say that nobody works.
+-- Missing work data returns nil. A stopped bench returns false.
 local function craft(work)
     local seconds
     pcall(function()
@@ -107,17 +97,16 @@ local function craft(work)
     return seconds
 end
 
--- Crafts left in the queue, the one in progress included; nil when there is no end to wait for.
+-- Only a finite queue has an ETA.
 local function queue(model)
     local crafts = model:GetRemainCreateNum()
     if type(crafts) ~= "number" or crafts <= 0 or model:IsProductNumInfinite(crafts) then return nil end
     return crafts
 end
 
--- The pace, in crafts a second, over the readings kept, and the share it may be wrong by: the clock counts whole
--- seconds, so each end of the measure is known to a second. A measure whose middle is off its line has a pace that
--- changed on the way (a Pal came or left) or a wrong first reading: its oldest reading goes, until the rest agrees.
+-- Drop old samples until the midpoint agrees with the current work rate.
 local function pace(points)
+    if #points < 2 then return end
     while true do
         local first, last = points[1], points[#points]
         local span = last.t - first.t
@@ -129,22 +118,20 @@ local function pace(points)
     end
 end
 
--- Seconds left for the craft in progress, as the game itself predicts them: the function behind its own clocks
--- for eggs and buildings. nil when it cannot be asked. (Below zero is its way of having nothing to say.)
-local function predicted(work)
-    local seconds
-    pcall(function()
-        local answer = work:GetRemainWorkPredicateTime()
-        if type(answer) == "number" then seconds = answer end
-    end)
-    return seconds
+local function readPrediction(work)
+    return work:GetRemainWorkPredicateTime()
 end
 
-local function restart(panel, left, t) -- the pace is measured again, from this reading if there is one
+local function predicted(work)
+    local ok, seconds = pcall(readPrediction, work)
+    if ok and type(seconds) == "number" then return seconds end
+end
+
+local function restart(panel, left, t)
     panel.points, panel.pace, panel.doubt = left and {{t = t, left = left, due = 0}} or {}, nil, nil
 end
 
-local function say(panel, t) -- the label follows what the panel has to say
+local function say(panel, t)
     local now = words(panel, t)
     if now ~= panel.words then
         panel.words = now
@@ -152,104 +139,86 @@ local function say(panel, t) -- the label follows what the panel has to say
     end
 end
 
-local function guard(fn)
-    return function(...)
-        local ok, err = pcall(fn, ...)
-        if ok then return end
-        panels, count = {}, 0 -- every panel goes back to the game
-        if failure ~= tostring(err) then
-            failure = tostring(err)
-            log("ERROR craft time: " .. failure)
-        end
+local function update(panel, t)
+    if t - panel.at > STALL or t < panel.at then
+        panel.shown, panel.till = nil, nil
+        say(panel, t)
+        return false
     end
+    if panel.till then say(panel, t) end
+    return true
 end
 
--- Every panel goes back to the game and the loop stops, as when no panel is left.
-local function forget()
-    panels, count = {}, 0
-    if handle ~= nil then CancelDelayedAction(handle) end
-    running, handle = false, nil
+local loop = require("craft_loop")("time", EVERY, os.time, update)
+
+-- Queue size and progress replicate separately. Wait before trusting a jump.
+local function record(panel, t, left, game)
+    panel.read, panel.moved = left, t
+    local points = panel.points
+    local last = points[#points]
+    if not left or not last then
+        restart(panel, left, t)
+        return left
+    end
+
+    local known = game or panel.pace
+    local elapsed = t - last.t
+    local expected = last.left - (known or 0) * elapsed
+    local slack = math.max(JUMP, (known or 0) * LOOSE)
+    if left - expected > slack or (known and expected - left > slack) then
+        panel.doubt = panel.doubt or t
+        if t - panel.doubt < DOUBT then return math.max(0, expected) end
+        restart(panel, left, t)
+    else
+        panel.doubt = nil
+        points[#points + 1] = {t = t, left = left, due = last.due + (game or 0) * elapsed}
+        while #points > 2 and t - points[2].t >= WINDOW do table.remove(points, 1) end
+    end
+    return left
 end
 
-local tick = guard(function()
-    local t = os.time()
-    for address, panel in pairs(panels) do
-        if not valid(panel.info) then
-            panels[address], count = nil, count - 1
-        elseif t - panel.at > STALL or t < panel.at then
-            panel.shown, panel.till = nil, nil
-            say(panel, t)
-            panels[address], count = nil, count - 1
-        elseif panel.till then
-            say(panel, t)
+-- Fall back to the sampled pace only after sustained disagreement.
+local function trustedRate(panel, t, game)
+    local points = panel.points
+    local unsure
+    panel.pace, unsure = pace(points)
+    if game and panel.pace then
+        local first, newest = points[1], points[#points]
+        local made, due = first.left - newest.left, newest.due - first.due
+        if math.abs(made - due) > made * math.max(TRUST, 2 * unsure) then
+            panel.odd = panel.odd or t
+            if t - panel.odd < WAIT then return game end
+            return nil, unsure
         end
     end
-    -- No panel left: no timer left either.
-    if count == 0 and handle ~= nil then
-        CancelDelayedAction(handle)
-        running, handle = false, nil
-    end
-end)
+    panel.odd = nil
+    return game, unsure
+end
 
--- Once a second for each panel: the reading, the pace, and what the panel says.
 local function measure(panel, model, work, t)
     local rate = work:GetProgressRate()
     if type(rate) ~= "number" or rate ~= rate then return end
     rate = math.max(0, math.min(1, rate))
     local crafts = queue(model)
     local left = crafts and crafts - rate
-    local each = craft(work)            -- seconds a craft, as the game says; false: nobody works
-    local game = each and 1 / each      -- the same as a pace, in crafts a second
-    local known = game or panel.pace
-    local points = panel.points
-    local last = points[#points]
-    local still = false
-    if left and left == panel.read then
-        if t - panel.moved < STILL then return end -- nothing new: the panel keeps what it says
-        restart(panel, left, t)
-        still = true
-    elseif not left or not last then
-        panel.read, panel.moved = left, t
-        restart(panel, left, t)
-    else
-        panel.read, panel.moved = left, t
-        -- The queue and the progress do not always change in the same instant, and the player can change the
-        -- queue: a reading that is not where the pace puts it waits before it is believed.
-        local expected = last.left - (known or 0) * (t - last.t)
-        local off = left - expected
-        local slack = math.max(JUMP, (known or 0) * LOOSE)
-        local fine = off <= slack and (not known or -off <= slack)
-        if fine then
-            panel.doubt = nil
-            -- due: the crafts the game's pace has promised since the measure began, to hold against those made
-            points[#points + 1] = {t = t, left = left, due = last.due + (game or 0) * (t - last.t)}
-            while #points > 2 and t - points[2].t >= WINDOW do table.remove(points, 1) end
-        else
-            panel.doubt = panel.doubt or t
-            if t - panel.doubt >= DOUBT then restart(panel, left, t) else left = math.max(0, expected) end
-        end
-    end
+    local still = left and left == panel.read
+    if still and t - panel.moved < STILL then return end
+
+    local each = craft(work)
+    local game = each and 1 / each
+    if still then restart(panel, left, t)
+    else left = record(panel, t, left, game) end
     local unsure
-    if #panel.points > 0 then panel.pace, unsure = pace(panel.points) else panel.pace = nil end
-    -- The game's pace makes a clock, unless what is measured says that this pace is not the real one.
-    local made, due = 0, 0
-    if game and panel.pace then
-        local first, newest = panel.points[1], panel.points[#panel.points]
-        made, due = first.left - newest.left, newest.due - first.due
-    end
-    if math.abs(made - due) > made * math.max(TRUST, 2 * (unsure or 0)) then
-        panel.odd = panel.odd or t
-        if t - panel.odd >= WAIT then game = nil end
-    else
-        panel.odd = nil
-    end
-    if still or not left or each == false then
+    game, unsure = trustedRate(panel, t, game)
+    local report = panel.pace and not told
+    local active = left and not still and each ~= false
+    local own = (active and game or report) and predicted(work)
+    if not active then
         panel.till, panel.shown = nil, nil
     elseif game then
-        -- The whole queue: the craft in progress as the game predicts it, when it does and its answer is the
-        -- same story as the progress (to two seconds or a quarter), then the crafts after it at the game's pace.
+        -- Accept the native estimate only when it agrees with progress.
         local after = math.max(0, math.ceil(left) - 1)
-        local now, own = (left - after) * each, predicted(work)
+        local now = (left - after) * each
         if own and math.abs(own - now) <= math.max(2, now / 4) then now = own end
         local till = t + now + after * each
         if panel.till and math.abs(till - panel.till) < SLIP then till = panel.till end
@@ -259,12 +228,10 @@ local function measure(panel, model, work, t)
         panel.shown = panel.pace and tell(left / panel.pace, panel.shown, unsure) or nil
     end
     panel.words = words(panel, t)
-    paint(panel) -- at every reading, changed or not: a time left on the label by older scripts goes the same way
+    paint(panel)
 
-    if panel.pace and not told then
+    if report then
         told = true
-        -- Said once, to compare the measure with what the game itself says: its fields, and its own prediction.
-        local own = predicted(work)
         log(("Craft time: first pace measured, %.1f s per craft (the game's own fields say %s; "
             .. "for the craft in progress the game predicts %s, the measure %.0f s)")
             :format(1 / panel.pace, each and ("%.1f s"):format(each) or "nothing",
@@ -272,22 +239,19 @@ local function measure(panel, model, work, t)
     end
 end
 
--- Runs after the game's own OnReflectWorkProgress, which has just sent the progress to the panel.
-local sample = guard(function(context, progress)
+local function newPanel(info)
+    return {widget = info, points = {}}
+end
+
+local sample = loop.guard(function(context, progress)
     local indicator, work = context:get(), progress and progress:get()
     if not valid(indicator) or not valid(work) then return end
     local info = indicator.WBP_PalCraftInfo
     if not valid(info) then return end
-    local address, t = info:GetAddress(), os.time()
-    local panel = panels[address]
-    if panel and not valid(panel.info) then panels[address], count, panel = nil, count - 1, nil end
-    if not panel then
-        if count >= MOST then return end
-        panel = {}
-        restart(panel)
-        panels[address], count = panel, count + 1
-    end
-    panel.info, panel.at = info, t
+    local panel = loop.get(info, newPanel)
+    if not panel then return end
+    local t = os.time()
+    panel.widget, panel.at = info, t
     if panel.second ~= t then
         panel.second = t
         local model = indicator.Model
@@ -296,31 +260,27 @@ local sample = guard(function(context, progress)
             measure(panel, model, work, t)
         end
     end
-    if not running then
-        running = true
-        handle = LoopInGameThreadWithDelay(EVERY, tick)
-    end
 end)
 
--- Runs after the game's own SetProductNum, which has just written the count again, without our words.
-local rewritten = guard(function(context)
+-- SetProductNum overwrites the countdown with the native count.
+local rewritten = loop.guard(function(context)
     local info = context:get()
     if not valid(info) then return end
-    local panel = panels[info:GetAddress()]
+    local panel = loop.get(info)
     if not panel then return end
-    panel.info = info
+    panel.widget = info
     if not valid(panel.model) or not queue(panel.model) then panel.shown, panel.till, panel.words = nil, nil, nil end
     paint(panel)
 end)
 
 return function(later)
-    RegisterLoadMapPreHook(forget)
+    RegisterLoadMapPreHook(loop.reset)
     local hooks = Palished.hooks()
     local function hook()
         local progress = hooks.bind(PROGRESS, sample)
         return hooks.bind(COUNT, rewritten) and progress
     end
-    -- The indicator holds a craft panel in its own tree: both classes are loaded once its first object is.
+    -- The indicator loads both widget classes.
     Palished.watch(INDICATOR, later, hook)
     log("Loaded: craft time; reads the game's own progress and pace and writes one text only")
 end

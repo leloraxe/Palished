@@ -2,22 +2,18 @@
 -- display up to the latest sample, finishing a turn before starting the next.
 assert(type(CancelDelayedAction) == "function", "the craft ring needs a UE4SS loader with CancelDelayedAction")
 local Palished = require("palished")
-local CLASS = "WBP_PalCraftInfo_C"
-local PATH = "/Game/Pal/Blueprint/UI/UserInterface/InGame/CampInfo/WBP_PalCraftInfo." .. CLASS
-local HOOK = PATH .. ":SetWorkProgressRate"
-local TICK = 33     -- ms between two steps of a moving ring
-local FIRST = 8     -- steps of a glide while the pace of the samples is not known yet
-local SLACK = 1.25  -- a glide lasts that much longer than the pace: a sample that comes late finds the ring still moving
-local LONG = 120    -- steps: longer than any pace; a ring with no new sample for that long goes back to the game
-local FAST = 2      -- steps: samples this close are one refresh in several pieces, not a pace
-local CLOSE = 3     -- that many close samples in a row: the game keeps the ring fluid, its own easing is left alone
-local MOST = 8      -- rings followed at once; any other stays as the game draws it
-local REACH = 1.5   -- a falling rate is a finished item when the last sample was within this many rises of the end
-local SAME = 0.0005 -- a ring this close to its first sample has nothing to glide over
+local INFO = "/Game/Pal/Blueprint/UI/UserInterface/InGame/CampInfo/WBP_PalCraftInfo.WBP_PalCraftInfo_C"
+local HOOK = INFO .. ":SetWorkProgressRate"
+local TICK = 33     -- ms
+local FIRST = 8     -- Initial sample interval in ticks.
+local SLACK = 1.25  -- Allow for late packets.
+local LONG = 120    -- Idle timeout in ticks.
+local FAST = 2      -- Treat samples this close as one refresh.
+local CLOSE = 3     -- Leave sustained fast updates to native easing.
+local REACH = 1.5   -- Rises from completion that count as a lap.
+local SAME = 0.0005 -- Ignore subpixel changes.
 
-local rings, count = {}, 0 -- the rings followed, by the address of their craft info
-local now, pace = 0, nil   -- steps counted while the loop runs; the last pace measured on any ring
-local running, handle, failure = false, nil, nil
+local now, pace = 0, nil
 local valid, log = Palished.valid, Palished.log
 
 local function position(ring)
@@ -28,10 +24,10 @@ end
 
 local function draw(ring, again)
     local x = position(ring)
-    local value = ring.lap and x >= 1 and x - 1 or x -- past the end of a turn, the next item's turn has begun
+    local value = ring.lap and x >= 1 and x - 1 or x
     if again or value ~= ring.drawn then
-        -- Both values equal: the game's own interpolation has nothing left to move, and paints this one.
-        local calculator = ring.gauge.GaugeInterpolationCalculator
+        -- Set both endpoints to bypass native interpolation.
+        local calculator = ring.widget.GaugeInterpolationCalculator
         calculator.CurrentValue = value
         calculator.TargetValue = value
         ring.drawn = value
@@ -41,7 +37,7 @@ end
 local function retarget(ring, rate)
     local x, lap = position(ring), false
     if ring.lap then
-        if x >= 1 then x = x - 1 else lap = true end -- a turn still to finish stays to finish
+        if x >= 1 then x = x - 1 else lap = true end
     end
     local rise = rate - ring.sample
     if rise > 0 then ring.rise = rise
@@ -55,83 +51,55 @@ local function retarget(ring, rate)
     if not ring.free then draw(ring, true) end
 end
 
-local function guard(fn)
-    return function(...)
-        local ok, err = pcall(fn, ...)
-        if ok then return end
-        rings, count = {}, 0 -- every ring goes back to the game
-        if failure ~= tostring(err) then
-            failure = tostring(err)
-            log("ERROR craft ring: " .. failure)
-        end
-    end
-end
-
--- Every ring goes back to the game and the loop stops, as when no ring is left.
-local function forget()
-    rings, count = {}, 0
-    if handle ~= nil then CancelDelayedAction(handle) end
-    running, handle = false, nil
-end
-
-local tick = guard(function()
+local function nextTick()
     now = now + 1
-    for address, ring in pairs(rings) do
-        if not valid(ring.gauge) or now - ring.at > LONG then
-            rings[address], count = nil, count - 1
-        elseif not ring.free then
-            draw(ring)
-        end
-    end
-    -- No ring left: no timer left either.
-    if count == 0 and handle ~= nil then
-        CancelDelayedAction(handle)
-        running, handle = false, nil
-    end
-end)
+    return now
+end
 
--- Runs after the game's own SetWorkProgressRate, which has just written `rate` as the ring's target.
-local sample = guard(function(context, rate)
+local function update(ring, tick)
+    if tick - ring.at > LONG then return false end
+    if not ring.free then draw(ring) end
+    return true
+end
+
+local function newRing(info, rate)
+    local gauge = info.CircularGauge_Progress
+    if not valid(gauge) then return end
+    local shown = gauge.GaugeInterpolationCalculator.CurrentValue
+    if math.abs(rate - shown) < SAME then return end
+    return {widget = gauge, sample = shown, rise = 0, close = 0,
+        from = shown, to = shown, lap = false, start = now, span = 1}
+end
+
+local loop = require("craft_loop")("ring", TICK, nextTick, update)
+local sample = loop.guard(function(context, rate)
     local info = context:get()
     if type(rate) ~= "number" then rate = rate:get() end
     if not valid(info) or type(rate) ~= "number" or rate ~= rate then return end
     rate = math.max(0, math.min(1, rate))
-    local address = info:GetAddress()
-    local ring = rings[address]
-    if ring and not valid(ring.gauge) then rings[address], count, ring = nil, count - 1, nil end
-    if not ring then
-        if count >= MOST then return end
-        local gauge = info.CircularGauge_Progress
-        if not valid(gauge) then return end
-        local shown = gauge.GaugeInterpolationCalculator.CurrentValue
-        if math.abs(rate - shown) < SAME then return end
-        ring = {gauge = gauge, sample = shown, rise = 0, close = 0,
-            from = shown, to = shown, lap = false, start = now, span = 1}
-        rings[address], count = ring, count + 1
-    elseif rate == ring.sample then
+    local ring = loop.get(info, newRing, rate)
+    if not ring then return end
+    if rate == ring.sample then
         if not ring.free then draw(ring, true) end
         return
-    else
+    end
+    if ring.at then
         local gap = now - ring.at
         if gap > FAST then
             ring.gap, ring.close = ring.gap and ring.gap > FAST and (ring.gap + gap) / 2 or gap, 0
             pace = ring.gap
-        else -- the pace is kept
+        else
             ring.close = ring.close + 1
             if ring.close >= CLOSE then ring.gap = gap end
         end
     end
     ring.at = now
     retarget(ring, rate)
-    if not running then
-        running = true
-        handle = LoopInGameThreadWithDelay(TICK, tick)
-    end
 end)
 
 return function(later)
-    RegisterLoadMapPreHook(forget)
+    RegisterLoadMapPreHook(loop.reset)
     local hooks = Palished.hooks()
-    Palished.watch(PATH, later, function() return hooks.bind(HOOK, sample) end)
+    Palished.watch(INFO, later, function() return hooks.bind(HOOK, sample) end)
     log("Loaded: smooth craft ring; follows the game's own progress and writes the ring only")
 end
