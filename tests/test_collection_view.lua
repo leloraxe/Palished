@@ -68,6 +68,19 @@ assert(#selectAll() == 3 and selectAll()[1].note)
 local list = View.select(tracker,panel,at,function(_, d) return d <= 35000^2 end,1)
 assert(#list == 1 and list[1].key == 3, "closest across both groups")
 assert(scans.PalLevelObjectRelic == 3 and scans.PalLevelObjectNote == 1, "one scan per type per world")
+-- Discovery should not depend on the icon filter or the viewport.
+container.ID.A = 3
+tracker.travel()
+panel.layout = Layout.collectibles({minimapShowLamball=false}, "secret", "off")
+b.bPickedInClient = false
+at.X, panel.now = 1, 6000
+local revision = tracker.revision
+assert(#tracker.query(panel,at,false,function() return false end) == 0)
+assert(tracker.revision==revision+1, "one refresh for a group of new visits")
+at.X, panel.now = -20000, 7000
+assert(#selectAll()==1, "species filter applies when drawing")
+panel.layout.excluded = nil
+assert(#selectAll()==2, "the visit was remembered while hidden")
 for _, file in pairs(files) do os.remove(file) end
 
 local used = {}

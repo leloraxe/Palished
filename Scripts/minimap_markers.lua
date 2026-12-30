@@ -20,6 +20,22 @@ local function matches(r, layout)
     return (not layout.effigyKind or layout.effigyKind == r.kind) and not (layout.excluded and layout.excluded[r.kind])
 end
 
+local function locate(actors, address, r)
+    if not P.valid(r.obj) then actors[address] = nil; return end
+    local w = r.obj:K2_GetActorLocation()
+    if w.X == 0 and w.Y == 0 then return end
+    r.x, r.y, r.z = w.X, w.Y, w.Z or 0
+    return true
+end
+
+local function identify(actors, address, r, note)
+    if not P.valid(r.obj) then actors[address] = nil; return end
+    if not r.id then
+        r.id = note and r.obj.NoteRowName.Key:ToString() or guid(r.obj.LevelObjectInstanceId)
+    end
+    return r.id
+end
+
 return function(once)
     local M = {revision = 0}
     local history, lastVisit, record = Discovery(once), nil, {}
@@ -91,51 +107,49 @@ return function(once)
         end
     end
 
-    -- No engine calls for cached positions outside the requested area.
+    local function marker(panel, group, note, mode, address, r, distance)
+        local layout = panel.layout
+        if not note and not matches(r, layout) then return end
+        local live = r.obj.bPickedInClient == true
+        if not live and not record[r.id] then group.read(panel.pc, panel.now) end
+        local picked = live or record[r.id] == true
+        if picked and (mode == "missing" or (not note and layout.hidePicked)) then return end
+        local secret = not picked and mode == "secret"
+        if secret and not history.seen[r.id] then return end
+        return {key=address, x=r.x, y=r.y, z=4, d=distance, size=layout.effigyIcon,
+            source=r, note=note, state=picked, secret=secret}
+    end
+
     function M.query(panel, at, note, inside)
-        local layout, found = panel.layout, {}
-        local mode = layout[note and "notes" or "effigies"]
-        if not mode or mode == "off" then return found end
+        local mode = panel.layout[note and "notes" or "effigies"]
+        if not mode or mode == "off" then return {} end
         local group = note and notes or relics
-        local actors = group.list()
+        local actors, found = group.list(), {}
         local visit = not note and (mode == "secret" or M.discover) and visitDue(panel.now)
         if visit then
             lastVisit = panel.now
             history.sync(panel.pc)
         end
+
+        -- Test the cached position before touching an engine object. Discovery
+        -- must still work beyond the viewport and for species hidden by filters.
+        local discovered = false
         for address, r in pairs(actors) do
-            if not r.x then
-                if not P.valid(r.obj) then actors[address] = nil
-                else
-                    local w = r.obj:K2_GetActorLocation()
-                    if w.X ~= 0 or w.Y ~= 0 then r.x, r.y, r.z = w.X, w.Y, w.Z or 0 end
-                end
-            end
-            if r.x then
+            if r.x or locate(actors, address, r) then
                 local dx, dy = r.x - at.X, r.y - at.Y
                 local d = dx * dx + dy * dy
                 local nearby = visit and d <= VISIT * VISIT
                 local visible = inside(r, d)
-                if nearby or visible then
-                    if not P.valid(r.obj) then actors[address] = nil
-                    else
-                        if not r.id then r.id = note and r.obj.NoteRowName.Key:ToString() or guid(r.obj.LevelObjectInstanceId) end
-                        if nearby and history.visit(r.id) then changed() end
-                        if visible and (note or matches(r, layout)) then
-                            local livePickup = r.obj.bPickedInClient == true
-                            if not livePickup and not record[r.id] then group.read(panel.pc, panel.now) end
-                            local picked = livePickup or record[r.id] == true
-                            local hide = mode == "missing" or (not note and layout.hidePicked)
-                            if not (hide and picked) and (mode ~= "secret" or picked or history.seen[r.id]) then
-                                found[#found + 1] = {key=address, x=r.x, y=r.y, z=4, d=d, size=layout.effigyIcon,
-                                    source=r, note=note, state=picked, secret=not picked and mode=="secret"}
-                            end
-                        end
-                    end
+                if (nearby or visible) and identify(actors, address, r, note) then
+                    if nearby and history.visit(r.id) then discovered = true end
+                    if visible then found[#found+1] = marker(panel, group, note, mode, address, r, d) end
                 end
             end
         end
-        if visit then history.sync(panel.pc) end
+        if discovered then
+            history.sync(panel.pc)
+            changed()
+        end
         return found
     end
     M.kind = kind
